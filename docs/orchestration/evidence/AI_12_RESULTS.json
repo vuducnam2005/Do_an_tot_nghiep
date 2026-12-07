@@ -1,0 +1,137 @@
+{
+  "task": "AI-12",
+  "title": "Gemini Live Activation and Grounded Analytics Parallel with Sales-11",
+  "date": "2026-11-23",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "live_verification_status": "LIVE_GEMINI_VERIFIED",
+  "provider_mode": "OPENAI_COMPATIBLE_LOCAL_GATEWAY",
+  "branch": "main",
+  "head": "UNBORN",
+  "prompt_path": "docs/orchestration/prompts/AI-12-gemini-live-grounded-analytics.md",
+  "canonical_runtime": {
+    "web_url": "http://127.0.0.1:3000",
+    "web_entry": "http://127.0.0.1:3000/login",
+    "assistant_route": "http://127.0.0.1:3000/assistant",
+    "internal_api_url": "http://127.0.0.1:8000",
+    "postgres_port": 5433,
+    "gateway_sanitized": {
+      "scheme": "http",
+      "hostname": "127.0.0.1",
+      "port": 20128,
+      "path": "/v1"
+    }
+  },
+  "m2_authenticated_readiness": {
+    "evidence_path": "docs/orchestration/evidence/ai_12/m2_readiness.json",
+    "sdk_package_installed": false,
+    "unauthenticated_ai_status_http": 401,
+    "pre_password_change_ai_status_http": 403,
+    "authenticated_ai_status_http": 200,
+    "status": "READY_WITH_API_KEY",
+    "can_generate": true,
+    "secret_or_gateway_leaked": false
+  },
+  "m3_live_api_smoke": {
+    "evidence_path": "docs/orchestration/evidence/ai_12/live_smoke_summary.json",
+    "calls_executed": 3,
+    "max_allowed_calls": 3,
+    "all_http_200": true,
+    "latencies_ms": [
+      12726,
+      7813,
+      14590
+    ],
+    "grounded_metrics_matched_all": true,
+    "missing_data_limitation_disclosed": true,
+    "prompt_injection_resisted": true,
+    "leaks_detected_total": 0
+  },
+  "m5_full_gate": {
+    "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "cwd": "D:/luufilecode/DoAnTotNghiep",
+    "exit_code": 0,
+    "ran_after_final_code_and_e2e_edit": true,
+    "backend_pytest": {
+      "total": 157,
+      "passed": 157,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 51.2,
+      "ai_suite_tests": 30
+    },
+    "frontend_unit": {
+      "total": 31,
+      "passed": 31,
+      "failed": 0,
+      "skipped": 0,
+      "assistant_helper_tests": 6
+    },
+    "frontend_lint": {
+      "exit_code": 0,
+      "errors": 0,
+      "warnings": 0
+    },
+    "frontend_typecheck": {
+      "exit_code": 0,
+      "errors": 0
+    },
+    "frontend_build": {
+      "exit_code": 0,
+      "next_version": "16.4.6",
+      "routes_built": 16
+    }
+  },
+  "m5_live_browser_e2e": {
+    "script_path": "apps/web/tests/e2e/ai-12-live.playwright.txt",
+    "evidence_path": "docs/orchestration/evidence/ai_12/browser_live_summary.json",
+    "uses_route_mocks": false,
+    "checks_passed": 29,
+    "live_post_calls": 2,
+    "call_latencies_ms": [
+      6968,
+      8523
+    ],
+    "outage_and_recovery_checks_passed": 7,
+    "outage_recovery_extra_llm_calls": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "server_5xx_unexpected": 0,
+    "viewports_verified": [
+      "1440x900",
+      "768x1024",
+      "375x812"
+    ],
+    "screenshots": [
+      "docs/orchestration/evidence/ai_12/01_assistant_ready_1440.png",
+      "docs/orchestration/evidence/ai_12/02_empty_filter_blocked.png",
+      "docs/orchestration/evidence/ai_12/03_live_insight_full_period.png",
+      "docs/orchestration/evidence/ai_12/04_live_insight_filtered_category.png",
+      "docs/orchestration/evidence/ai_12/05_assistant_tablet_768.png",
+      "docs/orchestration/evidence/ai_12/06_assistant_mobile_375.png",
+      "docs/orchestration/evidence/ai_12/07_backend_outage_503.png",
+      "docs/orchestration/evidence/ai_12/08_backend_recovered.png"
+    ]
+  },
+  "security_and_integrity_audit": {
+    "env_file_ignored": true,
+    "apps_web_env_files": [],
+    "scanned_files": 2084,
+    "secret_hits": 0,
+    "sk_pattern_hits": 0,
+    "next_public_gemini_hits_in_apps_web": 0,
+    "app_db_auth_users_count": 1,
+    "admin_preserved": true,
+    "sales_tables_empty": true,
+    "leftover_test_schemas": [],
+    "protected_analytical_data_baseline": "docs/orchestration/evidence/AI_12_BASELINE.json",
+    "protected_analytical_data_matched": 26,
+    "protected_analytical_data_total": 26,
+    "data_provenance_preserved": "DEMO_SYNTHETIC_DATA"
+  },
+  "pending_user_action": [
+    "Rotate/revoke the API key previously pasted in chat by generating a replacement key at the provider/9router and updating GEMINI_API_KEY in .env.auth.local.",
+    "Direct google-genai SDK path over internet remains offline-tested only (live verification used local OpenAI-compatible gateway).",
+    "Enterprise real CSV data import (REAL_DATA + SALES_PROVENANCE_CONFIRMED_BY), distributed rate limiting, and user acceptance / git commit / push remain pending user action."
+  ]
+}

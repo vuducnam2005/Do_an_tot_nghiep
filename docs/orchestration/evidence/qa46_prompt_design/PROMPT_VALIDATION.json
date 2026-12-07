@@ -1,0 +1,41 @@
+{
+  "date": "2026-11-27",
+  "status": "PASS",
+  "scope": "PROMPT_STRUCTURE_AND_LINK_VALIDATION_ONLY",
+  "master_default_phase": 1,
+  "standalone_phase1_matches_master": true,
+  "standalone_phase2_matches_master": true,
+  "phase1_no_app_fixes_gate": true,
+  "phase2_requires_actual_findings": true,
+  "protected_gateway": "9router localhost:20128; never stop/kill/restart/reconfigure",
+  "browser_target": "Existing Antigravity browser through supported tools; no simulated claims",
+  "audit_inventory_and_mutation_oracle_fields_present": true,
+  "missing_relative_links": [],
+  "team_execution_this_turn": "NOT_RUN; subagent design review unavailable because inherited model unsupported",
+  "browser_ui_crud_or_test_execution": "NOT_RUN",
+  "pytest_lint_typecheck_build": "NOT_RUN",
+  "application_code_database_process_changes": false,
+  "files_created_or_updated": [
+    "docs/orchestration/prompts/QA-46A-antigravity-full-system-audit.md",
+    "docs/orchestration/prompts/QA-46B-fix-and-visual-polish.md",
+    "docs/orchestration/prompts/QA-46-MASTER-two-phase-browser-and-visual-quality.md",
+    "docs/orchestration/QA46_TWO_PHASE_README.md",
+    "docs/orchestration/evidence/qa46_prompt_design/PROMPT_VALIDATION.json",
+    "docs/PROJECT_STATUS.md",
+    "docs/orchestration/TASK_BOARD.md",
+    "docs/orchestration/PROGRESS_SUMMARY.md"
+  ],
+  "prompt_sizes_bytes": {
+    "QA-46A-antigravity-full-system-audit.md": 37382,
+    "QA-46B-fix-and-visual-polish.md": 18796,
+    "QA-46-MASTER-two-phase-browser-and-visual-quality.md": 59262
+  },
+  "commands_run": [
+    "git status --short",
+    "Get-Content AGENTS/skills/design/source-catalog docs",
+    "rg --files for route/handovers inventory",
+    "Get-ChildItem module inventory",
+    "Python master prompt assembly",
+    "Python prompt/link/content validation"
+  ]
+}

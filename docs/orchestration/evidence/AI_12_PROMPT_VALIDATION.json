@@ -1,0 +1,38 @@
+{
+  "task": "AI-12",
+  "status": "READY_FOR_HANDOFF",
+  "checks": {
+    "A_to_L_sections": true,
+    "M0_to_M6": true,
+    "secret_not_named": true,
+    "backend_only": true,
+    "live_status_distinction": true,
+    "max_three_live_calls": true,
+    "gold_sales_grounding": true,
+    "no_raw_transactions": true,
+    "no_auto_forecasting": true,
+    "ports": true,
+    "qa_commands": true,
+    "handover": true
+  },
+  "config_presence": {
+    "env_file_ignored": true,
+    "key_present": true,
+    "generation_enabled": true,
+    "model_configured": true,
+    "gateway_present": true
+  },
+  "gateway_sanitized": {
+    "scheme": "http",
+    "hostname": "127.0.0.1",
+    "port": 20128,
+    "path": "/v1"
+  },
+  "source_file_count": 16,
+  "protected_data_files": 26,
+  "live_provider_call": "NOT_RUN_PROMPT_PREPARATION_ONLY",
+  "secret_values_written_to_evidence": false,
+  "application_source_modified": false,
+  "application_database_modified": false,
+  "assigned": false
+}

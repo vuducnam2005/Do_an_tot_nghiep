@@ -1,0 +1,94 @@
+{
+  "admin": {
+    "role": "qa_tfc_admin",
+    "metrics": {
+      "title": "Tổng quan | Retail Decision AI",
+      "brandText": "Retail Decision AI",
+      "sectionCount": 5,
+      "sectionLabels": [
+        "Tổng quan & Bán hàng",
+        "Sản phẩm & Kho vận",
+        "Khách hàng & Tiếp thị",
+        "Dự báo & Quyết định",
+        "Dữ liệu & Quản trị"
+      ],
+      "visibleNavLinksCount": 16,
+      "deepTabs": [
+        "Mục tiêu & Mô phỏng4",
+        "Kho & Lợi nhuận1",
+        "Khách hàng & Tiếp thị3",
+        "Dữ liệu & Hệ thống2",
+        "Trợ lý phân tích1",
+        "Tất cả (11)"
+      ],
+      "hasSaasBadge": true,
+      "hasTenantSwitcher": true,
+      "overflowX": 0
+    },
+    "dashboardApiCallsCount": 51,
+    "uniqueApiPaths": [
+      "200 /api/v1/auth/public-options",
+      "200 /api/v1/auth/login",
+      "200 /api/v1/ai/status",
+      "200 /api/v1/saas/capabilities",
+      "200 /api/v1/alerts/inbox/summary",
+      "200 /api/v1/ai/operational-summary",
+      "200 /api/v1/tenant/context",
+      "200 /api/v1/dashboard/workspace",
+      "200 /api/v1/org/locations",
+      "200 /api/v1/analytics/overview",
+      "200 /api/v1/org/preference",
+      "200 /api/v1/metrics/query",
+      "200 /api/v1/quality/overview",
+      "200 /api/v1/recommendations/overview",
+      "200 /api/v1/decisions/workspace",
+      "200 /api/v1/ai/conversations",
+      "200 /api/v1/ai/tools",
+      "200 /api/v1/replenishment/overview-summary",
+      "200 /api/v1/alerts/tasks",
+      "200 /api/v1/forecast/research/overview-summary",
+      "200 /api/v1/forecast/scoped/latest",
+      "200 /api/v1/forecast/monitoring",
+      "200 /api/v1/anomalies/overview",
+      "200 /api/v1/decisions/overview-summary"
+    ],
+    "consoleErrors": []
+  },
+  "viewer": {
+    "role": "qa_tfc_viewer",
+    "metrics": {
+      "title": "Tổng quan | Retail Decision AI",
+      "brandText": "Retail Decision AI",
+      "sectionCount": 4,
+      "sectionLabels": [
+        "Tổng quan & Bán hàng",
+        "Sản phẩm & Kho vận",
+        "Dự báo & Quyết định",
+        "Dữ liệu & Quản trị"
+      ],
+      "visibleNavLinksCount": 13,
+      "deepTabs": [
+        "Mục tiêu & Mô phỏng4",
+        "Kho & Lợi nhuận1",
+        "Tất cả (5)"
+      ],
+      "hasSaasBadge": true,
+      "hasTenantSwitcher": true,
+      "overflowX": 0
+    },
+    "dashboardApiCallsCount": 10,
+    "uniqueApiPaths": [
+      "200 /api/v1/auth/public-options",
+      "200 /api/v1/auth/login",
+      "200 /api/v1/saas/capabilities",
+      "200 /api/v1/tenant/context",
+      "200 /api/v1/alerts/inbox/summary",
+      "200 /api/v1/dashboard/workspace",
+      "200 /api/v1/org/locations",
+      "200 /api/v1/analytics/overview",
+      "200 /api/v1/org/preference",
+      "200 /api/v1/metrics/query"
+    ],
+    "consoleErrors": []
+  }
+}

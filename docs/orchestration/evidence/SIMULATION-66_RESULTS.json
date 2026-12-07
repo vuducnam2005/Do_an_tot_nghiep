@@ -1,0 +1,128 @@
+{
+  "task_code": "SIMULATION-66",
+  "prompt_order": 36,
+  "wave": "H",
+  "title": "Monte Carlo, ngân sách và tối ưu phương án",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-27",
+  "reverified_and_completed_at": "2026-11-28",
+  "feature_ids": [
+    "F6-08",
+    "F19-02",
+    "F20-03",
+    "F20-04"
+  ],
+  "migration_revision": "20261126_0036",
+  "current_canonical_head_revision": "20261128_0044",
+  "previous_migration_revision": "20261126_0035",
+  "public_tables_count": 208,
+  "new_tables": [
+    "simulation_studies",
+    "simulation_study_versions",
+    "simulation_allocation_lines",
+    "simulation_comparison_sets",
+    "simulation_audit_events"
+  ],
+  "contracts": {
+    "openapi_paths": 420,
+    "openapi_operations": 462,
+    "new_simulation_paths": 10,
+    "new_simulation_operations": 13,
+    "optimization_delivery_delay_field_live": true,
+    "workspace_scope_query_params": [
+      "location_id",
+      "category",
+      "product_id"
+    ],
+    "valid_dashboard_widget_ids_count": 17,
+    "dashboard_enriched_blocks": [
+      "SavedScenarioOverviewCard",
+      "D20"
+    ],
+    "allowlisted_ai_tools_count": 11,
+    "nextjs_routes_count": 36,
+    "scenarios_workspace_tabs_count": 6,
+    "auto_execution_enabled": false,
+    "proposal_only_no_auto_execution": true
+  },
+  "remediation_2026_11_28": [
+    "Added stochastic supplier delivery lead-time delay simulation (lead_time_max_delay_days) and real Spearman Tornado sensitivity in MILP optimization (removed hardcoded 0.85 fallback)",
+    "Enforced non-circular multi-location donor surplus conservation (donor sellable stock must exceed safety cushion and own 14-day demand)",
+    "Applied supply-constrained realized units in Monte Carlo when inventory position and lead time are known",
+    "Registered quantile structural tokens (P5/P50/P95/VaR 95%/CVaR 95%) in EvidenceLedger so truthful grounded AI explanations verify cleanly as VERIFIED_GROUNDED while still blocking hallucinated figures",
+    "Resolved live active_snapshot_id for accurate is_snapshot_stale detection, formatted Vietnamese cost provenance on DecisionProposals, added STUDY_ARCHIVED audit event and AUDIT-67 central audit hook",
+    "Rendered grounded AI explanation & citations on all 3 tabs (Monte Carlo, Optimization, and fixed silent button on Risk Comparison)",
+    "Added USERS recipient picker in Share modal, fixed async form-overwrite race and stale proposal banner, exposed multi-objective weights/per-location capacity/delivery delay/cost params, added Optimization Histogram/Tornado/v2 versioning/history cards, and labeled Declared Override inputs with row quick-select and /purchasing link"
+  ],
+  "verification_gates": {
+    "simulation_pytest_passed": 2,
+    "simulation_pytest_failed": 0,
+    "simulation_pytest_duration_seconds": 14.55,
+    "full_pytest_batch_passed": 371,
+    "full_pytest_batch_failed_transient_schedule_tick": 1,
+    "transient_jobs_pytest_rerun_passed": 3,
+    "transient_jobs_pytest_rerun_failed": 0,
+    "total_backend_pytest_verified_pass": 372,
+    "web_unit_tests_passed": 137,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 36,
+    "ops_security_scan": {
+      "status": "PASSED",
+      "files_scanned": 805,
+      "python_ast_files_scanned": 284,
+      "issues_count": 0
+    },
+    "playwright_isolated_qa": {
+      "status": "PASS",
+      "passed_checks": 20,
+      "total_checks": 20,
+      "passive_paid_ai_calls": 0,
+      "http_5xx_count": 0,
+      "console_errors_count": 0,
+      "page_errors_count": 0,
+      "responsive_max_horizontal_overflow_px": 0,
+      "zoom_200_horizontal_overflow_px": 0,
+      "operational_purchase_orders_mutated": 0,
+      "operational_stock_transfers_mutated": 0,
+      "auto_execution_violations": 0,
+      "screenshots_dir": "docs/orchestration/evidence/simulation_66",
+      "screenshots_count": 14
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261128_0044",
+    "public_tables": 208,
+    "active_admins": 1,
+    "leftover_test_schemas_main": 0,
+    "leftover_test_schemas_test": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [
+      360,
+      4039,
+      4039
+    ],
+    "default_retail_stock_balances": [
+      360,
+      8537,
+      8537
+    ],
+    "canonical_simulation_studies": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http": {
+      "api_health": 200,
+      "api_openapi": 200,
+      "web_login": 200,
+      "web_scenarios": 200,
+      "web_dashboard": 200,
+      "router9_status": 200
+    }
+  }
+}

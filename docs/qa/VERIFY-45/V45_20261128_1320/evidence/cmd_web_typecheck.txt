@@ -1,0 +1,10 @@
+$ npm.cmd run typecheck
+[cwd=D:/luufilecode/DoAnTotNghiep/apps/web]
+
+--- STDOUT ---
+
+
+--- STDERR ---
+npm notice run web@0.1.0 typecheck
+npm notice run tsc --noEmit
+

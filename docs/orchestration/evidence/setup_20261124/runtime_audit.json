@@ -1,0 +1,19 @@
+{
+  "database": {
+    "sales_orders": 1800,
+    "products": 120,
+    "inventory_total": 8537,
+    "auth_users": 1
+  },
+  "analytics_revenue_vnd": 667340000,
+  "analytics_orders": 1800,
+  "forecast_status": "READY",
+  "forecast_total_vnd": 5757997,
+  "decisions_forecast_total_vnd": 5757997,
+  "forecast_scope_aligned": true,
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "protected_files": 72,
+  "changed_protected_files": [],
+  "missing_protected_files": [],
+  "password_or_key_values_reported": false
+}

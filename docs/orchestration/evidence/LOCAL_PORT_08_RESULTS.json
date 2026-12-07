@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-22",
+  "task_id": "LOCAL-PORT-08",
+  "status": "IMPLEMENTED_TESTED_LOCAL",
+  "web_url": "http://127.0.0.1:3000",
+  "entry_url": "http://127.0.0.1:3000/login",
+  "api_url": "http://127.0.0.1:8000",
+  "old_project_instances_stopped": [
+    3001,
+    8001
+  ],
+  "web_process_session_id": 84405,
+  "check_ps1": {
+    "exit_code": 0,
+    "pytest_passed": 104,
+    "web_unit_passed": 17,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "static_routes": 14
+  },
+  "busy_port_checks": {
+    "launcher_regression": "PASS; raises PORT_IN_USE before starting services",
+    "npm_dev": "exit1 EADDRINUSE on3000 even PORT=3001; no fallback",
+    "npm_start": "exit1 EADDRINUSE on3000 even PORT=3001; no fallback"
+  },
+  "browser": {
+    "entry": "/login",
+    "clicked": "Mở không gian phân tích",
+    "destination": "http://127.0.0.1:3000/dashboard",
+    "successful_api_origin": "http://127.0.0.1:8000",
+    "page_errors": [],
+    "unexpected_3001_or_8001_requests": false
+  },
+  "files_changed": [
+    "apps/web/package.json",
+    "scripts/dev.ps1",
+    "services/api/tests/ai/test_launcher_env.py",
+    "AGENTS.md",
+    "README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DECISIONS.md",
+    "docs/PROJECT_STATUS.md",
+    "docs/orchestration/PROJECT_CONTEXT.md",
+    "docs/orchestration/CURRENT_STATE.md",
+    "docs/orchestration/handovers/BRAND-UI-07.md"
+  ],
+  "log": "tmp/runtime/fixed-port-check.log",
+  "git_push_or_commit": false,
+  "real_gemini_called": false
+}

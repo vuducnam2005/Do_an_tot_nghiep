@@ -1,0 +1,51 @@
+{
+  "task_id": "DECISIONS-18",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-23T18:40:00+07:00",
+  "check_ps1": {
+    "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 175,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 43,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 17
+  },
+  "playwright_e2e": {
+    "script": "apps/web/tests/e2e/decisions-18-e2e.playwright.txt",
+    "viewports": ["1440x900", "768x1024", "375x812"],
+    "checks_passed": 32,
+    "checks_failed": 0,
+    "live_ai_calls": 1,
+    "console_errors": 0,
+    "page_errors": 0,
+    "server_5xx_errors": 0,
+    "screenshots": [
+      "docs/orchestration/evidence/decisions_18/01_empty_catalog_1440.png",
+      "docs/orchestration/evidence/decisions_18/02_decisions_populated_1440.png",
+      "docs/orchestration/evidence/decisions_18/03_review_saved_1440.png",
+      "docs/orchestration/evidence/decisions_18/04_ai_explained_1440.png",
+      "docs/orchestration/evidence/decisions_18/05_decisions_tablet_768.png",
+      "docs/orchestration/evidence/decisions_18/06_decisions_mobile_375.png",
+      "docs/orchestration/evidence/decisions_18/07_viewer_readonly_1440.png"
+    ]
+  },
+  "live_database_verification": {
+    "database": "retail_decision_ai",
+    "alembic_revision": "20261123_0006",
+    "products_total": 120,
+    "products_demo_synthetic_data": 120,
+    "inventory_items_count": 120,
+    "inventory_total_on_hand_quantity": 8537,
+    "sales_orders_preserved": 1800,
+    "sales_revenue_vnd_preserved": 667340000,
+    "decision_alert_reviews_count": 0,
+    "auth_users_preserved": 1
+  },
+  "runtime_endpoints": {
+    "web_url": "http://127.0.0.1:3000",
+    "api_url": "http://127.0.0.1:8000"
+  }
+}

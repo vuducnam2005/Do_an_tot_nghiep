@@ -1,0 +1,272 @@
+trace_id,source_group,item_code,title_or_capability,qa46_test_refs,audit_status,finding_ids,honest_gap_or_boundary
+PRM-01,PROMPT_V4 (A),BASE-40,Sửa lệch hiện trạng và chốt hợp đồng phát triển,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-02,PROMPT_V4 (A),OVERVIEW-55,Nâng AppShell và Tổng quan theo ảnh — bản đầu,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-03,PROMPT_V4 (A),METRIC-41,Tầng chỉ số dùng chung và so kỳ có định nghĩa,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0023,None
+PRM-04,PROMPT_V4 (A),OVERVIEW-56,Dashboard bộ lọc chung và biểu đồ so sánh,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-05,PROMPT_V4 (B),ORG-45,"Đơn vị, cửa hàng, lịch và quyền dữ liệu",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0023,None
+PRM-06,PROMPT_V4 (B),PRODUCT-57,"Danh mục nâng cao, biến thể và lịch sử giá",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0007;QA46-0020;QA46-0023;QA46-0035,None
+PRM-07,PROMPT_V4 (B),IMPORT-43,Nhập Excel/CSV và mapping cột,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-08,PROMPT_V4 (B),SOURCE-44,Quản lý nguồn và connector đầu tiên,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0003,None
+PRM-09,PROMPT_V4 (B),JOBS-58,Lịch xử lý và trung tâm tác vụ,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0012;QA46-0022,None
+PRM-10,PROMPT_V4 (B),LAKE-59,"Kho dữ liệu, snapshot và từ điển",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-11,PROMPT_V4 (B),QUALITY-42,"Chất lượng, profiling, freshness và hợp đồng dữ liệu",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-12,PROMPT_V4 (C),ANALYTICS-32,Phân tích chuyên sâu và drill-down,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-13,PROMPT_V4 (C),REPORT-46,"Báo cáo Excel/PDF, mẫu và lịch sử",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0015,External live provider unconfigured (fail-closed verified)
+PRM-14,PROMPT_V4 (C),DASH-47,"Dashboard cá nhân, widget và chia sẻ",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0003;QA46-0007;QA46-0008;QA46-0018;QA46-0021,None
+PRM-15,PROMPT_V4 (D),FORECAST-33A,Backtest nhiều cửa sổ và dự báo danh mục,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-16,PROMPT_V4 (D),FORECAST-33B,Dự báo sản phẩm/cửa hàng và 30 ngày,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0018,None
+PRM-17,PROMPT_V4 (D),MODEL-48,"Quản lý mô hình, promote/rollback và theo dõi sai số",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-18,PROMPT_V4 (D),ANOMALY-49,Phát hiện bất thường có đánh giá,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0013;QA46-0030,None
+PRM-19,PROMPT_V4 (D),ALERTS-36,"Cảnh báo, thông báo và giao việc",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-20,PROMPT_V4 (E),ASSISTANT-35,"Gemini hội thoại, truy vấn và dẫn chứng",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-21,PROMPT_V4 (E),LLMOPS-60,"Đánh giá AI, prompt versions và chi phí",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0015,None
+PRM-22,PROMPT_V4 (E),KNOWLEDGE-51,RAG tài liệu có quyền và trích dẫn,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-23,PROMPT_V4 (E),AGENT-61,"AI Agent có công cụ, phê duyệt và hủy",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0005;QA46-0029,None
+PRM-24,PROMPT_V4 (F),SCENARIO-37,"Mô phỏng giá, lượng bán và phương án",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-25,PROMPT_V4 (F),DECISION-50,Quyết định có duyệt và theo dõi kết quả,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0015;QA46-0016,None
+PRM-26,PROMPT_V4 (G),STOCK-28,"Sổ kho, kiểm kê và chuyển kho",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0001;QA46-0004;QA46-0023,None
+PRM-27,PROMPT_V4 (G),PURCHASE-29,"Nhà cung cấp, mua và nhận hàng",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-28,PROMPT_V4 (G),SALES-30,Đơn bán mới và xuất kho,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-29,PROMPT_V4 (G),FINANCE-31,"Trả hàng, giá vốn và lợi nhuận",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0001;QA46-0032,None
+PRM-30,PROMPT_V4 (G),REPLENISH-34,Đề xuất bổ sung và phân bổ hàng,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0016;QA46-0023;QA46-0024;QA46-0026,None
+PRM-31,PROMPT_V4 (H),CUSTOMER-38,"Khách hàng, RFM và cohort",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0017;QA46-0020,None
+PRM-32,PROMPT_V4 (H),MARKETING-62,"Khuyến mãi, chiến dịch và phân tích",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0017;QA46-0020;QA46-0026,None
+PRM-33,PROMPT_V4 (H),RECOMMEND-63,Mua kèm và gợi ý sản phẩm,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,None
+PRM-34,PROMPT_V4 (H),CAUSAL-64,Thử nghiệm và đánh giá tác động,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0017;QA46-0026,None
+PRM-35,PROMPT_V4 (H),FORECAST-65,Dự báo đa cấp và phương pháp nâng cao,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0006;QA46-0030,None
+PRM-36,PROMPT_V4 (H),SIMULATION-66,"Monte Carlo, ngân sách và tối ưu phương án",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0016;QA46-0018,None
+PRM-37,PROMPT_V4 (I),AUDIT-67,"Audit tập trung, riêng tư và khôi phục",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0026;QA46-0028;QA46-0036,None
+PRM-38,PROMPT_V4 (I),OPS-39,"CI/CD, đóng gói và vận hành có đo lường",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0023;QA46-0026,None
+PRM-39,PROMPT_V4 (I),IDENTITY-68,"Hồ sơ, khôi phục tài khoản, SSO và MFA",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0007;QA46-0010;QA46-0031,External live provider unconfigured (fail-closed verified)
+PRM-40,PROMPT_V4 (I),TENANT-69,"Tổ chức, workspace và tenant isolation",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0005;QA46-0011;QA46-0012;QA46-0034,None
+PRM-41,PROMPT_V4 (I),SAAS-70,"Thuê bao, hạn mức và thương hiệu tổ chức",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0011,External live provider unconfigured (fail-closed verified)
+PRM-42,PROMPT_V4 (I),CONNECT-71,"Connector CSDL, POS/ERP và CDC",Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0003,External live provider unconfigured (fail-closed verified)
+PRM-43,PROMPT_V4 (I),LAKE-72,Lakehouse nâng cao và quản trị vòng đời,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_PASS_WITH_BOUNDARIES,,External live provider unconfigured (fail-closed verified)
+PRM-44,PROMPT_V4 (J),MOBILE-54,Ứng dụng Mobile dùng chung Backend,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0009,Native iOS/Android NOT_RUN_PHYSICAL_DEVICE + 5 API contract mismatches
+PRM-45,PROMPT_V4 (J),OVERVIEW-73,Dashboard điều hành đầy đủ và nghiệm thu tích hợp,Waves 1A-5B Antigravity Browser + V45 Chains,AUDITED_WITH_FINDINGS,QA46-0003;QA46-0008;QA46-0018;QA46-0019;QA46-0021,None
+DASH-D01,DASHBOARD_SPEC_V4,D01,Sidebar 4-group 28-route navigation,TC-W1B-06;TC-W5B-07,AUDITED_WITH_FINDINGS,QA46-0004;QA46-0019,"3 nav labels truncate; missing on /inventory, /alerts, /knowledge"
+DASH-D02,DASHBOARD_SPEC_V4,D02,"Sticky Header, Filter Strip & Context Pills",TC-W1B-02;TC-W1B-09,AUDITED_WITH_FINDINGS,QA46-0019;QA46-0034,Wraps to 2nd row at 1440px; tenant switch locks branch select
+DASH-D03,DASHBOARD_SPEC_V4,D03,"System Readiness, Freshness & Governance Strip",TC-W1B-03,AUDITED_PASS,,0 passive LLM calls verified
+DASH-D04,DASHBOARD_SPEC_V4,D04,6 Hero KPI Cards with Filter-Preserving Drilldown,TC-W1B-03,AUDITED_WITH_FINDINGS,QA46-0033,/sales?q=<category> drilldown returns 0 rows
+DASH-D05,DASHBOARD_SPEC_V4,D05,Forecast Error & Readiness KPI Strip,TC-W1B-03,AUDITED_PASS,,"Honest WAPE 14,31% (not accuracy)"
+DASH-D06,DASHBOARD_SPEC_V4,D06,Revenue/Orders/Units Trend Chart + Forecast,TC-W1B-04,AUDITED_PASS,,5-point hover verified against Gold #27
+DASH-D07,DASHBOARD_SPEC_V4,D07,Top Products Ranking & Share Table,TC-W1B-03,AUDITED_WITH_FINDINGS,QA46-0007,Desktop row click lacks keyboard tabIndex/Enter
+DASH-D08,DASHBOARD_SPEC_V4,D08,Category Share Donut & Cross-Filter,TC-W1B-05,AUDITED_WITH_FINDINGS,QA46-0008;QA46-0018,Center text overlaps hover tooltip; ignores locationId
+DASH-D09,DASHBOARD_SPEC_V4,D09,Branch & Channel Performance Card,TC-W1B-05,AUDITED_WITH_FINDINGS,QA46-0005;QA46-0008,Body text ignores channel chip filter; error banner uses missing token
+DASH-D10,DASHBOARD_SPEC_V4,D10,Decision Proposals & Replenishment Strip,TC-W1B-03;TC-W3-07,AUDITED_PASS,,Honest 0 proposals / abstained lines
+DASH-D11,DASHBOARD_SPEC_V4,D11,Data Quality & Lakehouse Summary Card,TC-W1B-03;TC-W5B-03,AUDITED_PASS,,"100,00% 4D score matches /data-quality"
+DASH-D12,DASHBOARD_SPEC_V4,D12,Forecast Summary Sparkline Card (7N/14N/30N),TC-W1B-05,AUDITED_WITH_FINDINGS,QA46-0003,14N and 30N switches abort (net::ERR_ABORTED)
+DASH-D13,DASHBOARD_SPEC_V4,D13,Anomaly & Alert Triage Summary Card,TC-W1B-03;TC-W4-02,AUDITED_WITH_FINDINGS,QA46-0008,49 live anomalies vs 0 in Snapshot Modal
+DASH-D14,DASHBOARD_SPEC_V4,D14,Inventory Stockout & In-Transit Summary Card,TC-W1B-03;TC-W3-03,AUDITED_WITH_FINDINGS,QA46-0008,4.039 live stock vs 0 available in Snapshot Modal
+DASH-D15,DASHBOARD_SPEC_V4,D15,Grounded AI Operational Summary Card,TC-W1B-03;TC-W4-06,AUDITED_PASS,,Zero passive paid AI calls on mount
+DASH-D16,DASHBOARD_SPEC_V4,D16,"Refresh Telemetry, Export & Saved Views",TC-W1B-07;TC-W1B-08,AUDITED_WITH_FINDINGS,QA46-0007;QA46-0008,Builder ignores Escape; Snapshot Modal data mismatch
+DASH-D17,DASHBOARD_SPEC_V4,D17,"Source Sync, Ops & Mobile Contract Parity Card",TC-W1B-03;TC-W5A-06,AUDITED_PASS,,Hidden for viewer; honest batch vs event status
+DASH-D18,DASHBOARD_SPEC_V4,D18,Customer RFM & Marketing Campaign Overview Cards,TC-W5A-01;TC-W5A-02,AUDITED_WITH_FINDINGS,QA46-0021,Asymmetric 2-col stretch creates 300-430px whitespace
+DASH-D19,DASHBOARD_SPEC_V4,D19,Product Recommendation Overview Card,TC-W5A-03,AUDITED_WITH_FINDINGS,QA46-0021,444 rules match /product-recommendations; stretch gap
+DASH-D20,DASHBOARD_SPEC_V4,D20,"KPI Targets, Simulation & Causal Impact Card",TC-W4-05;TC-W5A-04,AUDITED_WITH_FINDINGS,QA46-0003,Target editing on /analytics?tab=targets blocked by StrictMode skeleton
+FBL-F2-01,FEATURE_BACKLOG_V3 (2),F2-01,Đăng nhập/đăng xuất; đổi mật khẩu bắt buộc lần đầu,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-02,FEATURE_BACKLOG_V3 (2),F2-02,Tự đăng ký và quên mật khẩu,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-03,FEATURE_BACKLOG_V3 (2),F2-03,Hồ sơ cá nhân tự chỉnh sửa,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-04,FEATURE_BACKLOG_V3 (2),F2-04,"Quản trị user, kích hoạt/khóa, 4 vai trò",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-05,FEATURE_BACKLOG_V3 (2),F2-05,RBAC và ABAC,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-06,FEATURE_BACKLOG_V3 (2),F2-06,Phiên/thiết bị và lịch sử đăng nhập,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-07,FEATURE_BACKLOG_V3 (2),F2-07,Phân quyền cửa hàng/chi nhánh/row-level,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-08,FEATURE_BACKLOG_V3 (2),F2-08,SSO Google/Microsoft và MFA,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-09,FEATURE_BACKLOG_V3 (2),F2-09,Multi-tenancy và vòng đời cấp/thu hồi quyền,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F2-10,FEATURE_BACKLOG_V3 (2),F2-10,Audit append-only và phê duyệt cấp quyền,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F3-01,FEATURE_BACKLOG_V3 (3),F3-01,Hồ sơ doanh nghiệp/cửa hàng/chi nhánh,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F3-02,FEATURE_BACKLOG_V3 (3),F3-02,"Địa chỉ, trạng thái, timezone/currency/reporting calendar theo đơn vị",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F3-03,FEATURE_BACKLOG_V3 (3),F3-03,Phân cấp vùng/chi nhánh và quyền từng đơn vị,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F3-04,FEATURE_BACKLOG_V3 (3),F3-04,KPI theo đơn vị; so hiệu suất/benchmark khu vực,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F3-05,FEATURE_BACKLOG_V3 (3),F3-05,Lịch kinh doanh/ngày nghỉ,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F3-06,FEATURE_BACKLOG_V3 (3),F3-06,Tổng hợp xuyên tổ chức và phát hiện cửa hàng bất thường,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F4-01,FEATURE_BACKLOG_V3 (4),F4-01,Danh sách/tạo/sửa/ngừng bán sản phẩm,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F4-02,FEATURE_BACKLOG_V3 (4),F4-02,"Mã sản phẩm, danh mục phẳng, đơn vị, giá và tìm/lọc",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F4-03,FEATURE_BACKLOG_V3 (4),F4-03,Import/Export sản phẩm,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F4-04,FEATURE_BACKLOG_V3 (4),F4-04,Biến thể SKU và danh mục nhiều tầng,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F4-05,FEATURE_BACKLOG_V3 (4),F4-05,Lịch sử giá và giá theo kênh,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F4-06,FEATURE_BACKLOG_V3 (4),F4-06,"Vòng đời, ABC/XYZ và hàng kinh doanh kém",Waves 1A-5B + V45 Matrix,UI_BLOCKED_BY_STRICTMODE_API_VERIFIED,QA46-0003,/analytics UI stuck on skeleton under StrictMode
+FBL-F4-07,FEATURE_BACKLOG_V3 (4),F4-07,Hàng bán chậm và ưu tiên xem xét danh mục,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F4-08,FEATURE_BACKLOG_V3 (4),F4-08,Mức tiêu thụ sản phẩm bất thường,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-01,FEATURE_BACKLOG_V3 (5),F5-01,Danh sách/tìm đơn theo mã/sản phẩm/ngày; chi tiết,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-02,FEATURE_BACKLOG_V3 (5),F5-02,Lọc trạng thái giao dịch; hoàn tất/hủy/hoàn trả,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-03,FEATURE_BACKLOG_V3 (5),F5-03,Nhập giao dịch CSV/Excel,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-04,FEATURE_BACKLOG_V3 (5),F5-04,Thống kê sản lượng; chống trùng giao dịch,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-05,FEATURE_BACKLOG_V3 (5),F5-05,Đồng bộ đa nguồn và đối soát liên hệ thống,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-06,FEATURE_BACKLOG_V3 (5),F5-06,Doanh thu đa kênh và thay đổi theo kênh,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-07,FEATURE_BACKLOG_V3 (5),F5-07,Late-arriving data,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-08,FEATURE_BACKLOG_V3 (5),F5-08,Tỷ lệ hủy/hoàn trả và giao dịch giá trị bất thường,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-09,FEATURE_BACKLOG_V3 (5),F5-09,Near-real-time analytics và streaming,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F5-10,FEATURE_BACKLOG_V3 (5),F5-10,Dự báo số đơn và hành vi đáng ngờ,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F6-01,FEATURE_BACKLOG_V3 (6),F6-01,Tồn theo sản phẩm/địa điểm và báo cáo tồn,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F6-02,FEATURE_BACKLOG_V3 (6),F6-02,"Nhập/xuất, lịch sử và sổ kho giao dịch",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F6-03,FEATURE_BACKLOG_V3 (6),F6-03,Tồn tối thiểu/Reorder Point và cảnh báo thấp tồn,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F6-04,FEATURE_BACKLOG_V3 (6),F6-04,Ngày đủ bán và hàng bán chậm/tồn dư,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F6-05,FEATURE_BACKLOG_V3 (6),F6-05,Inventory turnover và stockout rate theo thời gian,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F6-06,FEATURE_BACKLOG_V3 (6),F6-06,Nhà cung cấp/lead time/Safety Stock,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F6-07,FEATURE_BACKLOG_V3 (6),F6-07,"SKU demand forecast, stockout risk và smart replenishment",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F6-08,FEATURE_BACKLOG_V3 (6),F6-08,"Tối ưu đa địa điểm, mô phỏng tồn, rủi ro giao hàng và chi phí",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F7-01,FEATURE_BACKLOG_V3 (7),F7-01,Danh sách/hồ sơ khách hàng và lịch sử mua,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F7-02,FEATURE_BACKLOG_V3 (7),F7-02,Tổng chi tiêu/tần suất/mua lại và RFM,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F7-03,FEATURE_BACKLOG_V3 (7),F7-03,CLV/Churn/repurchase probability,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F7-04,FEATURE_BACKLOG_V3 (7),F7-04,K-Means/cohort và customer journey,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F7-05,FEATURE_BACKLOG_V3 (7),F7-05,Market basket/Apriori và association rules,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F7-06,FEATURE_BACKLOG_V3 (7),F7-06,Next best offer và cá nhân hóa,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-01,FEATURE_BACKLOG_V3 (8),F8-01,Upload CSV/Excel,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-02,FEATURE_BACKLOG_V3 (8),F8-02,Preview/validate type/lỗi/lịch sử import và chống trùng batch,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-03,FEATURE_BACKLOG_V3 (8),F8-03,Nhận diện cột và mapping,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-04,FEATURE_BACKLOG_V3 (8),F8-04,Tải kết quả kiểm tra/bản ghi lỗi,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-05,FEATURE_BACKLOG_V3 (8),F8-05,Đồng bộ PostgreSQL/MySQL/SQL Server/REST/POS/ERP,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-06,FEATURE_BACKLOG_V3 (8),F8-06,Import nhiều file cùng lúc và lịch đồng bộ,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-07,FEATURE_BACKLOG_V3 (8),F8-07,Incremental/CDC/streaming/event-driven ingestion,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-08,FEATURE_BACKLOG_V3 (8),F8-08,Retry/checkpoint/recovery xác định và pipeline status,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-09,FEATURE_BACKLOG_V3 (8),F8-09,"Độ trễ nguồn, schema drift/evolution và source discovery",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F8-10,FEATURE_BACKLOG_V3 (8),F8-10,Smart mapping AI và độ tin cậy nguồn,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F9-01,FEATURE_BACKLOG_V3 (9),F9-01,"Bronze/Silver/Gold, Parquet và DuckDB",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F9-02,FEATURE_BACKLOG_V3 (9),F9-02,"Metadata batch, quality và lineage",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F9-03,FEATURE_BACKLOG_V3 (9),F9-03,Snapshot/Data versioning,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F9-04,FEATURE_BACKLOG_V3 (9),F9-04,Incremental ETL và partitioning/compaction,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F9-05,FEATURE_BACKLOG_V3 (9),F9-05,Time travel query và rollback dữ liệu,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F9-06,FEATURE_BACKLOG_V3 (9),F9-06,Schema evolution và metadata catalog/đa nguồn phân tích,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F9-07,FEATURE_BACKLOG_V3 (9),F9-07,Iceberg và retention policies,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-01,FEATURE_BACKLOG_V3 (10),F10-01,Missing/duplicate/type/date/quantity/price validation,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-02,FEATURE_BACKLOG_V3 (10),F10-02,Quarantine/rejected records và Data Quality Dashboard,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-03,FEATURE_BACKLOG_V3 (10),F10-03,Data lineage và schema/business-rule validation,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-04,FEATURE_BACKLOG_V3 (10),F10-04,Quality score và data profiling,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-05,FEATURE_BACKLOG_V3 (10),F10-05,Freshness monitoring và quality SLA,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-06,FEATURE_BACKLOG_V3 (10),F10-06,"Data contracts, schema drift và impact analysis",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-07,FEATURE_BACKLOG_V3 (10),F10-07,Data observability và root-cause pipeline,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-08,FEATURE_BACKLOG_V3 (10),F10-08,"AI Quality Assistant, sửa có duyệt và semantic catalog",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F10-09,FEATURE_BACKLOG_V3 (10),F10-09,Đo chất lượng dữ liệu ảnh hưởng sai số forecast,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F11-01,FEATURE_BACKLOG_V3 (11),F11-01,"Công thức KPI, đơn vị/tiền tệ và metric dùng chung",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F11-02,FEATURE_BACKLOG_V3 (11),F11-02,"Version KPI, owner và ngày hiệu lực",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F11-03,FEATURE_BACKLOG_V3 (11),F11-03,Calendar/kỳ báo cáo và metric lineage,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F11-04,FEATURE_BACKLOG_V3 (11),F11-04,Kiểm nhất quán Dashboard/Reports/AI,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F11-05,FEATURE_BACKLOG_V3 (11),F11-05,Quyền theo metric và API truy vấn semantic,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F11-06,FEATURE_BACKLOG_V3 (11),F11-06,NL-to-metric và AI giải thích/kiểm đúng định nghĩa,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F12-01,FEATURE_BACKLOG_V3 (12),F12-01,"Doanh thu/số đơn/sản lượng, xu hướng và Top sản phẩm",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F12-02,FEATURE_BACKLOG_V3 (12),F12-02,"Ngày/tháng/năm, date/category filters và compare kỳ trước",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F12-03,FEATURE_BACKLOG_V3 (12),F12-03,CSV/Excel và trạng thái Loading/Empty/Error,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F12-04,FEATURE_BACKLOG_V3 (12),F12-04,Dashboard Builder kéo thả/widget/layout lưu,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F12-05,FEATURE_BACKLOG_V3 (12),F12-05,Saved filters/role dashboard/sharing/snapshots,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F12-06,FEATURE_BACKLOG_V3 (12),F12-06,Drill-down và cross-filtering,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F12-07,FEATURE_BACKLOG_V3 (12),F12-07,Dashboard cửa hàng/sản phẩm/chiến dịch,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F12-08,FEATURE_BACKLOG_V3 (12),F12-08,KPI alerts trên dashboard và real-time,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F13-01,FEATURE_BACKLOG_V3 (13),F13-01,Descriptive/trend/contribution analytics,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F13-02,FEATURE_BACKLOG_V3 (13),F13-02,Diagnostic/comparative/Pareto/benchmark,Waves 1A-5B + V45 Matrix,UI_BLOCKED_BY_STRICTMODE_API_VERIFIED,QA46-0003,/analytics UI stuck on skeleton under StrictMode
+FBL-F13-03,FEATURE_BACKLOG_V3 (13),F13-03,Cohort và basket analysis,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F13-04,FEATURE_BACKLOG_V3 (13),F13-04,Seasonality và decomposition,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F13-05,FEATURE_BACKLOG_V3 (13),F13-05,Price-Volume và revenue waterfall,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F14-01,FEATURE_BACKLOG_V3 (14),F14-01,Báo cáo doanh thu ngày và sản phẩm,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F14-02,FEATURE_BACKLOG_V3 (14),F14-02,"Báo cáo tuần/tháng, cửa hàng, DQ và AI chuyên biệt",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F14-03,FEATURE_BACKLOG_V3 (14),F14-03,PDF/Excel export,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F14-04,FEATURE_BACKLOG_V3 (14),F14-04,Bộ lọc và tóm tắt Gemini theo yêu cầu,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F14-05,FEATURE_BACKLOG_V3 (14),F14-05,Lưu template/lịch sử/version và schedule,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F14-06,FEATURE_BACKLOG_V3 (14),F14-06,Email delivery và báo cáo so sánh tự động,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F14-07,FEATURE_BACKLOG_V3 (14),F14-07,Báo cáo tương tác bằng câu hỏi/AI insight discovery,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F15-01,FEATURE_BACKLOG_V3 (15),F15-01,Campaign/coupon/khuyến mãi và before-after sales,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F15-02,FEATURE_BACKLOG_V3 (15),F15-02,Hiệu quả chiến dịch/phân khúc/cross-sell/mua lại,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F15-03,FEATURE_BACKLOG_V3 (15),F15-03,"Campaign forecast, elasticity và uplift",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F15-04,FEATURE_BACKLOG_V3 (15),F15-04,CLV/Next Best Offer/personalized promotion,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F15-05,FEATURE_BACKLOG_V3 (15),F15-05,Budget optimization và cannibalization,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F16-01,FEATURE_BACKLOG_V3 (16),F16-01,Revenue decline và hàng bán chậm/low stock,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F16-02,FEATURE_BACKLOG_V3 (16),F16-02,Đơn/sản phẩm tăng đột biến hoặc theo mùa vụ,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F16-03,FEATURE_BACKLOG_V3 (16),F16-03,DQ/pipeline lỗi và model degradation alert,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F16-04,FEATURE_BACKLOG_V3 (16),F16-04,Cấu hình threshold/severity/dedupe,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F16-05,FEATURE_BACKLOG_V3 (16),F16-05,Lịch sử/phân công/xử lý/notification Web-email-mobile,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F16-06,FEATURE_BACKLOG_V3 (16),F16-06,AI giải thích căn cứ cảnh báo,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-01,FEATURE_BACKLOG_V3 (17),F17-01,Dự báo tổng doanh thu H=7 và multi-step,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-02,FEATURE_BACKLOG_V3 (17),F17-02,H=14/30 và ngày/tuần/tháng,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-03,FEATURE_BACKLOG_V3 (17),F17-03,Naive/Seasonal Naive/Moving Average/Ridge/HGB,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-04,FEATURE_BACKLOG_V3 (17),F17-04,Thực tế-vs-dự báo; sai số từng horizon,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-05,FEATURE_BACKLOG_V3 (17),F17-05,Rolling-origin backtest và time-series CV,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-06,FEATURE_BACKLOG_V3 (17),F17-06,Lưu run/version/history và model registry,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-07,FEATURE_BACKLOG_V3 (17),F17-07,Dự báo theo product/category/store,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-08,FEATURE_BACKLOG_V3 (17),F17-08,Feature engineering/covariates tự động có kiểm soát,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-09,FEATURE_BACKLOG_V3 (17),F17-09,Drift/bias/performance monitoring và lịch retrain,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-10,FEATURE_BACKLOG_V3 (17),F17-10,Prediction intervals/probabilistic/quantile,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-11,FEATURE_BACKLOG_V3 (17),F17-11,Hierarchical reconciliation/ensembles/intermittent/cold-start,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-12,FEATURE_BACKLOG_V3 (17),F17-12,SHAP/explainability/segment accuracy/demand sensing,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F17-13,FEATURE_BACKLOG_V3 (17),F17-13,Champion/Challenger và tác động sai số lên quyết định,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F18-01,FEATURE_BACKLOG_V3 (18),F18-01,Robust/seasonal revenue-order-product anomaly,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F18-02,FEATURE_BACKLOG_V3 (18),F18-02,Change points/multivariate/contextual anomaly,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F18-03,FEATURE_BACKLOG_V3 (18),F18-03,Data error/outlier detection,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F18-04,FEATURE_BACKLOG_V3 (18),F18-04,Severity/impact/grouping và root-cause suggestions,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F18-05,FEATURE_BACKLOG_V3 (18),F18-05,Feedback đúng/sai và đánh giá false positives,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F19-01,FEATURE_BACKLOG_V3 (19),F19-01,"Gợi ý từ dữ liệu, evidence và thứ tự ưu tiên",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F19-02,FEATURE_BACKLOG_V3 (19),F19-02,Uncertainty/risk-aware decision explanations,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F19-03,FEATURE_BACKLOG_V3 (19),F19-03,Human approval/history/feedback/audit trail,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F19-04,FEATURE_BACKLOG_V3 (19),F19-04,"Impact estimation, comparison và effectiveness",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F19-05,FEATURE_BACKLOG_V3 (19),F19-05,Business constraints và optimization/ranking theo tác động,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F19-06,FEATURE_BACKLOG_V3 (19),F19-06,Closed-loop quyết định và kết quả sau thực hiện,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F20-01,FEATURE_BACKLOG_V3 (20),F20-01,What-if giá/lượng/doanh thu/khuyến mãi/tồn kho,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F20-02,FEATURE_BACKLOG_V3 (20),F20-02,Best/worst case và sensitivity analysis,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F20-03,FEATURE_BACKLOG_V3 (20),F20-03,Monte Carlo và risk-adjusted outcomes,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F20-04,FEATURE_BACKLOG_V3 (20),F20-04,Budget/inventory/multi-objective optimization,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F20-05,FEATURE_BACKLOG_V3 (20),F20-05,Lưu/chia sẻ/so phương án và AI giải thích,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-01,FEATURE_BACKLOG_V3 (21),F21-01,"Trợ lý tiếng Việt, hỏi KPI/tóm tắt dữ liệu-báo cáo",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-02,FEATURE_BACKLOG_V3 (21),F21-02,Giải thích chart/forecast và nhiều KPI,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-03,FEATURE_BACKLOG_V3 (21),F21-03,Hỏi đáp từ Gold và insufficient-data guard,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-04,FEATURE_BACKLOG_V3 (21),F21-04,Hội thoại lịch sử/follow-up/context memory,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-05,FEATURE_BACKLOG_V3 (21),F21-05,NL-to-analytics/function calling/query planner,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-06,FEATURE_BACKLOG_V3 (21),F21-06,Structured output và dẫn nguồn trong câu trả lời,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-07,FEATURE_BACKLOG_V3 (21),F21-07,Tạo report/chart từ câu hỏi và so kỳ tự nhiên,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-08,FEATURE_BACKLOG_V3 (21),F21-08,Answer verification/groundedness/self-checking,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F21-09,FEATURE_BACKLOG_V3 (21),F21-09,Multi-step narrative/action approval và feedback,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F22-01,FEATURE_BACKLOG_V3 (22),F22-01,RAG tài liệu/báo cáo; vector/semantic/hybrid search,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F22-02,FEATURE_BACKLOG_V3 (22),F22-02,Citation/ACL/retrieval relevance/answer evaluation,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F22-03,FEATURE_BACKLOG_V3 (22),F22-03,Analytics/Forecast/DQ/Recommendation/Report/Monitoring Agents,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F22-04,FEATURE_BACKLOG_V3 (22),F22-04,Planning/tool selection/multi-step/handoff/workflows,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F22-05,FEATURE_BACKLOG_V3 (22),F22-05,"Tool permission, approval, audit, cancel/timeout/budget",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F23-01,FEATURE_BACKLOG_V3 (23),F23-01,Frequently bought together/cross-sell/up-sell/association rules,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F23-02,FEATURE_BACKLOG_V3 (23),F23-02,Collaborative/content-based/hybrid ranking,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F23-03,FEATURE_BACKLOG_V3 (23),F23-03,Next product/personalized ranking/customer segments,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F23-04,FEATURE_BACKLOG_V3 (23),F23-04,Feedback/diversity/cold-start/evaluation/explanation,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F24-01,FEATURE_BACKLOG_V3 (24),F24-01,A/B experiment design/assignment/exposure dashboard,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F24-02,FEATURE_BACKLOG_V3 (24),F24-02,Significance/CI/impact/DiD/propensity methods,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F24-03,FEATURE_BACKLOG_V3 (24),F24-03,Promotion uplift/price/heterogeneous treatment effects,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F24-04,FEATURE_BACKLOG_V3 (24),F24-04,Policy/decision impact evaluation,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F25-01,FEATURE_BACKLOG_V3 (25),F25-01,"REST /api/v1, OpenAPI, schemas và validation",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F25-02,FEATURE_BACKLOG_V3 (25),F25-02,Errors/pagination/filtering,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F25-03,FEATURE_BACKLOG_V3 (25),F25-03,Rate limiting,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F25-04,FEATURE_BACKLOG_V3 (25),F25-04,Idempotency/retry/background jobs/import-export API,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F25-05,FEATURE_BACKLOG_V3 (25),F25-05,API integration keys/webhooks/signing/audit,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F25-06,FEATURE_BACKLOG_V3 (25),F25-06,Caching/compatibility contracts,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F25-07,FEATURE_BACKLOG_V3 (25),F25-07,Event-driven/connector SDK/marketplace/gateway/tracing,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F26-01,FEATURE_BACKLOG_V3 (26),F26-01,Password/session/RBAC/validation/CORS,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F26-02,FEATURE_BACKLOG_V3 (26),F26-02,MFA/ABAC/SSO/RLS/data-scope access reviews,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F26-03,FEATURE_BACKLOG_V3 (26),F26-03,Secrets/transport/at-rest encryption/privacy,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F26-04,FEATURE_BACKLOG_V3 (26),F26-04,Login/change/query/approval audit,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F26-05,FEATURE_BACKLOG_V3 (26),F26-05,AI prompt-injection defense và tool authorization,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F26-06,FEATURE_BACKLOG_V3 (26),F26-06,Backup/restore/retention/incident response,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F27-01,FEATURE_BACKLOG_V3 (27),F27-01,"Run/dataset/model versions, reproducible train và lineage",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F27-02,FEATURE_BACKLOG_V3 (27),F27-02,Experiment tracker/registry/deployment status/rollback,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F27-03,FEATURE_BACKLOG_V3 (27),F27-03,Automated eval và champion/challenger,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F27-04,FEATURE_BACKLOG_V3 (27),F27-04,"Model/data drift, live performance và retraining schedule",Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F27-05,FEATURE_BACKLOG_V3 (27),F27-05,Prompt version/template/config,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F27-06,FEATURE_BACKLOG_V3 (27),F27-06,Token usage/cost/usage analytics và request tracing,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F27-07,FEATURE_BACKLOG_V3 (27),F27-07,LLM eval/hallucination/groundedness/feedback,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F27-08,FEATURE_BACKLOG_V3 (27),F27-08,Output schema/cache/fallback,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F28-01,FEATURE_BACKLOG_V3 (28),F28-01,Unit/integration/lint/typecheck/build/migrations,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F28-02,FEATURE_BACKLOG_V3 (28),F28-02,Browser E2E và coverage/performance reports,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F28-03,FEATURE_BACKLOG_V3 (28),F28-03,CI/CD và Docker deployment,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F28-04,FEATURE_BACKLOG_V3 (28),F28-04,Health/environment management/reproducible release,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F28-05,FEATURE_BACKLOG_V3 (28),F28-05,Structured logs/error tracking/latency/infrastructure tracing,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F28-06,FEATURE_BACKLOG_V3 (28),F28-06,Scheduled jobs/pipeline/queue monitoring,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F28-07,FEATURE_BACKLOG_V3 (28),F28-07,Backups/restore/DR và deployment rollback,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F28-08,FEATURE_BACKLOG_V3 (28),F28-08,Security/dependency vulnerability/load testing,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F29-01,FEATURE_BACKLOG_V3 (29),F29-01,Tenant/org/workspace isolation và configuration,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F29-02,FEATURE_BACKLOG_V3 (29),F29-02,Subscription/billing/usage pricing/quota,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F29-03,FEATURE_BACKLOG_V3 (29),F29-03,Custom domain/white-label/enterprise SSO,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F29-04,FEATURE_BACKLOG_V3 (29),F29-04,Service levels/export portability/retention/org audit,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F29-05,FEATURE_BACKLOG_V3 (29),F29-05,Multi-region deployment và feature flags theo tenant,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F30-01,FEATURE_BACKLOG_V3 (30),F30-01,Native mobile auth/dashboard/reports/forecast/assistant,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F30-02,FEATURE_BACKLOG_V3 (30),F30-02,Push/deep links/decision workflows,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F30-03,FEATURE_BACKLOG_V3 (30),F30-03,Biometric/device management/offline cache,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F30-04,FEATURE_BACKLOG_V3 (30),F30-04,Dùng chung FastAPI contract,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F31-01,FEATURE_BACKLOG_V3 (31),F31-01,Dataset management/provenance/dictionary,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F31-02,FEATURE_BACKLOG_V3 (31),F31-02,Experiment history/metrics/baseline/backtest/reproducibility,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F31-03,FEATURE_BACKLOG_V3 (31),F31-03,Leakage checks/error analysis/model limitations,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F31-04,FEATURE_BACKLOG_V3 (31),F31-04,AI explanation và decision effectiveness evaluation,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F31-05,FEATURE_BACKLOG_V3 (31),F31-05,Performance benchmark/test coverage/audit trail,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable
+FBL-F31-06,FEATURE_BACKLOG_V3 (31),F31-06,Tables/charts/architecture/ADRs/defense walkthrough,Waves 1A-5B + V45 Matrix,AUDITED_IN_WAVES_1_TO_5,,DEMO_SYNTHETIC_DATA; external live providers unconfigured where applicable

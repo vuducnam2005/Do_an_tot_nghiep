@@ -1,0 +1,260 @@
+// Run against isolated AUTH-16 harness on http://127.0.0.1:13016 (API :18016, isolated auth_test_* schema).
+// Uses disposable test credentials ONLY against the ephemeral isolated test schema (never retail_decision_ai or real admin).
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:13016";
+
+  const E2E_USER = "auth16_e2e_admin";
+  const E2E_PASS = "Auth16E2e#Isolated2026!";
+  const EVIDENCE_DIR = "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/auth_16";
+
+  const results = [];
+  const unexpectedConsoleErrors = [];
+  const pageErrors = [];
+  const serverErrors = [];
+  let allowExpectedAuthRejectConsole = false;
+
+  const attachListeners = p => {
+    p.on("console", msg => {
+      if (msg.type() === "error") {
+        const text = msg.text();
+        if (allowExpectedAuthRejectConsole && /status of 40[139]/i.test(text)) {
+          return;
+        }
+        unexpectedConsoleErrors.push(text);
+      }
+    });
+    p.on("pageerror", err => pageErrors.push(err.message));
+    p.on("response", res => {
+      if (res.status() >= 500) {
+        serverErrors.push(`${res.status()} ${res.url()}`);
+      }
+    });
+  };
+  attachListeners(page);
+
+  const BANNED_UI_RE =
+    /\bBackend\b|FastAPI|PostgreSQL|Argon2|\bendpoint\b|\bschema\b|\bJSON\b|\btoken\b|password_hash|\bAPI\b|\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b|AUTH-16/i;
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  const assertCleanBodyAndViewport = async (targetPage, label) => {
+    const info = await targetPage.evaluate(() => ({
+      text: document.body.innerText,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    const match = info.text.match(BANNED_UI_RE);
+    check(
+      !match,
+      `Clean Vietnamese UI without banned term${match ? ` (${match[0]})` : ""} on ${label}`,
+    );
+    check(
+      info.scrollWidth <= info.innerWidth,
+      `No horizontal overflow (${info.scrollWidth} <= ${info.innerWidth}) on ${label}`,
+    );
+  };
+
+  // 1. Admin logs in -> opens /settings at 1440x900
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${webBase}/login?next=%2Fsettings`, { waitUntil: "networkidle" });
+  await page.getByLabel("Tên đăng nhập").fill(E2E_USER);
+  await page.getByLabel("Mật khẩu").fill(E2E_PASS);
+  const adminLoginRes = page.waitForResponse(
+    r => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  check((await adminLoginRes).status() === 200, "Admin login succeeds");
+  await page.waitForURL("**/settings");
+  await page.getByText("Thông tin tài khoản").waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/settings account tab 1440x900");
+
+  // 2. Sessions tab -> shows active session + "Phiên hiện tại"
+  await page.getByRole("tab", { name: "Phiên đăng nhập" }).click();
+  await page.getByText("Phiên hiện tại").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/settings sessions tab 1440x900");
+
+  // 3. Users tab -> test last-admin lock protection -> create member viewer_e2e
+  await page.getByRole("tab", { name: "Quản lý thành viên" }).click();
+  await page.getByRole("table").getByText(`@${E2E_USER}`).waitFor({ timeout: 10000 });
+
+  allowExpectedAuthRejectConsole = true;
+  const lockLastRes = page.waitForResponse(
+    r => /\/api\/v1\/auth\/users\/\d+$/.test(r.url()) && r.request().method() === "PATCH",
+  );
+  await page.getByRole("table").getByRole("button", { name: "Khóa", exact: true }).first().click();
+  await lockLastRes;
+  await page.waitForTimeout(100);
+  await page
+    .getByText("Không thể khóa hoặc hạ quyền quản trị viên hoạt động cuối cùng.")
+    .waitFor({ timeout: 10000 });
+  allowExpectedAuthRejectConsole = false;
+  results.push("Last-admin lock protection enforced with clear Vietnamese message");
+
+  await page.getByRole("button", { name: "Tạo thành viên mới" }).click();
+  await page.locator("#create-user-username").fill("viewer_e2e");
+  await page.locator("#create-user-display").fill("Nhân viên xem báo cáo");
+  await page.locator("#create-user-role").selectOption("viewer");
+  await page.getByRole("button", { name: "Tạo ngẫu nhiên" }).click();
+  const tempPassword = await page.locator("#create-user-password").inputValue();
+  check(tempPassword.length >= 12, "Random temporary password generated >= 12 chars");
+
+  const createResPromise = page.waitForResponse(
+    r => r.url().endsWith("/api/v1/auth/users") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Xác nhận tạo tài khoản" }).click();
+  check((await createResPromise).status() === 201, "Admin creates viewer_e2e member");
+  await page.getByText("Đã tạo tài khoản @viewer_e2e").first().waitFor({ timeout: 10000 });
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/01_settings_user_created_once_1440.png`,
+    fullPage: true,
+  });
+
+  // Dismiss one-time temp password banner so table is clean
+  await page.getByRole("button", { name: "Đóng thông báo mật khẩu tạm" }).click();
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/02_settings_admin_users_1440.png`,
+    fullPage: true,
+  });
+
+  // 4. Separate member browser context: login with temp password -> change password -> check restricted UI & 403 API
+  const memberContext = await page.context().browser().newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const memberPage = await memberContext.newPage();
+  attachListeners(memberPage);
+
+  try {
+    await memberPage.goto(`${webBase}/login`, { waitUntil: "networkidle" });
+    await memberPage.getByLabel("Tên đăng nhập").fill("viewer_e2e");
+    await memberPage.getByLabel("Mật khẩu").fill(tempPassword);
+    await memberPage.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    await memberPage.waitForURL("**/change-password", { timeout: 10000 });
+    results.push("New member forced to /change-password on first login");
+
+    const memberNewPass = "ViewerMember#2026!";
+    await memberPage.locator("#current-password").fill(tempPassword);
+    await memberPage.locator("#new-password").fill(memberNewPass);
+    await memberPage.locator("#confirm-password").fill(memberNewPass);
+    await memberPage.getByRole("button", { name: /Cập nhật mật khẩu|Đổi mật khẩu/i }).click();
+    await memberPage.waitForURL("**/dashboard", { timeout: 15000 });
+    await memberPage.getByText("Tổng quan kinh doanh").waitFor({ timeout: 10000 });
+
+    // Check sidebar hides restricted items for viewer
+    const navText = await memberPage.locator("aside").first().innerText();
+    check(
+      navText.includes("Tổng quan") &&
+        navText.includes("Cài đặt") &&
+        navText.includes("Người xem báo cáo") &&
+        !navText.includes("Dữ liệu bán hàng") &&
+        !navText.includes("Trợ lý phân tích") &&
+        !navText.includes("Chất lượng dữ liệu"),
+      "Viewer sidebar hides unauthorized modules and shows role label",
+    );
+
+    // Open /settings as viewer -> Quản lý thành viên tab must NOT exist
+    await memberPage.goto(`${webBase}/settings`, { waitUntil: "networkidle" });
+    await memberPage.getByText("Thông tin tài khoản").waitFor({ timeout: 10000 });
+    check(
+      (await memberPage.getByRole("tab", { name: "Quản lý thành viên" }).count()) === 0,
+      "Viewer does not see Quản lý thành viên tab on /settings",
+    );
+    await assertCleanBodyAndViewport(memberPage, "/settings viewer 1440x900");
+    await memberPage.screenshot({
+      path: `${EVIDENCE_DIR}/03_settings_viewer_restricted_1440.png`,
+      fullPage: true,
+    });
+
+    // Backend RBAC enforcement checks directly via BFF
+    allowExpectedAuthRejectConsole = true;
+    const forbiddenStatuses = await memberPage.evaluate(async () => {
+      const checks = await Promise.all([
+        fetch("/api/v1/auth/users", { credentials: "same-origin" }),
+        fetch("/api/v1/sales/orders", { credentials: "same-origin" }),
+        fetch("/api/v1/ai/status", { credentials: "same-origin" }),
+        fetch("/api/v1/lakehouse/status", { credentials: "same-origin" }),
+      ]);
+      return checks.map(r => r.status);
+    });
+    allowExpectedAuthRejectConsole = false;
+    check(
+      forbiddenStatuses.every(s => s === 403),
+      `Backend blocks viewer with 403 on unauthorized endpoints (${forbiddenStatuses.join(",")})`,
+    );
+
+    // 5. Admin locks viewer_e2e -> member active session immediately revoked (401 -> /login)
+    await page.getByRole("button", { name: "Làm mới" }).click();
+    const viewerRow = page.getByRole("table").locator("tr", { hasText: "@viewer_e2e" });
+    await viewerRow.waitFor({ timeout: 10000 });
+    await viewerRow.getByRole("button", { name: "Khóa", exact: true }).click();
+    await page
+      .getByText("Đã khóa tài khoản @viewer_e2e và thu hồi toàn bộ phiên đang hoạt động.")
+      .waitFor({ timeout: 10000 });
+    await page.screenshot({
+      path: `${EVIDENCE_DIR}/04_settings_member_locked_1440.png`,
+      fullPage: true,
+    });
+
+    allowExpectedAuthRejectConsole = true;
+    await memberPage.goto(`${webBase}/settings`, { waitUntil: "networkidle" });
+    await memberPage.waitForURL("**/login**", { timeout: 10000 });
+    results.push("Locked member session immediately revoked and redirected to /login");
+
+    // Attempt login as locked user -> rejected
+    await memberPage.getByLabel("Tên đăng nhập").fill("viewer_e2e");
+    await memberPage.getByLabel("Mật khẩu").fill(memberNewPass);
+    const lockedLoginPromise = memberPage.waitForResponse(
+      r => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST",
+    );
+    await memberPage.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    check((await lockedLoginPromise).status() === 401, "Locked member login rejected with 401");
+    await memberPage.waitForTimeout(100);
+    allowExpectedAuthRejectConsole = false;
+  } finally {
+    await memberContext.close();
+  }
+
+  // 6. Multi-viewport responsive check as Admin on /settings (768x1024 and 375x812)
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.getByRole("tab", { name: "Quản lý thành viên" }).click();
+  await assertCleanBodyAndViewport(page, "/settings tablet 768x1024");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/05_settings_tablet_768.png`,
+    fullPage: true,
+  });
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await assertCleanBodyAndViewport(page, "/settings users mobile 375x812");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/06_settings_mobile_users_375.png`,
+    fullPage: true,
+  });
+
+  await page.getByRole("tab", { name: "Phiên đăng nhập" }).click();
+  await page.getByText("Phiên hiện tại").waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/settings sessions mobile 375x812");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/07_settings_mobile_sessions_375.png`,
+    fullPage: true,
+  });
+
+  return {
+    passed:
+      unexpectedConsoleErrors.length === 0 &&
+      pageErrors.length === 0 &&
+      serverErrors.length === 0,
+    checks_passed_count: results.length,
+    checks: results,
+    unexpectedConsoleErrors,
+    pageErrors,
+    serverErrors,
+  };
+}

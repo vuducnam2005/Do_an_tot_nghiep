@@ -1,0 +1,149 @@
+{
+  "status": "PASSED",
+  "total_checks": 24,
+  "passed_checks": 24,
+  "passive_paid_ai_calls": 0,
+  "http_5xx_count": 0,
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "screenshots": [
+    "01-marketing-simulator-1440.png",
+    "02-campaign-detail-drawer-1440.png",
+    "03-marketing-effectiveness-charts-1440.png",
+    "04-marketing-price-facts-1440.png",
+    "05-dashboard-marketing-card-1440.png",
+    "06-marketing-1920.png",
+    "07-marketing-1280.png",
+    "08-marketing-768.png",
+    "09-marketing-375.png",
+    "10-marketing-1280-zoom200.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_initial_empty_marketing_card_zero_ai",
+      "passed": true,
+      "detail": "MarketingOverviewCard rendered empty state cleanly with 0 passive AI calls"
+    },
+    {
+      "name": "ui_create_campaign_km_douong_15",
+      "passed": true,
+      "detail": "Created KM-DOUONG-15 via /marketing Vietnamese UI form"
+    },
+    {
+      "name": "create_km_giovang_30k",
+      "passed": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "create_km_san_500k",
+      "passed": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "create_km_rieng_q7",
+      "passed": true,
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "import_research_attributions",
+      "passed": true,
+      "detail": "Imported 73 attributions"
+    },
+    {
+      "name": "simulator_non_negative_floor_zero_vnd",
+      "passed": true,
+      "detail": "Net subtotal with 500k coupon on 220k cart = \"0 ₫\""
+    },
+    {
+      "name": "sales_prefills_campaign_code_from_deep_link",
+      "passed": true,
+      "detail": "Prefilled campaign_code = \"UONG15\""
+    },
+    {
+      "name": "pos_draft_created",
+      "passed": true,
+      "detail": "sale_id=opso_00e68f62266970866fd6"
+    },
+    {
+      "name": "pos_confirmed_with_campaign_redemption",
+      "passed": true,
+      "detail": "Confirmed net=374000 (4 * 110,000 * 0.85)"
+    },
+    {
+      "name": "customer_return_deducted_cleanly",
+      "passed": true,
+      "detail": "return_code=THB-20261126-CA491E"
+    },
+    {
+      "name": "confirmed_sale_snapshot_immutable_after_campaign_edit",
+      "passed": true,
+      "detail": "Confirmed sale remained net=374000, disc=66000"
+    },
+    {
+      "name": "dashboard_marketing_overview_card_populated_zero_ai",
+      "passed": true,
+      "detail": "Active campaigns=\"4 / 4\", passive AI calls=0"
+    },
+    {
+      "name": "responsive_zero_overflow_1920x1080",
+      "passed": true,
+      "detail": "Horizontal overflow at 1920x1080 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1440x900",
+      "passed": true,
+      "detail": "Horizontal overflow at 1440x900 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1280x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_768x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 768x1024 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_720x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 720x1024 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_375x812",
+      "passed": true,
+      "detail": "Horizontal overflow at 375x812 = 0px"
+    },
+    {
+      "name": "responsive_zoom_200_pct",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 zoom 200% = 0px"
+    },
+    {
+      "name": "org45_branch_isolation_mgr_q1",
+      "passed": true,
+      "detail": "mgr_q1_qa sees Q1 campaign (1) and 0 Q7 campaigns (0)"
+    },
+    {
+      "name": "rbac_analyst_read_and_simulate_only",
+      "passed": true,
+      "detail": "Analyst create campaign button count = 0"
+    },
+    {
+      "name": "rbac_viewer_blocked_cleanly",
+      "passed": true,
+      "detail": "Viewer sidebar link count=0, permission card displayed"
+    },
+    {
+      "name": "zero_runtime_5xx_and_page_errors",
+      "passed": true,
+      "detail": "http5xx=0, pageErrors=0, consoleErrors=0"
+    }
+  ],
+  "db_invariants": {
+    "stock_equation_all_balanced": true,
+    "campaigns_count": 4,
+    "attributions_count": 74,
+    "confirmed_pos_sales_count": 1
+  }
+}

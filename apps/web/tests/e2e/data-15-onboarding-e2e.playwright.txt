@@ -1,0 +1,364 @@
+// Run against isolated DATA-15 harness on http://127.0.0.1:13015 (API :18015, isolated PG schema & temp Lakehouse).
+// Uses disposable test credentials ONLY against the ephemeral isolated test schema (never retail_decision_ai or real admin).
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:13015";
+
+  const E2E_USER = "data15_e2e_admin";
+  const E2E_PASS = "Data15E2e#Isolated2026!";
+  const FIXTURE_DIR = "d:/luufilecode/DoAnTotNghiep/tmp/data-15/fixtures";
+  const EVIDENCE_DIR = "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/data_15";
+
+  const results = [];
+  const consoleErrors = [];
+  const pageErrors = [];
+  const serverErrors = [];
+  const aiCalls = [];
+
+  page.on("console", msg => {
+    if (msg.type() === "error") {
+      consoleErrors.push(msg.text());
+    }
+  });
+  page.on("pageerror", err => pageErrors.push(err.message));
+  page.on("response", async res => {
+    const url = res.url();
+    if (res.status() >= 500) {
+      serverErrors.push(`${res.status()} ${url}`);
+    }
+    if (url.endsWith("/api/v1/ai/insights") && res.request().method() === "POST") {
+      let bodySummary = null;
+      try {
+        const json = await res.json();
+        bodySummary = {
+          status: res.status(),
+          provider_status: json?.provider_status ?? null,
+          grounded_metrics: json?.grounded_metrics ?? null,
+          has_answer: typeof json?.answer_text === "string" && json.answer_text.trim().length > 0,
+          answer_preview: typeof json?.answer_text === "string" ? json.answer_text.slice(0, 220) : "",
+        };
+      } catch {
+        bodySummary = { status: res.status(), parse_error: true };
+      }
+      aiCalls.push(bodySummary);
+    }
+  });
+
+  const BANNED_UI_RE =
+    /Grounded\s*AI|\bBackend\b|FastAPI|\bPython\b|\bSDK\b|\bGateway\b|\bJSON\b|\bschema\b|\bendpoint\b|DuckDB|Parquet|\bBronze\b|\bSilver\b|\bGold\b|Lakehouse|pipeline|manifest|lineage|source_layer|classification|\bKPI\b|\bSKU\b|\bAOV\b|\border_id\b|\bproduct_id\b|DEMO_SYNTHETIC_DATA|REAL_DATA|EXTERNAL_RESEARCH_DATA|\bAPI\b|\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b|PostgreSQL|DATA-15|UI-14|20\s*\+\s*67/i;
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  const assertCleanBodyAndViewport = async label => {
+    const info = await page.evaluate(() => ({
+      text: document.body.innerText,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    const match = info.text.match(BANNED_UI_RE);
+    check(
+      !match,
+      `Clean Vietnamese UI without banned term${match ? ` (${match[0]})` : ""} on ${label}`,
+    );
+    check(
+      info.scrollWidth <= info.innerWidth,
+      `No horizontal overflow (${info.scrollWidth} <= ${info.innerWidth}) on ${label}`,
+    );
+  };
+
+  const bffFetchJson = async path => {
+    return page.evaluate(async p => {
+      const r = await fetch(p, { credentials: "same-origin", cache: "no-store" });
+      return { status: r.status, body: await r.json() };
+    }, path);
+  };
+
+  // 1. Login on 1440x900 desktop -> redirect to /sales -> empty initial state
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${webBase}/login?next=%2Fsales`, { waitUntil: "networkidle" });
+  await page.getByLabel("Tên đăng nhập").fill(E2E_USER);
+  await page.getByLabel("Mật khẩu").fill(E2E_PASS);
+  const loginRes = page.waitForResponse(
+    r => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  check((await loginRes).status() === 200, "Isolated E2E admin login succeeds");
+  await page.waitForURL("**/sales");
+  await page.getByText("Chưa có đơn hàng nào được nhập").waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport("/sales empty 1440x900");
+
+  // 2. Open wizard -> verify source confirmation lock -> confirm source -> test invalid CSV
+  await page.getByRole("button", { name: "Nhập dữ liệu" }).click();
+  await page.getByText("Nhập dữ liệu bán hàng từ tệp CSV").waitFor({ timeout: 5000 });
+  check(
+    await page.locator("#sales-csv-file-input").isDisabled(),
+    "CSV file input stays locked until source confirmation checkbox is ticked",
+  );
+  await page.locator("#sales-source-profile").selectOption("standard_retail_vnd");
+  await page.locator("#sales-source-confirmed").check();
+  check(
+    !(await page.locator("#sales-csv-file-input").isDisabled()),
+    "CSV file input unlocks after source selection & confirmation",
+  );
+
+  await page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/invalid_mix.csv`);
+  await page
+    .getByText("Không thể xác nhận nhập do tệp có lỗi hoặc xung đột đơn hàng")
+    .waitFor({ timeout: 10000 });
+  const confirmBtnInvalid = page.getByRole("button", { name: "Xác nhận nhập dữ liệu" });
+  check(
+    await confirmBtnInvalid.isDisabled(),
+    "Invalid CSV locks confirm button (all-or-nothing row validation)",
+  );
+  await assertCleanBodyAndViewport("/sales preview errors 1440x900");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/01_sales_preview_errors_1440.png`,
+    fullPage: true,
+  });
+
+  // 3. Upload Batch A valid CSV (2 orders, 6 items, 235.000 d) -> confirm -> verify dual terminal status
+  await page.getByRole("button", { name: "Chọn tệp khác để sửa" }).click();
+  await page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/batch_a.csv`);
+  await page.getByText("Nguồn đã xác nhận:").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Xác nhận nhập dữ liệu" }).click();
+
+  await page.getByText("Trạng thái đồng bộ: Đã lưu giao dịch và Đã cập nhật báo cáo").waitFor({
+    timeout: 25000,
+  });
+  check(
+    (await page.getByText("Đã lưu giao dịch", { exact: true }).count()) >= 1 &&
+      (await page.getByText("Đã cập nhật báo cáo", { exact: true }).count()) >= 1,
+    "Step 3 shows clear dual status: Đã lưu giao dịch + Đã cập nhật báo cáo",
+  );
+  await assertCleanBodyAndViewport("/sales tracking published 1440x900");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/02_sales_tracking_published_1440.png`,
+    fullPage: true,
+  });
+
+  // 4. Upload Batch B conflict CSV (D15-1001 dup + D15-1002 modified + D15-1004 new) -> verify conflict lock
+  await page.getByRole("button", { name: "Nhập tệp CSV mới" }).click();
+  await page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/batch_b_conflict.csv`);
+  await page.getByText("Xung đột dữ liệu").first().waitFor({ timeout: 10000 });
+  check(
+    await page.getByRole("button", { name: "Xác nhận nhập dữ liệu" }).isDisabled(),
+    "Conflicting order CSV blocks confirm and prevents partial insert of D15-1004",
+  );
+
+  // 5. Upload Batch C (D15-1001 dup skip + D15-1003 new order 100.000 d) -> confirm -> published (total 335.000 d)
+  await page.getByRole("button", { name: "Chọn tệp khác để sửa" }).click();
+  await page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/batch_c_dedup_new.csv`);
+  await page.getByText("Trùng khớp (bỏ qua)").first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Xác nhận nhập dữ liệu" }).click();
+  await page.getByText("Trạng thái đồng bộ: Đã lưu giao dịch và Đã cập nhật báo cáo").waitFor({
+    timeout: 25000,
+  });
+  await page.getByRole("button", { name: "Đóng trình nhập", exact: true }).click();
+
+  await page.getByText("335.000 ₫").first().waitFor({ timeout: 10000 });
+  await page.getByText("D15-1003").first().waitFor({ timeout: 10000 });
+  check((await page.getByText("D15-1004").count()) === 0, "Rejected order D15-1004 absent from /sales");
+  await assertCleanBodyAndViewport("/sales orders synced 1440x900");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/03_sales_orders_after_import_1440.png`,
+    fullPage: true,
+  });
+
+  // Check import history tab
+  await page.getByRole("tab", { name: /Lịch sử nhập dữ liệu/i }).click();
+  await page.getByText("batch_c_dedup_new.csv").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport("/sales history tab 1440x900");
+
+  // 6. M4 Cross-screen snapshot consistency check via BFF API + UI views
+  const [salesOrdersApi, salesImportsApi, dashSummaryApi, analyticsApi, lakehouseApi] =
+    await Promise.all([
+      bffFetchJson("/api/v1/sales/orders"),
+      bffFetchJson("/api/v1/sales/imports?page=1&page_size=10"),
+      bffFetchJson("/api/v1/dashboard/summary"),
+      bffFetchJson("/api/v1/analytics/overview"),
+      bffFetchJson("/api/v1/lakehouse/status"),
+    ]);
+
+  const latestPublishedBatch = salesImportsApi.body.items.find(
+    b => b.publish_status === "PUBLISHED",
+  );
+  const manifestGoldRunId = lakehouseApi.body?.published_manifest?.gold_run_id ?? null;
+  const manifestSnapshotId = lakehouseApi.body?.published_manifest?.snapshot_id ?? null;
+
+  const syncCheck = {
+    sales_total_orders: salesOrdersApi.body?.summary?.total_orders,
+    sales_total_revenue: salesOrdersApi.body?.summary?.total_revenue,
+    sales_total_quantity: salesOrdersApi.body?.summary?.total_quantity,
+    dashboard_total_orders: dashSummaryApi.body?.total_orders,
+    dashboard_total_revenue: dashSummaryApi.body?.total_revenue,
+    dashboard_total_units: dashSummaryApi.body?.total_units_sold,
+    dashboard_classification: dashSummaryApi.body?.data_mode,
+    analytics_total_orders: analyticsApi.body?.total_orders,
+    analytics_total_revenue: analyticsApi.body?.total_revenue,
+    analytics_total_units: analyticsApi.body?.total_units_sold,
+    lakehouse_gold_ready: lakehouseApi.body?.gold_ready,
+    manifest_version: lakehouseApi.body?.published_manifest?.manifest_version,
+    manifest_gold_run_id: manifestGoldRunId,
+    latest_batch_gold_run_id: latestPublishedBatch?.gold_run_id ?? null,
+    manifest_snapshot_id: manifestSnapshotId,
+    latest_batch_snapshot_id: latestPublishedBatch?.snapshot_id ?? null,
+  };
+
+  check(
+    syncCheck.sales_total_orders === 3 &&
+      syncCheck.sales_total_revenue === "335000" &&
+      syncCheck.sales_total_quantity === 8 &&
+      syncCheck.dashboard_total_orders === 3 &&
+      syncCheck.dashboard_total_revenue === 335000 &&
+      syncCheck.dashboard_total_units === 8 &&
+      syncCheck.analytics_total_orders === 3 &&
+      syncCheck.analytics_total_revenue === 335000 &&
+      syncCheck.analytics_total_units === 8 &&
+      syncCheck.manifest_gold_ready !== false &&
+      syncCheck.manifest_gold_run_id === syncCheck.latest_batch_gold_run_id &&
+      syncCheck.manifest_snapshot_id === syncCheck.latest_batch_snapshot_id &&
+      syncCheck.dashboard_classification === "DEMO_SYNTHETIC_DATA",
+    "All consumers (/sales, /dashboard, /analytics, /lakehouse) read exact same snapshot and metrics (3 orders, 8 units, 335000 VND, fail-closed DEMO_SYNTHETIC_DATA)",
+  );
+
+  await page.goto(`${webBase}/dashboard`, { waitUntil: "networkidle" });
+  await page.getByText("335.000 ₫").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport("/dashboard 1440x900");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/04_dashboard_synced_1440.png`,
+    fullPage: true,
+  });
+
+  await page.goto(`${webBase}/analytics`, { waitUntil: "networkidle" });
+  await page.getByText("335.000 ₫").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport("/analytics 1440x900");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/05_analytics_synced_1440.png`,
+    fullPage: true,
+  });
+
+  await page.goto(`${webBase}/data-quality`, { waitUntil: "networkidle" });
+  await page.waitForLoadState("networkidle");
+  await assertCleanBodyAndViewport("/data-quality 1440x900");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/06_data_quality_synced_1440.png`,
+    fullPage: true,
+  });
+
+  // 7. M5 Live Gemini Verification After Import on /assistant (max 2 calls)
+  await page.goto(`${webBase}/assistant`, { waitUntil: "networkidle" });
+  const initialDraft = await page.locator("#assistant-question").inputValue();
+  check(initialDraft === "", "/assistant opens with empty textarea");
+  await assertCleanBodyAndViewport("/assistant initial 1440x900");
+
+  // Call 1 (via chip + manual click verify chip does NOT auto-submit)
+  await page
+    .getByRole("group", { name: "Gợi ý câu hỏi" })
+    .locator("button")
+    .first()
+    .click();
+  check(aiCalls.length === 0, "Clicking suggestion chip fills draft only without auto-submit");
+
+  await page
+    .locator("#assistant-question")
+    .fill("Tổng doanh thu và số đơn hàng hiện tại là bao nhiêu? Mặt hàng nào bán chạy nhất theo doanh thu?");
+  const t0 = Date.now();
+  await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+  await page.getByTestId("ai-answer-text").waitFor({ timeout: 45000 });
+  const deadline1 = Date.now() + 10000;
+  while (aiCalls.length < 1 && Date.now() < deadline1) {
+    await page.waitForTimeout(200);
+  }
+  const latency1Ms = Date.now() - t0;
+  check(
+    (await page.getByText("Kết quả AI mang tính tham khảo.").count()) >= 1,
+    "/assistant ResultCard displays disclaimer line",
+  );
+  check(aiCalls.length === 1 && aiCalls[0].status === 200, `Live Gemini call 1 succeeded (${latency1Ms} ms)`);
+  check(
+    aiCalls[0].grounded_metrics?.total_revenue === 335000 &&
+      aiCalls[0].grounded_metrics?.total_orders === 3 &&
+      aiCalls[0].has_answer,
+    "Gemini call 1 grounded_metrics matches newly imported sales snapshot (335,000 VND / 3 orders)",
+  );
+  check(
+    !/D15-1001|D15-1002|D15-1003|AIza|C:\\|D:\\/i.test(aiCalls[0].answer_preview),
+    "Gemini answer contains zero raw order_id, local paths, or API key",
+  );
+  await assertCleanBodyAndViewport("/assistant after live Gemini 1440x900");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/07_assistant_live_gemini_1440.png`,
+    fullPage: true,
+  });
+
+  // 8. M6 Persistence across Logout & Re-login + Multi-viewport 768x1024 and 375x812
+  await page.getByRole("button", { name: /Đăng xuất/i }).first().click();
+  await page.waitForURL("**/login**");
+  await page.getByLabel("Tên đăng nhập").fill(E2E_USER);
+  await page.getByLabel("Mật khẩu").fill(E2E_PASS);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await page.waitForURL("**/dashboard");
+
+  await page.goto(`${webBase}/sales`, { waitUntil: "networkidle" });
+  await page.getByText("335.000 ₫").first().waitFor({ timeout: 10000 });
+  await page.getByText("D15-1003").first().waitFor({ timeout: 10000 });
+  results.push("Imported orders persist across logout and re-login");
+
+  // Tablet 768x1024
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto(`${webBase}/sales`, { waitUntil: "networkidle" });
+  await assertCleanBodyAndViewport("/sales tablet 768x1024");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/08_sales_tablet_768.png`,
+    fullPage: true,
+  });
+
+  await page.goto(`${webBase}/dashboard`, { waitUntil: "networkidle" });
+  await assertCleanBodyAndViewport("/dashboard tablet 768x1024");
+
+  await page.goto(`${webBase}/assistant`, { waitUntil: "networkidle" });
+  await assertCleanBodyAndViewport("/assistant tablet 768x1024");
+
+  // Mobile 375x812
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`${webBase}/sales`, { waitUntil: "networkidle" });
+  await assertCleanBodyAndViewport("/sales mobile 375x812");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/09_sales_mobile_375.png`,
+    fullPage: true,
+  });
+
+  await page.goto(`${webBase}/dashboard`, { waitUntil: "networkidle" });
+  await assertCleanBodyAndViewport("/dashboard mobile 375x812");
+
+  await page.goto(`${webBase}/analytics`, { waitUntil: "networkidle" });
+  await assertCleanBodyAndViewport("/analytics mobile 375x812");
+
+  await page.goto(`${webBase}/assistant`, { waitUntil: "networkidle" });
+  await assertCleanBodyAndViewport("/assistant mobile 375x812");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/10_assistant_mobile_375.png`,
+    fullPage: true,
+  });
+
+  return {
+    passed: consoleErrors.length === 0 && pageErrors.length === 0 && serverErrors.length === 0,
+    checks_passed_count: results.length,
+    checks: results,
+    syncCheck,
+    geminiCallsCount: aiCalls.length,
+    geminiLatency1Ms: latency1Ms,
+    geminiCalls: aiCalls,
+    consoleErrors,
+    pageErrors,
+    serverErrors,
+  };
+}

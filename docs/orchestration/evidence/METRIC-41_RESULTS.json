@@ -1,0 +1,86 @@
+{
+  "task_code": "METRIC-41",
+  "title": "Tầng chỉ số dùng chung và so kỳ có định nghĩa",
+  "wave": "A",
+  "order": 3,
+  "date": "2026-11-24",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "git": {
+    "branch": "main",
+    "head_state": "UNBORN",
+    "committed": false,
+    "pushed": false
+  },
+  "registry": {
+    "version": "1.0.0",
+    "metrics": [
+      "gross_revenue",
+      "distinct_orders",
+      "units_sold",
+      "average_order_value"
+    ],
+    "grains": ["day", "week", "month", "year"],
+    "compare_modes": ["none", "previous_period", "same_period_last_year"],
+    "dimensions": ["date_range", "category", "product_id", "channel"],
+    "formula_eval_disabled": true
+  },
+  "checks": {
+    "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 219,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_duration_seconds": 114.51,
+    "web_unit_passed": 49,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 18
+  },
+  "browser_qa": {
+    "mode": "isolated_pg_schema_and_temp_ports",
+    "api_port": 18056,
+    "web_port": 13056,
+    "dashboard_drawer_overflow_x": false,
+    "mobile_drawer_overflow_x": false,
+    "has_banned_text": false,
+    "escape_closed_drawer": true,
+    "has_channels_displayed": true,
+    "live_bff_parity": {
+      "snapshot_id": "snap_ace19adddebb442dca41",
+      "metrics_status": 200,
+      "rev_equal": true,
+      "orders_equal": true,
+      "units_equal": true,
+      "aov_equal": true,
+      "comparison_status": "READY"
+    },
+    "console_errors": 0,
+    "page_errors": 0,
+    "unexpected_http_errors": 0,
+    "screenshots_dir": "docs/orchestration/evidence/metric_41",
+    "screenshots_count": 3
+  },
+  "canonical_runtime": {
+    "api_health_status": 200,
+    "web_login_status": 200,
+    "data_classification": "DEMO_SYNTHETIC_DATA"
+  },
+  "baseline_preservation": {
+    "alembic_version": "20261123_0006",
+    "auth_users_count": 1,
+    "auth_users_roles": {
+      "admin": 1
+    },
+    "student_retail_v2_1_gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+    "student_retail_v2_1_active_model_sha256": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af",
+    "default_retail_gold_manifest_sha256": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "default_retail_active_model_sha256": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "preserved_vs_base40": true
+  },
+  "not_run": [
+    "CI_REMOTE_LIVE",
+    "LIVE_GEMINI_GENERATION_CALL_NOT_REQUIRED_FOR_METRIC_41"
+  ]
+}

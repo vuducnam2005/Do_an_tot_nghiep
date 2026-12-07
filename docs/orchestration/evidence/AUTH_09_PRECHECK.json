@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-22",
+  "task": "AUTH-09 prompt preparation",
+  "auth_backend_currently_implemented": false,
+  "admin_account_created_this_turn": false,
+  "docker_cli_found": true,
+  "docker_daemon_check": {
+    "command": "docker info --format {{.ServerVersion}}",
+    "exit_code": 1,
+    "status": "DockerDesktopLinuxEngine named pipe unavailable"
+  },
+  "postgres_listener_on_5432_observed": false,
+  "native_postgres_service_observed": {
+    "name": "postgresql-x64-18",
+    "status": "Running",
+    "version_family": 18,
+    "listener_port": 5433,
+    "psql_path": "C:/Program Files/PostgreSQL/18/bin/psql.exe",
+    "authenticated_connection_verified": false
+  },
+  "application_tests_run_this_turn": false,
+  "latest_actual_check_reference": "docs/orchestration/evidence/LOCAL_PORT_08_RESULTS.json",
+  "previous_pytest_passed": 104,
+  "previous_web_unit_passed": 17,
+  "canonical_web_url": "http://127.0.0.1:3000",
+  "backend_url": "http://127.0.0.1:8000",
+  "protected_analytical_files": 26,
+  "database_authentication_credentials_available": "NOT_INSPECTED_OR_VERIFIED",
+  "preferred_database": "Existing native PostgreSQL on5433; Docker optional only"
+}

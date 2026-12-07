@@ -1,0 +1,46 @@
+{
+  "task_id": "DATA-20",
+  "status": "PENDING_USER_ACTION",
+  "completed_at": "2026-11-23T22:51:08+07:00",
+  "completed_milestone": "M0",
+  "enterprise_file_found": false,
+  "source_confirmation_found": false,
+  "preview_run": false,
+  "import_run": false,
+  "snapshot_published": false,
+  "forecast_updated": false,
+  "db_mutated": false,
+  "active_pointer_changed": false,
+  "ports": {
+    "web": "http://127.0.0.1:3000",
+    "api": "http://127.0.0.1:8000"
+  },
+  "evidence": {
+    "progress": "docs/orchestration/progress/DATA-20.md",
+    "handover": "docs/orchestration/handovers/DATA-20.md",
+    "input_manifest": "docs/orchestration/evidence/DATA_20_INPUT_MANIFEST.json"
+  },
+  "required_user_action": "Cung cấp tệp dữ liệu doanh nghiệp thật trong workspace và xác nhận REAL_DATA, currency, namespace, khoảng ngày, nguồn và provenance_confirmed_by.",
+  "user_approval": "PENDING_USER_ACTION",
+  "committed": false,
+  "pushed": false,
+  "deployed": false,
+  "tests": {
+    "full_gate": "NOT_RUN_STOPPED_AT_M0_MISSING_ENTERPRISE_INPUT",
+    "browser": "NOT_RUN_STOPPED_AT_M0_MISSING_ENTERPRISE_INPUT",
+    "m0_manifest_json": "VALID"
+  },
+  "protected_data_files": 72,
+  "protected_data_files_unchanged": 72,
+  "data_hash_changes": [],
+  "database_verification": "NOT_QUERIED_NO_DATABASE_ACTIONS_PERFORMED",
+  "modified_files": [
+    "docs/orchestration/progress/DATA-20.md",
+    "docs/orchestration/handovers/DATA-20.md",
+    "docs/orchestration/evidence/DATA_20_INPUT_MANIFEST.json",
+    "docs/orchestration/evidence/DATA_20_RESULTS.json",
+    "docs/PROJECT_STATUS.md",
+    "docs/orchestration/CURRENT_STATE.md",
+    "docs/orchestration/TASK_BOARD.md"
+  ]
+}

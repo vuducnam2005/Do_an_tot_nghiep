@@ -1,0 +1,46 @@
+{
+  "task_id": "PRODUCTS-17",
+  "status": "READY_FOR_REVIEW",
+  "date": "2026-11-23",
+  "alembic_migration": "20261123_0004",
+  "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+  "test_counts": {
+    "pytest_passed": 168,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 42,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 17
+  },
+  "isolated_playwright_e2e": {
+    "target_web": "http://127.0.0.1:13017",
+    "target_api": "http://127.0.0.1:18017",
+    "pg_schema": "auth_test_3141a5f08480d2d8",
+    "passed": true,
+    "checks_passed": 28,
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "server_5xx_errors": 0,
+    "viewports": ["1440x900", "768x1024", "375x812"],
+    "screenshots": [
+      "docs/orchestration/evidence/products_17/01_empty_1440.png",
+      "docs/orchestration/evidence/products_17/02_catalog_1440.png",
+      "docs/orchestration/evidence/products_17/03_detail_drawer_1440.png",
+      "docs/orchestration/evidence/products_17/04_inventory_768.png",
+      "docs/orchestration/evidence/products_17/05_viewer_mobile_375.png",
+      "docs/orchestration/evidence/products_17/06_viewer_drawer_375.png",
+      "docs/orchestration/evidence/products_17/07_error_retry_375.png"
+    ]
+  },
+  "app_db_and_data_integrity": {
+    "alembic_version": "20261123_0004",
+    "admin_preserved": true,
+    "app_db_auth_users": 1,
+    "app_db_products": 0,
+    "app_db_inventory_items": 0,
+    "app_db_sales_orders": 0,
+    "protected_data_files_matched": 26
+  }
+}

@@ -1,0 +1,280 @@
+{
+  "run_id": "DP_20261204_1524",
+  "task": "DASHBOARD-POLISH-DEPLOY",
+  "completed_at_utc": "2026-12-04T09:42:00Z",
+  "project_root": "D:\\luufilecode\\DoAnTotNghiep",
+  "git_status": "NO_COMMITS_YET_NOT_COMMITTED",
+  "source_identity": {
+    "pre_change_manifest": "pre_change_source_manifest.json",
+    "pre_change_file_count": 516,
+    "pre_change_combined_sha256": "063fbb212cbe5fe5ae76a579dd701caf1c27210d0297315dc945093ea0b807e4",
+    "post_change_manifest": "post_change_source_manifest.json",
+    "post_change_file_count": 518,
+    "post_change_combined_sha256": "e5b9d167dd8957173767dbaf2dd58e78f1ccbd2fcebe1ed23762fa45df8428d4",
+    "total_touched_files": 17,
+    "modified_src_and_docker_count": 13,
+    "added_src_count": 2,
+    "modified_unit_test_count": 2,
+    "next_production_build_id": "wHjdwu9ZZN8UnU5I9-Tnh"
+  },
+  "protected_services": {
+    "9router_url": "http://localhost:20128/",
+    "9router_pid": 27052,
+    "9router_status": "HTTP_200_UNTOUCHED",
+    "postgres_host_port": "127.0.0.1:5433",
+    "postgres_version": "PostgreSQL 18 (postgresql-x64-18)",
+    "alembic_head": "20261128_0044",
+    "public_tables_count": 208
+  },
+  "automated_gates": [
+    {
+      "id": "WEB_UNIT",
+      "command": "npm.cmd run test:unit",
+      "cwd": "apps/web",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "140/140 passed (0 fail, 0 skipped), duration 555.8ms; includes new tests for buildReconciledCategorySlices, countInclusiveCalendarDays, computePresetDateRange, and multi-origin shouldUseSecureCookie."
+    },
+    {
+      "id": "WEB_LINT",
+      "command": "npm.cmd run lint",
+      "cwd": "apps/web",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "0 errors, 0 warnings (eslint)."
+    },
+    {
+      "id": "WEB_TYPECHECK",
+      "command": "npm.cmd run typecheck",
+      "cwd": "apps/web",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "0 TypeScript errors (tsc --noEmit strict)."
+    },
+    {
+      "id": "WEB_PROD_BUILD",
+      "command": "npm.cmd run build",
+      "cwd": "apps/web",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "Next.js 16.4.6 (Turbopack) compiled in 1.28s, TS 3.1s, 36/36 routes generated cleanly in 642ms. BUILD_ID=wHjdwu9ZZN8UnU5I9-Tnh."
+    },
+    {
+      "id": "MOBILE_UNIT_AND_TYPECHECK",
+      "command": "npm.cmd run test:unit && npm.cmd run typecheck",
+      "cwd": "apps/mobile",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "9/9 mobile unit tests passed, 0 TypeScript errors (apps/mobile untouched by final D07 CSS edit)."
+    },
+    {
+      "id": "BACKEND_PYTEST_TARGETED",
+      "command": "pytest tests/test_dashboard_api.py tests/test_release_packaging.py tests/test_lakehouse_operational_status.py tests/test_qa46b_remediation.py -q",
+      "cwd": "services/api",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "21/21 passed (isolated PostgreSQL schema via TEST_DATABASE_URL, 0 backend files modified)."
+    },
+    {
+      "id": "OPS_SECURITY_SCAN",
+      "command": "python scripts/ops_security_scan.py",
+      "cwd": ".",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "1036 files scanned, 284 Python AST files scanned, 0 secret findings, 0 AST findings, dependency_pins_ok=true, staging_isolation_ok=true, 0 issues."
+    },
+    {
+      "id": "OPS_VERIFY_RELEASE",
+      "command": "python scripts/ops_verify_release.py",
+      "cwd": ".",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "1036 files packaged, 32844147 bytes, archive_sha256=583d4e69a37299b646931b34adf9d680c188553ee149a27c8f00e2a57c900585, 0 secret findings, 0 missing core paths, 0 env leak files."
+    },
+    {
+      "id": "DOCKER_COMPOSE_CONFIG",
+      "command": "docker compose -f infra/compose.deploy.yml --env-file infra/.env.deploy.example config -q && docker compose -f infra/compose.staging.yml --env-file infra/.env.staging.example config -q",
+      "cwd": ".",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "Both compose.deploy.yml and compose.staging.yml passed syntax validation (Docker daemon itself is stopped on host)."
+    },
+    {
+      "id": "UI_FORBIDDEN_JARGON_SCAN",
+      "command": "regex scan across apps/web/src/components/dashboard/*.tsx and app-shell.tsx",
+      "cwd": ".",
+      "ran_after_final_edit": true,
+      "exit_code": 0,
+      "status": "PASSED",
+      "summary": "0 forbidden demo/synthetic/mock/parquet/endpoint/100-WAPE UI strings found."
+    },
+    {
+      "id": "BACKEND_PYTEST_FULL_SUITE",
+      "command": "full 378-test backend pytest suite",
+      "cwd": "services/api",
+      "ran_after_final_edit": false,
+      "exit_code": null,
+      "status": "NOT_RUN",
+      "reason": "Zero Python backend files were modified in this run; 21/21 relevant backend regression tests (including isolated PostgreSQL schema & QA-46B remediation) were executed and passed. Historical 378/378 baseline remains recorded under QA-46B."
+    },
+    {
+      "id": "DOCKER_BUILD_AND_RUN",
+      "command": "docker compose build / up",
+      "cwd": "infra",
+      "ran_after_final_edit": false,
+      "exit_code": null,
+      "status": "BLOCKED",
+      "reason": "Docker Desktop Linux engine daemon is not running on this host (//./pipe/dockerDesktopLinuxEngine unavailable) and no .env.deploy.local/.env.staging.local is configured."
+    }
+  ],
+  "data_reconciliation": {
+    "dataset_namespace": "student_retail_v2_1",
+    "gold_snapshot_id": "suite_20261125_015345_081834_325dda",
+    "full_period": {
+      "range": "2024-11-24..2026-11-23",
+      "days": 730,
+      "api_revenue_vnd": 4618756400,
+      "sql_revenue_vnd": 4618756400,
+      "revenue_diff_vnd": 0,
+      "api_orders": 41136,
+      "sql_orders": 41136,
+      "api_units": 181756,
+      "sql_units": 181756,
+      "api_records": 126465,
+      "sql_records": 126465,
+      "api_aov_vnd": 112280,
+      "computed_aov_vnd": 112280.15,
+      "status": "PASSED"
+    },
+    "filtered_30d_and_previous_period": {
+      "current_range": "2026-10-25..2026-11-23",
+      "previous_range": "2026-09-25..2026-10-24",
+      "api_revenue_vnd": 206799600,
+      "sql_revenue_vnd": 206799600,
+      "previous_revenue_vnd": 206530300,
+      "delta_vnd": 269300,
+      "api_pct_change": 0.13,
+      "sql_pct_change": 0.13,
+      "api_orders": 1863,
+      "sql_orders": 1863,
+      "status": "PASSED"
+    },
+    "category_breakdown_d08": {
+      "total_categories": 10,
+      "api_sum_vnd": 4618756400,
+      "diff_vs_total_revenue_vnd": 0,
+      "before_top6_only_pct": 83.09,
+      "before_dropped_pct": 16.91,
+      "after_top5_pct": 72.97,
+      "after_other_count": 5,
+      "after_other_revenue_vnd": 1248379200,
+      "after_other_pct": 27.03,
+      "after_reconciled_total_pct": 100.0,
+      "status": "PASSED"
+    },
+    "inventory_and_anomalies": {
+      "inventory_sellable_units": 4039,
+      "out_of_stock_count": 23,
+      "low_stock_count": 102,
+      "stockout_rate_pct": 6.39,
+      "anomalies_total_events": 49,
+      "anomalies_high": 8,
+      "anomalies_medium": 20,
+      "anomalies_low": 21,
+      "branch_mapping_status": "NOT_APPLICABLE",
+      "cost_coverage_status": "NO_VERIFIED_COST",
+      "status": "PASSED"
+    }
+  },
+  "binary_exports": {
+    "api_csv": {
+      "endpoint": "/api/v1/reports/export.csv?report_type=period_revenue",
+      "http_status": 200,
+      "bytes": 2888,
+      "rows": 26,
+      "utf8_valid": true,
+      "status": "PASSED"
+    },
+    "api_xlsx": {
+      "endpoint": "/api/v1/reports/export.xlsx?report_type=period_revenue",
+      "http_status": 200,
+      "bytes": 5679,
+      "worksheets": 2,
+      "status": "PASSED"
+    },
+    "browser_csv_download": {
+      "filename": "bao-cao-doanh-thu-theo-ngay-20261204.csv",
+      "bytes": 19775,
+      "status": "PASSED"
+    },
+    "browser_xlsx_download_production": {
+      "filename": "bao-cao-doanh-thu-theo-ngay-20261204.xlsx",
+      "bytes": 22062,
+      "status": "PASSED"
+    }
+  },
+  "rbac_api_matrix": {
+    "unauthenticated": {"analytics_overview": 401, "dashboard_workspace": 401, "export_csv": 401, "sources": 401, "auth_users": 401},
+    "viewer_scoped_no_channel_map": {"analytics_overview": 403, "dashboard_workspace": 200, "export_csv": 403, "sources": 403, "audit_events": 403, "auth_users": 403},
+    "analyst_scoped_no_channel_map": {"analytics_overview": 403, "dashboard_workspace": 200, "export_csv": 403, "sources": 200, "audit_events": 403, "auth_users": 403},
+    "manager_scoped_no_channel_map": {"analytics_overview": 403, "dashboard_workspace": 200, "export_csv": 403, "sources": 200, "audit_events": 200, "auth_users": 403},
+    "admin": {"analytics_overview": 200, "dashboard_workspace": 200, "export_csv": 200, "sources": 200, "audit_events": 200, "auth_users": 200}
+  },
+  "browser_verification": {
+    "tool": "Antigravity built-in browser subagent (6d635b2a-6587-4853-b09f-53967f3cb14f)",
+    "host_facts_verified": true,
+    "visited_origins": ["http://127.0.0.1:3000"],
+    "blocked_origins": [],
+    "console_errors": 0,
+    "failed_requests_admin": 0,
+    "passive_ai_calls": 0,
+    "stuck_skeletons": 0,
+    "cases": {
+      "baseline_before_capture": "PASSED (12 screenshots)",
+      "after_1440_layout_and_polish": "PASSED (KPI top 632px -> 294.5px, body 8554px -> 3138-3496px, D07 0 horizontal scrollbar, D06/D08/D03 titles untruncated)",
+      "d06_trend_hover_legend_table_window": "PASSED (tooltip 16/11/2026 verified, 90N zoom banner verified, table toggle verified)",
+      "d08_donut_reconciliation_other_expand_table": "PASSED (Top 5 + Khác 5 danh mục = 100%, 4.618.756.400 VND, table toggle verified)",
+      "d07_sort_top10_row_menu": "PASSED (SL bán sort -> #1 Bánh quy bơ 120g, Top 10/5 toggle, ⋮ menu 4 drill-downs)",
+      "growth_kpi_quick_compare_and_back": "PASSED (?compare_mode=previous_period + goBack restores default)",
+      "date_preset_30d_and_reset": "PASSED (206.799.600 VND / 1.863 orders -> reset 4.618.756.400 VND / 41.136 orders)",
+      "deep_operational_tabs_and_d17_grid": "PASSED (SourceSyncCard 984.8px -> 501.7px full-width 3-col grid)",
+      "d15_inline_customize_mode": "PASSED (flat drag-and-drop/resize grid verified)",
+      "d15_snapshot_modal_escape_close": "PASSED (modal opens & closes on Escape; note empty tab lists 0 saved snapshots until user creates one)",
+      "responsive_1920x1080_production": "PASSED (6 KPI cards aligned 1 row y=245.5px, Hero 317.17px, 0px overflow)",
+      "responsive_1280x800_production": "PASSED (3x2 KPI grid fixed, Hero 307px, 0px overflow)",
+      "responsive_768x1024": "PASSED (0px overflow)",
+      "responsive_375x812_production": "PASSED (0px horizontal overflow confirmed via wheel(300,0), body.x=0, header.x=0, D07 table 288px, toolbar 1347px -> 58px, body 16874px -> 8545px)",
+      "appshell_regression_smoke_5_routes": "PASSED (/analytics, /reports, /forecasting, /sales, /settings all HTTP 200, 0 4xx/5xx)",
+      "rbac_viewer_production": "PASSED (ops/AI/sales hidden, duplicate error banner deduplicated to 1 clean alert)",
+      "logout_and_unauth_dashboard_redirect": "PASSED (/dashboard redirects unauthenticated user to /login)",
+      "browser_zoom_200_and_reduced_motion_emulation": "NOT_RUN (Antigravity browser sandbox disallows page.evaluate/CDP zoom emulation and local playwright npm binary is not installed; CSS scroll-padding-top, min-w-0, and isAnimationActive=false are verified in source and tested across 1920..375px)."
+    }
+  },
+  "cleanup_and_invariants": {
+    "ephemeral_users_deactivated": 4,
+    "sessions_revoked": 16,
+    "ephemeral_location_memberships_deleted": 12,
+    "staged_credential_files_deleted": true,
+    "active_admins_after_cleanup": ["admin"],
+    "active_qa_users_after_cleanup": [],
+    "canonical_orders_student_retail_v2_1": 41136,
+    "canonical_revenue_vnd": 4618756400,
+    "canonical_units": 181756,
+    "pre_deploy_db_backup": "tmp/backups/retail_decision_ai_pre_dp_20261204.dump (6311255 bytes, sha256_prefix=b63280689f87aada)",
+    "status": "PASSED"
+  },
+  "deployment_status": {
+    "canonical_local_production": "LOCAL_PRODUCTION_VERIFIED",
+    "canonical_local_url": "http://127.0.0.1:3000",
+    "external_public_or_container": "READY_TO_DEPLOY_PENDING_USER_ACTION"
+  }
+}

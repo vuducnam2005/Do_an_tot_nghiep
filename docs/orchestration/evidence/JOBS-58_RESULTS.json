@@ -1,0 +1,83 @@
+{
+  "task_code": "JOBS-58",
+  "title": "Lịch xử lý và trung tâm tác vụ",
+  "wave": "B",
+  "order": 9,
+  "date": "2026-11-24",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "git": {
+    "branch": "main",
+    "head_state": "UNBORN",
+    "committed": false,
+    "pushed": false
+  },
+  "checks": {
+    "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 248,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 55,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 21,
+    "openapi_paths": 92,
+    "openapi_operations": 104
+  },
+  "browser_qa": {
+    "mode": "isolated_pg_schema_temp_lakehouse_temp_models_and_loopback_mock_partner",
+    "checks_passed": 19,
+    "checks_total": 19,
+    "viewports_zero_overflow_x": [
+      "1920x900",
+      "1440x900",
+      "1280x900",
+      "768x900",
+      "375x900",
+      "720x900"
+    ],
+    "features_verified": {
+      "dashboard_no_fake_15m_before_schedule": true,
+      "jobs_initial_scope_honest_no_fake_capabilities": true,
+      "cancel_queued_platform_job": true,
+      "retry_failed_job_and_download_csv_artifact": true,
+      "jobs_tasks_tab_enqueue_and_render": true,
+      "schedule_15m_created_triggered_paused_resumed": true,
+      "watermark_policy_and_reopen_window": true,
+      "dashboard_d03_d16_d17_honest_15m_after_real_schedule": true,
+      "analyst_read_only_jobs": true,
+      "viewer_hides_jobs_nav_and_sync_card": true,
+      "has_banned_text": false
+    },
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "server_errors_5xx": 0,
+    "screenshots_dir": "docs/orchestration/evidence/jobs_58",
+    "screenshots_count": 5
+  },
+  "canonical_runtime": {
+    "api_health_status": 200,
+    "web_login_status": 200,
+    "web_jobs_status": 200,
+    "data_classification": "DEMO_SYNTHETIC_DATA"
+  },
+  "baseline_preservation": {
+    "alembic_version": "20261124_0011",
+    "auth_users_count": 1,
+    "sales_orders_count": 42936,
+    "products_count": 240,
+    "data_sources_count": 0,
+    "job_schedules_count": 0,
+    "platform_jobs_count": 0,
+    "namespace_ingestion_policies_count": 0,
+    "ingestion_reopen_events_count": 0,
+    "leftover_test_schemas_app_db": 0,
+    "leftover_test_schemas_test_db": 0,
+    "default_active_model_sha256": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "student_v2_1_active_model_sha256": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af",
+    "default_gold_manifest_sha256": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "student_v2_1_gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e"
+  }
+}

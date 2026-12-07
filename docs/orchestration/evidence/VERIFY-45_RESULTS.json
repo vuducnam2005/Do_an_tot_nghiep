@@ -1,0 +1,65 @@
+{
+  "task_code": "VERIFY-45",
+  "run_id": "V45_20261128_1320",
+  "executed_at": "2026-11-28T15:42:00+07:00",
+  "status": "VERIFICATION_COMPLETE_WITH_FINDINGS",
+  "phase_order_preserved": {
+    "verify_45": "COMPLETED",
+    "qa_46a": "NOT_STARTED",
+    "qa_46b": "NOT_STARTED",
+    "qa_46_latest_run_created": false
+  },
+  "source_fingerprints": {
+    "app_code_sha256_before": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+    "app_code_sha256_after": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+    "non_docs_code_files_count": 763,
+    "app_code_modified": false
+  },
+  "coverage_summary": {
+    "prompts_verified": 45,
+    "features_verified": 206,
+    "dashboard_blocks_verified": 20,
+    "openapi_paths": 420,
+    "openapi_operations": 462,
+    "pytest_unique_verified": "372/372",
+    "web_unit_tests": "137/137",
+    "web_isolated_build_routes": "36/36",
+    "mobile_unit_tests": "8/8",
+    "oracle_and_negative_checks": "11/11",
+    "runtime_bug_reproducers_confirmed": "10/10",
+    "cross_module_integration_chains_passed": "12/12",
+    "browser_functional_journeys_executed": 4
+  },
+  "findings_summary": {
+    "total": 24,
+    "P0": 1,
+    "P1": 12,
+    "P2": 8,
+    "P3": 3,
+    "p0_ids": ["V45-0001"],
+    "p1_ids": [
+      "V45-0002",
+      "V45-0003",
+      "V45-0004",
+      "V45-0005",
+      "V45-0006",
+      "V45-0007",
+      "V45-0008",
+      "V45-0009",
+      "V45-0010",
+      "V45-0011",
+      "V45-0012",
+      "V45-0024"
+    ]
+  },
+  "artifacts_dir": "docs/qa/VERIFY-45/V45_20261128_1320",
+  "handoff_path": "docs/qa/VERIFY-45/V45_20261128_1320/QA46_HANDOFF.md",
+  "protected_infrastructure": {
+    "router_20128_untouched": true,
+    "canonical_web_3000_healthy": true,
+    "canonical_api_8000_healthy": true,
+    "canonical_db_intact": true,
+    "active_admins": ["admin"],
+    "leftover_test_schemas": 0
+  }
+}

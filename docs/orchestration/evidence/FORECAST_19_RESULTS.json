@@ -1,0 +1,130 @@
+{
+  "task_id": "FORECAST-19",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-23T22:24:37+07:00",
+  "scope": "overall_revenue",
+  "active_run": {
+    "model_id": "model_moving_average_20261123_144931_910677_b2fe70",
+    "model_type": "moving_average",
+    "validation_champion": true,
+    "protocol_version": "target-aware-h7-v1",
+    "snapshot_id": "snap_22a77a49e9631574ab88",
+    "gold_run_id": "gold_20261123T071524846185Z_e6b47519",
+    "namespace": "default_retail",
+    "classification": "DEMO_SYNTHETIC_DATA",
+    "currency": "VND",
+    "period_start": "2025-01-01",
+    "period_end": "2026-11-22",
+    "observed_days": 628,
+    "zero_filled_days": 63,
+    "training_days": 691,
+    "calendar_policy": "explicit_zero_fill",
+    "forecast_start": "2026-11-23",
+    "forecast_end": "2026-11-29",
+    "forecast_total_vnd": 5757997,
+    "test_mae_vnd": 575084.55,
+    "test_rmse_vnd": 684175.64,
+    "test_wape": 0.6396,
+    "test_mape_percent": 108.97,
+    "test_mape_valid_count": 91,
+    "test_mape_skipped_count": 7,
+    "interval_nominal": 0.8,
+    "interval_test_coverage": 0.7959,
+    "interval_test_cells": 98
+  },
+  "source_verification": {
+    "pack_files_verified": 34,
+    "silver_rows_reconciled": 6486,
+    "gold_daily_rows": 628,
+    "gold_revenue_vnd": 667340000,
+    "gold_orders": 1800,
+    "missing_days_match_manifest": true,
+    "source_checksum_field_is_file_sha256": true,
+    "business_fingerprint_separate": true
+  },
+  "runtime_consistency": {
+    "forecast_total_vnd": 5757997,
+    "decisions_total_vnd": 5757997,
+    "assistant_context_total_vnd": 5757997,
+    "inventory_total_units": 8537,
+    "analytics_revenue_vnd": 667340000,
+    "analytics_orders": 1800,
+    "assistant_context_chars": 2356
+  },
+  "tests": {
+    "pytest": {
+      "passed": 196,
+      "failed": 0,
+      "skipped": 0
+    },
+    "web_unit": {
+      "passed": 43,
+      "failed": 0,
+      "skipped": 0
+    },
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 17,
+    "browser_normal_before_copy": {
+      "checks": 61,
+      "viewports": [
+        "1440x900",
+        "768x1024",
+        "375x812"
+      ],
+      "roles": 4
+    },
+    "browser_after_copy_with_provider_timeout": {
+      "checks": 58,
+      "provider_timeout_status": 504,
+      "provider_timeout_retryable": true,
+      "status": "PASS_WITH_PROVIDER_TIMEOUT",
+      "successful_ai_response_after_prompt_change": "NOT_REVERIFIED_PROVIDER_TIMEOUT_AND_CALL_BUDGET"
+    },
+    "browser_copy_smoke": {
+      "checks": 3,
+      "routes": [
+        "forecasting",
+        "decisions",
+        "assistant"
+      ],
+      "viewport": "375x812"
+    },
+    "live_gemini": {
+      "successful_calls": 2,
+      "timeout_calls": 1,
+      "total_calls": 3,
+      "raw_fallback_used": false
+    },
+    "browser_screenshots": 15
+  },
+  "preservation": {
+    "protected_files_before": 63,
+    "unchanged_original_files": 62,
+    "allowed_pointer_changes": [
+      "data\\models\\active_model.json"
+    ],
+    "new_run_files": 9,
+    "missing_original_files": [],
+    "database_unchanged": true,
+    "admin_preserved": true,
+    "sales_orders_preserved": 1800
+  },
+  "evidence": {
+    "progress": "docs/orchestration/progress/FORECAST-19.md",
+    "handover": "docs/orchestration/handovers/FORECAST-19.md",
+    "evaluation": "docs/orchestration/evidence/forecast_19/evaluation_report.md",
+    "browser_results": "docs/orchestration/evidence/forecast_19/browser_results.json",
+    "calendar": "docs/orchestration/evidence/forecast_19/calendar_verification.json",
+    "protection": "docs/orchestration/evidence/forecast_19/protection_comparison.json"
+  },
+  "limitations": [
+    "Nguồn vẫn DEMO_SYNTHETIC_DATA, chưa là dữ liệu doanh nghiệp đã xác nhận.",
+    "Sai số Test cao; không tuyên bố ML vượt baseline trên Test.",
+    "Gemini có một timeout 504 trong ba lượt live; giao diện giữ lỗi có thể thử lại."
+  ],
+  "user_approval": "NOT_REQUESTED_NOT_GRANTED",
+  "committed": false,
+  "pushed": false,
+  "deployed": false
+}

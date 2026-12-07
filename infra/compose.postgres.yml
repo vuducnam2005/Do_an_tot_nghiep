@@ -1,0 +1,20 @@
+services:
+  postgres-test:
+    image: postgres:17-alpine
+    container_name: retail_decision_ai_pg_test
+    environment:
+      POSTGRES_USER: retail_test
+      POSTGRES_PASSWORD: retail_test_local_only
+      POSTGRES_DB: retail_decision_ai_test
+    ports:
+      - "127.0.0.1:5439:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U retail_test -d retail_decision_ai_test"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - retail_decision_ai_pg_test_data:/var/lib/postgresql/data
+
+volumes:
+  retail_decision_ai_pg_test_data:

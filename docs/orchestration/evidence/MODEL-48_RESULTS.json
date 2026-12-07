@@ -1,0 +1,126 @@
+{
+  "task_code": "MODEL-48",
+  "plan_version": "v4",
+  "step_order": 17,
+  "wave": "D",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25T11:34:00+07:00",
+  "feature_ids": [
+    "F10-09",
+    "F17-06",
+    "F17-09",
+    "F17-13",
+    "F27-01",
+    "F27-02",
+    "F27-03",
+    "F27-04"
+  ],
+  "dashboard_blocks_connected": [
+    "D05",
+    "D12",
+    "D17"
+  ],
+  "alembic_revision": "20261125_0017",
+  "openapi_surface": {
+    "paths": 143,
+    "operations": 160,
+    "new_endpoints": [
+      "GET /api/v1/forecast/registry",
+      "GET /api/v1/forecast/registry/compare",
+      "POST /api/v1/forecast/registry/runs/{suite_run_id}/promote",
+      "POST /api/v1/forecast/registry/runs/{suite_run_id}/reject",
+      "POST /api/v1/forecast/registry/rollback",
+      "POST /api/v1/forecast/registry/retrain-schedules",
+      "GET /api/v1/forecast/historical",
+      "GET /api/v1/forecast/monitoring",
+      "PUT /api/v1/forecast/monitoring/policy"
+    ]
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 282,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "web_unit_tests_passed": 67,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 22,
+    "playwright_browser_checks_passed": 15,
+    "playwright_browser_checks_total": 15,
+    "playwright_screenshots_count": 11,
+    "playwright_evidence_dir": "docs/orchestration/evidence/model_48",
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": 0
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "web_login_http": 200,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_sales_orders": 41136,
+    "active_admin_users": 1,
+    "leftover_test_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "indexed_registry_runs": [
+      {
+        "suite_run_id": "suite_20261125_015345_081834_325dda",
+        "lifecycle_status": "ACTIVE_CHAMPION",
+        "ready_slots_count": 1062
+      },
+      {
+        "suite_run_id": "suite_20261124_233409_938036_e35a21",
+        "lifecycle_status": "SUPERSEDED",
+        "ready_slots_count": 40
+      }
+    ],
+    "historical_forecasts_indexed": 1102,
+    "canonical_monitoring_status": "AWAITING_ACTUALS",
+    "canonical_dq_strata": [
+      {
+        "stratum_code": "dense_clean",
+        "slot_count": 396,
+        "median_cv_wape": 0.4807
+      },
+      {
+        "stratum_code": "intermittent_gaps",
+        "slot_count": 585,
+        "median_cv_wape": 0.9822
+      },
+      {
+        "stratum_code": "sparse_low_density",
+        "slot_count": 81,
+        "median_cv_wape": 1.4675
+      }
+    ],
+    "canonical_overall_h7_dq_perturbation_scenarios": [
+      {
+        "scenario_code": "clean_baseline",
+        "wape": 0.1183,
+        "wape_delta_vs_clean": 0.0
+      },
+      {
+        "scenario_code": "missing_recent_day_unflagged",
+        "wape": 0.1943,
+        "wape_delta_vs_clean": 0.076
+      },
+      {
+        "scenario_code": "duplicate_order_spike_15pct",
+        "wape": 0.1155,
+        "wape_delta_vs_clean": -0.0028
+      },
+      {
+        "scenario_code": "late_arrival_truncation_3d",
+        "wape": 0.1168,
+        "wape_delta_vs_clean": -0.0015
+      }
+    ],
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  }
+}

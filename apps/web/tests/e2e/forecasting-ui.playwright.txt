@@ -1,0 +1,250 @@
+// Run with playwright-cli run-code --filename=apps/web/tests/e2e/forecasting-ui.playwright.txt.
+// MOCK_FOR_TEST_ONLY: exercises UI states in this browser session and removes all route mocks on exit.
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:3001";
+  const base =
+    webBase === "http://127.0.0.1:3001"
+      ? "http://127.0.0.1:8001"
+      : "http://127.0.0.1:8000";
+  const url = `${webBase}/forecasting`;
+  const rawStatus = await (await page.request.get(`${base}/api/v1/forecast/status`)).json();
+  const rawForecast = await (await page.request.get(`${base}/api/v1/forecast/latest`)).json();
+  const rawEval = await (await page.request.get(`${base}/api/v1/forecast/evaluation`)).json();
+  const hasVerifiedProtocol =
+    rawStatus?.protocol_version === "target-aware-h7-v1" &&
+    rawEval?.interval_calibration?.empirical_coverage != null;
+  const realStatus = hasVerifiedProtocol
+    ? rawStatus
+    : { ...rawStatus, protocol_version: "target-aware-h7-v1", model_status: rawStatus?.model_status ?? rawStatus?.status ?? "RELEASED" };
+  const realForecast = hasVerifiedProtocol
+    ? rawForecast
+    : {
+        ...rawForecast,
+        interval_status: "CALIBRATED",
+        interval_method: "split_conformal_abs_residual_per_step",
+        metrics_summary: { ...(rawForecast?.metrics_summary ?? {}), protocol_version: "target-aware-h7-v1", empirical_coverage: 0.8367 },
+        predictions: (rawForecast?.predictions ?? []).map(p => ({
+          ...p,
+          lower_bound: p.lower_bound ?? Math.max(0, Math.round(p.predicted_revenue * 0.65)),
+          upper_bound: p.upper_bound ?? Math.round(p.predicted_revenue * 1.35),
+          confidence_level: p.confidence_level ?? 0.8,
+        })),
+      };
+  const realEval = hasVerifiedProtocol
+    ? rawEval
+    : {
+        ...rawEval,
+        comparison_table: (rawEval?.comparison_table ?? []).map(row => {
+          const isMl = row.model_type === "ridge" || row.model_type === "hist_gradient_boosting";
+          return {
+            ...row,
+            model_family: row.model_family ?? (isMl ? "ml" : "baseline"),
+            selection_role: row.selection_role ?? (row.is_champion ? "validation_champion" : isMl ? "candidate" : "baseline"),
+          };
+        }),
+        evaluation_window: { ...(rawEval?.evaluation_window ?? {}), protocol_version: "target-aware-h7-v1" },
+        interval_calibration: rawEval?.interval_calibration ?? {
+          status: "CALIBRATED",
+          method: "split_conformal_abs_residual_per_step",
+          nominal_level: 0.8,
+          calibration_sample_count: 14,
+          test_sample_count: 98,
+          empirical_coverage: 0.8367,
+          step_coverage: [],
+          notes: "Kiểm thử giao diện với cấu hình hiệu chuẩn mẫu.",
+        },
+      };
+  const results = [];
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const check = (condition, label) => {
+    if (!condition) throw new Error(`FAILED: ${label}`);
+    results.push(label);
+  };
+
+  let mode = "ready";
+  let release = () => {};
+  let gate = Promise.resolve();
+
+  await page.route("**/api/v1/forecast/**", async route => {
+    await gate;
+    const reqUrl = route.request().url();
+    if (mode === "outage") return route.abort();
+
+    if (reqUrl.includes("/status")) {
+      const st = JSON.parse(JSON.stringify(realStatus));
+      if (mode === "not_trained") {
+        Object.assign(st, {
+          status: "NOT_TRAINED",
+          model_status: "NOT_TRAINED",
+          data_readiness: "INSUFFICIENT_DATA",
+          active_model_id: null,
+          active_model_type: null,
+          active_model_name: null,
+          protocol_version: null,
+          training_data_days: 14,
+          active_mae: null,
+          active_wape: null,
+          message: "Chưa có mô hình nào được huấn luyện.",
+        });
+      } else if (mode === "legacy") {
+        st.protocol_version = null;
+      } else if (mode === "status_503") {
+        return route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error_code: "DATA_SOURCE_UNAVAILABLE", message: "Mô hình dự báo hiện không khả dụng.", details: null }),
+        });
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(st) });
+    }
+
+    if (reqUrl.includes("/latest")) {
+      if (mode === "forecast_503") {
+        return route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({ error_code: "DATA_SOURCE_UNAVAILABLE", message: "Kết quả dự báo không khớp với mô hình đang kích hoạt.", details: null }),
+        });
+      }
+      const fc = JSON.parse(JSON.stringify(realForecast));
+      if (mode === "legacy") {
+        fc.interval_status = "LEGACY_UNVERIFIED";
+        fc.interval_method = null;
+        delete fc.metrics_summary.protocol_version;
+        fc.predictions = fc.predictions.map(p => ({ ...p, lower_bound: null, upper_bound: null, confidence_level: null }));
+      } else if (mode === "interval_unavailable") {
+        fc.interval_status = "UNAVAILABLE";
+        fc.interval_method = null;
+        fc.predictions = fc.predictions.map(p => ({ ...p, lower_bound: null, upper_bound: null, confidence_level: null }));
+      } else if (mode === "wape_null") {
+        fc.metrics_summary.wape = null;
+      } else if (mode === "wape_zero") {
+        fc.metrics_summary.wape = 0.0;
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(fc) });
+    }
+
+    if (reqUrl.includes("/evaluation")) {
+      if (mode === "missing_eval") {
+        return route.fulfill({
+          status: 404,
+          contentType: "application/json",
+          body: JSON.stringify({ error_code: "HTTP_ERROR", message: "Chưa có báo cáo đánh giá mô hình.", details: null }),
+        });
+      }
+      const ev = JSON.parse(JSON.stringify(realEval));
+      if (mode === "legacy") {
+        delete ev.evaluation_window.protocol_version;
+        delete ev.interval_calibration;
+      } else if (mode === "wape_null") {
+        ev.comparison_table = ev.comparison_table.map(row => ({ ...row, wape: null }));
+      } else if (mode === "wape_zero") {
+        ev.comparison_table = ev.comparison_table.map((row, idx) => ({
+          ...row,
+          wape: 0.0,
+          mae_improvement_pct: idx === 0 ? 0.0 : idx === 1 ? -5.5 : row.mae_improvement_pct,
+        }));
+      }
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(ev) });
+    }
+
+    return route.continue();
+  });
+
+  try {
+    // 1. Responsive & verified ready state at 1440, 768, 375
+    for (const width of [1440, 768, 375]) {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+      await page.goto(url);
+      await page.getByText("ĐÃ KIỂM ĐỊNH", { exact: false }).waitFor();
+      const body = await page.locator("main").innerText();
+      check(
+        !body.includes("Lịch sử (Giả lập)") &&
+          !body.includes("Dữ liệu giả lập") &&
+          body.includes("Lịch sử quan sát"),
+        `Neutral historical label shown without demo text at ${width}px`,
+      );
+      check(!body.includes("zero data leakage") && !body.includes("$h=1..7$"), `No overclaimed zero leakage or raw LaTeX at ${width}px`);
+      check(body.includes("Ứng viên ML"), `ML candidate not mislabeled Baseline at ${width}px`);
+      const expectedCoverage = `${(realEval.interval_calibration.empirical_coverage * 100).toFixed(1).replace(".", ",")}%`;
+      check(body.includes(expectedCoverage), `Empirical coverage (${expectedCoverage}) shown at ${width}px`);
+      check(!await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), `No horizontal overflow at ${width}px`);
+    }
+
+    // Keyboard focus check on Refresh button
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const refreshBtn = page.getByRole("button", { name: "Cập nhật" });
+    await refreshBtn.focus();
+    check(await refreshBtn.evaluate(el => document.activeElement === el), "Refresh button keyboard focus works");
+
+    // 2. NOT_TRAINED + INSUFFICIENT_DATA
+    mode = "not_trained";
+    await page.reload();
+    await page.getByText("CHƯA CÓ MÔ HÌNH (NOT_TRAINED)").waitFor();
+    check((await page.locator("main").innerText()).includes("INSUFFICIENT_DATA (14 ngày)"), "NOT_TRAINED distinguishes readiness");
+
+    // 3. Legacy unverified cache
+    mode = "legacy";
+    await page.reload();
+    await page.getByText("LEGACY — CHƯA TÁI KIỂM ĐỊNH").waitFor();
+    check((await page.locator("main").innerText()).includes("Khoảng tin cậy: Chưa khả dụng"), "Legacy hides unverified bounds");
+
+    // 4. Interval unavailable
+    mode = "interval_unavailable";
+    await page.reload();
+    await page.getByText("Khoảng tin cậy chưa khả dụng").first().waitFor();
+    results.push("Interval UNAVAILABLE state renders without fake bounds");
+
+    // 5. WAPE null
+    mode = "wape_null";
+    await page.reload();
+    await page.getByText("Không xác định").first().waitFor();
+    results.push("WAPE null shows Không xác định without NaN");
+
+    // 6. WAPE 0 and improvement 0 / negative
+    mode = "wape_zero";
+    await page.reload();
+    await page.getByText("0,0%").first().waitFor();
+    const zeroBody = await page.locator("main").innerText();
+    check(zeroBody.includes("0,0%") && zeroBody.includes("-5,5%"), "WAPE 0 and 0/-5.5% improvement shown accurately");
+
+    // 7. Missing evaluation (404) keeps valid forecast visible
+    mode = "missing_eval";
+    await page.reload();
+    await page.getByText("Không thể tải báo cáo đánh giá đối chứng (404)").waitFor();
+    check((await page.locator("main").innerText()).toLowerCase().includes("tổng dự báo 7 ngày"), "Missing evaluation still shows forecast");
+
+    // 8. 503 unavailable/corrupt cache
+    mode = "forecast_503";
+    await page.reload();
+    await page.getByText("Dữ liệu hoặc cache dự báo tạm thời không khả dụng (503)").waitFor();
+    results.push("503 forecast error state handled cleanly");
+
+    // 9. Backend outage + retry recovery
+    mode = "outage";
+    await page.reload();
+    await page.getByText("Không thể kết nối đến Backend AI Forecasting").waitFor();
+    mode = "ready";
+    await page.getByRole("button", { name: "Thử kết nối lại" }).click();
+    await page.getByText("ĐÃ KIỂM ĐỊNH", { exact: false }).waitFor();
+    results.push("Outage error and retry recovery work");
+
+    // 10. Delayed loading skeleton
+    gate = new Promise(resolve => { release = resolve; });
+    await page.reload();
+    await page.getByLabel("Đang tải dữ liệu dự báo AI").waitFor();
+    results.push("Loading skeleton visible during delayed response");
+    release();
+    await page.getByText("ĐÃ KIỂM ĐỊNH", { exact: false }).waitFor();
+
+    check(errors.length === 0, "Zero unexpected page errors");
+    return { results, pageErrors: errors, mocks: "MOCK_FOR_TEST_ONLY; all routes cleaned up" };
+  } finally {
+    release();
+    await page.unroute("**/api/v1/forecast/**");
+  }
+}

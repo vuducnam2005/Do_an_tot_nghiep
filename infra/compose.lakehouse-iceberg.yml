@@ -1,0 +1,80 @@
+# Isolated Optional Lakehouse Upgrade Blueprint — Apache Iceberg REST Catalog + MinIO S3 (LAKE-72)
+# STATUS: OPTIONAL_ISOLATED_TARGET_NOT_PROVISIONED_BY_DEFAULT
+# STRICT ISOLATION:
+# - Never binds canonical dev ports (3000, 8000, 5433) or 9router (20128) or OPS-39 staging ports (5440, 18100, 13100).
+# - Isolated Iceberg Catalog PostgreSQL: 127.0.0.1:5441
+# - Isolated MinIO S3 API:               127.0.0.1:19000
+# - Isolated MinIO Console:              127.0.0.1:19001
+# - Isolated Iceberg REST Catalog:       127.0.0.1:18181
+#
+# All images are pinned to explicit versions. Supply credentials via an isolated `.env.lakehouse.local` file
+# (never commit `.env.lakehouse.local` or reuse canonical dev credentials).
+# Launch ONLY on a dedicated staging environment:
+#   docker compose -f infra/compose.lakehouse-iceberg.yml --env-file .env.lakehouse.local up -d
+
+services:
+  lakehouse-catalog-db:
+    image: postgres:17.2-alpine
+    container_name: retail_decision_ai_iceberg_catalog_db
+    environment:
+      POSTGRES_USER: ${LAKEHOUSE_CATALOG_PG_USER:-iceberg_catalog}
+      POSTGRES_PASSWORD: ${LAKEHOUSE_CATALOG_PG_PASSWORD:?Set LAKEHOUSE_CATALOG_PG_PASSWORD in .env.lakehouse.local}
+      POSTGRES_DB: ${LAKEHOUSE_CATALOG_PG_DB:-iceberg_catalog}
+    ports:
+      - "127.0.0.1:5441:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LAKEHOUSE_CATALOG_PG_USER:-iceberg_catalog} -d ${LAKEHOUSE_CATALOG_PG_DB:-iceberg_catalog}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - lakehouse_iceberg_catalog_pg_data:/var/lib/postgresql/data
+    networks:
+      - lakehouse_isolated_net
+
+  lakehouse-object-store:
+    image: minio/minio:RELEASE.2025-02-28T09-55-16Z
+    container_name: retail_decision_ai_minio_isolated
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${LAKEHOUSE_S3_ACCESS_KEY:?Set LAKEHOUSE_S3_ACCESS_KEY in .env.lakehouse.local}
+      MINIO_ROOT_PASSWORD: ${LAKEHOUSE_S3_SECRET_KEY:?Set LAKEHOUSE_S3_SECRET_KEY in .env.lakehouse.local}
+    ports:
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:19001:9001"
+    volumes:
+      - lakehouse_minio_isolated_data:/data
+    networks:
+      - lakehouse_isolated_net
+
+  lakehouse-iceberg-rest:
+    image: tabulario/iceberg-rest:1.6.0
+    container_name: retail_decision_ai_iceberg_rest_isolated
+    depends_on:
+      lakehouse-catalog-db:
+        condition: service_healthy
+      lakehouse-object-store:
+        condition: service_started
+    environment:
+      CATALOG_WAREHOUSE: ${LAKEHOUSE_ICEBERG_WAREHOUSE:-s3://retail-lakehouse-isolated/warehouse}
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://lakehouse-object-store:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+      CATALOG_JDBC_URI: jdbc:postgresql://lakehouse-catalog-db:5432/${LAKEHOUSE_CATALOG_PG_DB:-iceberg_catalog}
+      CATALOG_JDBC_USER: ${LAKEHOUSE_CATALOG_PG_USER:-iceberg_catalog}
+      CATALOG_JDBC_PASSWORD: ${LAKEHOUSE_CATALOG_PG_PASSWORD:?Set LAKEHOUSE_CATALOG_PG_PASSWORD in .env.lakehouse.local}
+      AWS_ACCESS_KEY_ID: ${LAKEHOUSE_S3_ACCESS_KEY:?Set LAKEHOUSE_S3_ACCESS_KEY in .env.lakehouse.local}
+      AWS_SECRET_ACCESS_KEY: ${LAKEHOUSE_S3_SECRET_KEY:?Set LAKEHOUSE_S3_SECRET_KEY in .env.lakehouse.local}
+      AWS_REGION: ${LAKEHOUSE_S3_REGION:-us-east-1}
+    ports:
+      - "127.0.0.1:18181:8181"
+    networks:
+      - lakehouse_isolated_net
+
+volumes:
+  lakehouse_iceberg_catalog_pg_data:
+  lakehouse_minio_isolated_data:
+
+networks:
+  lakehouse_isolated_net:
+    driver: bridge

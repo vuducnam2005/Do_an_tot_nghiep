@@ -1,0 +1,122 @@
+{
+  "status": "PASS_M3_RECONCILED",
+  "namespace": "student_retail_v2_1",
+  "db_users": [
+    [
+      1,
+      "admin",
+      "admin",
+      true
+    ]
+  ],
+  "orders_by_namespace": [
+    [
+      "default_retail",
+      "DEMO_SYNTHETIC_DATA",
+      1800,
+      12621,
+      667340000
+    ],
+    [
+      "student_retail_v2_1",
+      "DEMO_SYNTHETIC_DATA",
+      41136,
+      181756,
+      4618756400
+    ]
+  ],
+  "items_by_namespace": [
+    [
+      "default_retail",
+      6486,
+      12621,
+      667340000
+    ],
+    [
+      "student_retail_v2_1",
+      126465,
+      181756,
+      4618756400
+    ]
+  ],
+  "products_by_namespace": [
+    [
+      "default_retail",
+      "ACTIVE",
+      115
+    ],
+    [
+      "default_retail",
+      "INACTIVE",
+      5
+    ],
+    [
+      "student_retail_v2_1",
+      "ACTIVE",
+      114
+    ],
+    [
+      "student_retail_v2_1",
+      "INACTIVE",
+      6
+    ]
+  ],
+  "inventory_by_location_new": [
+    [
+      "Cửa hàng An Bình",
+      120,
+      873,
+      "2026-11-23",
+      "2026-11-23"
+    ],
+    [
+      "Cửa hàng Bình Minh",
+      120,
+      855,
+      "2026-11-23",
+      "2026-11-23"
+    ],
+    [
+      "Kho trung tâm",
+      120,
+      2311,
+      "2026-11-23",
+      "2026-11-23"
+    ]
+  ],
+  "publish_states": [
+    [
+      "default_retail",
+      2,
+      2,
+      "gold_20261123T071524846185Z_e6b47519",
+      "snap_22a77a49e9631574ab88"
+    ],
+    [
+      "student_retail_v2_1",
+      27,
+      27,
+      "gold_20261123T203819603477Z_43ea0e64",
+      "snap_ace19adddebb442dca41"
+    ]
+  ],
+  "jobs_new_ns": [
+    [
+      "SUCCEEDED",
+      "GOLD_PUBLISHED",
+      27
+    ]
+  ],
+  "gold_snapshot": {
+    "snapshot_id": "snap_ace19adddebb442dca41",
+    "gold_run_id": "gold_20261123T203819603477Z_43ea0e64",
+    "data_fingerprint": "2e9c05e9840295041c1868b92bebc8534c4729d6fbdcd7d4169f7d36ee0cd486",
+    "observed_days": 730,
+    "revenue_vnd": 4618756400,
+    "orders": 41136,
+    "units_sold": 181756,
+    "sales_lines": 126465
+  },
+  "protected_m0_files_unchanged": 72,
+  "changed_protected_files": []
+}

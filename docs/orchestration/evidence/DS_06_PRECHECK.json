@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "DS-06 prompt preparation",
+  "branch": "main",
+  "head": "UNBORN",
+  "codex_executed": {
+    "pytest_command": ".\\.venv\\Scripts\\python.exe -m pytest -q",
+    "pytest_cwd": "services/api",
+    "pytest_passed": 95,
+    "pytest_warnings": 2,
+    "pytest_exit_code": 0,
+    "sdk_command": "tmp\\ai-qa-05\\.venv\\Scripts\\python.exe scripts\\verify-gemini-sdk-offline.py",
+    "sdk_exit_code": 0,
+    "sdk_scenarios_passed": 5,
+    "real_gemini_network": "NOT_CALLED"
+  },
+  "not_rerun_by_codex": [
+    "web unit",
+    "lint",
+    "typecheck",
+    "build",
+    "full browser suite"
+  ],
+  "previous_source_snapshot": {
+    "count": 119,
+    "changed": []
+  },
+  "protected_data_hashes_unchanged": 26,
+  "demo_analytics": {
+    "classification": "DEMO_SYNTHETIC_DATA",
+    "currency": "VND",
+    "range": {
+      "start_date": "2026-11-01",
+      "end_date": "2026-11-14"
+    },
+    "total_revenue": 19126000,
+    "total_orders": 24,
+    "daily_points": 14,
+    "last14_have_all_calendar_dates": true,
+    "example_7d_comparison": {
+      "current_revenue": 10178000,
+      "previous_revenue": 8948000,
+      "change_percent": "13.75"
+    }
+  },
+  "new_module_implemented": false
+}

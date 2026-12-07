@@ -1,0 +1,129 @@
+{
+  "passed": true,
+  "checks_count": 21,
+  "checks": [
+    {
+      "name": "decisions_deep_link_to_scenarios",
+      "passed": true,
+      "detail": "http://127.0.0.1:13064/scenarios?from=decisions&context_label=T%E1%BB%AB+m%C3%A0n+h%C3%ACnh+c%E1%BA%A3nh+b%C3%A1o+h%E1%BB%97+tr%E1%BB%A3+quy%E1%BA%BFt+%C4%91%E1%BB%8Bnh"
+    },
+    {
+      "name": "capability_boundaries_disclosed_honestly",
+      "passed": true,
+      "detail": "PROMOTION_CAMPAIGN & INVENTORY_REPLENISHMENT marked disabled"
+    },
+    {
+      "name": "api_409_unsupported_capability_block",
+      "passed": true,
+      "detail": "status=409 error_code=SCENARIO_CAPABILITY_NOT_READY"
+    },
+    {
+      "name": "ratio_mode_simulation_ok",
+      "passed": true,
+      "detail": "Price +10% with ratio -0.4 computed cleanly"
+    },
+    {
+      "name": "save_scenario_a_v1",
+      "passed": true,
+      "detail": "id=scen_ec89cd4edf31bd614239"
+    },
+    {
+      "name": "update_scenario_a_v2",
+      "passed": true,
+      "detail": "version=2"
+    },
+    {
+      "name": "live_gemini_scenario_explain_ok",
+      "passed": true,
+      "detail": "status=200 persisted=true verification=VERIFIED_GROUNDED unmatched=[] citations=32 model=gemini/gemini-3.5-flash-lite"
+    },
+    {
+      "name": "save_scenario_b_v1",
+      "passed": true,
+      "detail": "id=scen_e6e3e9b52167c24664d3"
+    },
+    {
+      "name": "dashboard_saved_scenario_zero_passive_llm",
+      "passed": true,
+      "detail": "paidAiCallsDuringPassiveLoad=0"
+    },
+    {
+      "name": "admin_creates_shared_q1_branch_scenario",
+      "passed": true,
+      "detail": "status=201 shareStatus=200 id=scen_a80e6043764b72ad0970"
+    },
+    {
+      "name": "dashboard_open_scenarios_deeplink",
+      "passed": true,
+      "detail": "href=/scenarios?from=dashboard&context_label=T%E1%BB%AB+b%C3%A0n+%C4%91i%E1%BB%81u+h%C3%A0nh+t%E1%BB%95ng+quan"
+    },
+    {
+      "name": "responsive_scenarios_1920x1080",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_scenarios_1440x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_scenarios_1280x800",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_scenarios_768x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_scenarios_375x812",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_scenarios_720x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewer_rbac_read_only_shared_scenario",
+      "passed": true,
+      "detail": "viewerMutStatus=403 saveBtns=0"
+    },
+    {
+      "name": "q1_analyst_private_to_manager_shared_check",
+      "passed": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "org45_cross_branch_scenario_blocked_403",
+      "passed": true,
+      "detail": "q7CrossBranchStatus=403"
+    },
+    {
+      "name": "zero_console_page_5xx_errors",
+      "passed": true,
+      "detail": "console=0 page=0 http5xx=0"
+    }
+  ],
+  "screenshots": [
+    "01_scenarios_builder_independent.png",
+    "02_scenarios_ai_explain_live.png",
+    "03_scenarios_saved_list.png",
+    "04_scenarios_compare_view.png",
+    "05_dashboard_saved_scenario_card.png",
+    "06_scenarios_mobile_375.png"
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "operational_safety": {
+    "sales_orders_before": 0,
+    "sales_orders_after": 0,
+    "inventory_items_before": 0,
+    "inventory_items_after": 0,
+    "zero_operational_mutations": true
+  }
+}

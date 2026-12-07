@@ -1,0 +1,150 @@
+{
+  "task_code": "SALES-30",
+  "plan_version": "v4",
+  "step_order": 28,
+  "wave": "G",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T10:36:00+07:00",
+  "feature_ids": [
+    "F5-01",
+    "F5-02",
+    "F5-04"
+  ],
+  "dashboard_blocks_connected": [
+    "kpi_strip_overview",
+    "revenue_trend_and_comparison",
+    "branch_performance",
+    "inventory_operations"
+  ],
+  "alembic_revision": "20261126_0028",
+  "openapi_surface": {
+    "paths": 258,
+    "operations": 293,
+    "sales_total_paths": 22,
+    "sales_total_operations": 25,
+    "operational_sales_paths": 8,
+    "operational_sales_operations": 10,
+    "new_endpoints": [
+      "GET /api/v1/sales/operational-workspace",
+      "POST /api/v1/sales/operational-orders/quote",
+      "GET /api/v1/sales/operational-orders",
+      "POST /api/v1/sales/operational-orders",
+      "GET /api/v1/sales/operational-orders/{sale_id}",
+      "PATCH /api/v1/sales/operational-orders/{sale_id}",
+      "POST /api/v1/sales/operational-orders/{sale_id}/confirm",
+      "POST /api/v1/sales/operational-orders/{sale_id}/cancel",
+      "POST /api/v1/sales/operational-orders/{sale_id}/publish",
+      "GET /api/v1/sales/operational-orders/{sale_id}/receipt"
+    ]
+  },
+  "invariants": {
+    "valid_dashboard_widget_ids_count": 14,
+    "allowlisted_ai_tools_count": 7,
+    "draft_sale_deducts_stock": false,
+    "confirmed_sale_atomic_stock_issue_and_sales_order": true,
+    "confirmed_sale_immutable": true,
+    "immutable_error_code": "OPERATIONAL_SALE_IMMUTABLE",
+    "insufficient_stock_error_code": "INSUFFICIENT_STOCK",
+    "idempotent_confirm_retry_prevents_double_stock_issue": true,
+    "historical_csv_import_never_deducts_stock": true,
+    "payment_execution_mode": "MANUAL_RECORD_ONLY_NO_LIVE_BANK",
+    "rounding_policy": "VND_INTEGER_HALF_UP",
+    "verified_store_channel_mapping_prevents_scope_drift": true
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 317,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 3,
+    "backend_pytest_duration_seconds": 498.83,
+    "targeted_m2_pytest_passed": 61,
+    "web_unit_tests_passed": 95,
+    "web_unit_tests_failed": 0,
+    "web_unit_tests_skipped": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 28,
+    "playwright_browser_checks_passed": 23,
+    "playwright_browser_checks_total": 23,
+    "passive_llm_calls_on_dashboard_load": 0,
+    "equation_all_balanced_in_qa": true,
+    "single_source_match_in_qa": true,
+    "playwright_screenshots_count": 6,
+    "playwright_evidence_dir": "docs/orchestration/evidence/sales_30",
+    "playwright_screenshot_files": [
+      "01_operational_sale_composer_quote.png",
+      "02_draft_drawer_checkout.png",
+      "03_printable_retail_receipt.png",
+      "04_sales_orders_origin_separation.png",
+      "05_inventory_sale_issue_ledger.png",
+      "06_dashboard_overview_synced.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "zoom_200_horizontal_overflow_px": 0,
+    "horizontal_overflow_px_all_viewports": {
+      "1920x1080": 0,
+      "1440x900": 0,
+      "1280x800": 0,
+      "768x1024": 0,
+      "720x1024": 0,
+      "375x812": 0
+    }
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "web_sales_http": 200,
+    "web_inventory_http": 200,
+    "web_purchasing_http": 200,
+    "web_dashboard_http": 200,
+    "nine_router_port_20128_open": true,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_cutover_status": "APPLIED",
+    "canonical_reconcile_status": "RECONCILED_OK",
+    "canonical_stock_balances_count": 360,
+    "canonical_stock_balances_sum": 4039,
+    "canonical_inventory_items_sum": 4039,
+    "canonical_equation_mismatches": 0,
+    "canonical_sales_orders": 41136,
+    "canonical_operational_sale_orders": 0,
+    "default_retail_stock_balances_count": 360,
+    "default_retail_stock_balances_sum": 8537,
+    "default_retail_inventory_items_sum": 8537,
+    "active_admin_users": 1,
+    "operational_sales_tables": [
+      "operational_sale_orders",
+      "operational_sale_lines",
+      "operational_sale_events"
+    ],
+    "leaked_namespaces_count": 0,
+    "leftover_app_test_schemas": 0,
+    "leftover_test_db_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256_all_match": true,
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "deferred_capabilities": [
+      "live_bank_or_payment_gateway_execution (MANUAL_RECORD_ONLY_NO_LIVE_BANK)",
+      "customer_returns_cogs_and_gross_margin (DEFERRED_TO_FINANCE_31 -> FINANCE-31)",
+      "automated_replenishment_order_quantity_calculation (DEFERRED_TO_REPLENISH_34 -> REPLENISH-34)",
+      "full_customer_profile_and_campaign_attribution_modules (DEFERRED_TO_CUSTOMER_38_AND_MARKETING_62)"
+    ],
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 29,
+    "code": "FINANCE-31",
+    "title": "Trả hàng, giá vốn và lợi nhuận"
+  }
+}

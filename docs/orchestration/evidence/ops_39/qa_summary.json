@@ -1,0 +1,105 @@
+{
+  "status": "PASS",
+  "checks_total": 16,
+  "checks_passed": 16,
+  "passive_paid_ai_calls": 0,
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01-dashboard-admin-ops-health-1440.png",
+    "02-ops-readiness-latency-1440.png",
+    "03-ops-queues-resources-1440.png",
+    "04-ops-verify-scans-load-release-1440.png",
+    "05-ops-deployments-ledger-1440.png",
+    "06-ops-1920.png",
+    "07-ops-1024.png",
+    "08-ops-390.png",
+    "09-ops-1280-zoom200.png",
+    "10-ops-manager-readonly-1440.png",
+    "11-dashboard-viewer-no-ops-leak-1440.png",
+    "12-ops-viewer-rbac-403-1440.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_d03_d16_d17_ops_health_rendered",
+      "passed": true,
+      "detail": "Header badge=\"Đang hoạt động\", Ops dash rendered, passive AI=0"
+    },
+    {
+      "name": "ops_readiness_and_telemetry_flush_passed",
+      "passed": true,
+      "detail": "Readiness cards healthy and telemetry snapshot persisted"
+    },
+    {
+      "name": "ops_queues_and_host_resources_rendered",
+      "passed": true,
+      "detail": "Real queue depth and host process metrics rendered cleanly"
+    },
+    {
+      "name": "ops_security_load_and_release_repro_passed",
+      "passed": true,
+      "detail": "Security=PASSED, Load=PASSED (P95=142.95ms), Release=PASSED"
+    },
+    {
+      "name": "ops_deployment_event_recorded",
+      "passed": true,
+      "detail": "Deployment preflight event odep_9e2ae17d0b00fa623b70 recorded cleanly"
+    },
+    {
+      "name": "responsive_zero_overflow_1920x1080",
+      "passed": true,
+      "detail": "Horizontal overflow at 1920x1080 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1440x900",
+      "passed": true,
+      "detail": "Horizontal overflow at 1440x900 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1280x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1024x768",
+      "passed": true,
+      "detail": "Horizontal overflow at 1024x768 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_768x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 768x1024 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_390x844",
+      "passed": true,
+      "detail": "Horizontal overflow at 390x844 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_360x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 360x800 = 0px"
+    },
+    {
+      "name": "responsive_zoom_200_pct",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 zoom 200% = 0px"
+    },
+    {
+      "name": "rbac_manager_readonly_ops_enforced",
+      "passed": true,
+      "detail": "Manager saw scanBtn=0, POST security-scan=403"
+    },
+    {
+      "name": "rbac_viewer_zero_ops_exposure",
+      "passed": true,
+      "detail": "Viewer saw opsCard=0, navLink=0, apiStatus=403"
+    },
+    {
+      "name": "zero_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0 [], pageErrors=0, http5xx=0 []"
+    }
+  ]
+}

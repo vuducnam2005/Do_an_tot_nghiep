@@ -1,0 +1,113 @@
+{
+  "task_code": "SCENARIO-37",
+  "plan_version": "v4",
+  "step_order": 24,
+  "wave": "F",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T04:55:00+07:00",
+  "feature_ids": [
+    "F20-01",
+    "F20-02",
+    "F20-05"
+  ],
+  "dashboard_blocks_connected": [
+    "header",
+    "top_products_table",
+    "priority_recommendations",
+    "target_progress",
+    "variance_drivers",
+    "saved_scenario_overview_card"
+  ],
+  "alembic_revision": "20261126_0024",
+  "openapi_surface": {
+    "paths": 204,
+    "operations": 230,
+    "new_endpoints": [
+      "GET /api/v1/scenarios/workspace",
+      "POST /api/v1/scenarios/preview",
+      "POST /api/v1/scenarios",
+      "GET /api/v1/scenarios/{scenario_id}",
+      "PUT /api/v1/scenarios/{scenario_id}",
+      "DELETE /api/v1/scenarios/{scenario_id}",
+      "PUT /api/v1/scenarios/{scenario_id}/share",
+      "POST /api/v1/scenarios/compare",
+      "POST /api/v1/scenarios/explain",
+      "GET /api/v1/scenarios/overview-selection",
+      "PUT /api/v1/scenarios/overview-selection"
+    ]
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 306,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "web_unit_tests_passed": 86,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 26,
+    "playwright_browser_checks_passed": 21,
+    "playwright_browser_checks_total": 21,
+    "live_gemini_explain_verification": {
+      "http_status": 200,
+      "persisted_to_version": true,
+      "verification_status": "VERIFIED_GROUNDED",
+      "unmatched_claims": [],
+      "citations_count": 32,
+      "model_name": "gemini/gemini-3.5-flash-lite",
+      "passive_llm_calls_on_dashboard_load": 0
+    },
+    "zero_operational_mutations": true,
+    "playwright_screenshots_count": 6,
+    "playwright_evidence_dir": "docs/orchestration/evidence/scenario_37",
+    "playwright_screenshot_files": [
+      "01_scenarios_builder_independent.png",
+      "02_scenarios_ai_explain_live.png",
+      "03_scenarios_saved_list.png",
+      "04_scenarios_compare_view.png",
+      "05_dashboard_saved_scenario_card.png",
+      "06_scenarios_mobile_375.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": 0
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "web_scenarios_http": 200,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_sales_orders": 41136,
+    "active_admin_users": 1,
+    "scenario_tables": [
+      "user_scenario_preferences",
+      "what_if_scenario_versions",
+      "what_if_scenarios"
+    ],
+    "canonical_scenario_rows_leaked": 0,
+    "leftover_test_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "disabled_capabilities": [
+      "PROMOTION_CAMPAIGN",
+      "INVENTORY_REPLENISHMENT"
+    ],
+    "direct_google_genai_network_live": "NOT_RUN (live AI explain calls verified through local 9router gateway on port 20128)",
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 25,
+    "code": "DECISION-50",
+    "title": "Quyết định có duyệt và theo dõi kết quả"
+  }
+}

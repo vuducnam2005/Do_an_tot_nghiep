@@ -1,0 +1,63 @@
+{
+  "run_id": "V45_20261128_1320",
+  "task_code": "VERIFY-45",
+  "mode": "FULL_SYSTEM_VERIFICATION_NO_APP_PATCH",
+  "status": "VERIFICATION_COMPLETE_WITH_FINDINGS",
+  "qa46a_status": "NOT_STARTED_BY_DESIGN",
+  "qa46b_status": "NOT_STARTED_BY_DESIGN",
+  "started_at": "2026-11-28T13:20:00+07:00",
+  "updated_at": "2026-11-28T15:40:00+07:00",
+  "git_state": {
+    "branch": "main",
+    "head_commit": null,
+    "note": "Repository initialized without commits; deterministic SHA-256 tree fingerprints are used as immutable revision identifiers."
+  },
+  "source_revision": {
+    "app_code_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+    "non_docs_code_files_count": 763,
+    "initial_packaged_tree_sha256": "03be34e914037cf504afe0348a9939ea3c3da757703c4c3c41f2d61be1bd6f99",
+    "initial_packaged_files_count": 805
+  },
+  "protected_services": {
+    "router_20128": {
+      "url": "http://localhost:20128/",
+      "pid": 11268,
+      "policy": "STRICT_DO_NOT_TOUCH_STOP_KILL_RESTART_OR_RECONFIGURE"
+    },
+    "canonical_web_3000": {
+      "url": "http://127.0.0.1:3000",
+      "pid": 30700,
+      "policy": "CANONICAL_USER_UI_PRESERVE_NEXT_BUILD_DIR"
+    },
+    "canonical_api_8000": {
+      "url": "http://127.0.0.1:8000",
+      "pid": 35972,
+      "policy": "CANONICAL_INTERNAL_API_PRESERVE"
+    },
+    "postgresql_5433": {
+      "port": 5433,
+      "pid": 8360,
+      "canonical_db": "retail_decision_ai",
+      "test_db": "retail_decision_ai_test"
+    }
+  },
+  "completed_waves": [
+    "WAVE_0_BASELINE_AND_DOC_INGEST",
+    "WAVE_1_SCOPE_INVENTORY_AND_SUBAGENT_AUDIT",
+    "WAVE_2_AUTOMATED_SUITES_PYTEST_WEB_MOBILE_OPS",
+    "WAVE_3_INDEPENDENT_DATA_ORACLE_SECURITY_ML_AI_PROBES",
+    "WAVE_4_TWELVE_CROSS_MODULE_INTEGRATION_CHAINS",
+    "WAVE_5_LIVE_BROWSER_FUNCTIONAL_JOURNEYS_3000",
+    "WAVE_6_CONSOLIDATION_MATRICES_FINDINGS_HANDOFF"
+  ],
+  "active_wave": null,
+  "pending_waves": [],
+  "findings_count": 24,
+  "findings_by_severity": {
+    "P0": 1,
+    "P1": 12,
+    "P2": 8,
+    "P3": 3
+  },
+  "blockers": []
+}

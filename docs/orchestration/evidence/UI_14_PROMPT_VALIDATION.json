@@ -1,0 +1,78 @@
+{
+  "task": "UI-14",
+  "status": "READY_FOR_HANDOFF",
+  "checks": {
+    "A_to_I_sections": true,
+    "M0_to_M6": true,
+    "whole_ui_scope": true,
+    "technical_terms_banned": true,
+    "plain_language_mapping": true,
+    "assistant_redesign": true,
+    "no_fake_runtime": true,
+    "visual_qa": true,
+    "canonical_port": true,
+    "progress_and_handover": true,
+    "secret_absent": true
+  },
+  "prompt_path": "docs/orchestration/prompts/UI-14-global-plain-language-product-polish.md",
+  "prompt_sha256": "55a5eaeac5c7d6bf02902b75ff0bd1ec1182b6cb2a45d171958537784dc253fb",
+  "source_files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "07efc7882e36255fe85452f7e4f432cbc29cc35b73bf7eb3e10df7015e92daa7"
+    },
+    {
+      "path": "DESIGN.md",
+      "sha256": "e86d5de712d5f4d2a3985111c0a98a6c6990942d32190783293e0f3ed086d1a2"
+    },
+    {
+      "path": "docs/DESIGN_SYSTEM.md",
+      "sha256": "97870102c630e11c065ad2ebd44c34190fb471379df713af4fb6fcadefdeb29d"
+    },
+    {
+      "path": "docs/BRAND_GUIDELINES.md",
+      "sha256": "40e281ffe644431ab750cfcd6a5bd851226bf5f279221485bcad77ca4e01829a"
+    },
+    {
+      "path": "apps/web/src/components/layout/app-shell.tsx",
+      "sha256": "4b29b2a71d734bf03053943fee4e6408f7ba0679960bbe60787bb81910236a78"
+    },
+    {
+      "path": "apps/web/src/components/assistant/assistant-view.tsx",
+      "sha256": "0e094834f5c938754950ebf671f27b6b1b92fdb14a19b9827809bee13a9f4e88"
+    },
+    {
+      "path": "apps/web/src/app/login/page.tsx",
+      "sha256": "da97bd235081e61923a04db21b0bec321928d958f361491c98606a0e15eeec08"
+    },
+    {
+      "path": "apps/web/src/app/dashboard/page.tsx",
+      "sha256": "921a7e153ab69e760f0334a2c28b702e9a12cac2185c1e5d2f65dcc761bba9f0"
+    },
+    {
+      "path": "apps/web/src/app/sales/page.tsx",
+      "sha256": "1a7e2dc86cd15d9d11aa7590a2349af33390d28aa7225173e4ab17e607801e0c"
+    },
+    {
+      "path": "apps/web/src/app/analytics/page.tsx",
+      "sha256": "97f337107f8ec48e03df82d1100a5b36edcedd8660f4f68f566c7369733aa29d"
+    },
+    {
+      "path": "apps/web/src/app/forecasting/page.tsx",
+      "sha256": "8799b64ee4469e6c251d25af02837fe87b0085a45b3652f9ee361bdb0eeacc67"
+    },
+    {
+      "path": "apps/web/src/app/decisions/page.tsx",
+      "sha256": "6d27b850f6db9bf0e02565210cbfac1166d6b1bab8b15e12cbeb19186bb2b694"
+    },
+    {
+      "path": "apps/web/src/app/settings/page.tsx",
+      "sha256": "9c7f68984b9ef0125d7d6a9fd3366325135ad9e3f01132e214437770fe991b1e"
+    }
+  ],
+  "application_source_changed": false,
+  "application_tests_run_in_this_turn": false,
+  "implementation_started": false,
+  "image_reference": "user-attached assistant screenshot; findings converted into copy/design requirements",
+  "secret_values_written": false
+}

@@ -1,0 +1,123 @@
+{
+  "task": "LAKE-59",
+  "passed": 21,
+  "total": 21,
+  "screenshots": [
+    "01-lakehouse-flow-desktop-1440.png",
+    "02-lakehouse-catalog-desktop-1440.png",
+    "03-lakehouse-snapshots-asof-1440.png",
+    "04-lakehouse-rollback-stale-guard-1440.png",
+    "05-lakehouse-retention-audit-1440.png",
+    "06-lakehouse-mobile-375.png"
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "http5xx": [],
+  "checks": [
+    {
+      "name": "dashboard_d03_d11_links_and_v3_revenue",
+      "passed": true,
+      "detail": "Dashboard shows v3 total revenue 12.200.000 and D03/D11 links"
+    },
+    {
+      "name": "lineage_two_way_flow_and_honest_architecture",
+      "passed": true,
+      "detail": "Two-way lineage + honest lightweight architecture + aligned forecast"
+    },
+    {
+      "name": "catalog_dictionary_and_semantic_metric_links",
+      "passed": true,
+      "detail": "Expanded plain-Vietnamese column dictionary + METRIC-41 v1.0.0 badges"
+    },
+    {
+      "name": "catalog_search_filters_datasets",
+      "passed": true,
+      "detail": "matched=1"
+    },
+    {
+      "name": "snapshot_as_of_consistent_read_and_delta",
+      "passed": true,
+      "detail": "asOfRev=11.200.000 ₫, delta=Chênh lệch so với Phiên bản #3 (snap_a14b6f1ed1f1308eb5f8): Doanh thu: -1.000.000 ₫ Số đơn: -5 đơn Số lượng bán: -10 sản phẩm"
+    },
+    {
+      "name": "atomic_rollback_updates_active_and_flags_stale_forecast",
+      "passed": true,
+      "detail": "active=Phiên bản #2"
+    },
+    {
+      "name": "dashboard_reflects_rolled_back_snapshot_and_stale_forecast",
+      "passed": true,
+      "detail": "Dashboard switched cleanly to Snapshot #2 revenue 11.200.000"
+    },
+    {
+      "name": "retention_protects_active_and_forecast_referenced_snapshots",
+      "passed": true,
+      "detail": "v1 eligible, v2 protected (active), v3 protected (forecast ref)"
+    },
+    {
+      "name": "retention_dry_run_preserves_files",
+      "passed": true,
+      "detail": "Dry-run kept v1 intact"
+    },
+    {
+      "name": "retention_apply_removes_only_unreferenced_and_keeps_raw_immutable",
+      "passed": true,
+      "detail": "Removed aged unreferenced v1; kept v2, v3, and 3 immutable raw batches"
+    },
+    {
+      "name": "promote_back_to_v3_restores_forecast_alignment",
+      "passed": true,
+      "detail": "active=Phiên bản #3"
+    },
+    {
+      "name": "data_quality_links_to_lakehouse",
+      "passed": true,
+      "detail": "Navigated /data-quality -> /lakehouse"
+    },
+    {
+      "name": "viewport_1920x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_1440x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_1280x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_768x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_375x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_720x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "analyst_read_only_lakehouse",
+      "passed": true,
+      "detail": "activateBtns=0, applyBtns=0"
+    },
+    {
+      "name": "viewer_hides_lakehouse_nav_and_blocks_direct_visit",
+      "passed": true,
+      "detail": "viewerNavCount=0"
+    },
+    {
+      "name": "zero_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "console=0, page=0, 5xx=0"
+    }
+  ]
+}

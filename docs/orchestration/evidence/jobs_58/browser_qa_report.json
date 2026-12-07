@@ -1,0 +1,111 @@
+{
+  "total_checks": 19,
+  "passed_checks": 19,
+  "checks": [
+    {
+      "name": "dashboard_no_fake_15m_before_schedule",
+      "passed": true,
+      "detail": "Honest no-schedule copy + Tải lúc:"
+    },
+    {
+      "name": "jobs_initial_scope_honest_no_fake_capabilities",
+      "passed": true,
+      "detail": "banned=false"
+    },
+    {
+      "name": "cancel_queued_platform_job",
+      "passed": true,
+      "detail": "Transitioned QUEUED -> CANCELLED"
+    },
+    {
+      "name": "retry_failed_job_and_download_csv_artifact",
+      "passed": true,
+      "detail": "filename=bao-cao-doanh-thu-theo-ngay-20261124.csv, bytes=858, hasBom=true"
+    },
+    {
+      "name": "jobs_tasks_tab_enqueue_and_render",
+      "passed": true,
+      "detail": "Tasks tab screenshot captured"
+    },
+    {
+      "name": "schedule_15m_created_and_triggered",
+      "passed": true,
+      "detail": "15m SOURCE_SYNC schedule persisted and triggered cleanly"
+    },
+    {
+      "name": "watermark_policy_and_reopen_window",
+      "passed": true,
+      "detail": "Saved policy + opened reopen window + verified immutable event row"
+    },
+    {
+      "name": "dashboard_d03_d16_d17_honest_15m_after_real_schedule",
+      "passed": true,
+      "detail": "Real 15-minute SOURCE_SYNC reflected on /dashboard"
+    },
+    {
+      "name": "responsive_no_overflow_1920",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_1440",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_1280",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_768",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_375",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_720",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "analyst_read_only_jobs",
+      "passed": true,
+      "detail": "manageBtns=0"
+    },
+    {
+      "name": "viewer_hides_jobs_nav_and_sync_card",
+      "passed": true,
+      "detail": "nav=0, syncCard=0"
+    },
+    {
+      "name": "zero_console_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_page_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "screenshots": [
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\jobs_58\\01_jobs_tasks_tab.png",
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\jobs_58\\02_jobs_schedules_tab.png",
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\jobs_58\\03_jobs_watermark_tab.png",
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\jobs_58\\04_dashboard_d03_d16_d17.png",
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\jobs_58\\05_jobs_mobile_375.png"
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": []
+}

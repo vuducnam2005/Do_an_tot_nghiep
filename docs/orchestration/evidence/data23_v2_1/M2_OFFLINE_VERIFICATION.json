@@ -1,0 +1,156 @@
+{
+  "status": "PASS_INDEPENDENT_M2",
+  "pack_dir": "D:\\luufilecode\\DoAnTotNghiep\\data\\sources\\retail_student_pack_v2_1",
+  "reproducibility": {
+    "identical_file_count": 101,
+    "mismatches": [],
+    "zip_sha256_run_a": "40a4c19ceda603f66101c4134417bc942c218d57f2b40216eee9bb9acc7543e2",
+    "zip_sha256_run_b": "40a4c19ceda603f66101c4134417bc942c218d57f2b40216eee9bb9acc7543e2",
+    "zip_sha256_canonical": "40a4c19ceda603f66101c4134417bc942c218d57f2b40216eee9bb9acc7543e2",
+    "all_three_identical": true
+  },
+  "parsers": {
+    "products_valid": true,
+    "inventory_valid": true,
+    "sales_parts_count": 27,
+    "sales_parts_all_valid": true,
+    "parsed_totals": {
+      "orders": 41136,
+      "lines": 126465,
+      "quantity": 181756,
+      "revenue_vnd": 4618756400
+    },
+    "qa_checks": {
+      "sales_duplicate.csv": {
+        "valid": true,
+        "duplicate": 30,
+        "warnings": 30
+      },
+      "sales_conflict.csv": {
+        "valid": false,
+        "conflict": 20
+      },
+      "mixed_conflict_atomic.csv": {
+        "valid": false,
+        "conflict": 1,
+        "new": 2
+      },
+      "zero_price_promotion.csv": {
+        "valid": true,
+        "warnings": 1
+      },
+      "sales_unknown_product.csv": {
+        "valid": true,
+        "new_orders": 1,
+        "note": "Sales V1 does not require product master FK during CSV parse; Decisions flags MISSING_IN_CATALOG"
+      },
+      "limit_over_10000_rows.csv": {
+        "rejected_exception": "InvalidSalesDataError"
+      },
+      "limit_over_2mib.csv": {
+        "rejected_exception": "PayloadTooLargeError"
+      },
+      "blank_file.csv": {
+        "rejected_exception": "InvalidSalesDataError"
+      },
+      "header_only.csv": {
+        "rejected_exception": "InvalidSalesDataError"
+      },
+      "inventory_negative.csv": {
+        "can_commit": false,
+        "error_codes": [
+          "NEGATIVE_STOCK"
+        ]
+      },
+      "inventory_unknown_product.csv": {
+        "can_commit": false,
+        "error_codes": [
+          "UNKNOWN_PRODUCT_ID"
+        ]
+      },
+      "inventory_duplicate_key.csv": {
+        "can_commit": false,
+        "error_codes": [
+          "DUPLICATE_SNAPSHOT_ROW"
+        ]
+      },
+      "inventory_bad_date.csv": {
+        "can_commit": false,
+        "error_codes": [
+          "INVALID_DATE_FORMAT"
+        ]
+      },
+      "inventory_stale_snapshot.csv": {
+        "can_commit": false,
+        "error_codes": [
+          "STALE_SNAPSHOT_DATE"
+        ]
+      },
+      "catalog_nullable_prices.csv": {
+        "can_commit": true,
+        "warnings": 2
+      }
+    }
+  },
+  "pack_size_price_samples": [
+    {
+      "small": "Nước tinh khiết 500ml",
+      "small_vnd": 5200,
+      "large": "Nước tinh khiết 1.5l",
+      "large_vnd": 11300
+    },
+    {
+      "small": "Sữa tươi hộp 180ml",
+      "small_vnd": 8000,
+      "large": "Sữa tươi hộp 1l",
+      "large_vnd": 37800
+    },
+    {
+      "small": "Sữa ít đường 180ml",
+      "small_vnd": 8700,
+      "large": "Sữa không đường 1l",
+      "large_vnd": 37700
+    },
+    {
+      "small": "Bánh quy bơ 120g",
+      "small_vnd": 26500,
+      "large": "Bánh quy hộp 350g",
+      "large_vnd": 63400
+    },
+    {
+      "small": "Mì ăn liền gói 75g",
+      "small_vnd": 4400,
+      "large": "Mì lốc 5 gói",
+      "large_vnd": 20300
+    },
+    {
+      "small": "Gạo trắng túi 1kg",
+      "small_vnd": 17600,
+      "large": "Gạo trắng túi 5kg",
+      "large_vnd": 79500
+    },
+    {
+      "small": "Gạo thơm túi 1kg",
+      "small_vnd": 33200,
+      "large": "Gạo thơm túi 5kg",
+      "large_vnd": 147400
+    }
+  ],
+  "mom_stats": {
+    "complete_pairs": 22,
+    "excluded_partial_months": [
+      "2024-11",
+      "2026-11"
+    ],
+    "growth_percent_stats": {
+      "max": 13.935,
+      "mean": 0.457,
+      "median": 0.132,
+      "min": -14.26,
+      "p05": -11.494,
+      "p25": -6.03,
+      "p75": 4.917,
+      "p95": 10.961
+    }
+  }
+}

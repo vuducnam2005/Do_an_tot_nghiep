@@ -1,0 +1,383 @@
+// Run with playwright-cli run-code --filename=apps/web/tests/e2e/decision-support.playwright.txt.
+// MOCK_FOR_TEST_ONLY: exercises /decisions triggered, empty, GBP, stale-response, and 503 states via route interception after live unmocked verification, removing route mocks on exit.
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:3000";
+  const apiBase =
+    webBase === "http://127.0.0.1:3001"
+      ? "http://127.0.0.1:8001"
+      : "http://127.0.0.1:8000";
+  const decisionsUrl = `${webBase}/decisions`;
+
+  const liveOverviewRes = await page.request.get(
+    `${apiBase}/api/v1/recommendations/overview`,
+  );
+  if (liveOverviewRes.status() !== 200) {
+    throw new Error(
+      `Live recommendations overview failed with ${liveOverviewRes.status()}`,
+    );
+  }
+  const liveOverview = await liveOverviewRes.json();
+
+  const results = [];
+  const pageErrors = [];
+  const unexpectedHttpErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+
+  const check = (condition, label) => {
+    if (!condition) throw new Error(`FAILED: ${label}`);
+    results.push(label);
+  };
+
+  // 1. Live unmocked default state + responsive layout at 1440 / 768 / 375
+  for (const width of [1440, 768, 375]) {
+    await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    await page.goto(decisionsUrl);
+    await page.getByRole("heading", { name: "Kỳ hiện tại" }).waitFor();
+    await page.getByTestId("rule-card-R1").first().waitFor();
+    const bodyText = await page.locator("main").innerText();
+    check(
+      !bodyText.includes("Dữ liệu giả lập") &&
+        bodyText.includes("Nguồn dữ liệu phân tích"),
+      `Neutral provenance badge visible without demo text at ${width}px`,
+    );
+    check(
+      bodyText.includes("Quy tắc thống kê tham khảo"),
+      `Rule-based non-AI badge visible at ${width}px`,
+    );
+    check(
+      !bodyText.includes("Phê duyệt") && !bodyText.includes("Lưu quyết định"),
+      `No fake approve/save actions at ${width}px`,
+    );
+    const r1Text = await page.getByTestId("rule-card-R1").first().innerText();
+    check(
+      r1Text.includes("Chưa kích hoạt"),
+      `Live R1 is NOT_TRIGGERED at ${width}px`,
+    );
+    check(
+      !(await page.evaluate(
+        () => document.documentElement.scrollWidth > innerWidth,
+      )),
+      `No horizontal overflow at ${width}px`,
+    );
+  }
+
+  // 2. Sidebar link & keyboard focus
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const navLink = page.getByRole("link", { name: "Hỗ trợ quyết định" });
+  check(await navLink.isVisible(), "Sidebar menu item Hỗ trợ quyết định visible");
+  await navLink.focus();
+  check(
+    await page.evaluate(
+      () => document.activeElement?.getAttribute("href") === "/decisions",
+    ),
+    "Keyboard focus reaches /decisions nav link",
+  );
+
+  // 3. Live interactive filter checks (window + category filter -> R3 NOT_APPLICABLE + reset)
+  await page.getByRole("button", { name: "14 ngày" }).click();
+  await page.getByText("Cửa sổ 14 ngày").first().waitFor();
+  check(true, "Window filter 14 ngày updates period cards");
+
+  if (liveOverview.available_categories.length > 0) {
+    const firstCat = liveOverview.available_categories[0];
+    await page.getByLabel("Danh mục sản phẩm").selectOption(firstCat);
+    await page.waitForFunction(
+      cat =>
+        document
+          .querySelector('[data-testid="rule-card-R3"]')
+          ?.textContent?.includes("Không áp dụng"),
+      firstCat,
+    );
+    check(true, "Category filter marks R3 as Không áp dụng on live backend");
+  }
+
+  await page.getByRole("button", { name: "Đặt lại" }).click();
+  await page.getByText("Cửa sổ 7 ngày").first().waitFor();
+  check(true, "Reset restores default 7-day window");
+
+  // 4. Live smoke check across sibling routes
+  const smokeListener = res => {
+    if (res.status() >= 400) {
+      unexpectedHttpErrors.push(`${res.status()} ${res.url()}`);
+    }
+  };
+  page.on("response", smokeListener);
+  for (const routePath of [
+    "/dashboard",
+    "/analytics",
+    "/data-quality",
+    "/forecasting",
+    "/assistant",
+  ]) {
+    await page.goto(`${webBase}${routePath}`);
+    await page.waitForLoadState("networkidle");
+    check(
+      (await page.locator("main").innerText()).trim().length > 0,
+      `Live smoke ${routePath} rendered`,
+    );
+  }
+  page.off("response", smokeListener);
+  check(
+    unexpectedHttpErrors.length === 0,
+    `Live smoke HTTP errors == 0 (${unexpectedHttpErrors.join(", ")})`,
+  );
+
+  // 5. MOCK_FOR_TEST_ONLY browser scenarios: 503 retry recovery, Triggered GBP, Empty, Stale-response guard
+  let scenario = "error_503";
+  let releaseDelayed14 = () => {};
+  const gate14 = new Promise(resolve => {
+    releaseDelayed14 = resolve;
+  });
+
+  await page.route("**/api/v1/recommendations/overview**", async route => {
+    const reqUrl = new URL(route.request().url());
+    const windowDays = Number(reqUrl.searchParams.get("window_days") || "7");
+
+    if (scenario === "error_503") {
+      return route.fulfill({
+        status: 503,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error_code: "DECISION_CONTEXT_INVALID",
+          message: "Dữ liệu kỳ phân tích không nhất quán để tổng hợp gợi ý.",
+          details: null,
+        }),
+      });
+    }
+
+    if (scenario === "empty") {
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...liveOverview,
+          status: "EMPTY",
+          triggered_count: 0,
+          current_period: {
+            ...liveOverview.current_period,
+            observed_days: 0,
+            total_revenue: 0,
+            total_orders: 0,
+            total_units_sold: 0,
+            total_records: 0,
+            average_order_value: 0,
+          },
+          rules: liveOverview.rules.map(rule => ({
+            ...rule,
+            status: "INSUFFICIENT_DATA",
+            reason_code: "CURRENT_PERIOD_EMPTY",
+            severity: "INFO",
+            observed_value: null,
+            suggested_actions: [],
+            evidence: null,
+          })),
+        }),
+      });
+    }
+
+    if (scenario === "stale_race") {
+      if (windowDays === 14) {
+        await gate14;
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...liveOverview,
+          applied_filters: {
+            ...liveOverview.applied_filters,
+            window_days: windowDays,
+          },
+          current_period: {
+            ...liveOverview.current_period,
+            expected_days: windowDays,
+          },
+          previous_period: {
+            ...liveOverview.previous_period,
+            expected_days: windowDays,
+          },
+        }),
+      });
+    }
+
+    // Default mock: Triggered GBP scenario
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        data_mode: "EXTERNAL_RESEARCH_DATA",
+        is_demo: false,
+        source_label: "Dữ liệu nghiên cứu ngoài",
+        source_layer: "gold_parquet",
+        updated_at: "2026-11-22T09:00:00Z",
+        currency: "GBP",
+        rule_set_version: "ds-06-v1",
+        method: "RULE_BASED",
+        status: "READY",
+        available_date_range: liveOverview.available_date_range,
+        available_categories: ["Beverages", "Bakery"],
+        applied_filters: {
+          window_days: windowDays,
+          as_of_date: "2026-11-14",
+          category: null,
+        },
+        current_period: {
+          start_date: "2026-11-08",
+          end_date: "2026-11-14",
+          expected_days: windowDays,
+          observed_days: windowDays,
+          total_revenue: 1400,
+          total_orders: 12,
+          total_units_sold: 40,
+          total_records: 20,
+          average_order_value: 117,
+        },
+        previous_period: {
+          start_date: "2026-11-01",
+          end_date: "2026-11-07",
+          expected_days: windowDays,
+          observed_days: windowDays,
+          total_revenue: 1600,
+          total_orders: 15,
+          total_units_sold: 48,
+          total_records: 24,
+          average_order_value: 107,
+        },
+        triggered_count: 2,
+        rules: [
+          {
+            rule_id: "R1",
+            rule_code: "REVENUE_DECLINE",
+            title: "Doanh thu kỳ gần nhất giảm từ 10% trở lên",
+            status: "TRIGGERED",
+            reason_code: null,
+            severity: "WARNING",
+            metric_name: "revenue_change_percent",
+            threshold_label: "<= -10%",
+            threshold_value: -10,
+            observed_value: -12.5,
+            summary: "Doanh thu giảm 12,50% so với kỳ liền trước.",
+            suggested_actions: ["Rà soát biến động theo ngày trong kỳ."],
+            limitations: ["Chưa có dữ liệu tồn kho và giá vốn."],
+            evidence: {
+              evidence_type: "REVENUE_COMPARISON",
+              currency: "GBP",
+              current_revenue: 1400,
+              previous_revenue: 1600,
+              absolute_change: -200,
+              change_percent: -12.5,
+              current_observed_days: windowDays,
+              previous_observed_days: windowDays,
+              expected_days: windowDays,
+            },
+          },
+          {
+            rule_id: "R2",
+            rule_code: "PRODUCT_REVENUE_CONCENTRATION",
+            title: "Tỷ trọng doanh thu tập trung cao ở một sản phẩm",
+            status: "TRIGGERED",
+            reason_code: null,
+            severity: "WARNING",
+            metric_name: "top_product_revenue_share_percent",
+            threshold_label: ">= 40%",
+            threshold_value: 40,
+            observed_value: 45,
+            summary: "Sản phẩm dẫn đầu chiếm 45,00% doanh thu kỳ.",
+            suggested_actions: ["Kiểm tra tồn kho thực tế sản phẩm dẫn đầu."],
+            limitations: ["Chưa có dữ liệu lead time."],
+            evidence: {
+              evidence_type: "PRODUCT_CONCENTRATION",
+              currency: "GBP",
+              entity_id: "SKU-GBP-1",
+              entity_name: "Earl Grey Tea",
+              category: "Beverages",
+              entity_revenue: 630,
+              total_revenue: 1400,
+              share_percent: 45,
+              entity_units_sold: 18,
+              observed_days: windowDays,
+              expected_days: windowDays,
+            },
+          },
+          {
+            rule_id: "R3",
+            rule_code: "CATEGORY_REVENUE_CONCENTRATION",
+            title: "Tỷ trọng doanh thu tập trung cao ở một danh mục",
+            status: "NOT_TRIGGERED",
+            reason_code: null,
+            severity: "INFO",
+            metric_name: "top_category_revenue_share_percent",
+            threshold_label: ">= 60%",
+            threshold_value: 60,
+            observed_value: 52,
+            summary: "Danh mục dẫn đầu chiếm 52,00% doanh thu kỳ.",
+            suggested_actions: [],
+            limitations: ["Chưa có biên lợi nhuận theo danh mục."],
+            evidence: {
+              evidence_type: "CATEGORY_CONCENTRATION",
+              currency: "GBP",
+              entity_id: null,
+              entity_name: "Beverages",
+              category: "Beverages",
+              entity_revenue: 728,
+              total_revenue: 1400,
+              share_percent: 52,
+              entity_units_sold: 22,
+              observed_days: windowDays,
+              expected_days: windowDays,
+            },
+          },
+        ],
+        disclaimer: liveOverview.disclaimer,
+      }),
+    });
+  });
+
+  // 5a. 503 error state & retry recovery into Triggered GBP
+  await page.goto(decisionsUrl);
+  await page.getByText("Dữ liệu kỳ đối chiếu chưa nhất quán").waitFor();
+  check(true, "503 DECISION_CONTEXT_INVALID displays safe error banner");
+
+  scenario = "triggered_gbp";
+  await page.getByRole("button", { name: "Thử lại" }).click();
+  await page.getByText("Dấu hiệu cần xem xét (2)").waitFor();
+  const gbpText = await page.locator("main").innerText();
+  check(gbpText.includes("GBP"), "Foreign currency GBP formatted without conversion");
+  check(
+    gbpText.includes("-12,50%") && gbpText.includes("45,00%"),
+    "Percent values rendered at exact scale (not multiplied by 100)",
+  );
+
+  // 5b. Empty state
+  scenario = "empty";
+  await page.getByRole("button", { name: "Làm mới" }).click();
+  await page
+    .getByText("Chưa có dữ liệu giao dịch trong phạm vi đã chọn")
+    .waitFor();
+  check(true, "EMPTY scope renders empty banner cleanly");
+
+  // 5c. Out-of-order response guard (14d delayed, 30d wins)
+  scenario = "stale_race";
+  await page.getByRole("button", { name: "14 ngày" }).click();
+  await page.getByRole("button", { name: "30 ngày" }).click();
+  await page.getByText("Cửa sổ 30 ngày").first().waitFor();
+  releaseDelayed14();
+  await page.waitForTimeout(150);
+  const raceText = await page.locator("main").innerText();
+  check(
+    raceText.includes("Cửa sổ 30 ngày"),
+    "Stale 14-day response does not overwrite newer 30-day selection",
+  );
+
+  await page.unroute("**/api/v1/recommendations/overview**");
+  check(pageErrors.length === 0, `Page runtime errors == 0 (${pageErrors.length})`);
+
+  return {
+    passedCount: results.length,
+    checks: results,
+    pageErrors,
+  };
+}

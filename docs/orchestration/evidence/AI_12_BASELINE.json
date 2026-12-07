@@ -1,0 +1,296 @@
+{
+  "task": "AI-12",
+  "date": "2026-11-23",
+  "timezone": "Asia/Saigon",
+  "stage": "M0_BASELINE",
+  "status": "M0_VERIFIED_CLEAN",
+  "branch": "main",
+  "head": "UNBORN",
+  "prompt_path": "docs/orchestration/prompts/AI-12-gemini-live-grounded-analytics.md",
+  "implementation_started": false,
+  "application_code_changed_in_ai12": false,
+  "application_database_modified_in_ai12": false,
+  "config_presence": {
+    "env_file_ignored": true,
+    "gemini_key_present": true,
+    "gemini_model_present": true,
+    "gemini_generation_enabled": true,
+    "gateway_present": true,
+    "gateway_sanitized": {
+      "scheme": "http",
+      "hostname": "127.0.0.1",
+      "port": 20128,
+      "path": "/v1"
+    },
+    "database_url_present": true,
+    "test_database_url_present": true
+  },
+  "security_scan": {
+    "scanned_files": 2113,
+    "secret_hits_count": 0,
+    "sk_pattern_hits_count": 0,
+    "next_public_gemini_hits_count": 0
+  },
+  "protected_analytical_data_count": 26,
+  "protected_analytical_data_matches_sales11": true,
+  "protected_analytical_data": [
+    {
+      "path": "data/demo_sales.csv",
+      "sha256": "962e45b6f4e5fb257bb901000c4be475eb5ddbe5b2740709dfc53de3d236b42d"
+    },
+    {
+      "path": "data/lake/bronze/sales/batch=batch_20261117T092220765007Z_962e45b6/bronze_metadata.json",
+      "sha256": "9b7fd8522d57c1690d337dfea7b2a7b54cc5480349e6f34508b440bb95f67422"
+    },
+    {
+      "path": "data/lake/bronze/sales/batch=batch_20261117T092220765007Z_962e45b6/raw.csv",
+      "sha256": "962e45b6f4e5fb257bb901000c4be475eb5ddbe5b2740709dfc53de3d236b42d"
+    },
+    {
+      "path": "data/lake/gold/category_performance.parquet",
+      "sha256": "bd3a8f8f499459649cda6b1932525a6304ec39d7e0c2846d418f8e904cc3a3d1"
+    },
+    {
+      "path": "data/lake/gold/daily_revenue.parquet",
+      "sha256": "c5a517176a58393b6f86d4bdb7d7ac5fcada8bed419e86b18436938dd753d69a"
+    },
+    {
+      "path": "data/lake/gold/product_performance.parquet",
+      "sha256": "a5a1bbd76a638422cafbf6b8d43deef97419372831107e25216a7213460f32af"
+    },
+    {
+      "path": "data/lake/gold/sales_summary.parquet",
+      "sha256": "08503956882ce10f6b29aa05122531241ec1f1d3bc222fd87c8f8da51b25ece3"
+    },
+    {
+      "path": "data/lake/silver/sales/batch=batch_20261117T092220765007Z_962e45b6/rejected_records.parquet",
+      "sha256": "eb22c8f90878e32027c5f41fc00f96ae5a890cd9969517777bc87a9d6a9ecc6b"
+    },
+    {
+      "path": "data/lake/silver/sales/batch=batch_20261117T092220765007Z_962e45b6/valid_sales.parquet",
+      "sha256": "485ec646c0a15e072896959b4531ca04bd05b12d289c9c551e9d33812b75b789"
+    },
+    {
+      "path": "data/metadata/bronze_index.json",
+      "sha256": "76a5534dc1b8767fbd978afebe7b2664cda19741a3a4757d306ba3cc0ebbab3b"
+    },
+    {
+      "path": "data/metadata/lineage/gold_20261117T092220794990Z_962e45b6.json",
+      "sha256": "3b9961eff457b3b647bacbc6d952d47c0c1da84cc7154b34e880ee19eb1c99ef"
+    },
+    {
+      "path": "data/metadata/lineage/gold_20261117T092634247346Z_962e45b6.json",
+      "sha256": "346c932ac3952f38dd4e6d21aa83e520dd738b70737df5fe197ca2db85cdaae6"
+    },
+    {
+      "path": "data/metadata/lineage/gold_20261117T093909237577Z_962e45b6.json",
+      "sha256": "4dc2b815777cbf3c87ce8a3d4ec961d5e13cda274e985042fffc1b5a32f73589"
+    },
+    {
+      "path": "data/metadata/published_gold_manifest.json",
+      "sha256": "4dc2b815777cbf3c87ce8a3d4ec961d5e13cda274e985042fffc1b5a32f73589"
+    },
+    {
+      "path": "data/models/active_model.json",
+      "sha256": "934c72167cd26430094f1ad9e17101475c04edb316c8a6f7c52eb6c60ff28e8e"
+    },
+    {
+      "path": "data/models/latest_evaluation.json",
+      "sha256": "683ef5743f9a7ca5b0c028d0b4f5bc627e5eff620c77dfc6d197a71c481f7c3f"
+    },
+    {
+      "path": "data/models/latest_forecast.json",
+      "sha256": "72bb2d1f53474dec7e0c06f543ee9422bf4febcf92511b68428648aea2f38b69"
+    },
+    {
+      "path": "data/models/model_ridge_20261121_183614.joblib",
+      "sha256": "17f0272da6151b8ebdef2f3f8294fd842d57ff4c88f4145290a25ba684aa8cea"
+    },
+    {
+      "path": "data/models/model_ridge_20261121_183614_metadata.json",
+      "sha256": "3e7bb4451109e68bd61e0e89dda122f634b7c8c14acc8989923162c5ff8deb78"
+    },
+    {
+      "path": "data/models/model_ridge_20261121_183627.joblib",
+      "sha256": "17f0272da6151b8ebdef2f3f8294fd842d57ff4c88f4145290a25ba684aa8cea"
+    },
+    {
+      "path": "data/models/model_ridge_20261121_183627_metadata.json",
+      "sha256": "05c6cbefeefbb4d63b384d03eb6d1565cedb4250cce3d56aa00def9006d93e99"
+    },
+    {
+      "path": "data/quality/batch_20261117T092220765007Z_962e45b6_quality_report.json",
+      "sha256": "1af667c53f2f742cebcb2d94b04e917b7c22cca90e221c394e5ed83f4ff35cb2"
+    },
+    {
+      "path": "data/quality/latest_quality_report.json",
+      "sha256": "1af667c53f2f742cebcb2d94b04e917b7c22cca90e221c394e5ed83f4ff35cb2"
+    },
+    {
+      "path": "data/README.md",
+      "sha256": "63fa17878db1d0551904c4a41417f5d9e14ad9f48f5b0dd02d3f45da1e58ae46"
+    },
+    {
+      "path": "data/sources/benchmark_retail_120d.csv",
+      "sha256": "18db065a67b5b7783cde137ee02a3e71cb5baf32c925a1fb77848d7c565366b1"
+    },
+    {
+      "path": "data/sources/README.md",
+      "sha256": "dca8abd72948e0e042cc617c6b7bebaffb1455ddc3fdbd7026c2629f1de5d9a6"
+    }
+  ],
+  "tracked_ai_source_and_docs": [
+    {
+      "path": ".env.example",
+      "sha256": "8ff208f4eec137acca14357dc4bd2f61911fa54d88a0e755b16e435260c67ae7"
+    },
+    {
+      "path": "apps/web/src/app/api/v1/[...path]/route.ts",
+      "sha256": "cf2a4dc55dfb5f42d4148ef6ec8519813736705aae7e5dbbe32797ea72d01c54"
+    },
+    {
+      "path": "apps/web/src/app/assistant/page.tsx",
+      "sha256": "08001d7d8753cde467d753544f683e832189e13a2fb10c7db7ee158867678d02"
+    },
+    {
+      "path": "apps/web/src/components/assistant/assistant-helpers.ts",
+      "sha256": "0dc31f8ef4bfaa97bdf44d7f4d312bde0c6f0822170ddeb28fd209e420e6744f"
+    },
+    {
+      "path": "apps/web/src/components/assistant/assistant-view.tsx",
+      "sha256": "8408191a294da172336cbe5a15f7ba648b43d8193134b3e13b95d4b234f48b6e"
+    },
+    {
+      "path": "apps/web/src/components/sales/sales-view.tsx",
+      "sha256": "a563f733431652098847de9bd428c0a3bf56df507fbde964c371b3891844b666"
+    },
+    {
+      "path": "apps/web/src/lib/api/client.ts",
+      "sha256": "3d67e681add63c64d370745063b69d3f5545a25a7dc879146582fa4919a58d7e"
+    },
+    {
+      "path": "apps/web/src/lib/auth/bff.ts",
+      "sha256": "d9ac5e9f1555397a90fcf4f36f8afd93559c5f07bfcc1dbaed5e7374c47bac88"
+    },
+    {
+      "path": "apps/web/src/types/ai.ts",
+      "sha256": "32f4b076b2dee188039e056a07769b7c73e6537a4c40cb5e198fab374b312811"
+    },
+    {
+      "path": "apps/web/tests/e2e/ai-assistant.playwright.txt",
+      "sha256": "c47617959f90c5218c06b30cb9ff25a6227e6f1b0ba45d4ac02bdcb0b217746f"
+    },
+    {
+      "path": "apps/web/tests/unit/assistant-helpers.test.mjs",
+      "sha256": "04d4cd4a085573d5f4effd0a9c3f45133a923f81d44b0f8dda9dc0ce78d0218d"
+    },
+    {
+      "path": "docs/AI_ASSISTANT.md",
+      "sha256": "94884c8bb603b29ca8ad5b66a828363ed6765cf4081490798bae0f324e70a30d"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "sha256": "5898ee4c6f5d808be4d543093654427fc1c5233083901430ea249c087728122f"
+    },
+    {
+      "path": "docs/DECISIONS.md",
+      "sha256": "69f01d1cae4744af29a04d6b92ec609077effc0da5841ee4d812bccb9b6f82a1"
+    },
+    {
+      "path": "docs/PROJECT_STATUS.md",
+      "sha256": "6ef2a664ea85a7a882985af8dbcfa9f6f381a58322919e1f2ab72f05332d5af3"
+    },
+    {
+      "path": "docs/UNCONFIRMED_REQUIREMENTS.md",
+      "sha256": "10c0b2f8bfa552c259415d6792492bf53da4b23009eb1814fda9352505fb42bf"
+    },
+    {
+      "path": "scripts/check.ps1",
+      "sha256": "b4482a948c694bb1ce38f0f9122e9863cf154982e56439906abe2a1e17aff975"
+    },
+    {
+      "path": "scripts/dev.ps1",
+      "sha256": "784c43f0bccae4027925647332aba40b49fee0a67699f8bfcae20445fe922767"
+    },
+    {
+      "path": "services/api/app/ai/__init__.py",
+      "sha256": "0185267a48d21fe6acb9b242a2f4197272f4959e3de3a8512098ab586f14fa48"
+    },
+    {
+      "path": "services/api/app/ai/context_builder.py",
+      "sha256": "f8b31b2778c7e3a7eeb0305a62f011ac3013108cf185494e7264728830378443"
+    },
+    {
+      "path": "services/api/app/ai/guardrails/__init__.py",
+      "sha256": "406d673788b9d694a990cda2920264851c9cc402e516c6924dcacc6e8264718d"
+    },
+    {
+      "path": "services/api/app/ai/guardrails/validator.py",
+      "sha256": "9c4b359d798d57a1a4fb694513d22ffc964609a006f468dc8bb37559f2993463"
+    },
+    {
+      "path": "services/api/app/ai/prompts/__init__.py",
+      "sha256": "5f3969f82c77ef595f3864ba1703caa6d827b34d5279f97774ca964cd8d8b648"
+    },
+    {
+      "path": "services/api/app/ai/prompts/retail_assistant.py",
+      "sha256": "ba71c0690f14ca220524f75b39cf9aba2e171367fe5eec6a0eb28d3c1151d6be"
+    },
+    {
+      "path": "services/api/app/ai/providers/__init__.py",
+      "sha256": "41d31bdbc0e792095f02c3db725c7931785d39081e9e96d573705ce75522a241"
+    },
+    {
+      "path": "services/api/app/ai/providers/base.py",
+      "sha256": "4c6d50f084dd452ef9f9ec9920d5c344393b8db7a7963590dc37669eac1af5bd"
+    },
+    {
+      "path": "services/api/app/ai/providers/gemini.py",
+      "sha256": "431e642c2609d664b1dd46ccb70c18cff829202e8dccdbdb4a4c8b7830369577"
+    },
+    {
+      "path": "services/api/app/ai/rate_limiter.py",
+      "sha256": "daa0e02277967295dd3931c3ee0d30de74179e81a8e43de5fa106508724b35a0"
+    },
+    {
+      "path": "services/api/app/ai/router.py",
+      "sha256": "f75fa787a85df1199174d9fea3602f508e74b639a10b6663a5cb28c99f9b5e71"
+    },
+    {
+      "path": "services/api/app/ai/schemas.py",
+      "sha256": "df2ec75ea85a3bde7d4dfa2abbed7e0ea417fea4d23f10296c845e1b7a028bc3"
+    },
+    {
+      "path": "services/api/app/ai/service.py",
+      "sha256": "4c777ef85c71ca851975b4eb403deb87213a91ef495c26428021479cd2e2f15c"
+    },
+    {
+      "path": "services/api/app/core/config.py",
+      "sha256": "0995d378e828b4609a1c8770fc33204272f06de5461efe109e4c5e70c501d5fd"
+    },
+    {
+      "path": "services/api/app/core/errors.py",
+      "sha256": "094d8661c5614f7eec623ca1d1344a993bc8b969f8cd324844860a0cb8d1ad43"
+    },
+    {
+      "path": "services/api/app/data_pipeline/gold_manifest.py",
+      "sha256": "386c76a98a3fecd9a213f3b2aec50c012bce295d52fc7f301cf3811fef7e40d8"
+    },
+    {
+      "path": "services/api/app/main.py",
+      "sha256": "d151cea87b8c7c505548adc8ee7d7fabae807cd896a0399efd06d4f299de7c20"
+    },
+    {
+      "path": "services/api/app/modules/analytics/repository.py",
+      "sha256": "454953bb5ed1a003eb34f7306a106dbc4e20820ac8b4bd313165f1306a67f61f"
+    },
+    {
+      "path": "services/api/tests/ai/test_ai_insights.py",
+      "sha256": "684ddc46fd8a98861043a49fad995f8a83323d490b4f4c02e1fee54b3ddc34e0"
+    },
+    {
+      "path": "services/api/tests/ai/test_launcher_env.py",
+      "sha256": "79d6b25149b56e103deaed0d2efc0bb9810e868b64dbd2630411f80d45b8da8c"
+    }
+  ]
+}

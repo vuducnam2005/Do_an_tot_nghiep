@@ -1,0 +1,35 @@
+{
+  "date": "2026-11-22",
+  "task": "BRAND-UI-07 prompt preparation",
+  "headings": "A-N PASS",
+  "milestones": "M0-M6 PASS",
+  "source_files_compared": 110,
+  "application_changes_during_preparation": [
+    "apps/web/package.json",
+    "apps/web/src/app/decisions/page.tsx",
+    "apps/web/src/components/layout/nav-items.ts",
+    "apps/web/src/lib/api/client.ts",
+    "services/api/app/modules/recommendations/router.py"
+  ],
+  "protected_data_files_compared": 32,
+  "data_changes_during_preparation": [
+    "data/metadata/bronze_index.json",
+    "data/metadata/lineage/gold_20261122T090002141291Z_962e45b6.json",
+    "data/metadata/lineage/gold_20261122T090036436889Z_962e45b6.json",
+    "data/metadata/lineage/gold_20261122T090055804329Z_962e45b6.json",
+    "data/metadata/published_gold_manifest.json",
+    "data/quality/batch_20261122T090002111190Z_962e45b6_quality_report.json",
+    "data/quality/batch_20261122T090036421486Z_962e45b6_quality_report.json",
+    "data/quality/batch_20261122T090055791738Z_962e45b6_quality_report.json",
+    "data/quality/latest_quality_report.json"
+  ],
+  "user_reference_preserved": true,
+  "coordination_links": "PASS",
+  "prompt_lines": 247,
+  "designmd_cli_executed": false,
+  "application_tests_run": false,
+  "logo_or_ui_implementation_started": false,
+  "real_gemini_called": false,
+  "observed_drift_documented_in_prompt": true,
+  "application_data_changes_authorship": "NOT_ATTRIBUTED; Codex performed documentation-only edits"
+}

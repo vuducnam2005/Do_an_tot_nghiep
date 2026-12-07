@@ -1,0 +1,53 @@
+{
+  "mode": "ISOLATED_PG_AND_LAKEHOUSE_REAL_BROWSER_E2E",
+  "passedCount": 25,
+  "checks": [
+    "E2E admin login succeeds via real BFF",
+    "Zero banned copy/phase/mock strings on /sales initial empty desktop 1440x900",
+    "No horizontal overflow (1440 <= 1440) on /sales initial empty desktop 1440x900",
+    "Invalid CSV keeps Xác nhận nhập dữ liệu disabled (all-or-nothing)",
+    "Batch A preview returns 200",
+    "Valid Batch A CSV enables Xác nhận nhập dữ liệu",
+    "Batch A commit returns 202 Accepted",
+    "Real background worker completed Batch A DB_COMMITTED -> PUBLISHED",
+    "Sales KPI summary displays exact Batch A total 210.000 VND",
+    "Order detail drawer opens, loads API items, and closes with Escape",
+    "Zero banned copy/phase/mock strings on /sales history tab 1440x900",
+    "No horizontal overflow (1440 <= 1440) on /sales history tab 1440x900",
+    "Zero banned copy/phase/mock strings on /dashboard after Batch A 1440x900",
+    "No horizontal overflow (1440 <= 1440) on /dashboard after Batch A 1440x900",
+    "Conflict CSV blocks commit button with ORDER_CONFLICT",
+    "Re-uploading Batch A safely skips 2 duplicate orders",
+    "Dashboard reconciles cumulative Batch A + Batch B totals (350.000 VND)",
+    "All 3 orders persist in PostgreSQL across logout and re-login",
+    "Zero banned copy/phase/mock strings on /sales tablet 768x1024",
+    "No horizontal overflow (768 <= 768) on /sales tablet 768x1024",
+    "Zero banned copy/phase/mock strings on /sales mobile 375x812",
+    "No horizontal overflow (375 <= 375) on /sales mobile 375x812",
+    "Zero console errors ()",
+    "Zero page errors ()",
+    "Zero 5xx HTTP responses ()"
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "serverErrors": [],
+  "screenshots": [
+    "01_preview_errors.png",
+    "02_preview_valid.png",
+    "03_published_status.png",
+    "04_orders_and_drawer.png",
+    "05_import_history.png",
+    "06_dashboard_batch_a.png",
+    "07_dashboard_cumulative_ab.png",
+    "08_sales_tablet_768.png",
+    "09_sales_mobile_375.png"
+  ],
+  "schema_prefix": "sales_test_<isolated>",
+  "source_namespace": "e2e_sales_isolated",
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "viewports_verified": [
+    "1440x900",
+    "768x1024",
+    "375x812"
+  ]
+}

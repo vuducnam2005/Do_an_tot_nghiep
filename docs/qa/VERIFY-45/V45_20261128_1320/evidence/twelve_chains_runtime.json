@@ -1,0 +1,215 @@
+{
+  "executed_at": "2026-11-28T08:45:24.121817+00:00",
+  "test_database": "retail_decision_ai_test",
+  "isolated_schema": "sales_test_6c1f3be56611fc55",
+  "chains_total": 12,
+  "chains_passed": 12,
+  "chains_failed": 0,
+  "results": [
+    {
+      "chain_id": "CHAIN-01",
+      "title": "Ingest -> Quality -> Gold -> METRIC-41 == Dashboard == XLSX/CSV == AI Context",
+      "status": "PASS",
+      "duration_ms": 997.87,
+      "assertions": {
+        "expected_revenue_vnd": 41150000,
+        "metrics_gross_revenue": 41150000,
+        "analytics_total_revenue": 41150000,
+        "ai_context_total_revenue": 41150000,
+        "distinct_orders": 110,
+        "units_sold": 494,
+        "xlsx_rows_parsed": 110,
+        "snapshot_token_present": true,
+        "quality_denominator_status": null
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-02",
+      "title": "Golden Fixture A/B: Cutover -> PO/Receipts (WAVG 70k) -> POS Sale (400k/250k/150k) -> Return (300k/180k/120k) -> Transfer & Stocktake",
+      "status": "PASS",
+      "duration_ms": 2107.05,
+      "assertions": {
+        "po_approve_no_onhand": true,
+        "draft_zero_deduct": true,
+        "sale_pre_return_rev_cogs_gp": [
+          "400000",
+          "250000",
+          "150000"
+        ],
+        "sale_post_return_rev_cogs_gp": [
+          "300000",
+          "180000",
+          "120000"
+        ],
+        "over_refund_blocked_409": true,
+        "damaged_return_no_restock": true,
+        "ledger_equation_balanced": true
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-03",
+      "title": "CONNECT-71: Local POSTGRES_READ Incremental Sync + Signed CDC HMAC + Idempotency + Tombstone DLQ + Reconcile",
+      "status": "PASS",
+      "duration_ms": 825.84,
+      "assertions": {
+        "discover_status": 200,
+        "sync_status": 200,
+        "reconcile_status": 200,
+        "cdc_first_status": 200,
+        "cdc_replay_status": 200,
+        "dlq_count": 1,
+        "secret_redacted_in_governance": true
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-04",
+      "title": "Forecasting & Model Registry: Scoped Revenue+Units Train (100+d) -> Monotonic Conformal Bands -> Promote/Rollback",
+      "status": "PASS",
+      "duration_ms": 5778.21,
+      "assertions": {
+        "suite_1": "suite_20261128_084506_598605_33bf22",
+        "suite_2": "suite_20261128_084509_241937_40ca6f",
+        "horizon_points": 7,
+        "bands_non_negative_and_monotonic": true,
+        "promote_rollback_status": 200
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-05",
+      "title": "Units Forecast -> What-If -> Replenishment -> Decision Proposal -> RBAC/Idempotency -> Draft PO/Transfer (NO AUTO-ORDER) -> Outcome",
+      "status": "PASS",
+      "duration_ms": 694.52,
+      "assertions": {
+        "scenario_zero_write": true,
+        "cold_sku_abstained_none": true,
+        "analyst_approve_403": true,
+        "manager_approve_200": true,
+        "drafts_no_stock_mutation": true,
+        "outcome_is_causal_false": true
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-06",
+      "title": "ASSISTANT-35 + LLMOPS-60: Passive Zero-Call + EvidenceLedger Hallucination Block + Scoped Cache + Telemetry + Timeout Guard",
+      "status": "PASS",
+      "duration_ms": 860.71,
+      "assertions": {
+        "passive_zero_llm_calls": true,
+        "hallucination_blocked": true,
+        "calls_first_vs_cached": [
+          1,
+          0
+        ],
+        "timeout_status": 504,
+        "llmops_workspace_status": 200
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-07",
+      "title": "KNOWLEDGE-51 + AGENT-61: Secret Upload 422 + Doc v1->v2 + Branch ACL + Archive Revoke + Agent Human Approval Gate",
+      "status": "PASS",
+      "duration_ms": 1451.2,
+      "assertions": {
+        "secret_doc_rejected_422": true,
+        "doc_v2_status": 201,
+        "q1_doc_hits_vs_q7_doc_hits": [
+          1,
+          0
+        ],
+        "doc_hits_after_archive": 0,
+        "agent_run_status": 201,
+        "agent_proposals_pending_approval": true
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-08",
+      "title": "CUSTOMER-38 + MARKETING-62 + RECOMMEND-63 + CAUSAL-64: Consent/Privacy + Non-Negative Discount + Basket/Opt-Out + Seeded AB Welch-CUPED",
+      "status": "PASS",
+      "duration_ms": 747.06,
+      "assertions": {
+        "outbound_messaging_blocked": 409,
+        "discount_non_negative_net_vnd": 0,
+        "basket_no_customer_id_ok": true,
+        "personalized_opt_out_blocked_409": true,
+        "fake_ab_on_observational_blocked": 409,
+        "causal_uses_forecast_band_false": true
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-09",
+      "title": "Sharing ACL (Private 403/404 vs Shared Viewer 200 / Write 403) + XLSX Formula Escaping + Email Disabled Fail-Closed",
+      "status": "PASS",
+      "duration_ms": 383.57,
+      "assertions": {
+        "private_scenario_viewer_status": 403,
+        "shared_scenario_viewer_get": 200,
+        "shared_scenario_viewer_put": 403,
+        "xlsx_formula_prefixed_with_quote": true,
+        "report_email_delivery_blocked": true
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-10",
+      "title": "IDENTITY-68 + TENANT-69 + SAAS-70: TOTP Anti-Replay 401 + OIDC 503 + Tenant Spoof 403 + Entitlement 403 + Simulated Billing HMAC + Portability ZIP",
+      "status": "PASS",
+      "duration_ms": 733.29,
+      "assertions": {
+        "totp_step_replay_status": 401,
+        "oidc_unconfigured_status": 503,
+        "cross_tenant_spoof_status": 403,
+        "starter_branding_entitlement_status": 403,
+        "invoice_initial_status": "ISSUED_AWAITING_PROVIDER",
+        "webhook_sim_first_and_replay": [
+          200,
+          200
+        ],
+        "portability_zip_secret_free": true,
+        "retention_dry_run_status": 200
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-11",
+      "title": "AUDIT-67 + OPS-39: Audit Hash Chain + Trigger Immutability + Encrypted Backup & Isolated Restore + /health/ready 503->200",
+      "status": "PASS",
+      "duration_ms": 6788.57,
+      "assertions": {
+        "audit_chain_verified": true,
+        "trigger_blocked_update": true,
+        "trigger_blocked_delete": true,
+        "isolated_restore_status": 200,
+        "health_ready_outage_vs_recovered": [
+          503,
+          200
+        ]
+      },
+      "notes": ""
+    },
+    {
+      "chain_id": "CHAIN-12",
+      "title": "MOBILE-54: Web vs Mobile Read-Bundle 100% Parity + Device Register + Honest Push UNCONFIGURED (0 Fake Sent) + Revocation -> 401",
+      "status": "PASS",
+      "duration_ms": 437.84,
+      "assertions": {
+        "snapshot_parity": true,
+        "gross_revenue_parity": [
+          42000000,
+          42000000
+        ],
+        "push_test_http_status": 404,
+        "fake_sent_live_rows": 0,
+        "bootstrap_after_revoke_status": 401
+      },
+      "notes": "Note: push/test-dispatch returns HTTP 200 with BLOCKED_PROVIDER_UNCONFIGURED (contract doc mismatch vs 503 recorded in findings)."
+    }
+  ]
+}

@@ -1,0 +1,304 @@
+// Run with: playwright-cli open http://127.0.0.1:3000/login && playwright-cli run-code --filename=apps/web/tests/e2e/auth-09.playwright.txt
+// Tests LIVE unmocked canonical endpoints (:3000 Web BFF & :8000 FastAPI) plus client-side MOCK_FOR_TEST_ONLY error alerts on /login.
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:3000";
+  const apiBase = "http://127.0.0.1:8000";
+
+  const results = [];
+  const pageErrors = [];
+  page.on("pageerror", err => pageErrors.push(err.message));
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  // 1. Live /health reports auth_status: "IMPLEMENTED" on both :8000 and :3000
+  for (const healthUrl of [`${apiBase}/health`, `${webBase}/health`]) {
+    const res = await page.request.get(healthUrl);
+    check(res.status() === 200, `GET ${healthUrl} returns 200`);
+    const payload = await res.json();
+    check(
+      payload.auth_status === "IMPLEMENTED",
+      `GET ${healthUrl} reports auth_status=IMPLEMENTED`,
+    );
+  }
+
+  // 2. All 14 protected business endpoints + /api/v1/auth/me reject unauthenticated callers with 401
+  const protectedEndpoints = [
+    ["GET", "/api/v1/auth/me", null],
+    ["GET", "/api/v1/dashboard/summary", null],
+    ["GET", "/api/v1/dashboard/revenue-trend", null],
+    ["GET", "/api/v1/analytics/overview", null],
+    ["GET", "/api/v1/lakehouse/status", null],
+    ["GET", "/api/v1/lakehouse/gold/daily-revenue", null],
+    ["GET", "/api/v1/lakehouse/gold/products", null],
+    ["GET", "/api/v1/lakehouse/quality/latest", null],
+    ["GET", "/api/v1/ai/status", null],
+    ["POST", "/api/v1/ai/insights", { question: "Doanh thu hôm nay thế nào?" }],
+    ["GET", "/api/v1/forecast/status", null],
+    ["GET", "/api/v1/forecast/latest", null],
+    ["GET", "/api/v1/forecast/models", null],
+    ["GET", "/api/v1/forecast/evaluation", null],
+    ["GET", "/api/v1/recommendations/overview", null],
+  ];
+
+  for (const base of [apiBase, webBase]) {
+    for (const [method, endpoint, body] of protectedEndpoints) {
+      const options = {
+        headers: base === webBase && method === "POST"
+          ? { Origin: webBase, "Content-Type": "application/json" }
+          : undefined,
+        data: body ?? undefined,
+      };
+      const res =
+        method === "POST"
+          ? await page.request.post(`${base}${endpoint}`, options)
+          : await page.request.get(`${base}${endpoint}`);
+      check(
+        res.status() === 401,
+        `Unauthenticated ${method} ${base}${endpoint} returns 401 (got ${res.status()})`,
+      );
+      const errBody = await res.json();
+      check(
+        errBody.error_code === "AUTHENTICATION_REQUIRED",
+        `Unauthenticated ${method} ${base}${endpoint} returns AUTHENTICATION_REQUIRED`,
+      );
+    }
+  }
+
+  // 3. Same-origin BFF blocks cross-origin mutation requests with 403 REQUEST_ORIGIN_REJECTED
+  const csrfRes = await page.request.post(`${webBase}/api/v1/auth/login`, {
+    headers: {
+      Origin: "https://evil.example",
+      "Content-Type": "application/json",
+    },
+    data: { username: "admin", password: "invalid-probe-password" },
+  });
+  check(csrfRes.status() === 403, `Cross-origin BFF POST returns 403 (got ${csrfRes.status()})`);
+  const csrfJson = await csrfRes.json();
+  check(
+    csrfJson.error_code === "REQUEST_ORIGIN_REJECTED",
+    "Cross-origin BFF POST returns REQUEST_ORIGIN_REJECTED",
+  );
+
+  // 4. Root "/", "/change-password", and all 8 protected routes redirect unauthenticated users to "/login"
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const unauthRoutes = [
+    "/",
+    "/dashboard",
+    "/analytics",
+    "/data-quality",
+    "/forecasting",
+    "/assistant",
+    "/decisions",
+    "/sales",
+    "/settings",
+    "/change-password",
+  ];
+  for (const r of unauthRoutes) {
+    await page.goto(`${webBase}${r}`, { waitUntil: "networkidle" });
+    check(
+      new URL(page.url()).pathname === "/login",
+      `Unauthenticated navigation to ${r} redirects to /login`,
+    );
+  }
+
+  // 5. Verify /login enabled form, Retail Signal branding, zero forbidden copy, focus order & responsive layouts
+  const bannedPattern =
+    /\bdemo\b|giả lập|dữ liệu mẫu|demo_synthetic_data|synthetic|mock_for_test_only|demo_sales\.csv|phase 01/i;
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${webBase}/login`, { waitUntil: "networkidle" });
+
+  const usernameInput = page.getByLabel("Tên đăng nhập");
+  const passwordInput = page.getByLabel("Mật khẩu");
+  const submitButton = page.getByRole("button", { name: "Đăng nhập", exact: true });
+
+  check(await usernameInput.isEnabled(), "/login username input is enabled");
+  check(await passwordInput.isEnabled(), "/login password input is enabled");
+  check(await submitButton.isEnabled(), "/login submit button is enabled");
+  check(
+    (await page.getByRole("link", { name: "Mở không gian phân tích" }).count()) === 0,
+    "/login removes public bypass CTA Mở không gian phân tích",
+  );
+
+  const loginAudit = await page.evaluate(() => {
+    const text = document.body.innerText || "";
+    const attrs = Array.from(
+      document.querySelectorAll("[aria-label], [title], [alt]"),
+    )
+      .map(el =>
+        [
+          el.getAttribute("aria-label") || "",
+          el.getAttribute("title") || "",
+          el.getAttribute("alt") || "",
+        ].join(" "),
+      )
+      .join(" ");
+    return {
+      text,
+      attrs,
+      title: document.title,
+      localStorageCount: window.localStorage.length,
+      sessionStorageCount: window.sessionStorage.length,
+      documentCookie: document.cookie,
+    };
+  });
+
+  check(loginAudit.text.includes("Retail Decision AI"), "/login displays brand name");
+  check(
+    loginAudit.text.includes("Hiểu dữ liệu. Vững quyết định."),
+    "/login displays official slogan",
+  );
+  check(
+    !loginAudit.text.includes("Đăng nhập tài khoản chưa khả dụng"),
+    "/login does not render disabled auth notice",
+  );
+  check(
+    !bannedPattern.test(loginAudit.text) && !bannedPattern.test(loginAudit.attrs),
+    "/login has zero banned demo/synthetic copy",
+  );
+  check(
+    loginAudit.localStorageCount === 0 &&
+      loginAudit.sessionStorageCount === 0 &&
+      loginAudit.documentCookie === "",
+    "No client tokens in localStorage, sessionStorage, or document.cookie",
+  );
+
+  // Desktop screenshot (no credentials typed)
+  await page.screenshot({
+    path: "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/auth_09/auth-09-login-desktop.png",
+  });
+
+  // Keyboard focus order check
+  await usernameInput.focus();
+  await page.keyboard.press("Tab");
+  check(
+    await page.evaluate(() => document.activeElement?.id === "login-password"),
+    "Tab moves focus from #login-username to #login-password",
+  );
+  await page.keyboard.press("Tab");
+  check(
+    await page.evaluate(() => document.activeElement?.getAttribute("type") === "submit"),
+    "Tab moves focus from #login-password to Đăng nhập submit button",
+  );
+
+  // Responsive checks across desktop, tablet, mobile & 200% zoom
+  for (const vp of [
+    { width: 1440, height: 900 },
+    { width: 768, height: 1024 },
+    { width: 375, height: 812 },
+  ]) {
+    await page.setViewportSize(vp);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    check(!overflow, `Zero horizontal overflow on /login at ${vp.width}x${vp.height}`);
+    if (vp.width === 375) {
+      await page.screenshot({
+        path: "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/auth_09/auth-09-login-mobile.png",
+      });
+    }
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 720, height: 450 });
+  check(
+    !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)),
+    "Zero horizontal overflow on /login at 720x450 reduced-motion",
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // 6. Live unconfigured PostgreSQL submit yields 503 alert cleanly (no fallback, no storage leak)
+  await usernameInput.fill("probeuser");
+  await passwordInput.fill("probe-invalid-non-secret");
+  const liveLoginResPromise = page.waitForResponse(
+    res => res.url().endsWith("/api/v1/auth/login") && res.request().method() === "POST",
+  );
+  await submitButton.click();
+  const liveLoginRes = await liveLoginResPromise;
+  check(
+    liveLoginRes.status() === 503,
+    `Live login when DATABASE_URL is unset returns 503 (got ${liveLoginRes.status()})`,
+  );
+  await page
+    .getByRole("alert")
+    .getByText("PostgreSQL hoặc dịch vụ Backend tạm thời chưa sẵn sàng", { exact: false })
+    .waitFor({ timeout: 5000 });
+  results.push("/login displays safe Vietnamese 503 alert when PostgreSQL is unconfigured");
+
+  // 7. Fail-closed SSR availability check when forged cookie is sent against unconfigured DB
+  await page.context().addCookies([
+    {
+      name: "retail_decision_session",
+      value: "forged-untrusted-session-probe",
+      url: webBase,
+    },
+  ]);
+  await page.goto(`${webBase}/dashboard`, { waitUntil: "networkidle" });
+  await page
+    .getByRole("heading", { name: "Dịch vụ xác thực tạm thời không khả dụng" })
+    .waitFor({ timeout: 5000 });
+  check(
+    (await page.locator("body").innerText()).includes("AUTH_NOT_CONFIGURED"),
+    "/dashboard fails closed with AuthServiceUnavailable (AUTH_NOT_CONFIGURED) when forged cookie + unset DB",
+  );
+  await page.context().clearCookies();
+
+  // 8. MOCK_FOR_TEST_ONLY client-side /login error states (401 INVALID_CREDENTIALS & 429 AUTH_RATE_LIMITED)
+  await page.goto(`${webBase}/login`, { waitUntil: "networkidle" });
+  let mockStatus = 401;
+  await page.route("**/api/v1/auth/login", async route => {
+    if (mockStatus === 401) {
+      return route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error_code: "INVALID_CREDENTIALS",
+          message: "Tên đăng nhập hoặc mật khẩu không đúng.",
+          details: null,
+        }),
+      });
+    }
+    return route.fulfill({
+      status: 429,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error_code: "AUTH_RATE_LIMITED",
+        message: "Quá nhiều lần thử.",
+        details: null,
+      }),
+    });
+  });
+
+  try {
+    await page.getByLabel("Tên đăng nhập").fill("probeuser");
+    await page.getByLabel("Mật khẩu").fill("wrong-password-probe");
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    await page
+      .getByRole("alert")
+      .getByText("Tên đăng nhập hoặc mật khẩu không đúng.", { exact: false })
+      .waitFor({ timeout: 5000 });
+    results.push("MOCK_FOR_TEST_ONLY: /login displays 401 INVALID_CREDENTIALS alert");
+
+    mockStatus = 429;
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    await page
+      .getByRole("alert")
+      .getByText("Bạn đã nhập sai quá nhiều lần.", { exact: false })
+      .waitFor({ timeout: 5000 });
+    results.push("MOCK_FOR_TEST_ONLY: /login displays 429 AUTH_RATE_LIMITED alert");
+  } finally {
+    await page.unroute("**/api/v1/auth/login");
+  }
+
+  check(pageErrors.length === 0, `Zero JS pageErrors (${pageErrors.join("; ")})`);
+  return { passedCount: results.length, checks: results, pageErrors };
+}

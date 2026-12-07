@@ -1,0 +1,88 @@
+{
+  "status": "PASS",
+  "checks_count": 13,
+  "screenshots": [
+    "01_header_d01_bell_popover_1920.png",
+    "02_alerts_inbox_and_acknowledge_1920.png",
+    "03_alerts_tasks_assignment_and_timeline_1920.png",
+    "04_alerts_rules_and_failclosed_channels_1920.png",
+    "05_dashboard_d10_tasks_and_d13_alerts_1920.png",
+    "06_alerts_inbox_1440.png",
+    "07_alerts_tasks_1280.png",
+    "08_alerts_tablet_768.png",
+    "09_alerts_mobile_375.png",
+    "10_alerts_zoom200_720x450.png",
+    "11_alerts_scoped_q1_analyst_resolved_task_1440.png"
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "expected_negative_logs_count": 5,
+  "checks": [
+    {
+      "name": "header_d01_bell_unread_badge_and_escape_focus_management",
+      "passed": true,
+      "detail": "unreadBadge=4, focusReturned=true"
+    },
+    {
+      "name": "inbox_dedupe_scan_and_acknowledge_distinct_from_resolved",
+      "passed": true,
+      "detail": "scan=\"Đã quét 5 quy tắc: ghi nhận 0 cảnh báo mới, gộp chống lặp 4 sự kiện đang mở.\nĐóng\", ackCount=1"
+    },
+    {
+      "name": "task_assignment_progress_and_audit_timeline",
+      "passed": true,
+      "detail": "Task created from alert, assigned to qa_q1_analyst, moved to IN_PROGRESS with audit note"
+    },
+    {
+      "name": "unbuilt_module_rules_disabled_and_channels_fail_closed",
+      "passed": true,
+      "detail": "unbuiltDisabled=true"
+    },
+    {
+      "name": "dashboard_d10_tasks_and_d13_inbox_links_connected",
+      "passed": true,
+      "detail": "Dashboard D10 displays active assigned task and D13 links to /alerts"
+    },
+    {
+      "name": "zero_horizontal_overflow_1440x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_1280x800",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_768x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_375x812",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_720x450_zoom200",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewer_role_read_only_inbox_and_controls_hidden",
+      "passed": true,
+      "detail": "scanBtns=0, createTaskBtns=0"
+    },
+    {
+      "name": "org45_scoped_analyst_branch_isolation_and_assigned_task_resolution",
+      "passed": true,
+      "detail": "seesQ1=true, leaksQ7=false, crossBranchStatus=403"
+    },
+    {
+      "name": "zero_unexpected_console_page_or_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0, pageErrors=0, http5xx=0, expectedNegativeLogs=5"
+    }
+  ]
+}

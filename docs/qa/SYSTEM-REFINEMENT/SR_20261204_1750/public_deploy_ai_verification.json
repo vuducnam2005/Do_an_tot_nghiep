@@ -1,0 +1,52 @@
+{
+  "verifiedAt": "2026-12-04T13:50:17.548Z",
+  "publicUrl": "https://bridal-previews-outlets-rachel.trycloudflare.com",
+  "loginOk": true,
+  "secureCookiePresent": true,
+  "dashboardVerified": true,
+  "zoom720x450OverflowX": 0,
+  "sidebarNavComputed": {
+    "fontSize": "13px",
+    "lineHeight": "20px"
+  },
+  "aiStatusResp": {
+    "status": 200,
+    "body": {
+      "provider": "google_gemini",
+      "configured": true,
+      "sdk_installed": true,
+      "model_configured": true,
+      "generation_enabled": true,
+      "can_generate": true,
+      "status": "READY_WITH_API_KEY",
+      "capabilities_enabled_in_phase": "GROUNDED_ANALYTICS_INSIGHTS",
+      "message": "Google Gemini AI đã sẵn sàng ở Backend để diễn giải các chỉ số phân tích tổng hợp (có giới hạn nội dung và hạn mức cục bộ)."
+    }
+  },
+  "turn1": {
+    "endpoint": "/api/v1/ai/chat",
+    "httpStatus": 200,
+    "latencyMs": 9215,
+    "conversationId": "aconv_d8729321e9f0e27d019e",
+    "assistantStatus": null,
+    "providerMode": null,
+    "verifierStatus": null,
+    "answerPreview": "",
+    "toolCallsCount": 2,
+    "citationsCount": 5
+  },
+  "turn2": {
+    "endpoint": "/api/v1/ai/conversations/aconv_d8729321e9f0e27d019e/messages",
+    "httpStatus": 200,
+    "latencyMs": 7227,
+    "conversationId": "aconv_d8729321e9f0e27d019e",
+    "sameConversation": true,
+    "assistantStatus": null,
+    "providerMode": null,
+    "verifierStatus": null,
+    "answerPreview": "",
+    "toolCallsCount": 2,
+    "citationsCount": 2
+  },
+  "httpErrors": []
+}

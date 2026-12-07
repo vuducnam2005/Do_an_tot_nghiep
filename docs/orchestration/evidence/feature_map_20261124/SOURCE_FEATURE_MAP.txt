@@ -1,0 +1,876 @@
+Bản đồ chức năng toàn diện cho Retail Decision AI
+Định hướng sản phẩm: Enterprise Retail Analytics · Data Lakehouse · Predictive AI · Gemini AI · Decision Support System
+
+Với đề tài “Xây dựng hệ thống hỗ trợ phân tích dữ liệu và ra quyết định trong kinh doanh bán lẻ tích hợp trí tuệ nhân tạo”, mình đề xuất phát triển sản phẩm theo tiêu chuẩn của một nền tảng phân tích kinh doanh lớn, không chỉ là website xem biểu đồ.
+
+Một sản phẩm như vậy có thể có hơn 200 chức năng, được tổ chức thành những phân hệ độc lập nhưng kết nối với nhau.
+
+Tuy nhiên, không phải tất cả đều nên triển khai cho đồ án tốt nghiệp. Mình sẽ phân biệt rõ tính năng nào cần thiết, tính năng nào tạo điểm nhấn nghiên cứu và tính năng nào dành cho sản phẩm thương mại sau này.
+1. Tổng quan các phân hệ
+Quản trị & Dashboard
+
+Người dùng, sản phẩm, KPI
+
+
+Data Platform
+
+Lakehouse, ETL, dữ liệu
+
+
+Business Intelligence
+
+Phân tích chuyên sâu
+
+
+Predictive AI
+
+Dự báo và đánh giá
+
+
+Generative AI
+
+Gemini, AI Agent, RAG
+
+
+Decision Intelligence
+
+Mô phỏng và tối ưu
+
+
+Enterprise Platform
+
+Bảo mật, vận hành, SaaS
+
+
+Web & Mobile
+
+Đa nền tảng
+
+
+
+
+Ký hiệu mức độ ưu tiên
+P0 · Cốt lõi
+P1 · Nâng cao
+P2 · Chuyên sâu
+P3 · Mở rộng
+
+- P0: Chức năng nền tảng để tạo ra hệ thống sử dụng được.
+- P1: Chức năng quan trọng giúp sản phẩm đủ chiều sâu cho đồ án.
+- P2: Chức năng AI, dữ liệu và tối ưu nâng cao, tạo sự khác biệt.
+- P3: Chức năng ở quy mô doanh nghiệp lớn hoặc thương mại hóa.
+Các mức ưu tiên này là đề xuất thiết kế; chúng không có nghĩa các chức năng đã tồn tại trong mã nguồn của bạn.
+
+PHẦN A — CHỨC NĂNG NỀN TẢNG & NGHIỆP VỤ
+2. Quản lý tài khoản, tổ chức và phân quyền
+P0 → P3
+Cơ bản	Nâng cao và chuyên sâu
+Đăng ký, đăng nhập, đăng xuất	SSO qua Google/Microsoft
+Quên và đổi mật khẩu	Xác thực đa yếu tố (MFA)
+Hồ sơ cá nhân	Quản lý thiết bị và phiên đăng nhập
+Quản lý người dùng	Phân quyền RBAC và ABAC
+Vai trò quản trị viên, nhân viên	Phân quyền theo cửa hàng, chi nhánh, dữ liệu
+Kích hoạt, khóa tài khoản	Row-Level Security
+Nhật ký đăng nhập	Phê duyệt cấp quyền
+Cài đặt hồ sơ	Quản lý nhiều tổ chức (Multi-tenancy)
+	Audit log không thể tự ý chỉnh sửa
+	Quy trình cấp và thu hồi quyền tự động
+
+Rất quan trọng: Một nhân viên ở cửa hàng A không được nhìn thấy dữ liệu nội bộ cửa hàng B nếu không có quyền. Đó là yêu cầu cốt lõi khi phát triển hệ thống đa chi nhánh hoặc SaaS.
+3. Quản lý doanh nghiệp và hệ thống cửa hàng
+P0 → P3
+Cơ bản: thông tin doanh nghiệp; danh sách cửa hàng; thông tin chi nhánh; trạng thái hoạt động; địa chỉ; múi giờ; tiền tệ; kỳ báo cáo.
+
+Nâng cao: phân cấp vùng → chi nhánh → cửa hàng; cấu hình KPI riêng theo đơn vị; phân quyền dữ liệu từng chi nhánh; so sánh hiệu suất các cửa hàng; quản lý lịch kinh doanh và ngày nghỉ.
+
+Chuyên sâu: kiến trúc Multi-tenant SaaS; tổng hợp KPI xuyên tổ chức; benchmark giữa chi nhánh; phát hiện cửa hàng hoạt động bất thường; phân tích hiệu quả theo khu vực.
+4. Quản lý sản phẩm và danh mục
+P0 → P2
+Cơ bản	Nâng cao
+Danh sách sản phẩm	Quản lý nhiều biến thể SKU
+Thêm, sửa, ngừng kinh doanh	Lịch sử thay đổi giá bán
+Mã sản phẩm	Quản lý giá theo kênh bán
+Danh mục sản phẩm	Phân cấp danh mục nhiều tầng
+Giá bán, đơn vị tính	Phân tích vòng đời sản phẩm
+Tìm kiếm và lọc	Phân loại ABC/XYZ
+Import/Export sản phẩm	Phát hiện sản phẩm kinh doanh kém
+	Phân tích hàng bán chậm
+	Gợi ý danh mục sản phẩm nên ưu tiên
+	Phát hiện sản phẩm có mức tiêu thụ bất thường
+
+Ở đồ án này, chức năng quản lý sản phẩm chủ yếu phục vụ phân tích dữ liệu, không nhất thiết phát triển thành hệ thống quản lý hàng hóa toàn diện.
+5. Quản lý dữ liệu bán hàng và giao dịch
+P0 → P2
+Cơ bản
+- Xem danh sách đơn hàng và giao dịch.
+- Tìm kiếm theo mã đơn, sản phẩm và ngày.
+- Xem chi tiết giao dịch.
+- Lọc theo trạng thái.
+- Import giao dịch từ CSV/Excel.
+- Thống kê số lượng bán.
+- Phân biệt giao dịch hoàn tất, bị hủy và hoàn trả.
+Nâng cao
+- Đồng bộ đơn hàng từ nhiều nguồn.
+- Tổng hợp doanh thu đa kênh.
+- Phân tích tỷ lệ hủy đơn.
+- Phân tích hoàn trả.
+- Phát hiện giao dịch trùng.
+- Đối soát doanh thu giữa các hệ thống.
+- Xử lý dữ liệu đến muộn.
+- Phát hiện giao dịch có giá trị bất thường.
+Chuyên sâu
+- Near-real-time sales analytics.
+- Phát hiện bất thường trong giao dịch.
+- Dự báo số đơn hàng.
+- Phát hiện các mẫu hành vi giao dịch đáng ngờ.
+- Phân tích thay đổi doanh thu theo kênh bán.
+6. Quản lý tồn kho và nhập hàng
+P1 → P3
+Đây là phân hệ rất hấp dẫn khi phát triển hỗ trợ ra quyết định, nhưng chỉ hoạt động chính xác khi có dữ liệu tồn kho và cung ứng.
+
+Cơ bản: tồn kho theo sản phẩm; nhập/xuất kho; lịch sử tồn; tồn tối thiểu; cảnh báo sắp hết hàng; báo cáo tồn kho.
+
+Nâng cao: tốc độ quay vòng hàng hóa; ngày tồn kho dự kiến; hàng bán chậm; tồn kho theo từng cửa hàng; stockout rate; lead time của nhà cung cấp; Safety Stock; Reorder Point.
+
+Chuyên sâu:
+- AI Inventory Forecasting: dự báo nhu cầu từng SKU.
+- Smart Replenishment: đề xuất lượng nhập hàng.
+- Multi-location Inventory Optimization: phân bổ hàng giữa các cửa hàng.
+- Inventory Simulation: mô phỏng tồn kho theo kịch bản.
+- Stockout Risk Prediction: dự báo nguy cơ hết hàng.
+- Excess Inventory Detection: cảnh báo tồn dư.
+- Supplier Lead-time Risk: phân tích rủi ro giao hàng chậm.
+- Cost-aware Inventory Optimization: cân bằng chi phí tồn kho, chi phí đặt hàng và rủi ro thiếu hàng.
+Các chức năng tối ưu nhập hàng cần dữ liệu tồn kho, giá vốn, nhà cung cấp và thời gian giao hàng. Không nên để AI tự đưa ra số lượng nhập cụ thể khi thiếu những dữ liệu này.
+7. Quản lý khách hàng và hành vi mua sắm
+P1 → P3
+Cơ bản	Nâng cao và chuyên sâu
+Danh sách khách hàng	Phân khúc khách hàng bằng RFM
+Lịch sử mua hàng	Customer Lifetime Value (CLV)
+Tổng chi tiêu	Phân nhóm bằng K-Means
+Tần suất mua	Customer Churn Prediction
+Phân nhóm khách hàng	Phân tích Cohort
+Khách hàng quay lại	Market Basket Analysis
+	Association Rules / Apriori
+	Dự báo xác suất mua lại
+	Next Best Offer
+	Gợi ý sản phẩm cá nhân hóa
+	Customer Journey Analytics
+
+Nhóm này chỉ nên triển khai khi dữ liệu có định danh khách hàng phù hợp và được phép sử dụng.
+
+PHẦN B — DATA PLATFORM & DATA LAKEHOUSE
+Đây là phần nền tảng dữ liệu của Retail Decision AI. Hệ thống AI càng nâng cao thì càng cần dữ liệu có cấu trúc rõ ràng, chất lượng tốt và truy vết được.
+8. Nhập dữ liệu và đồng bộ nguồn dữ liệu
+P0 → P3
+Cơ bản
+- Upload CSV, Excel.
+- Xem trước dữ liệu trước khi nhập.
+- Tự nhận diện các cột.
+- Mapping cột dữ liệu.
+- Kiểm tra kiểu dữ liệu.
+- Hiển thị lỗi nhập dữ liệu.
+- Lịch sử các lần import.
+- Tải kết quả kiểm tra dữ liệu.
+- Tránh nhập trùng cùng một batch.
+Nâng cao
+- Đồng bộ từ PostgreSQL, MySQL, SQL Server.
+- Đồng bộ dữ liệu từ REST API.
+- Kết nối POS, ERP hoặc website thương mại điện tử.
+- Import nhiều file đồng thời.
+- Lên lịch đồng bộ.
+- Incremental Data Loading.
+- Retry khi đồng bộ lỗi.
+- Ghi nhận dữ liệu thay đổi (CDC).
+- Theo dõi độ trễ dữ liệu.
+- Tự phát hiện thay đổi cấu trúc file.
+- Theo dõi trạng thái các pipeline.
+Chuyên sâu
+- Streaming Data Ingestion.
+- Event-driven Data Pipeline.
+- Data Source Auto Discovery.
+- Schema Evolution Handling.
+- Smart Data Mapping có AI hỗ trợ.
+- Kiểm tra độ tin cậy của nguồn dữ liệu.
+- Pipeline tự phục hồi trong những trường hợp lỗi được xác định rõ.
+9. Quản lý Data Lakehouse
+P1 → P3
+Cơ bản	Nâng cao và chuyên sâu
+Bronze Data	Incremental ETL/ELT
+Silver Data	Data Partitioning
+Gold Data	Snapshot Management
+Lưu file Parquet	Time Travel Queries
+Truy vấn bằng DuckDB	Schema Evolution
+Metadata cho dataset	Data Versioning
+Theo dõi pipeline	Metadata Catalog
+Quản lý batch	Data Compaction
+Kiểm tra chất lượng	Rollback dữ liệu
+	Table Format như Apache Iceberg
+	Data Retention Policies
+	Quản lý nhiều nguồn dữ liệu phân tích
+
+DuckDB có thể đọc và ghi Parquet trực tiếp, còn Apache Iceberg hỗ trợ snapshot và schema evolution ở tầng bảng. Đây là những khả năng phù hợp để nâng cấp kiến trúc Lakehouse hiện tại theo nhu cầu thực tế. 
+DuckDB+1
+
+10. Data Quality & Data Governance
+P1 → P3
+Đây là một trong những phần nâng cao mình đánh giá có giá trị nhất đối với đồ án AI.
+
+Cơ bản: kiểm tra dữ liệu thiếu; dữ liệu trùng; dữ liệu sai kiểu; ngày không hợp lệ; số lượng và giá bất thường; báo cáo chất lượng; bản ghi bị từ chối.
+
+Nâng cao:
+- Data Quality Score.
+- Data Lineage — truy vết từ nguồn đến kết quả.
+- Data Profiling — mô tả cấu trúc và phân bố dữ liệu.
+- Data Freshness Monitoring.
+- Schema Validation.
+- Business Rule Validation.
+- Data Quality Dashboard.
+- Data Contract Monitoring.
+- Impact Analysis khi thay đổi schema.
+- Quarantine Dataset cho bản ghi không hợp lệ.
+Chuyên sâu:
+- AI Data Quality Assistant.
+- Phát hiện bất thường trong dữ liệu tự động.
+- Schema Drift Detection.
+- Data Observability.
+- Data Quality SLA.
+- Root Cause Analysis cho pipeline lỗi.
+- Data Catalog có tìm kiếm ngữ nghĩa.
+- Theo dõi chất lượng dữ liệu ảnh hưởng tới dự báo AI.
+- Gợi ý sửa lỗi dữ liệu, có xác nhận trước khi áp dụng.
+11. Semantic Layer & KPI Engine
+P2 · Rất đáng đầu tư
+Một tính năng nâng cao dễ bị bỏ qua là Semantic Layer — tầng định nghĩa thống nhất về ý nghĩa của các chỉ số kinh doanh.
+
+Ví dụ: dashboard, API và Gemini cùng hỏi về “doanh thu thuần” thì phải sử dụng đúng một định nghĩa, không mỗi nơi tính một kiểu.
+
+Các chức năng nên có:
+- Danh mục KPI tập trung.
+- Công thức tính KPI.
+- Quản lý phiên bản KPI.
+- Định nghĩa đơn vị và tiền tệ.
+- Quản lý thời gian và kỳ báo cáo.
+- Truy vết KPI đến nguồn dữ liệu.
+- Kiểm tra tính nhất quán giữa các dashboard.
+- Quyền truy cập theo metric.
+- Metric API dùng chung.
+- Cảnh báo thay đổi định nghĩa KPI.
+- Natural Language to Metric Query.
+- AI tự giải thích công thức KPI.
+- Kiểm tra AI có sử dụng đúng định nghĩa kinh doanh hay không.
+Đây là thành phần giúp Gemini trả lời dựa trên số liệu có kiểm chứng thay vì tự suy đoán.
+
+PHẦN C — BUSINESS INTELLIGENCE & ADVANCED ANALYTICS
+12. Dashboard quản trị kinh doanh
+P0 → P2
+Chức năng cơ bản
+- Tổng quan doanh thu.
+- Số đơn hàng.
+- Số sản phẩm bán ra.
+- Doanh thu theo ngày, tháng, năm.
+- Biểu đồ xu hướng.
+- Top sản phẩm.
+- Bộ lọc thời gian.
+- Bộ lọc danh mục.
+- So sánh với kỳ trước.
+- Tải dữ liệu CSV/Excel.
+- Loading/Empty/Error states.
+Chức năng nâng cao
+- Drag-and-drop Dashboard Builder.
+- Tùy chỉnh widget.
+- Lưu bộ lọc riêng.
+- Dashboard cho từng vai trò.
+- Drill-down từ KPI xuống giao dịch.
+- Cross-filtering giữa các biểu đồ.
+- Dashboard theo chi nhánh.
+- Dashboard theo sản phẩm.
+- Dashboard theo chiến dịch.
+- So sánh nhiều khoảng thời gian.
+- Chia sẻ dashboard theo quyền.
+- Dashboard snapshot.
+- Cảnh báo KPI ngay trên giao diện.
+- Real-time dashboard khi nguồn dữ liệu hỗ trợ.
+13. Phân tích kinh doanh chuyên sâu
+P1 → P2
+Loại phân tích	Chức năng
+Descriptive Analytics	Điều gì đã xảy ra?
+Diagnostic Analytics	Điều gì đóng góp vào biến động?
+Trend Analysis	Doanh thu đang thay đổi thế nào?
+Comparative Analysis	So sánh cửa hàng, sản phẩm, thời gian
+Contribution Analysis	Sản phẩm nào đóng góp nhiều nhất?
+Pareto Analysis	Nhóm sản phẩm chiếm phần lớn doanh thu
+Cohort Analysis	Hành vi các nhóm khách hàng theo thời gian
+Basket Analysis	Sản phẩm nào thường được mua cùng nhau?
+Seasonality Analysis	Biến động theo tuần, tháng, mùa
+Decomposition Analysis	Phân rã xu hướng và yếu tố mùa vụ
+Price-Volume Analysis	Phân tích thay đổi doanh thu do giá và lượng
+Revenue Waterfall	Minh họa thành phần đóng góp tăng/giảm
+Benchmark Analysis	So sánh hiệu quả với mốc tham chiếu
+
+Đối với phân tích nguyên nhân, cần phân biệt giữa yếu tố đóng góp được đo lường và nguyên nhân nhân quả đã được chứng minh.
+14. Hệ thống báo cáo thông minh
+P1 → P3
+- Báo cáo ngày, tuần, tháng.
+- Báo cáo doanh thu sản phẩm.
+- Báo cáo hiệu suất cửa hàng.
+- Báo cáo chất lượng dữ liệu.
+- Báo cáo kết quả AI.
+- Xuất PDF/Excel.
+- Bộ lọc báo cáo.
+- Lưu mẫu báo cáo.
+- Lên lịch tạo báo cáo.
+- Gửi báo cáo qua email.
+- Báo cáo so sánh tự động.
+- Gemini tự tóm tắt báo cáo.
+- Gemini giải thích biến động KPI.
+- Báo cáo tương tác theo câu hỏi.
+- Tự động phát hiện các điểm cần chú ý.
+- Lưu lịch sử và phiên bản báo cáo.
+15. Phân tích marketing và khuyến mãi
+P1 → P3
+Cơ bản: doanh thu theo chiến dịch; phân tích mã giảm giá; sản phẩm được khuyến mãi; doanh số trước và sau khuyến mãi.
+
+Nâng cao: hiệu quả chiến dịch; phân khúc khách hàng; gợi ý sản phẩm mua kèm; phân tích khách hàng quay lại; dự báo doanh thu chiến dịch.
+
+Chuyên sâu:
+- Price Elasticity Estimation.
+- Promotion Uplift Modeling.
+- Customer Lifetime Value Forecasting.
+- Next Best Offer.
+- Campaign Budget Optimization.
+- Promotion Cannibalization Analysis.
+- AI Personalized Promotion.
+Các chức năng này cần dữ liệu giá, lịch sử chiến dịch và có thể cần phương pháp thống kê nhân quả để tránh nhận định sai về hiệu quả.
+16. Cảnh báo và giám sát kinh doanh
+P1 → P2
+- Cảnh báo doanh thu giảm.
+- Cảnh báo đơn hàng bất thường.
+- Cảnh báo sản phẩm bán chậm.
+- Cảnh báo sản phẩm tăng trưởng đột biến.
+- Cảnh báo chất lượng dữ liệu.
+- Cảnh báo pipeline lỗi.
+- Cảnh báo mô hình AI suy giảm hiệu quả.
+- Cấu hình ngưỡng cảnh báo.
+- Phân loại mức độ nghiêm trọng.
+- Lịch sử cảnh báo.
+- Phân công người xử lý.
+- Đánh dấu đã xử lý.
+- Gửi thông báo qua Web, email hoặc mobile.
+- AI giải thích căn cứ của cảnh báo.
+- Phát hiện cảnh báo trùng lặp.
+- Điều chỉnh ngưỡng theo mùa vụ.
+
+PHẦN D — ARTIFICIAL INTELLIGENCE & DECISION INTELLIGENCE
+Đây là phần mình khuyên bạn đầu tư công sức nghiên cứu và triển khai nhiều nhất để tạo sự khác biệt cho đồ án.
+17. AI Forecasting — Hệ thống dự báo nâng cao
+P2 · Trọng tâm nghiên cứu
+Các cấp độ nên phát triển
+Cấp 1 — Cơ bản
+
+Dự báo tổng doanh thu 7 ngày; baseline; MAE/RMSE; biểu đồ Actual vs Predicted.
+
+
+Cấp 2 — Nâng cao
+
+Dự báo nhiều thời hạn; phân tích sai số; nhiều thuật toán; đánh giá theo thời gian.
+
+
+Cấp 3 — Chuyên sâu
+
+Dự báo theo sản phẩm, cửa hàng, danh mục; khoảng dự báo; tự theo dõi drift.
+
+
+Cấp 4 — Nghiên cứu
+
+Hierarchical Forecasting, Reconciliation, probabilistic forecasting và tối ưu quyết định dựa trên dự báo.
+
+
+
+
+Danh sách đầy đủ tính năng dự báo
+Cơ bản
+- Dự báo doanh thu 7 ngày.
+- Dự báo doanh thu 30 ngày.
+- Baseline Naive/Seasonal Naive.
+- Thử nghiệm mô hình Machine Learning.
+- Biểu đồ thực tế và dự báo.
+- Tính MAE, RMSE.
+- Lưu lịch sử dự báo.
+- Xem phiên bản mô hình.
+Nâng cao
+- Multi-step Forecasting.
+- Time-Series Cross Validation.
+- Rolling-origin Backtesting.
+- Dự báo doanh thu theo sản phẩm.
+- Dự báo theo danh mục.
+- Dự báo theo cửa hàng.
+- Feature Engineering tự động có kiểm soát.
+- Dự báo theo ngày, tuần, tháng.
+- So sánh nhiều mô hình.
+- Phân tích sai số theo thời gian.
+- Model Drift Detection.
+- Lên lịch huấn luyện lại.
+- Xếp hạng mô hình theo hiệu quả.
+Chuyên sâu
+- Hierarchical Forecasting.
+- Forecast Reconciliation.
+- Probabilistic Forecasting.
+- Prediction Intervals.
+- Quantile Forecasting.
+- Intermittent Demand Forecasting.
+- Cold-start Forecasting.
+- Forecast Model Ensembles.
+- Feature Importance và SHAP.
+- Forecast Bias Monitoring.
+- Forecast Accuracy by Segment.
+- Demand Sensing khi có dữ liệu mới đủ nhanh.
+- ML Model Champion/Challenger.
+- Mô phỏng tác động của sai số dự báo đến quyết định kinh doanh.
+Dự báo đa cấp là hướng nghiên cứu đáng chú ý trong bán lẻ: dự báo tổng thể, danh mục, cửa hàng và SKU cần có phương pháp giữ tính nhất quán khi tổng hợp. 
+ScienceDirect+1
+
+18. AI Anomaly Detection — Phát hiện bất thường
+P2
+- Phát hiện doanh thu tăng đột biến.
+- Phát hiện doanh thu giảm bất thường.
+- Phát hiện biến động đơn hàng.
+- Phát hiện dữ liệu lỗi.
+- Phát hiện hành vi mua sắm khác thường.
+- Phát hiện sản phẩm có xu hướng bất thường.
+- Seasonal Anomaly Detection.
+- Change Point Detection.
+- Multivariate Anomaly Detection.
+- Contextual Anomaly Detection.
+- Anomaly Severity Scoring.
+- Phân tích tác động của bất thường.
+- Phân nhóm bất thường liên quan.
+- Gợi ý kiểm tra nguyên nhân.
+- Người dùng đánh dấu cảnh báo đúng/sai để cải thiện quy trình.
+Có thể nghiên cứu Isolation Forest, các phương pháp thống kê robust hoặc mô hình chuỗi thời gian tùy đặc điểm dữ liệu.
+19. AI Decision Support — Hỗ trợ ra quyết định
+P2 · Giá trị cốt lõi của đề tài
+Đây là điểm phân biệt giữa một hệ thống dự báo và một hệ thống hỗ trợ ra quyết định.
+Tính năng	Ý nghĩa
+Decision Recommendation	Gợi ý hành động từ dữ liệu và dự báo
+Evidence-based Explanation	Hiển thị bằng chứng hỗ trợ đề xuất
+Confidence & Uncertainty	Thể hiện mức độ không chắc chắn
+Priority Ranking	Sắp xếp đề xuất theo mức độ ưu tiên
+Decision Impact Estimation	Ước lượng tác động của quyết định
+Decision History	Lưu lịch sử đề xuất
+Human Approval	Người quản lý xem xét, phê duyệt
+Decision Feedback	Ghi nhận kết quả sau khi thực hiện
+Rule-based Constraints	Áp dụng ràng buộc kinh doanh
+Decision Comparison	So sánh các phương án
+Recommendation Effectiveness	Đánh giá đề xuất có giúp cải thiện KPI không
+Decision Audit Trail	Truy vết dữ liệu, mô hình và người quyết định
+
+Những tính năng chuyên sâu rất đáng làm
+- Explainable Decision Engine: giải thích vì sao hệ thống đưa ra đề xuất.
+- Risk-aware Recommendations: đưa rủi ro và độ bất định vào quyết định.
+- Decision Ranking: ưu tiên quyết định có tác động dự kiến lớn.
+- Decision Outcome Tracking: đo kết quả thực tế sau khi áp dụng.
+- Constraint-aware Optimization: đề xuất không vi phạm ngân sách và khả năng cung ứng.
+- Human-in-the-loop Decision System: con người có quyền phê duyệt và từ chối.
+- Closed-loop Decision Intelligence: sử dụng phản hồi kết quả để cải thiện quá trình đề xuất.
+20. What-if Analysis & Business Simulation
+P2 · Điểm nhấn nâng cao
+Ví dụ mô phỏng quyết định kinh doanh
+
+Các số dưới đây chỉ minh họa cách chức năng tương tác có thể hoạt động, không phải kết quả dữ liệu hoặc mô hình đã chạy.
+Thay đổi giá bán
+
+-5%
+
+
+
+
+Thay đổi lượng bán (giả định)
+
++8%
+
+
+
+
+Doanh thu ban đầu
+100 triệu
+
+
+Doanh thu giả định
+102.60 triệu
+
+
+
+Phép tính minh họa: doanh thu = doanh thu gốc × (1 + % thay đổi giá) × (1 + % thay đổi lượng). Mô hình thật phải xác định quan hệ giữa giá và lượng bán bằng dữ liệu, không cho rằng hai biến thay đổi độc lập.
+Đặt lại kịch bản
+Các chức năng có thể phát triển:
+- What-if Revenue Simulation.
+- What-if Price Change.
+- What-if Demand Growth.
+- What-if Promotion Strategy.
+- What-if Inventory Policy.
+- Best-case/Worst-case Scenarios.
+- Monte Carlo Simulation.
+- Sensitivity Analysis.
+- Scenario Comparison.
+- Budget-constrained Optimization.
+- Inventory Optimization.
+- Multi-objective Optimization.
+- Scenario Saving & Sharing.
+- AI Scenario Explanation.
+- Risk-adjusted Decision Making.
+Đối với đồ án, mình đánh giá What-if Analysis + AI Forecasting + Decision Support là một bộ ba rất giá trị nếu triển khai đúng.
+21. Gemini AI Business Analyst
+P2 · Rất nên có
+Đây là chức năng sử dụng Gemini API mà bạn đã lựa chọn.
+
+Cơ bản
+- Trợ lý AI bằng tiếng Việt.
+- Hỏi đáp về KPI.
+- Giải thích biểu đồ.
+- Tóm tắt doanh thu.
+- Tóm tắt báo cáo.
+- Giải thích dự báo.
+- Lưu lịch sử hội thoại.
+Nâng cao
+- Hỏi đáp dựa trên dữ liệu Gold.
+- Natural Language to Analytics.
+- Function Calling để truy vấn API được cho phép.
+- Structured AI Output.
+- Dẫn nguồn dữ liệu trong câu trả lời.
+- Hỏi tiếp theo ngữ cảnh.
+- Tạo báo cáo bằng câu lệnh tự nhiên.
+- Phân tích nhiều KPI cùng lúc.
+- So sánh nhiều kỳ kinh doanh.
+- Hỏi đáp về định nghĩa KPI.
+- Tạo biểu đồ từ câu hỏi.
+- Cảnh báo dữ liệu không đủ để kết luận.
+Chuyên sâu
+- AI Conversational BI.
+- AI Query Planner.
+- AI-generated Analytical Narrative.
+- Multi-step Business Analysis.
+- AI Reasoning over Verified Metrics.
+- AI Recommendation Explanation.
+- Answer Verification.
+- AI Self-checking đối với nguồn số liệu.
+- Business Context Memory có kiểm soát.
+- Human Approval Workflow.
+Gemini API có khả năng function calling và structured output, giúp xây dựng luồng AI gọi các chức năng truy vấn dữ liệu đã được kiểm soát thay vì tự tính số liệu tùy ý. 
+Google AI
+
+22. RAG & AI Agent chuyên sâu
+P2 → P3
+Đây là nhóm chức năng nâng cao hơn chatbot thông thường.
+RAG — Retrieval-Augmented Generation
+- Hỏi đáp trên tài liệu nghiệp vụ.
+- Hỏi đáp trên báo cáo kinh doanh.
+- Tìm kiếm tài liệu theo ngữ nghĩa.
+- Vector Search.
+- Semantic Search.
+- Hybrid Search.
+- Citation-based Answers.
+- Quyền truy cập tài liệu theo người dùng.
+- Đánh giá độ liên quan của kết quả truy xuất.
+- Kiểm tra độ chính xác của câu trả lời.
+AI Agents
+- Analytics Agent — phân tích chỉ số.
+- Forecast Agent — lấy và giải thích dự báo.
+- Data Quality Agent — kiểm tra chất lượng dữ liệu.
+- Recommendation Agent — tổng hợp phương án.
+- Report Agent — lập báo cáo.
+- Monitoring Agent — phát hiện tín hiệu cần chú ý.
+Agent Orchestration nâng cao
+- Task Planning.
+- Tool Selection.
+- Multi-step Tool Calling.
+- Agent Handoff.
+- Workflow Execution.
+- Action Approval.
+- Agent Audit Log.
+- Tool Permission Control.
+- Agent Evaluation.
+- Timeout & Cost Budget.
+- Phát hiện hành động vượt phạm vi.
+- Cơ chế dừng hoặc hủy tác vụ.
+Lưu ý: AI Agents trong sản phẩm bán lẻ khác với bộ ba Codex–Claude–Antigravity đang hỗ trợ bạn phát triển mã nguồn. Hai hệ thống không nên bị trộn lẫn.
+
+Agent có quyền gọi công cụ phải được bảo vệ trước prompt injection, rò rỉ dữ liệu và hành động quá quyền. Đây đều là các nhóm rủi ro được OWASP đề cập trong hướng dẫn bảo mật ứng dụng LLM/Agent. 
+OWASP Gen AI Security Project+1
+
+23. Recommendation System & Personalization
+P2 → P3
+- Product Recommendation.
+- Frequently Bought Together.
+- Cross-selling Recommendation.
+- Up-selling Recommendation.
+- Personalized Product Ranking.
+- Collaborative Filtering.
+- Content-based Filtering.
+- Hybrid Recommendation.
+- Customer Segmentation.
+- Next Best Product.
+- Recommendation Feedback.
+- Recommendation Diversity.
+- Cold-start Handling.
+- Recommendation Evaluation.
+- Explainable Recommendation.
+Nhóm này thích hợp nếu bạn muốn mở rộng nền tảng sang phân tích hành vi khách hàng hoặc hệ thống đề xuất sản phẩm, nhưng không phải phần bắt buộc để hoàn thành bài toán dự báo doanh thu.
+24. Causal Analytics & Experimentation
+P2/P3 · Nghiên cứu chuyên sâu
+Các hệ thống phân tích thông thường cho biết hai sự kiện cùng xảy ra, nhưng khó kết luận cái nào gây ra cái nào.
+
+Nhóm chức năng cao cấp có thể gồm:
+- A/B Testing.
+- Experiment Design.
+- Experiment Dashboard.
+- Statistical Significance Testing.
+- Confidence Intervals.
+- Causal Impact Analysis.
+- Difference-in-Differences.
+- Propensity Score Methods.
+- Promotion Uplift Analysis.
+- Price Experimentation.
+- Heterogeneous Treatment Effects.
+- Policy Evaluation.
+- Decision Impact Measurement.
+Ví dụ, doanh thu tăng sau khuyến mãi chưa đủ để chứng minh chương trình khuyến mãi gây ra toàn bộ mức tăng. Những phương pháp trên giúp nghiên cứu tác động kỹ hơn, khi dữ liệu và thiết kế thực nghiệm cho phép.
+
+PHẦN E — ENTERPRISE PLATFORM & VẬN HÀNH
+25. API, tích hợp và mở rộng hệ thống
+P0 → P3
+Cơ bản: REST API; OpenAPI documentation; request validation; response schemas; API versioning; error handling; pagination; filtering.
+
+Nâng cao: API keys cho tích hợp được cấp quyền; rate limiting; webhooks; retry; idempotency; API audit log; background jobs; import/export API; caching.
+
+Chuyên sâu: event-driven architecture; integration marketplace; connector SDK; API gateway khi cần; tenant-level quotas; distributed tracing; compatibility contracts; webhook signing; dữ liệu đồng bộ tăng dần.
+26. Security, Privacy & Audit
+P0 → P3
+Đây không phải phần trang trí dành cho cuối dự án. Các kiểm soát bảo mật cơ bản phải có trước khi mở hệ thống cho nhiều người sử dụng.
+Nhóm	Chức năng
+Identity	Authentication, MFA, session management
+Authorization	RBAC, ABAC, kiểm soát quyền truy cập dữ liệu
+API Security	Validation, rate limit, kiểm soát CORS
+Data Protection	Encryption in transit/at rest, secret management
+Privacy	Data masking, giới hạn dữ liệu cá nhân
+Audit	Lịch sử đăng nhập, thay đổi, truy vấn và phê duyệt
+AI Security	Prompt injection defense, tool authorization
+Backup	Sao lưu, phục hồi, kiểm thử khôi phục
+Governance	Retention, data access reviews, phân loại dữ liệu
+Enterprise	SSO, security monitoring, incident response
+
+Đối với Gemini, cần bổ sung quyền truy cập theo nguồn dữ liệu, giới hạn những thông tin được gửi tới mô hình, kiểm tra đầu ra và phê duyệt trước các thao tác thay đổi dữ liệu.
+27. MLOps & LLMOps
+P2 · Nên đầu tư
+MLOps
+- ML Experiment Tracking.
+- Dataset Versioning.
+- Model Versioning.
+- Model Registry.
+- Reproducible Training.
+- Automated Model Evaluation.
+- Model Deployment Status.
+- Model Drift Monitoring.
+- Data Drift Monitoring.
+- Model Performance Monitoring.
+- Scheduled Retraining.
+- Model Rollback.
+- Champion/Challenger Testing.
+- Training Pipeline Monitoring.
+- Model Lineage.
+LLMOps
+- Prompt Versioning.
+- Prompt Template Management.
+- Gemini Model Configuration.
+- Token Usage Tracking.
+- API Cost Monitoring.
+- LLM Evaluation Datasets.
+- Hallucination Evaluation.
+- Groundedness Checks.
+- Response Quality Feedback.
+- AI Safety Testing.
+- Request Tracing.
+- LLM Output Schema Validation.
+- Response Caching theo chính sách.
+- Fallback Handling.
+- AI Feature Usage Analytics.
+Mình khuyên áp dụng tư duy quản trị rủi ro AI theo các nhóm Govern, Map, Measure, Manage trong NIST AI RMF để kiểm soát chất lượng và rủi ro xuyên suốt vòng đời mô hình. 
+AIRC
+
+28. DevOps, Observability & Reliability
+P0 → P3
+- Docker khi đến giai đoạn đóng gói triển khai.
+- CI/CD.
+- Lint, Build, Unit Test.
+- Integration Test.
+- E2E Browser Test.
+- Database Migration.
+- Structured Logging.
+- Health Checks.
+- Error Tracking.
+- Performance Monitoring.
+- API Latency Monitoring.
+- Automated Backups.
+- Environment Management.
+- Deployment Rollback.
+- Scheduled Jobs.
+- Pipeline Observability.
+- Queue Monitoring.
+- Infrastructure Monitoring.
+- Load Testing.
+- Security Scanning.
+- Dependency Vulnerability Scanning.
+- Disaster Recovery Testing.
+Không nhất thiết phải dựng Kubernetes hay một cụm máy chủ phân tán để có chất lượng phần mềm tốt.
+29. Enterprise SaaS & Multi-tenant
+P3 · Thương mại hóa
+- Multi-tenant Architecture.
+- Subscription Plans.
+- Quota Management.
+- Billing.
+- Workspace Management.
+- Tenant Isolation.
+- Feature Flags.
+- Tenant-specific Configuration.
+- Organization Management.
+- Custom Domains.
+- White-label Branding.
+- Enterprise SSO.
+- Service Level Monitoring.
+- Data Export & Portability.
+- Tenant Data Retention.
+- Usage-based Pricing.
+- Multi-region Deployment khi có yêu cầu.
+- Organization-level Audit.
+Đây là lớp mở rộng nếu sau đồ án bạn muốn cung cấp Retail Decision AI dưới dạng sản phẩm cho nhiều doanh nghiệp.
+30. Mobile App
+P3 · Phát triển sau Web App
+- Đăng nhập.
+- Dashboard doanh thu.
+- Báo cáo kinh doanh.
+- Xem dự báo AI.
+- Trợ lý Gemini.
+- Cảnh báo push notification.
+- Xem đề xuất quyết định.
+- Xác nhận/xử lý cảnh báo.
+- Biểu đồ tối ưu cho màn hình nhỏ.
+- Biometric Login.
+- Cache và hỗ trợ kết nối không ổn định.
+- Quản lý thiết bị.
+- Deep Link từ thông báo.
+- Đồng bộ trạng thái với Web App.
+Mobile dùng chung FastAPI và không cần Backend riêng.
+31. Nền tảng nghiên cứu và nghiệm thu đồ án
+P1 · Đặc biệt quan trọng
+Ngoài sản phẩm, đồ án tốt nghiệp cần có khả năng chứng minh kết quả nghiên cứu.
+
+Các chức năng hoặc đầu ra cần thiết:
+- Quản lý bộ dữ liệu nghiên cứu.
+- Data Provenance.
+- Data Dictionary.
+- Lịch sử chạy thí nghiệm.
+- So sánh mô hình AI.
+- Lưu metric đánh giá.
+- Baseline Benchmark.
+- Backtesting Report.
+- Model Reproducibility.
+- Dataset Leakage Check.
+- Error Analysis.
+- Model Limitations.
+- AI Explanation Evaluation.
+- Decision Recommendation Evaluation.
+- Performance Benchmark.
+- Test Coverage Report.
+- Audit Trail.
+- Trích xuất bảng và biểu đồ phục vụ báo cáo.
+- Tài liệu kiến trúc và quyết định kỹ thuật.
+- Kịch bản Demo bảo vệ tốt nghiệp.
+
+PHẦN F — NHỮNG TÍNH NĂNG NÂNG CAO ĐÁNG ĐẦU TƯ NHẤT
+Nếu mục tiêu là tạo ra sản phẩm tốt nghiệp có chiều sâu kỹ thuật và AI, mình sẽ không cố hoàn thành toàn bộ danh mục trên. Mình chọn 12 khả năng nổi bật nhất dưới đây để xem xét theo thứ tự ưu tiên.
+Tính năng	Giá trị khác biệt	Độ khó tương đối
+1. AI Forecasting 7 ngày có backtesting	Chứng minh mô hình AI có hiệu quả	Cao
+2. Forecast theo sản phẩm và danh mục	AI ứng dụng sâu vào nghiệp vụ	Cao
+3. Gemini Conversational BI	Hỏi đáp dữ liệu bằng tiếng Việt	Cao
+4. Semantic KPI Layer	Đảm bảo Gemini và Dashboard dùng cùng số liệu	Cao
+5. Explainable AI	Giải thích dự báo và đề xuất	Cao
+6. Anomaly Detection	Phát hiện biến động cần chú ý	Trung bình–Cao
+7. What-if Simulation	Giúp quản lý so sánh kịch bản	Cao
+8. Decision Recommendation Engine	Chuyển phân tích thành đề xuất hành động	Rất cao
+9. Data Quality & Lineage	Đảm bảo nguồn dữ liệu đáng tin cậy	Cao
+10. Model Monitoring & Drift	Theo dõi mô hình sau khi triển khai	Cao
+11. Human-in-the-loop AI	Quản lý quyết định, kiểm soát rủi ro	Trung bình–Cao
+12. Decision Outcome Evaluation	Kiểm chứng đề xuất có thực sự hữu ích	Rất cao
+
+Đặc biệt, Decision Outcome Evaluation là điểm rất đáng nghiên cứu. Hệ thống không chỉ dự báo và đề xuất, mà còn theo dõi xem quyết định được người dùng thực hiện mang lại kết quả thế nào. Đây là cách phát triển hệ thống thành một vòng lặp cải tiến có kiểm chứng.
+
+PHẦN G — NÊN TRIỂN KHAI THEO NHỮNG PHIÊN BẢN NÀO?
+Mình đề xuất phát triển theo sản phẩm hoàn chỉnh từng cấp, thay vì hoàn thành tất cả chức năng cơ bản rồi mới chuyển sang AI.
+Version 1.0 — Retail Analytics MVP
+P0
+
+Mục tiêu: một sản phẩm phân tích bán lẻ chạy được end-to-end.
+
+Đăng nhập cơ bản, dữ liệu giao dịch, quản lý sản phẩm tối thiểu, import dữ liệu, Bronze/Silver/Gold, KPI, Dashboard, API và kiểm thử.
+
+
+Version 2.0 — AI Analytics
+P1
+
+Mục tiêu: chứng minh được bài toán AI nghiên cứu.
+
+Forecasting 7 ngày, baseline, backtesting, đánh giá sai số, model versioning, dashboard dự báo, báo cáo kết quả nghiên cứu.
+
+
+Version 3.0 — Intelligent Decision Support
+P2
+
+Mục tiêu: sản phẩm có khả năng hỗ trợ quyết định thực sự.
+
+Gemini Business Assistant, giải thích kết quả, phát hiện bất thường, recommendation engine, What-if Simulation, phê duyệt và theo dõi kết quả quyết định.
+
+
+Version 4.0 — Advanced Intelligence
+P2/P3
+
+Mục tiêu: mở rộng khả năng phân tích và tối ưu.
+
+Hierarchical Forecasting, probabilistic forecasting, inventory optimization khi có đủ dữ liệu, MLOps, Agent workflows, phân tích nhân quả và hệ thống báo cáo tự động.
+
+
+Version 5.0 — Enterprise Platform
+P3
+
+Mục tiêu: sản phẩm có khả năng triển khai cho nhiều doanh nghiệp.
+
+Multi-tenancy, SaaS, SSO, tích hợp ERP/POS, hạ tầng mở rộng, bảo mật nâng cao, Mobile App và quản lý vận hành quy mô lớn.
+
+
+Hướng chức năng mình đề xuất cho đồ án của bạn
+Nếu phải chọn các phân hệ trọng tâm để thiết kế cấu trúc sản phẩm ngay từ bây giờ, mình sẽ chọn:
+Phân hệ chính	Độ ưu tiên
+1. Dashboard & Business Intelligence	Bắt buộc
+2. Data Management & Lakehouse	Bắt buộc
+3. Data Quality & Governance	Bắt buộc
+4. Predictive Analytics	Bắt buộc
+5. Gemini AI Business Analyst	Rất nên có
+6. AI Decision Support	Rất nên có
+7. Anomaly Detection	Nâng cao
+8. What-if Analysis	Nâng cao
+9. Model Management & Evaluation	Rất nên có
+10. User Management & Security	Bắt buộc ở mức phù hợp
+11. Inventory & Demand Optimization	Mở rộng khi có dữ liệu
+12. Automated Reporting & Alerts	Nâng cao
+
+Kết luận
+Mình muốn Retail Decision AI của bạn phát triển thành một hệ thống Decision Intelligence Platform, chứ không đơn thuần là phần mềm quản lý bán lẻ hoặc một chatbot có gắn API Gemini.
+
+Điểm khác biệt nên nằm ở quy trình:
+
+Dữ liệu đáng tin cậy → Phân tích đúng → Dự báo có kiểm chứng → Giải thích có căn cứ → Mô phỏng phương án → Đề xuất quyết định → Đo lường kết quả.
+
+Đây là chuỗi giá trị cốt lõi đáng đầu tư nhất.
+
+Với cách tổ chức Codex làm điều phối, Claude Code phụ trách phần Backend/Data/ML và Antigravity phụ trách Frontend, mình khuyên bước tiếp theo là để Codex chuyển toàn bộ danh mục trên thành Product Requirements Document (PRD), Feature Backlog và Dependency Map, sau khi đối chiếu với repository hiện tại. Mỗi chức năng cần có mã ID, mức ưu tiên, dữ liệu phụ thuộc, API cần thiết, tiêu chí nghiệm thu và agent phụ trách.
+
+Như vậy, bạn vừa có một bản quy hoạch sản phẩm dài hạn, vừa có thể triển khai từng nhóm tính năng mà không làm rối kiến trúc đã xây dựng.

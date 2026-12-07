@@ -1,0 +1,109 @@
+{
+  "status": "PASS",
+  "total_checks": 18,
+  "passed_checks": 18,
+  "screenshots": [
+    "01-analytics-overview-month-guard-1440.png",
+    "02-analytics-abc-xyz-pareto-1440.png",
+    "03-analytics-decomposition-waterfall-1440.png",
+    "04-analytics-seasonality-benchmarks-1440.png",
+    "05-analytics-targets-progress-1440.png",
+    "06-dashboard-d20-and-variance-1440.png",
+    "07-analytics-mobile-375.png"
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "checks": [
+    {
+      "name": "overview_grain_month_incomplete_bucket_guard_and_reconcile",
+      "passed": true,
+      "detail": "novRow=Tháng 11/2026 Kỳ chưa trọn (10/30 ngày) 8.975.000 ₫ 17 110 Kỳ chưa trọn (10/30 ngày) — không so %"
+    },
+    {
+      "name": "saved_view_persists_and_restores_filters",
+      "passed": true,
+      "detail": "restoredUrl=http://127.0.0.1:49683/analytics?grain=month&compare_mode=previous_period"
+    },
+    {
+      "name": "abc_xyz_public_thresholds_and_zero_sales_not_stockout",
+      "passed": true,
+      "detail": "axRow=1 Cà phê Hạt Đặc Sản SP-AX-01 · Đồ uống AX 61.200.000 ₫ 83,6% 83,6% 682 6,69 đv/ngày (102/102 ngày có đơn) 120 Chủ lực doanh thu Danh mục Đơn hàng → | zeroRow=6 Mứt Gừng Thủ Công SP-ZERO-04 · Bánh kẹo CZ 0 ₫ 0,0% 100,0% 0 0 đv/ngày (0/102 ngày có đơn) 25 Chưa phát sinh đơn bán trong kỳ Danh mục"
+    },
+    {
+      "name": "decomposition_pvm_exact_waterfall_and_non_causal_guardrail",
+      "passed": true,
+      "detail": "pvmCard verified exact VND identity"
+    },
+    {
+      "name": "seasonality_weekday_profile_and_internal_benchmarks",
+      "passed": true,
+      "detail": "Weekday profile + internal historical benchmarks + additive decomposition verified"
+    },
+    {
+      "name": "business_target_created_with_real_attainment_and_pacing",
+      "passed": true,
+      "detail": "targetCard=Chỉ tiêu Quận 1 tháng 10/2026 01/10/2026 – 31/10/2026 · Chi nhánh Quận 1 Đã đạt chỉ tiêu 26.030.000 ₫ / 18.000.000 ₫ (144,6%) Thời gian kỳ: 31/31 ngày (100,0%) · Ước tính cuối kỳ: 26.030.000 ₫ Lưu trữ"
+    },
+    {
+      "name": "sales_url_drilldown_filters_matching_orders",
+      "passed": true,
+      "detail": "salesUrl=http://127.0.0.1:49683/sales?q=SP-NEW-05&date_from=2026-08-01&date_to=2026-11-10"
+    },
+    {
+      "name": "dashboard_d20_target_and_variance_explanation_cards",
+      "passed": true,
+      "detail": "d20 & variance cards verified on /dashboard"
+    },
+    {
+      "name": "analytics_viewport_1920x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "analytics_viewport_1440x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "analytics_viewport_1280x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "analytics_viewport_768x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "analytics_viewport_375x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "analytics_viewport_720x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "dashboard_mobile_375_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "rbac_analyst_sees_shared_view_and_targets_readonly",
+      "passed": true,
+      "detail": "createForm=0, archiveBtns=0"
+    },
+    {
+      "name": "rbac_viewer_hides_sales_drilldown_links",
+      "passed": true,
+      "detail": "viewerSalesLinks=0"
+    },
+    {
+      "name": "zero_console_page_and_http5xx_errors",
+      "passed": true,
+      "detail": "console=0, page=0, 5xx=0"
+    }
+  ]
+}

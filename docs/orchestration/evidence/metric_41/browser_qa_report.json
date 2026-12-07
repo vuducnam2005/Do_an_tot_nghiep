@@ -1,0 +1,23 @@
+{
+  "checks": {
+    "dashboardDrawerMetrics": {
+      "overflowX": false,
+      "hasBannedText": false,
+      "hasChannels": true
+    },
+    "mobileOverflowX": false,
+    "escapeClosedDrawer": true,
+    "liveBffParity": {
+      "metricsStatus": 200,
+      "revEqual": true,
+      "ordersEqual": true,
+      "unitsEqual": true,
+      "aovEqual": true,
+      "comparisonStatus": "READY",
+      "snapshotId": "snap_ace19adddebb442dca41"
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "unexpectedResponses": []
+}

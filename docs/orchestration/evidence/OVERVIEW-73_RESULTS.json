@@ -1,0 +1,202 @@
+{
+  "task_code": "OVERVIEW-73",
+  "prompt_order": 45,
+  "wave": "J",
+  "wave_completed": true,
+  "v4_chain_local_scope_completed": true,
+  "user_approved": false,
+  "title": "Dashboard điều hành đầy đủ và nghiệm thu tích hợp",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-28",
+  "migration_revision": "20261128_0044",
+  "schema_changed": false,
+  "public_tables_count": 208,
+  "acceptance_matrix_path": "docs/orchestration/ACCEPTANCE_MATRIX_V4.md",
+  "dashboard_blocks_verified": [
+    "D01",
+    "D02",
+    "D03",
+    "D04",
+    "D05",
+    "D06",
+    "D07",
+    "D08",
+    "D09",
+    "D10",
+    "D11",
+    "D12",
+    "D13",
+    "D14",
+    "D15",
+    "D16",
+    "D17",
+    "D18",
+    "D19",
+    "D20"
+  ],
+  "feature_clusters_audited_total": 206,
+  "feature_groups_total": 30,
+  "initial_audit_v3_preserved_counts": {
+    "CODE_PRESENT": 40,
+    "PARTIAL": 69,
+    "NOT_FOUND_IN_REVIEW": 97
+  },
+  "contracts": {
+    "single_shared_backend": true,
+    "canonical_web_url": "http://127.0.0.1:3000",
+    "canonical_api_url": "http://127.0.0.1:8000",
+    "openapi_paths": 420,
+    "openapi_operations": 462,
+    "sidebar_groups_count": 4,
+    "sidebar_unique_routes_count": 28,
+    "sidebar_duplicate_routes_count": 0,
+    "dashboard_customizable_widgets_count": 17,
+    "kpi_cards_with_filter_preserving_drilldown": 6,
+    "dead_placeholder_module_removed": true,
+    "web_mobile_canonical_revenue_parity_vnd": 4618756400,
+    "auto_git_push": false
+  },
+  "honest_open_limitations": {
+    "enterprise_real_data": "PENDING_ENTERPRISE_REAL_DATA",
+    "physical_ios_android_hardware_test": "NOT_RUN_PHYSICAL_DEVICE",
+    "external_unconfigured_providers": [
+      "OIDC Google/Microsoft live login (503 fail-closed)",
+      "SaaS live billing payment gateway & webhook (DB CheckConstraint guarded)",
+      "Mobile FCM/APNs/Expo Push live delivery (503 + DB CheckConstraint guarded)",
+      "Outbound customer email/SMS delivery (disabled by default)",
+      "Optional MySQL (pymysql) and SQL Server (pyodbc/pytds) connector drivers (503 fail-closed)",
+      "Isolated Docker Apache Iceberg REST + MinIO cluster (infra/compose.lakehouse-iceberg.yml, iceberg_enabled=false)",
+      "Remote GitHub Actions CI live run (.github/workflows/ci.yml local config only)"
+    ]
+  },
+  "verification_gates": {
+    "check_ps1_passed": true,
+    "backend_pytest_passed": 372,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 24,
+    "backend_pytest_duration_seconds": 869.24,
+    "web_unit_tests_passed": 137,
+    "web_unit_tests_failed": 0,
+    "web_eslint_errors": 0,
+    "web_typescript_errors": 0,
+    "next_build_routes": 36,
+    "mobile_unit_tests_passed": 8,
+    "mobile_unit_tests_failed": 0,
+    "mobile_typescript_errors": 0,
+    "ops_load_baseline": {
+      "status": "PASSED",
+      "rounds": 30,
+      "success_2xx_count": 30,
+      "server_5xx_count": 0,
+      "error_5xx_rate_pct": 0.0,
+      "latency_p50_ms": 10.73,
+      "latency_p95_ms": 16.58,
+      "latency_p99_ms": 785.08,
+      "throughput_rps": 21.22
+    },
+    "ops_verify_release": {
+      "status": "PASSED",
+      "files_packaged": 805,
+      "archive_bytes": 3999631,
+      "archive_sha256": "741fcd167f4dbd0011973d8e9408adbb17835333d91f61a86ccdef4d8e9ed98e",
+      "secret_findings_count": 0,
+      "missing_core_paths": [],
+      "env_leak_files": []
+    },
+    "ops_security_scan": {
+      "status": "PASSED",
+      "files_scanned": 805,
+      "python_ast_files_scanned": 284,
+      "secret_findings_count": 0,
+      "ast_findings_count": 0,
+      "dependency_pins_ok": true,
+      "staging_isolation_ok": true,
+      "duration_ms": 2668
+    },
+    "playwright_isolated_4role_6viewport_qa": {
+      "status": "PASSED",
+      "passed_checks": 18,
+      "total_checks": 18,
+      "roles_verified": [
+        "admin",
+        "manager",
+        "analyst",
+        "viewer"
+      ],
+      "viewports_verified": [
+        "1920x1080",
+        "1440x900",
+        "1280x800",
+        "768x1024",
+        "375x812",
+        "zoom200_720x450"
+      ],
+      "reduced_motion_and_keyboard_drawer_verified": true,
+      "passive_paid_ai_calls": 0,
+      "admin_console_errors_count": 0,
+      "admin_http_4xx_count": 0,
+      "page_errors_count": 0,
+      "http_5xx_count": 0,
+      "responsive_max_horizontal_overflow_px": 0,
+      "screenshots_dir": "docs/orchestration/evidence/overview_73",
+      "screenshots_count": 9,
+      "report_path": "docs/orchestration/evidence/overview_73/qa_report.json"
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261128_0044",
+    "public_tables": 208,
+    "active_admins": 1,
+    "leftover_test_schemas_main": 0,
+    "leftover_test_schemas_test": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [
+      360,
+      4039,
+      4039
+    ],
+    "default_retail_stock_balances": [
+      360,
+      8537,
+      8537
+    ],
+    "mobile54_table_rows": {
+      "mobile_devices": 0,
+      "mobile_push_subscriptions": 0,
+      "mobile_push_dispatch_logs": 0
+    },
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http": {
+      "api_health": 200,
+      "api_health_readiness_status": "READY",
+      "api_health_ready": 200,
+      "ready_checks": {
+        "operational_db": "HEALTHY",
+        "schema_alignment": "HEALTHY",
+        "analytics_store": "HEALTHY",
+        "background_workers": "HEALTHY"
+      },
+      "mobile_compatibility": 200,
+      "mobile_contract_version": "v1",
+      "mobile_push_provider_status": "UNCONFIGURED",
+      "openapi_status": 200,
+      "openapi_paths": 420,
+      "openapi_operations": 462,
+      "mobile_paths": 8,
+      "web_login": 200,
+      "web_dashboard": 200,
+      "router9_20128": 200
+    }
+  },
+  "next_eligible_action": {
+    "v4_prompts_remaining": 0,
+    "recommended_next": "User review of ACCEPTANCE_MATRIX_V4.md and live http://127.0.0.1:3000/dashboard, or optional post-45 QA46 audit when explicitly requested by user."
+  }
+}

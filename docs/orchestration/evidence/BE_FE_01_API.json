@@ -1,0 +1,47 @@
+{
+  "results": [
+    {
+      "path": "/health",
+      "http_status": 200,
+      "model_id": null,
+      "data_readiness": null
+    },
+    {
+      "path": "/api/v1/dashboard/summary",
+      "http_status": 200,
+      "model_id": null,
+      "data_readiness": null
+    },
+    {
+      "path": "/api/v1/analytics/overview",
+      "http_status": 200,
+      "model_id": null,
+      "data_readiness": null
+    },
+    {
+      "path": "/api/v1/forecast/status",
+      "http_status": 200,
+      "model_id": null,
+      "data_readiness": "INSUFFICIENT_DATA"
+    },
+    {
+      "path": "/api/v1/forecast/latest",
+      "http_status": 200,
+      "model_id": "model_ridge_20261121_183627",
+      "data_readiness": null
+    },
+    {
+      "path": "/api/v1/forecast/models",
+      "http_status": 200,
+      "model_id": null,
+      "data_readiness": null
+    },
+    {
+      "path": "/api/v1/forecast/evaluation",
+      "http_status": 200,
+      "model_id": "model_ridge_20261121_183627",
+      "data_readiness": null
+    }
+  ],
+  "openapi_unchanged": true
+}

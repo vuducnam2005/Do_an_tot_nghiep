@@ -1,0 +1,7 @@
+{
+  "test": "advertised alternate Gemini route",
+  "model": "gemini/gemini-3.5-flash-lite",
+  "http_status": 200,
+  "elapsed_ms": 4782,
+  "response_has_text": true
+}

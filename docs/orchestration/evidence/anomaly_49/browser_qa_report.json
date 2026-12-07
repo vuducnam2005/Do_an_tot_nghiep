@@ -1,0 +1,93 @@
+{
+  "passed": 14,
+  "total": 14,
+  "screenshots": [
+    "01_anomalies_events_overview_1920.png",
+    "02_anomalies_feedback_submitted_1920.png",
+    "03_anomalies_evaluation_and_policy_1920.png",
+    "04_anomalies_pipeline_outage_gate_1920.png",
+    "05_dashboard_d13_and_d06_markers_1920.png",
+    "06_anomalies_events_1440.png",
+    "07_anomalies_tablet_768.png",
+    "08_anomalies_mobile_375.png",
+    "09_evaluation_mobile_375.png",
+    "10_anomalies_zoom200_720.png",
+    "11_anomalies_scoped_branch_1440.png"
+  ],
+  "consoleErrors": [],
+  "expectedNegativeLogsCount": 4,
+  "pageErrors": [],
+  "http5xx": [],
+  "checks": [
+    {
+      "name": "sidebar_nav_and_events_workspace_with_missing_holiday_isolation",
+      "passed": true,
+      "detail": "Luồng dữ liệu đạt chuẩn kiểm định và lịch nghỉ cửa hàng đã được đối chiếu trước khi chấm điểm bất thường. Đã cách ly: 2 ngày thiếu dữ liệu · 1 ngày lịch nghỉ"
+    },
+    {
+      "name": "human_feedback_submission_persists_and_updates_badges",
+      "passed": true,
+      "detail": "Đã ghi nhận phản hồi \"Đúng bất thường vận hành\" và cập nhật thống kê báo nhầm thực tế."
+    },
+    {
+      "name": "evaluation_benchmark_table_and_policy_recalibration",
+      "passed": true,
+      "detail": "methods=4, notice=Đã lưu chính sách độ nhạy và tự động hiệu chuẩn lại bộ dò trên phiên chụp hiện hành."
+    },
+    {
+      "name": "pipeline_outage_gate_suppresses_false_drop_and_surfaces_warning",
+      "passed": true,
+      "detail": "Đang bật khóa chặn cảnh báo sụt giảm do sự cố nạp dữ liệu"
+    },
+    {
+      "name": "dashboard_d13_widget_and_d06_trend_markers_connected",
+      "passed": true,
+      "detail": "D13 AnomalySummaryCard and D06 trend anomaly warning banner rendered cleanly"
+    },
+    {
+      "name": "zero_horizontal_overflow_1440x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_1280x800",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_768x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_375x812_events",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_375x812_evaluation",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_720x450_zoom200",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewer_read_only_ui_and_403_on_write",
+      "passed": true,
+      "detail": "fbBtns=0, scanPost=403"
+    },
+    {
+      "name": "scoped_branch_analyst_isolated_to_assigned_location",
+      "passed": true,
+      "detail": "{\"overall\":403,\"scan\":403}"
+    },
+    {
+      "name": "zero_unexpected_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "console=[], page=[], 5xx=[]"
+    }
+  ]
+}

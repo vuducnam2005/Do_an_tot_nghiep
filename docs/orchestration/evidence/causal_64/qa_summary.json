@@ -1,0 +1,121 @@
+{
+  "status": "PASSED",
+  "total_checks": 18,
+  "passed_checks": 18,
+  "passive_paid_ai_calls": 0,
+  "http_5xx_count": 0,
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "screenshots": [
+    "01-dashboard-d20-causal-1440.png",
+    "02-experiment-drawer-ab-1440.png",
+    "03-experiments-registry-1440.png",
+    "04-experiments-protocol-power-1440.png",
+    "05-experiments-policy-1440.png",
+    "06-experiments-guardrails-1440.png",
+    "07-experiments-1920.png",
+    "08-experiments-1280.png",
+    "09-experiments-1024.png",
+    "10-experiments-768.png",
+    "11-experiments-390.png",
+    "12-experiments-360.png",
+    "13-experiments-1280-zoom200.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_d20_causal_measured_outcome_and_ci_zero_passive_ai",
+      "passed": true,
+      "detail": "D20 causal text includes 95% CI, passive AI calls=0"
+    },
+    {
+      "name": "drawer_displays_cuped_cate_mht_policy_and_forecast_separation",
+      "passed": true,
+      "detail": "Drawer rendered AB estimator, subgroup chart, secondary MHT table, policy comparison, and forecast separation banner"
+    },
+    {
+      "name": "registry_lists_all_four_study_designs",
+      "passed": true,
+      "detail": "Registry study rows count=4"
+    },
+    {
+      "name": "blocks_fake_randomization_without_evidence",
+      "passed": true,
+      "detail": "Fake randomization POST status=409"
+    },
+    {
+      "name": "customer_hash_assignment_excludes_opted_out_and_leaks_zero_pii",
+      "passed": true,
+      "detail": "12 consenting customers assigned, 2 opted-out excluded, 0 PII leaked"
+    },
+    {
+      "name": "cross_links_present_on_decisions_and_marketing",
+      "passed": true,
+      "detail": "Both /decisions?tab=outcomes and /marketing expose contextual links to /experiments"
+    },
+    {
+      "name": "responsive_zero_overflow_1920x1080",
+      "passed": true,
+      "detail": "Horizontal overflow at 1920x1080 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1440x900",
+      "passed": true,
+      "detail": "Horizontal overflow at 1440x900 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1280x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1024x768",
+      "passed": true,
+      "detail": "Horizontal overflow at 1024x768 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_768x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 768x1024 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_390x844",
+      "passed": true,
+      "detail": "Horizontal overflow at 390x844 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_360x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 360x800 = 0px"
+    },
+    {
+      "name": "responsive_zoom_200_pct",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 zoom 200% = 0px"
+    },
+    {
+      "name": "org45_branch_isolation_mgr_q1",
+      "passed": true,
+      "detail": "mgr_q1_qa cross-branch workspace=403, Q7 experiment=403"
+    },
+    {
+      "name": "rbac_analyst_readonly_no_manage_controls",
+      "passed": true,
+      "detail": "Analyst submit button count=0, read-only notice visible"
+    },
+    {
+      "name": "rbac_viewer_blocked_cleanly",
+      "passed": true,
+      "detail": "Viewer sidebar link count=0, permission-denied card rendered"
+    },
+    {
+      "name": "zero_runtime_5xx_and_page_errors",
+      "passed": true,
+      "detail": "http5xx=0, pageErrors=0, consoleErrors=0"
+    }
+  ],
+  "db_invariants": {
+    "experiments_count": 5,
+    "analysis_runs_count": 5,
+    "runs_using_forecast_band_count": 0
+  }
+}

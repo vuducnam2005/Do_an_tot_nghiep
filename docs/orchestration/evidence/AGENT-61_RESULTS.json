@@ -1,0 +1,91 @@
+{
+  "task_code": "AGENT-61",
+  "plan_version": "v4",
+  "step_order": 23,
+  "wave": "E",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T03:45:00+07:00",
+  "feature_ids": [
+    "F8-10",
+    "F10-08",
+    "F21-09",
+    "F22-03",
+    "F22-04",
+    "F22-05",
+    "F26-05"
+  ],
+  "dashboard_blocks_connected": [
+    "D19"
+  ],
+  "alembic_revision": "20261126_0023",
+  "openapi_surface": {
+    "paths": 196,
+    "operations": 219,
+    "new_endpoints": [
+      "GET /api/v1/ai/agents/workspace",
+      "POST /api/v1/ai/agents/runs",
+      "GET /api/v1/ai/agents/runs/{run_id}",
+      "POST /api/v1/ai/agents/runs/{run_id}/cancel",
+      "POST /api/v1/ai/agents/actions/{action_id}/approve",
+      "POST /api/v1/ai/agents/actions/{action_id}/reject"
+    ],
+    "assistant_tool_added": "query_forecast_and_anomaly_monitoring"
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 302,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "web_unit_tests_passed": 81,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 25,
+    "playwright_browser_checks_passed": 9,
+    "playwright_browser_checks_total": 9,
+    "playwright_screenshots_count": 8,
+    "playwright_evidence_dir": "docs/orchestration/evidence/agent_61",
+    "playwright_screenshot_files": [
+      "01_dashboard_d19_workflows_link.png",
+      "02_workflow_awaiting_approval_desktop.png",
+      "03_workflow_approved_action_executed.png",
+      "04_alerts_created_operational_task.png",
+      "05_workflow_cancelled.png",
+      "06_workflow_unsupported_blocked.png",
+      "07_workflow_tablet_768.png",
+      "08_workflow_mobile_375.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": 0
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_sales_orders": 41136,
+    "active_admin_users": 1,
+    "agent_workflow_tables_count": 3,
+    "total_new_tables_wave_e_22_23": 7,
+    "leftover_test_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "direct_google_genai_network_live": "NOT_RUN (verified via deterministic mock; live calls routed through local 9router gateway on port 20128)",
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 24,
+    "code": "SCENARIO-37",
+    "title": "Mô phỏng giá, lượng bán và phương án"
+  }
+}

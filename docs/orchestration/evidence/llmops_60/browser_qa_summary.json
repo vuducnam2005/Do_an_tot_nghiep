@@ -1,0 +1,65 @@
+{
+  "passed": true,
+  "checks_count": 9,
+  "checks": [
+    {
+      "name": "dashboard_d01_d19_config_only_unobserved_and_zero_paid_llm_on_refresh",
+      "passed": true,
+      "detail": "paidCalls=0, header=Tổng quan kinh doanh Theo dõi doanh thu, đơn hàng và sản phẩm bán chạy trong kỳ. Trợ lý AI: Đã bật (0 lượt 24h) Đang hoạt động 25 QT Quản trị hệ thống, d19=Đã bật cấu hình · Chưa phát sinh lượt gọi 24h"
+    },
+    {
+      "name": "dashboard_d01_d19_transitions_to_observed_ok_after_live_gemini_turn",
+      "passed": true,
+      "detail": "headerAfter=Tổng quan kinh doanh Theo dõi doanh thu, đơn hàng và sản phẩm bán chạy trong kỳ. Trợ lý AI: Ổn định 24h Đang hoạt động 25 QT Quản trị hệ thống, stripAfter=Đã xác thực phản hồi thực tế 24h Chỉ dẫn v1 · Hạn mức hôm nay: còn 49/50 lượt · 24h qua: 1 lượt (0 từ bộ nhớ đệm)"
+    },
+    {
+      "name": "assistant_chat_scoped_cache_hit_and_owner_feedback_saved",
+      "passed": true,
+      "detail": "telemetry=Bộ chỉ dẫn: v1 Thời gian phản hồi: 142 ms Phản hồi từ bộ nhớ đệm Đơn vị xử lý: 0 (từ bộ nhớ đệm / nội bộ) Chi phí ước tính: $0,0000, msgId=amsg_c22585908dc1a73d8d74"
+    },
+    {
+      "name": "operations_prompt_v2_rollback_pricing_scrubbed_feedback_and_traces",
+      "passed": true,
+      "detail": "scrubbedFb=Cần kiểm tra / cải thiện Chờ quản trị xem xét Cần kiểm tra lại con số trích dẫn Ghi chú: Cần đối chiếu thêm cho [thư-điện-tử-đã-ẩn] SĐT [số-liên-hệ-đã-ẩn] đơn [mã-đơn-đã-ẩn] 18:21 25/11/2026 Tiếp nhận Đánh dấu đã xử lý, traces=3"
+    },
+    {
+      "name": "evaluation_offline_12_cases_non_100_disclaimer_and_human_review",
+      "passed": true,
+      "detail": "humanStatus=Đang duyệt mẫu từng phần"
+    },
+    {
+      "name": "evaluation_live_provider_suite_completed_cleanly",
+      "passed": true,
+      "detail": "liveEvalSummary=Kết quả thang 4 tiêu chí 12/12 đạt Điểm trung bình: 100.0/100 · Chỉ dẫn v1 Đối chiếu số học & bẫy lệch số 6/6 Kiểm định thực tế qua dịch vụ đang kết nối Từ chối an toàn & chống tiêm lệnh 6/6 Từ chối 3/3 · Chặn vượt quyền 3/3 Duyệt mẫu con người Chờ người quản lý duyệt mẫu 0/12 mẫu 0 đạt yêu cầu · 0 cần chỉnh sửa"
+    },
+    {
+      "name": "responsive_six_viewports_zero_horizontal_overflow",
+      "passed": true,
+      "detail": "1920x1080:ops=0px,eval=0px | 1440x900:ops=0px,eval=0px | 1280x800:ops=0px,eval=0px | 768x1024:ops=0px,eval=0px | 375x812:ops=0px,eval=0px | 720x450_zoom200:ops=0px,eval=0px"
+    },
+    {
+      "name": "rbac_and_owner_isolation_enforced_for_analyst_and_viewer",
+      "passed": true,
+      "detail": "tabs=0, analystWs=403, crossOwnerFb=404, viewerEval=403"
+    },
+    {
+      "name": "zero_unexpected_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "console=0, page=0, http5xx=0, expectedNegative=7"
+    }
+  ],
+  "screenshots": [
+    "01_dashboard_d01_d19_unobserved_ready_1920.png",
+    "02_dashboard_d01_d19_observed_after_live_turn_1920.png",
+    "03_assistant_chat_cache_hit_and_feedback_1920.png",
+    "04_assistant_operations_prompts_pricing_traces_1920.png",
+    "05_assistant_evaluation_12cases_human_review_1920.png",
+    "06_assistant_evaluation_live_provider_run_1920.png",
+    "07_assistant_operations_tablet_768.png",
+    "08_assistant_evaluation_mobile_375.png"
+  ],
+  "unexpected_console_errors": [],
+  "unexpected_page_errors": [],
+  "unexpected_http_5xx": [],
+  "expected_negative_test_logs_count": 7
+}

@@ -1,0 +1,86 @@
+# Isolated Staging Stack for Retail Decision AI (OPS-39)
+# STRICT ISOLATION:
+# - Staging ports are completely separate from canonical dev ports (3000, 8000, 5433) and 9router (20128).
+# - PostgreSQL staging: 127.0.0.1:5440
+# - FastAPI staging:    127.0.0.1:18100
+# - Next.js staging:    127.0.0.1:13100
+# Supply credentials via `docker compose -f infra/compose.staging.yml --env-file .env.staging.local up -d --build`.
+
+services:
+  postgres-staging:
+    image: postgres:17-alpine
+    container_name: retail_decision_ai_pg_staging
+    environment:
+      POSTGRES_USER: ${STAGING_PG_USER:-retail_staging}
+      POSTGRES_PASSWORD: ${STAGING_PG_PASSWORD:?Set STAGING_PG_PASSWORD in .env.staging.local}
+      POSTGRES_DB: ${STAGING_PG_DB:-retail_decision_ai_staging}
+    ports:
+      - "127.0.0.1:5440:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${STAGING_PG_USER:-retail_staging} -d ${STAGING_PG_DB:-retail_decision_ai_staging}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - retail_staging_pg_data:/var/lib/postgresql/data
+    networks:
+      - staging_net
+
+  api-staging:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    container_name: retail_decision_ai_api_staging
+    depends_on:
+      postgres-staging:
+        condition: service_healthy
+    environment:
+      API_ENV: staging
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+      DATABASE_URL: ${STAGING_DATABASE_URL:?Set STAGING_DATABASE_URL in .env.staging.local}
+      SOURCE_SECRET_KEY: ${STAGING_SOURCE_SECRET_KEY:?Set STAGING_SOURCE_SECRET_KEY in .env.staging.local}
+      SALES_DEFAULT_NAMESPACE: staging_retail
+      SALES_DEFAULT_CLASSIFICATION: DEMO_SYNTHETIC_DATA
+      ANALYTICS_SOURCE_MODE: auto
+      CORS_ORIGINS: http://127.0.0.1:13100,http://localhost:13100
+      GEMINI_GENERATION_ENABLED: "false"
+      REPORT_EMAIL_DELIVERY_ENABLED: "false"
+      LAKEHOUSE_DIR: /app/data/lake
+      METADATA_DIR: /app/data/metadata
+      QUALITY_DIR: /app/data/quality
+      FORECAST_MODELS_DIR: /app/data/models
+    ports:
+      - "127.0.0.1:18100:8000"
+    volumes:
+      - retail_staging_data:/app/data
+    networks:
+      - staging_net
+
+  web-staging:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_BASE_URL: http://api-staging:8000
+    container_name: retail_decision_ai_web_staging
+    depends_on:
+      - api-staging
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_BASE_URL: http://api-staging:8000
+      APP_ORIGIN: http://127.0.0.1:13100
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:13100:3000"
+    networks:
+      - staging_net
+
+volumes:
+  retail_staging_pg_data:
+  retail_staging_data:
+
+networks:
+  staging_net:
+    driver: bridge

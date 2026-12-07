@@ -1,0 +1,91 @@
+// Run with playwright-cli run-code --filename=apps/web/tests/e2e/dashboard-currency.playwright.txt.
+// MOCK_FOR_TEST_ONLY: change payload currency/amounts in this browser session; no FX or data writes.
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:3001";
+  const base =
+    webBase === "http://127.0.0.1:3001"
+      ? "http://127.0.0.1:8001"
+      : "http://127.0.0.1:8000";
+  const url = `${webBase}/dashboard`;
+  const summary = await (await page.request.get(`${base}/api/v1/dashboard/summary`)).json();
+  const trend = await (await page.request.get(`${base}/api/v1/dashboard/revenue-trend`)).json();
+  const results = [];
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const check = (condition, label) => {
+    if (!condition) throw new Error(label);
+    results.push(label);
+  };
+  let mode = "GBP";
+  let release = () => {};
+  let gate = Promise.resolve();
+  await page.route("**/api/v1/dashboard/**", async route => {
+    await gate;
+    if (mode === "outage") return route.abort();
+    const isSummary = route.request().url().includes("/summary");
+    const payload = JSON.parse(JSON.stringify(isSummary ? summary : trend));
+    payload.currency = mode === "mismatch" && !isSummary ? "VND" : mode === "VND" ? "VND" : "GBP";
+    if (mode === "fraction") {
+      if (isSummary) {
+        payload.total_revenue = 12.34;
+        payload.top_products = payload.top_products.map(product => ({ ...product, revenue: 12.34 }));
+      } else payload.points = payload.points.map(point => ({ ...point, revenue: 12.34 }));
+    }
+    if (mode === "empty") {
+      if (isSummary) Object.assign(payload, { total_records: 0, total_revenue: 0, total_orders: 0, total_units_sold: 0, top_products: [] });
+      else payload.points = [];
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(payload) });
+  });
+  try {
+    for (const width of [1440, 768, 375]) {
+      await page.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+      await page.goto(url);
+      await page.getByText("Doanh thu (GBP)", { exact: true }).waitFor();
+      const body = await page.locator("main").innerText();
+      check(!body.includes("₫") && body.includes("GBP"), `GBP throughout Dashboard at ${width}px`);
+      check(!await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), `No page overflow at ${width}px`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("button", { name: "7 ngày gần nhất" }).click();
+    check(await page.getByRole("button", { name: "7 ngày gần nhất" }).getAttribute("aria-pressed") === "true", "7-day filter works");
+    mode = "fraction";
+    await page.reload();
+    await page.getByText(/12,34\sGBP/).first().waitFor();
+    check((await page.getByRole("table").innerText()).includes("12,34"), "Table keeps fractional GBP");
+    const dot = page.locator(".recharts-area-dot").first();
+    await dot.hover({ force: true });
+    await page.locator(".recharts-tooltip-wrapper").getByText(/12,34\sGBP/).waitFor();
+    results.push("Chart tooltip uses fractional GBP");
+    mode = "mismatch";
+    await page.reload();
+    await page.getByText("CURRENCY_MISMATCH", { exact: true }).waitFor();
+    check(!await page.getByRole("region", { name: "Chỉ số tổng quan kinh doanh" }).count(), "Currency mismatch hides incompatible totals");
+    mode = "empty";
+    await page.getByRole("button", { name: "Thử kết nối lại" }).click();
+    await page.getByText("Chưa có dữ liệu giao dịch", { exact: true }).waitFor();
+    results.push("Empty state and retry work");
+    mode = "outage";
+    await page.reload();
+    await page.getByText("BACKEND_UNREACHABLE", { exact: true }).waitFor();
+    results.push("API outage shows error and retry");
+    mode = "VND";
+    await page.getByRole("button", { name: "Thử kết nối lại" }).click();
+    await page.getByText("Doanh thu (VND)", { exact: true }).waitFor();
+    check((await page.locator("main").innerText()).includes("19.126.000"), "VND real-source amount is unchanged");
+    gate = new Promise(resolve => { release = resolve; });
+    await page.reload();
+    await page.getByLabel("Đang tải dữ liệu tổng quan").waitFor();
+    results.push("Loading state visible during delayed response");
+    release();
+    await page.getByText("Doanh thu (VND)", { exact: true }).waitFor();
+    check(errors.length === 0, "No unexpected page errors");
+    return { results, pageErrors: errors, mocks: "MOCK_FOR_TEST_ONLY; outage network errors expected" };
+  } finally {
+    release();
+    await page.unroute("**/api/v1/dashboard/**");
+  }
+}

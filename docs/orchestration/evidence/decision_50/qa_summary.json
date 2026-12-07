@@ -1,0 +1,88 @@
+{
+  "checks_passed": 11,
+  "checks_total": 11,
+  "checks": [
+    {
+      "name": "ack_does_not_create_or_approve_proposal",
+      "passed": true,
+      "detail": "Acknowledging alert did not create or auto-approve any proposal"
+    },
+    {
+      "name": "stale_snapshot_refresh_and_ranking_disclosures",
+      "passed": true,
+      "detail": "Stale snapshot refreshed to v2 and ranking disclosures verified"
+    },
+    {
+      "name": "approve_v2_creates_linked_operational_task",
+      "passed": true,
+      "detail": "Linked task URL: /alerts?tab=tasks&task_id=otask_1bbfdd35bc8e26377b1e"
+    },
+    {
+      "name": "analyst_proposes_unsupported_replenishment_from_tab1",
+      "passed": true,
+      "detail": "SP-01 proposal created cleanly as DRAFT_ONLY_UNSUPPORTED_DOMAIN"
+    },
+    {
+      "name": "unsupported_replenishment_execution_blocked_gracefully",
+      "passed": true,
+      "detail": "Loại đề xuất này chưa đủ tham số đặt hàng hoặc chiến dịch nên chỉ lưu tham khảo, không thể tạo lệnh thực thi."
+    },
+    {
+      "name": "non_causal_outcome_before_after_and_confounders_verified",
+      "passed": true,
+      "detail": "Non-causal before-after evaluation & auto+manual confounders displayed | snippet=Quan sát một phần cửa sổ Tăng so với kỳ trước Phi nhân quả · Chỉ quan sát trước–sau Đối chiếu trước–sau: Đề xuất điều chỉnh giá Đồ uống Q1 (cần đồng bộ) Tuân thủ thực hiện: 90% (Thực hiện đúng kế hoạch) · Cập nhật: 05:48 26/11/2026 Chỉ số quan sát Kỳ trước ("
+    },
+    {
+      "name": "dashboard_d10_d20_governed_linkage_and_zero_llm",
+      "passed": true,
+      "detail": "D10+D20 linked; passive AI calls = 0"
+    },
+    {
+      "name": "viewer_readonly_rbac_ui",
+      "passed": true,
+      "detail": "Viewer create=0, approve=0"
+    },
+    {
+      "name": "org45_cross_branch_403_isolation",
+      "passed": true,
+      "detail": "Q1 scoped analyst accessing Q7 proposal status=403"
+    },
+    {
+      "name": "responsive_zero_horizontal_overflow",
+      "passed": true,
+      "detail": "{\"1920x1080\":0,\"1440x900\":0,\"1280x800\":0,\"768x1024\":0,\"720x900\":0,\"375x812\":0}"
+    },
+    {
+      "name": "zero_console_page_5xx_errors",
+      "passed": true,
+      "detail": "console=0, page=0, 5xx=0"
+    }
+  ],
+  "screenshots": [
+    "01_decisions_tab1_alerts_and_propose.png",
+    "02_decisions_tab2_proposals_ranking_and_stale.png",
+    "03_decisions_tab2_approved_and_unsupported_guard.png",
+    "04_decisions_tab3_outcomes_before_after_confounders.png",
+    "05_dashboard_d10_d20_decision_linkage.png",
+    "06_decisions_mobile_375.png"
+  ],
+  "overflow_by_viewport": {
+    "1920x1080": 0,
+    "1440x900": 0,
+    "1280x800": 0,
+    "768x1024": 0,
+    "720x900": 0,
+    "375x812": 0
+  },
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "passive_ai_calls_on_dashboard": 0,
+  "operational_safety": {
+    "sales_orders_before": 0,
+    "sales_orders_after": 0,
+    "inventory_on_hand_before": 2,
+    "inventory_on_hand_after": 2,
+    "zero_operational_mutations": true
+  }
+}

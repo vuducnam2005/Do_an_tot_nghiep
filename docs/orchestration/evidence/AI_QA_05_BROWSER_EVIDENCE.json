@@ -1,0 +1,34 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "AI-QA-05",
+  "runner": "playwright-cli 0.1.23",
+  "api_launcher": "scripts/dev.ps1 -ApiEnvFile tmp/ai-qa-05/smoke_disabled.env -ApiPort 8000 -SkipWeb (cleaned after smoke)",
+  "script": "apps/web/tests/e2e/ai-assistant.playwright.txt",
+  "mock_label": "MOCK_FOR_TEST_ONLY",
+  "gemini_real_network": "NOT_RUN",
+  "live_smoke_health": {
+    "status": "ok",
+    "data_mode": "DEMO_SYNTHETIC_DATA",
+    "auth_status": "NOT_IMPLEMENTED"
+  },
+  "live_smoke_ai_status_with_fake_env": {
+    "provider": "google_gemini",
+    "configured": true,
+    "sdk_installed": false,
+    "model_configured": true,
+    "generation_enabled": false,
+    "can_generate": false,
+    "status": "SDK_MISSING"
+  },
+  "checks_passed": 33,
+  "actual_page_errors": [],
+  "intentional_fault_injection_network_errors": [
+    "HTTP 422 /api/v1/ai/insights (AI_CONTEXT_EMPTY fixture)",
+    "HTTP 429 /api/v1/ai/insights (AI_RATE_LIMITED fixture)",
+    "HTTP 504 /api/v1/ai/insights (AI_PROVIDER_TIMEOUT fixture)",
+    "HTTP 502 /api/v1/ai/insights (AI_PROVIDER_ERROR fixture)",
+    "net::ERR_FAILED /api/v1/ai/status (status_abort fixture)",
+    "net::ERR_FAILED /api/v1/analytics/overview (analytics_abort fixture)"
+  ]
+}

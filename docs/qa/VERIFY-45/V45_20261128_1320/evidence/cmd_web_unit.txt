@@ -1,0 +1,263 @@
+$ npm.cmd run test:unit
+[cwd=D:/luufilecode/DoAnTotNghiep/apps/web]
+
+--- STDOUT ---
+(node:19416) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/alerts/alert-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatUnreadBadgeCount and getBellAriaLabel handle zero, normal, and 99+ counts (1.9225ms)
+✔ alert, task, and fail-closed delivery badge mappers return consistent UI variants (0.3237ms)
+✔ buildCreateTaskHref and selectActiveDashboardTasks format deep links and filter resolved tasks (1.4269ms)
+(node:17008) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/anomalies/anomaly-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ parseAnomalyFiltersFromSearchParams and serializeAnomalyFiltersToQuery roundtrip cleanly (2.0097ms)
+✔ formatAnomalyValueByUnitVi, formatSignedAnomalyDeltaVi, and rate/delay formatters output plain Vietnamese (35.6742ms)
+✔ buildAnomalyMarkerMapForTrend matches metric and prioritizes HIGH severity on visible dates (0.4193ms)
+✔ projectAnomalyEvaluationForUi and buildAnomaliesHrefFromDashboardFilters map backend payload cleanly (0.6975ms)
+(node:29800) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/assistant/assistant-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ getAiStatusPresentation reflects all readiness states with clean business copy (1.3164ms)
+✔ validateAssistantForm normalizes control chars and rejects invalid length or inverted dates (0.8359ms)
+✔ classifyAiError maps Backend error codes to clean user-facing Vietnamese without raw codes (1.829ms)
+✔ getClassificationBadgeInfo uses neutral UI labels without demo text and keeps 3 modes distinct (0.2533ms)
+✔ getAssistantSubmitGuard blocks submission on unavailable AI, analytics loading/error, and empty scope (0.468ms)
+✔ assistant user-facing copy and initial state contain zero banned technical annotations (1.9279ms)
+✔ ASSISTANT-35 deep-link parser, builder, verification badges, and tool status badges stay clean and deterministic (1.5534ms)
+✔ LLMOPS-60 view query params, quota errors, honest usage/cost formatters, and eval badges contain zero banned jargon (32.6633ms)
+(node:23176) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/lib/auth/bff.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ sanitizeInternalRedirect allows whitelisted business paths and blocks open redirects (2.8165ms)
+✔ BFF cookie attributes keep HttpOnly host-only Lax Path=/ and Secure outside local HTTP (0.6827ms)
+✔ BFF CSRF Origin and Content-Type checks reject cross-origin or missing Origin (0.4645ms)
+✔ BFF route allowlist and fixed upstream origin block open proxy and SSRF (7.0525ms)
+✔ stripAccessTokenForBrowser removes access_token and token_type from browser payload (0.4681ms)
+✔ resolveAllowedBffRoute allows valid Sales routes and rejects bad IDs, methods, or traversal (1.2093ms)
+✔ getMaxBodyBytesForPath and readBoundedRequestBody enforce streaming size caps (47.1097ms)
+✔ PRODUCTS-17 routes are strictly allowlisted in Same-Origin BFF (0.7406ms)
+✔ BFF report preview & binary CSV download routes enforce strict whitelist and safe Content-Disposition (0.8216ms)
+✔ BFF semantic metric endpoints are strictly allowlisted by HTTP method (2.0619ms)
+✔ BFF catalog tree, variants, price lists, and products CSV export routes enforce allowlist (0.3498ms)
+✔ BFF sales XLSX inspect, mapping profiles, batch commit, and errors.csv routes enforce allowlist and body caps (0.8238ms)
+✔ BFF scheduled jobs, platform task actions, policy, and artifact.csv routes enforce allowlist (3.4428ms)
+✔ BFF lakehouse catalog, lineage, snapshot as-of/activate, retention, and governance routes enforce allowlist (0.7224ms)
+✔ BFF quality overview, profiling, freshness policy, contract proposals, and suggestions enforce allowlist (0.3092ms)
+✔ BFF deep analytics, business targets, and saved views enforce allowlist (0.1748ms)
+✔ BFF REPORT-46 XLSX, templates, export history, and email governance enforce allowlist and binary rules (0.4797ms)
+✔ BFF DASH-47 dashboard workspace, layouts, preferences, and ACL snapshots enforce allowlist and ID patterns (0.2737ms)
+✔ resolveAllowedBffRoute allows MODEL-48 forecast registry, promote/reject, rollback, and monitoring routes (0.2246ms)
+✔ ASSISTANT-35 conversational AI BFF routes allow valid endpoints and block path traversal or invalid methods (0.1782ms)
+✔ LLMOPS-60 AI governance, prompt versions, pricing, cache, feedback, and eval BFF routes enforce allowlist (2.062ms)
+✔ KNOWLEDGE-51 BFF routes allow governed document/search/eval endpoints and block traversal (0.4102ms)
+✔ AGENT-61 BFF routes allow workflow workspace/runs/cancel/decisions and block invalid IDs (0.3269ms)
+✔ SCENARIO-37 BFF routes allow scenario workspace/preview/crud/share/compare/explain/overview and block invalid IDs (0.3182ms)
+✔ PURCHASE-29 BFF routes allow suppliers, terms, PO lifecycle, goods receipts, vendor returns, and block invalid IDs (0.3518ms)
+✔ CUSTOMER-38 BFF routes allow workspace, directory, profile detail, privacy actions, retention, and block invalid IDs (0.2423ms)
+✔ MARKETING-62 BFF routes allow workspace, campaigns, coupons, preview-discount, research-facts, and block invalid IDs (0.3145ms)
+✔ RECOMMEND-63 BFF routes allow product-recommender workspace, basket/personalized suggestions, evaluation, rules, feedback, and preserve DS-06 isolation (0.2324ms)
+✔ CAUSAL-64 BFF routes allow experiments workspace, overview-summary, power-check, protocols, unit import, and analyze while blocking invalid paths (0.3536ms)
+✔ BFF allows FORECAST-65 research read and run routes while blocking unapproved methods (0.2216ms)
+✔ AUDIT-67 BFF routes allow audit workspace, events, export, verify-chain, access-reviews, backups, restore, and block DELETE (0.5546ms)
+✔ OPS-39 BFF routes allow ops readiness/overview/verify/deployments and block unsafe methods (0.3388ms)
+✔ IDENTITY-68 BFF MFA cookie, token stripping, and SSO/MFA/ABAC/access routes (2.9345ms)
+✔ TENANT-69 BFF multi-tenant isolation routes, binary portability ZIP & filename checks (1.2176ms)
+✔ BFF allowlist exposes read-only mobile compatibility and devices while blocking browser mobile writes (0.4044ms)
+(node:13840) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/sources/connect-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ connector type classification and database defaults are accurate (1.2159ms)
+✔ observed latency, lag formatters and SLA badge meta stay honest without fake values (0.5636ms)
+✔ all connector labels and POS/ERP profile descriptions contain clean Vietnamese copy (3.8695ms)
+(node:17116) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/customers/customer-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ customer-helpers labels use 100% plain Vietnamese without banned technical or demo terms (2.4155ms)
+✔ formatCohortCellDisplay keeps unobserved future months as em-dash instead of fake 0% (0.4071ms)
+✔ customer formatters, window parsing, and deep links preserve clean Vietnamese contracts (28.3141ms)
+✔ CUSTOMER-38 frontend components do not leak forbidden demo or technical jargon in user-facing copy (5.8761ms)
+(node:33672) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/dashboard/dashboard-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ buildCombinedTrendSeries attaches forecast only for unfiltered revenue metric (16.0483ms)
+✔ getForecastErrorCardInfo reports WAPE error cleanly and never computes 100-WAPE (19.3891ms)
+✔ selectTopPriorityRecommendations uses deterministic priority labels without fake percentages (0.8349ms)
+✔ getQualitySummaryDisplay, getUserInitials, getAiStatusHeaderBadge, and sliceTrendPointsByWindow behave cleanly (0.8371ms)
+✔ URL filter parsing, serialization, and analytics drilldown href enforce safe defaults (1.1956ms)
+✔ buildMetricTrendSeries & growth/comparison helpers follow grain, zero-denominator, and forecast gates (1.6749ms)
+✔ buildReportsHrefFromDashboardFilters maps dashboard filters to all contextual report types (0.9613ms)
+✔ DASH-47 widget catalog defaults, reorder, resize, visibility guard, and filter roundtrip behave deterministically (5.5314ms)
+✔ FORECAST-33A scoped forecast helpers support overall + category and block unsupported sub-filters (1.202ms)
+✔ FORECAST-33B dashboard helpers support product, location, order_count overlay, and H=30 deep-link (1.0024ms)
+✔ LLMOPS-60 getAiStatusHeaderBadge distinguishes config-only readiness from observed 24h status (0.2247ms)
+✔ selectTopPriorityRecommendations appends inbound in-transit badge text when > 0 (0.2383ms)
+(node:35240) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/decisions/decision-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatRulePercent preserves exact scale and distinguishes 0 from null (2.2963ms)
+✔ status, reason, and classification badges map accurately (2.492ms)
+✔ splitRulesByActivation separates triggered items and normalizeWindowDays validates (0.7625ms)
+✔ classifyRecommendationsError handles backend error codes safely (0.4636ms)
+✔ inventory-aware decision helpers format zero sales, days of cover, and banners cleanly (1.3289ms)
+✔ DECISION-50 governance, ranking, outcome, URL, and error helpers work cleanly (0.8142ms)
+(node:3188) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/experiments/experiments-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ parseExperimentsTab and buildExperimentsHref preserve clean deep-links (4.049ms)
+✔ formatCausalEffectValue and formatCausalIntervalVi format VND, pct, units, and elasticity accurately (28.2156ms)
+✔ status and diagnostic helpers return plain Vietnamese labels (0.7608ms)
+(node:31756) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/finance/finance-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ FINANCE-31 missing cost NEVER renders as 0 VND and signed VND handles negative gross profit (1.3473ms)
+✔ FINANCE-31 tab normalization enforces RBAC sales:view guard and deep links (0.5884ms)
+✔ FINANCE-31 status, coverage, refund, and condition labels stay plain Vietnamese without claiming net profit (27.3627ms)
+(node:25764) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/forecasting/forecast-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatWapePercent handles null, zero, and ratio-to-percent conversion once (3.0781ms)
+✔ formatSignedImprovementPct renders zero and negative values honestly (0.328ms)
+✔ formatCoveragePercent formats empirical coverage or unavailable (0.1756ms)
+✔ getCandidateRoleLabel distinguishes baselines, ML candidates, and champions (0.1994ms)
+✔ isProtocolVerified detects legacy artifacts lacking target-aware-h7-v1 (0.2049ms)
+✔ formatForecastLimitation neutralizes frozen benchmark/demo text while preserving operational caveats (0.4873ms)
+✔ FORECAST-33B helpers support H=30 protocol, order_count formatting, Croston-SBA, and demand regimes (30.6021ms)
+✔ MODEL-48 governance helpers map lifecycle, promotion decisions, and monitoring states to plain Vietnamese (1.0574ms)
+✔ FORECAST-65 helpers map research view, validation badges, and forecast-minus-actual bias labels (1.5501ms)
+(node:31192) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/settings/identity-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ IDENTITY-68 identity-helpers map policies, access statuses, ABAC rules, and auth methods cleanly (2.057ms)
+(node:30612) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/inventory/inventory-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ STOCK-28 equation & conservation helpers validate stock invariants (24.8544ms)
+✔ STOCK-28 Vietnamese status & type formatters cover all enum values cleanly (2.274ms)
+(node:11376) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/lakehouse/lakehouse-lifecycle-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatStorageBytesVi formats zero, KB, and MB cleanly in Vietnamese locale (2.1309ms)
+✔ LAKE-72 lifecycle helpers return honest Vietnamese labels without banned technical jargon (1.1698ms)
+(node:15624) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/marketing/marketing-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ parseMarketingTab resolves valid tabs and defaults safely to campaigns (1.0389ms)
+✔ formatMarketingVnd, formatMarketingPctVi, and formatSignedDeltaPctVi handle nulls and VND integers (22.4503ms)
+✔ status, conflict policy, cost coverage, and benefit labels use plain Vietnamese with zero banned terms (2.0222ms)
+✔ deep links and lifecycle transitions preserve clean query parameters (0.5225ms)
+(node:5820) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/layout/nav-items.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ NAV_ITEMS has zero duplicates, populates all 4 spec groups, and matches real routes 1-to-1 (2.8634ms)
+(node:6692) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/lib/plain-language.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatUserFacingError strips technical messages and preserves clean Vietnamese messages (2.493ms)
+✔ mapSourceLayerLabel, mapErrorCodeToLabel, mapFieldNameToLabel, and sanitizeBusinessNote produce plain Vietnamese (1.5494ms)
+✔ user-facing view components contain no banned technical UI copy (141.1052ms)
+(node:28336) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/products/product-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatCatalogPriceVi and metadata helpers return plain Vietnamese labels (1.6912ms)
+✔ validateProductFormValues rejects invalid product IDs, prices, and negative stock (0.6123ms)
+✔ validateStockAdjustmentValues prevents zero delta and negative resulting stock (0.2937ms)
+✔ formatCatalogActionError maps error codes to plain Vietnamese without leaking internals (0.5574ms)
+(node:13860) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/product-recommender/product-recommender-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ RECOMMEND-63 URL helpers parse tabs, deduplicate cart IDs, and build clean deep links (2.0819ms)
+✔ RECOMMEND-63 VND, percentage, ratio, and status helpers produce plain Vietnamese without technical terms (31.2377ms)
+(node:26120) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/purchasing/purchasing-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ PURCHASE-29 tab normalization and deep link builders behave deterministically (1.1396ms)
+✔ PURCHASE-29 status labels and honest no-AP settlement label match specifications (0.3989ms)
+✔ PURCHASE-29 conversion, MOQ/multiple validation, and receipt effective unit cost work accurately (5.0796ms)
+(node:17056) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/replenishment/replenishment-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ parseReplenishmentTab and buildReplenishmentUrl preserve clean query state (1.006ms)
+✔ formatSuggestedQuantityVi strictly returns 'Chưa đủ thông tin' when abstained or null (never 0) (0.3504ms)
+✔ parseNonNegativeIntInput validates integer VND and quantity inputs (2.258ms)
+✔ replenishment Vietnamese status, eligibility, blocking, and risk labels contain zero technical jargon (1.8155ms)
+(node:32588) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/lib/formatters/retail.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ VND keeps the existing whole-dong format (1.3727ms)
+✔ foreign currency keeps its code and fractional minor units without FX (1.032ms)
+✔ zero foreign revenue still names its source currency (0.3433ms)
+(node:13344) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/organization/saas-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ SAAS-70 helpers format VND currency and map business labels cleanly (21.9334ms)
+✔ SAAS-70 BFF allowlists authenticated SaaS endpoints and blocks billing webhook callback route (4.6678ms)
+(node:35904) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/sales/sales-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatDecimalVnd renders exact integer VND without float rounding drift (1.9833ms)
+✔ formatFileSizeVi formats bytes, kilobytes, and megabytes cleanly (0.3526ms)
+✔ validateCsvFileCandidate enforces extension, non-empty, and 2 MiB limits (0.653ms)
+✔ status and action badges provide clean Vietnamese copy without banned terms (0.5872ms)
+✔ isImportBatchTerminal and polling backoff work across worker lifecycle states (0.3766ms)
+✔ validateSalesFileCandidate supports CSV and XLSX while blocking macros and oversize uploads (0.556ms)
+✔ SALES-30 operational sales helpers map statuses, manual payment, price sources, and publish finality cleanly (0.8768ms)
+(node:26728) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/scenarios/scenario-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ buildScenariosHref and parseScenarioInitialContextFromSearchParams roundtrip scoped deep links (2.4706ms)
+✔ computeEffectiveVolumePreview computes independent and user-declared ratio modes cleanly (0.2135ms)
+✔ formatting and Vietnamese label helpers return crisp enterprise copy (16.9919ms)
+✔ SCENARIO-37 frontend files do not leak forbidden demo/technical jargon (4.6845ms)
+(node:22520) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/organization/tenant-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ tenant labels map cleanly to Vietnamese business copy without jargon (1.1468ms)
+✔ quota utilization calculation clamps safely between 0 and 100 and derives severity (0.3125ms)
+(node:27664) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/settings/user-role-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ role labels and descriptions use plain Vietnamese without technical terms (1.8749ms)
+✔ userHasPermission checks explicit permission array first (0.4333ms)
+✔ generateTemporaryPassword emits strong random >=12 char passwords with mixed classes (6.2025ms)
+ℹ tests 137
+ℹ suites 0
+ℹ pass 137
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 657.8297
+
+
+--- STDERR ---
+npm notice run web@0.1.0 test:unit
+npm notice run node --test tests/unit/retail-formatters.test.mjs tests/unit/forecast-helpers.test.mjs tests/unit/assistant-helpers.test.mjs tests/unit/decision-helpers.test.mjs tests/unit/auth-bff.test.mjs tests/unit/sales-helpers.test.mjs tests/unit/plain-language.test.mjs tests/unit/nav-items.test.mjs tests/unit/user-role-helpers.test.mjs tests/unit/identity-helpers.test.mjs tests/unit/tenant-helpers.test.mjs tests/unit/saas-helpers.test.mjs tests/unit/connect-helpers.test.mjs tests/unit/lakehouse-lifecycle-helpers.test.mjs tests/unit/product-helpers.test.mjs tests/unit/inventory-helpers.test.mjs tests/unit/purchasing-helpers.test.mjs tests/unit/finance-helpers.test.mjs tests/unit/replenishment-helpers.test.mjs tests/unit/customer-helpers.test.mjs tests/unit/marketing-helpers.test.mjs tests/unit/product-recommender-helpers.test.mjs tests/unit/experiments-helpers.test.mjs tests/unit/dashboard-helpers.test.mjs tests/unit/anomaly-helpers.test.mjs tests/unit/alert-helpers.test.mjs tests/unit/scenario-helpers.test.mjs
+

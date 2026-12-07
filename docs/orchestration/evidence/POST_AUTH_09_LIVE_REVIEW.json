@@ -1,0 +1,25 @@
+{
+  "date": "2026-11-22",
+  "task": "Post AUTH-09 review",
+  "secrets_in_output": false,
+  "environment_presence": {
+    "DATABASE_URL": false,
+    "TEST_DATABASE_URL": false
+  },
+  "live": {
+    "http://127.0.0.1:8000": {
+      "health_http": 200,
+      "auth_status": "IMPLEMENTED"
+    },
+    "http://127.0.0.1:3000": {
+      "health_http": 200,
+      "auth_status": "IMPLEMENTED"
+    },
+    "admin_login_probe": {
+      "http_status": 503,
+      "error_code": "AUTH_NOT_CONFIGURED",
+      "must_change_password": null,
+      "admin_login_confirmed": false
+    }
+  }
+}

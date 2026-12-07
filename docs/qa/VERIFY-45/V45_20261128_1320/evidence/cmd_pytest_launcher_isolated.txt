@@ -1,0 +1,12 @@
+$ python -m pytest -v --strict-markers tests/ai/test_launcher_env.py
+[cwd=services/api, unloaded CPU follow-up verification]
+exit_code=0 duration_s=40.35
+
+tests/ai/test_launcher_env.py::test_launcher_environment_does_not_inherit_database_credentials PASSED [ 14%]
+tests/ai/test_launcher_env.py::test_get_settings_does_not_auto_load_dotenv_on_import PASSED [ 28%]
+tests/ai/test_launcher_env.py::test_dev_launcher_rejects_missing_explicit_api_env_file PASSED [ 42%]
+tests/ai/test_launcher_env.py::test_web_commands_use_fixed_port_and_launcher_rejects_busy_port PASSED [ 57%]
+tests/ai/test_launcher_env.py::test_dev_launcher_loads_unicode_space_env_and_respects_parent_precedence PASSED [ 71%]
+tests/ai/test_launcher_env.py::test_uvicorn_config_env_file_precedence_parent_wins_dotenv PASSED [ 85%]
+tests/ai/test_launcher_env.py::test_uvicorn_without_env_file_runs_with_process_defaults PASSED [100%]
+======================== 7 passed, 1 warning in 40.35s ========================

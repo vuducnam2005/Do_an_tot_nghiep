@@ -1,0 +1,97 @@
+{
+  "status": "PASS",
+  "total_checks": 15,
+  "passed_checks": 15,
+  "screenshots": [
+    "01-reports-preview-8-types-and-xlsx-1440.png",
+    "02-reports-variance-comparison-1440.png",
+    "03-reports-templates-versioning-1440.png",
+    "04-reports-history-schedule-and-email-policy-1440.png",
+    "05-dashboard-d14-xlsx-and-report-links-1440.png",
+    "06-reports-mobile-375.png",
+    "07-reports-viewer-rbac-1440.png"
+  ],
+  "console_errors": [],
+  "expected_negative_path_422_logs": [
+    "Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)"
+  ],
+  "page_errors": [],
+  "http_5xx": [],
+  "checks": [
+    {
+      "name": "reports_8_types_and_multipage_a4_landscape_pdf",
+      "passed": true,
+      "detail": "cards=8, pdfBytes=50088, pdfPages=7"
+    },
+    {
+      "name": "period_revenue_incomplete_guard_and_native_xlsx_csv_downloads",
+      "passed": true,
+      "detail": "xlsx=bao-cao-doanh-thu-tuan-thang-20261124.xlsx (4284B), csv=bao-cao-doanh-thu-tuan-thang-20261124.csv (792B)"
+    },
+    {
+      "name": "report_template_versioning_v1_to_v2",
+      "passed": true,
+      "detail": "Saved template incremented cleanly from v1 to v2 with immutable history"
+    },
+    {
+      "name": "history_background_xlsx_schedule_and_fail_closed_email_audit",
+      "passed": true,
+      "detail": "Background XLSX job, schedule, and fail-closed email audit verified"
+    },
+    {
+      "name": "dashboard_d14_xlsx_and_contextual_widget_to_reports_navigation",
+      "passed": true,
+      "detail": "navigatedUrl=http://127.0.0.1:59649/reports?report_type=variance_comparison&start_date=2026-10-01&end_date=2026-10-31&compare_mode=previous_period"
+    },
+    {
+      "name": "reports_viewport_1920x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "reports_viewport_1440x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "reports_viewport_1280x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "reports_viewport_768x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "reports_viewport_375x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "reports_viewport_720x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "dashboard_mobile_375_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "rbac_analyst_sees_shared_template_and_cannot_edit_delivery_policy",
+      "passed": true,
+      "detail": "analystPolicyBtnCount=0"
+    },
+    {
+      "name": "rbac_viewer_hides_unauthorized_report_types_and_ai",
+      "passed": true,
+      "detail": "totalCards=7, dqCards=0, aiBtns=0"
+    },
+    {
+      "name": "zero_console_page_and_http5xx_errors",
+      "passed": true,
+      "detail": "console=0 (), expected422=1, page=0, 5xx=0"
+    }
+  ]
+}

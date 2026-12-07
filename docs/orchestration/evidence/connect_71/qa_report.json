@@ -1,0 +1,115 @@
+{
+  "status": "PASSED",
+  "total_checks": 19,
+  "passed_checks": 19,
+  "admin_console_errors": [],
+  "admin_http_4xx": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01_sources_catalog_1440.png",
+    "02_sources_pg_synced_1440.png",
+    "03_sources_governance_cdc_dlq_1440.png",
+    "04_sources_governance_pg_reconcile_1440.png",
+    "05_dashboard_connect71_latency_1440.png",
+    "06_sources_mobile_375.png",
+    "07_viewer_sources_rbac_1440.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_initial_honest_unmeasured",
+      "passed": true,
+      "detail": "Initial overview card: Cập nhật qua nhập tệp bảng tínhChưa phát sinh phép đoĐộ trễ thực đo: Chưa có phép đo"
+    },
+    {
+      "name": "catalog_shows_honest_provider_statuses",
+      "passed": true,
+      "detail": "Catalog displays ready PG/POS/ERP/CDC and honest optional driver missing status for MySQL/SQL Server"
+    },
+    {
+      "name": "create_pg_read_connector_masks_secret",
+      "passed": true,
+      "detail": "Created src_f6f30e2ae671151001f2 mask=••••••••2005"
+    },
+    {
+      "name": "discover_pg_schema_ui",
+      "passed": true,
+      "detail": "Scoped discovery succeeded from UI"
+    },
+    {
+      "name": "sync_pg_incremental_ui",
+      "passed": true,
+      "detail": "Live PostgreSQL incremental sync committed 2 orders"
+    },
+    {
+      "name": "cdc_signed_intake_insert_and_tombstone",
+      "passed": true,
+      "detail": "CDC status=200 committed=1 quarantined=1"
+    },
+    {
+      "name": "dlq_tombstone_dismiss_ui",
+      "passed": true,
+      "detail": "Dismissed quarantined DELETE tombstone from UI"
+    },
+    {
+      "name": "pg_live_reconciliation_matched_ui",
+      "passed": true,
+      "detail": "Live PG reconciliation matched 2/2 orders & 0 VND delta"
+    },
+    {
+      "name": "create_scoped_key_once_ui",
+      "passed": true,
+      "detail": "Issued one-time scoped integration key"
+    },
+    {
+      "name": "dashboard_live_observed_latency_and_reconciliation",
+      "passed": true,
+      "detail": "Dashboard connect71 card: Tiếp nhận sự kiện định danh (có đo độ trễ)Vượt ngưỡng độ trễĐộ trễ thực đo: 180 ms · Trễ nguồn 10 giây · 1 sự kiện biến động · Đối soát: Khớp hoàn toàn"
+    },
+    {
+      "name": "overflow_sources_1920x1080",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_sources_1440x900",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_sources_1280x800",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_sources_1024x768",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_sources_768x1024",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_sources_375x812",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_sources_zoom200_720x450",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "admin_zero_console_and_4xx_errors",
+      "passed": true,
+      "detail": "console=0, 4xx=0, pageErr=0, 5xx=0"
+    },
+    {
+      "name": "viewer_rbac_denied_403_sources",
+      "passed": true,
+      "detail": "Viewer GET /api/v1/sources/overview-summary status=403"
+    }
+  ]
+}

@@ -1,0 +1,538 @@
+{
+  "run_id": "V45_20261128_1320",
+  "app_code_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "counts": {
+    "prompts_v4_total": 45,
+    "features_v3_total": 206,
+    "dashboard_blocks_total": 20,
+    "openapi_paths_total": 420,
+    "openapi_operations_total": 462,
+    "alembic_migrations_total": 44,
+    "web_app_pages_total": 31,
+    "mobile_screens_total": 8,
+    "pytest_files_total": 75,
+    "web_unit_test_files_total": 28,
+    "mobile_unit_test_files_total": 3
+  },
+  "historical_audit_20261124_counts_preserved": {
+    "CODE_PRESENT": 40,
+    "NOT_FOUND_IN_REVIEW": 97,
+    "PARTIAL": 69
+  },
+  "bff_exposure_summary": {
+    "BFF_ALLOWLISTED_DYNAMIC": 174,
+    "BFF_ALLOWLISTED_STATIC": 277,
+    "INTENTIONALLY_BLOCKED_ON_WEB_BFF": 9,
+    "PUBLIC_HEALTH_PROXY": 1,
+    "BACKEND_INTERNAL_ONLY": 1
+  },
+  "non_bff_operations": [
+    {
+      "method": "POST",
+      "path": "/api/v1/billing/webhooks/{tenant_id}/{provider_code}",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/mobile/bootstrap",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/mobile/devices/register",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/mobile/devices/{device_id}/push-subscription",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/mobile/devices/{device_id}/revoke",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/mobile/push/test-dispatch",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/mobile/sync/read-bundle",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sources/{source_id}/cdc-events",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sources/{source_id}/webhook",
+      "reason_category": "INTENTIONALLY_BLOCKED_ON_WEB_BFF"
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "reason_category": "PUBLIC_HEALTH_PROXY"
+    },
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "reason_category": "BACKEND_INTERNAL_ONLY"
+    }
+  ],
+  "web_pages": [
+    "/",
+    "/alerts",
+    "/analytics",
+    "/anomalies",
+    "/assistant",
+    "/audit",
+    "/change-password",
+    "/customers",
+    "/dashboard",
+    "/data-quality",
+    "/decisions",
+    "/experiments",
+    "/finance",
+    "/forecasting",
+    "/inventory",
+    "/jobs",
+    "/knowledge",
+    "/lakehouse",
+    "/login",
+    "/marketing",
+    "/ops",
+    "/organization",
+    "/product-recommendations",
+    "/products",
+    "/purchasing",
+    "/replenishment",
+    "/reports",
+    "/sales",
+    "/scenarios",
+    "/settings",
+    "/sources"
+  ],
+  "mobile_screens": [
+    "AlertsScreen.tsx",
+    "AssistantScreen.tsx",
+    "DashboardScreen.tsx",
+    "DecisionsScreen.tsx",
+    "DeviceSecurityScreen.tsx",
+    "ForecastScreen.tsx",
+    "LoginScreen.tsx",
+    "ReportsScreen.tsx"
+  ],
+  "alembic_migrations_head": "20261128_0044_create_mobile_54_device_push_sync_tables.py",
+  "alembic_migrations": [
+    "20261122_0001_create_auth_users_and_sessions.py",
+    "20261122_0002_create_sales_import_and_orders.py",
+    "20261123_0003_add_rbac_role_and_session_metadata.py",
+    "20261123_0004_create_products_and_inventory.py",
+    "20261123_0005_inventory_snapshots_and_product_unit.py",
+    "20261123_0006_create_decision_alert_reviews.py",
+    "20261124_0007_create_org_locations_calendar_memberships.py",
+    "20261124_0008_add_catalog_tree_variants_and_price_lists.py",
+    "20261124_0009_add_sales_import_xlsx_and_mapping_profiles.py",
+    "20261124_0010_create_source_registry_and_connectors.py",
+    "20261124_0011_create_job_schedules_and_control_center.py",
+    "20261124_0012_create_lakehouse_governance_and_retention.py",
+    "20261125_0013_create_quality_contracts_sla_and_suggestions.py",
+    "20261125_0014_create_analytics_targets_and_saved_views.py",
+    "20261125_0015_create_report_templates_exports_and_delivery.py",
+    "20261125_0016_create_dashboard_layouts_preferences_and_snapshots.py",
+    "20261125_0017_create_ml_registry_and_monitoring.py",
+    "20261125_0018_create_anomaly_detection_tables.py",
+    "20261125_0019_create_alerts_and_tasks_tables.py",
+    "20261125_0020_create_assistant_conversation_tables.py",
+    "20261125_0021_create_llmops_governance_eval_tables.py",
+    "20261125_0022_create_knowledge_rag_tables.py",
+    "20261126_0023_create_product_agent_workflow_tables.py",
+    "20261126_0024_create_what_if_scenario_tables.py",
+    "20261126_0025_create_decision_proposals_and_outcomes_tables.py",
+    "20261126_0026_create_stock_ledger_stocktakes_and_transfers_tables.py",
+    "20261126_0027_create_suppliers_purchase_orders_and_receipts_tables.py",
+    "20261126_0028_create_operational_sales_and_stock_issue_tables.py",
+    "20261126_0029_create_customer_returns_and_costing_tables.py",
+    "20261126_0030_create_replenishment_plan_tables.py",
+    "20261126_0031_create_customer_analytics_and_privacy_tables.py",
+    "20261126_0032_create_marketing_campaign_and_promotion_tables.py",
+    "20261126_0033_create_product_recommender_tables.py",
+    "20261126_0034_create_causal_experiment_tables.py",
+    "20261126_0035_create_advanced_forecast_research_tables.py",
+    "20261126_0036_create_simulation_optimization_tables.py",
+    "20261127_0037_create_central_audit_privacy_backup_tables.py",
+    "20261127_0038_create_ops_observability_tables.py",
+    "20261127_0039_create_identity_sso_mfa_abac_tables.py",
+    "20261127_0040_create_tenant_workspace_isolation_tables.py",
+    "20261127_0041_create_saas_subscription_billing_branding_tables.py",
+    "20261127_0042_create_connect_71_database_cdc_tables.py",
+    "20261128_0043_create_lake_72_advanced_lifecycle_tables.py",
+    "20261128_0044_create_mobile_54_device_push_sync_tables.py"
+  ],
+  "prompts_summary": [
+    {
+      "order": 1,
+      "task_code": null,
+      "wave": "A",
+      "prompt_file": "01-BASE-40-baseline-contracts.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 2,
+      "task_code": null,
+      "wave": "A",
+      "prompt_file": "02-OVERVIEW-55-dashboard-wave-a.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 3,
+      "task_code": null,
+      "wave": "A",
+      "prompt_file": "03-METRIC-41-semantic-metrics.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 4,
+      "task_code": null,
+      "wave": "A",
+      "prompt_file": "04-OVERVIEW-56-filters-and-comparison.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 5,
+      "task_code": null,
+      "wave": "B",
+      "prompt_file": "05-ORG-45-locations-and-data-access.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 6,
+      "task_code": null,
+      "wave": "B",
+      "prompt_file": "06-PRODUCT-57-catalog-pricing.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 7,
+      "task_code": null,
+      "wave": "B",
+      "prompt_file": "07-IMPORT-43-xlsx-mapping.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 8,
+      "task_code": null,
+      "wave": "B",
+      "prompt_file": "08-SOURCE-44-source-connectors.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 9,
+      "task_code": null,
+      "wave": "B",
+      "prompt_file": "09-JOBS-58-schedules-and-recovery.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 10,
+      "task_code": null,
+      "wave": "B",
+      "prompt_file": "10-LAKE-59-catalog-and-snapshots.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 11,
+      "task_code": null,
+      "wave": "B",
+      "prompt_file": "11-QUALITY-42-profiling-contracts.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 12,
+      "task_code": null,
+      "wave": "C",
+      "prompt_file": "12-ANALYTICS-32-advanced-bi.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 13,
+      "task_code": null,
+      "wave": "C",
+      "prompt_file": "13-REPORT-46-reports-and-exports.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 14,
+      "task_code": null,
+      "wave": "C",
+      "prompt_file": "14-DASH-47-dashboard-builder.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 15,
+      "task_code": null,
+      "wave": "D",
+      "prompt_file": "15-FORECAST-33A-backtest-and-category.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 16,
+      "task_code": null,
+      "wave": "D",
+      "prompt_file": "16-FORECAST-33B-sku-store-horizons.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 17,
+      "task_code": null,
+      "wave": "D",
+      "prompt_file": "17-MODEL-48-registry-monitoring.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 18,
+      "task_code": null,
+      "wave": "D",
+      "prompt_file": "18-ANOMALY-49-anomaly-detection.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 19,
+      "task_code": null,
+      "wave": "D",
+      "prompt_file": "19-ALERTS-36-inbox-and-tasks.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 20,
+      "task_code": null,
+      "wave": "E",
+      "prompt_file": "20-ASSISTANT-35-conversational-bi.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 21,
+      "task_code": null,
+      "wave": "E",
+      "prompt_file": "21-LLMOPS-60-ai-evaluation-usage.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 22,
+      "task_code": null,
+      "wave": "E",
+      "prompt_file": "22-KNOWLEDGE-51-rag-knowledge.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 23,
+      "task_code": null,
+      "wave": "E",
+      "prompt_file": "23-AGENT-61-product-agent-workflows.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 24,
+      "task_code": null,
+      "wave": "F",
+      "prompt_file": "24-SCENARIO-37-what-if-scenarios.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 25,
+      "task_code": null,
+      "wave": "F",
+      "prompt_file": "25-DECISION-50-approval-and-outcomes.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 26,
+      "task_code": null,
+      "wave": "G",
+      "prompt_file": "26-STOCK-28-stock-ledger-transfers.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 27,
+      "task_code": null,
+      "wave": "G",
+      "prompt_file": "27-PURCHASE-29-suppliers-and-receipts.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 28,
+      "task_code": null,
+      "wave": "G",
+      "prompt_file": "28-SALES-30-operational-sales.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 29,
+      "task_code": null,
+      "wave": "G",
+      "prompt_file": "29-FINANCE-31-returns-and-costing.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 30,
+      "task_code": null,
+      "wave": "G",
+      "prompt_file": "30-REPLENISH-34-replenishment-plans.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 31,
+      "task_code": null,
+      "wave": "H",
+      "prompt_file": "31-CUSTOMER-38-customer-analytics.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 32,
+      "task_code": null,
+      "wave": "H",
+      "prompt_file": "32-MARKETING-62-campaign-analytics.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 33,
+      "task_code": null,
+      "wave": "H",
+      "prompt_file": "33-RECOMMEND-63-basket-and-personalization.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 34,
+      "task_code": null,
+      "wave": "H",
+      "prompt_file": "34-CAUSAL-64-experiments-and-impact.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 35,
+      "task_code": null,
+      "wave": "H",
+      "prompt_file": "35-FORECAST-65-advanced-forecast-research.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 36,
+      "task_code": null,
+      "wave": "H",
+      "prompt_file": "36-SIMULATION-66-optimization-and-risk.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 37,
+      "task_code": null,
+      "wave": "I",
+      "prompt_file": "37-AUDIT-67-audit-backup-security.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 38,
+      "task_code": null,
+      "wave": "I",
+      "prompt_file": "38-OPS-39-deployment-observability.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 39,
+      "task_code": null,
+      "wave": "I",
+      "prompt_file": "39-IDENTITY-68-account-recovery-sso-mfa.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 40,
+      "task_code": null,
+      "wave": "I",
+      "prompt_file": "40-TENANT-69-tenant-isolation.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 41,
+      "task_code": null,
+      "wave": "I",
+      "prompt_file": "41-SAAS-70-subscription-white-label.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 42,
+      "task_code": null,
+      "wave": "I",
+      "prompt_file": "42-CONNECT-71-database-cdc-integrations.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 43,
+      "task_code": null,
+      "wave": "I",
+      "prompt_file": "43-LAKE-72-distributed-lakehouse.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 44,
+      "task_code": null,
+      "wave": "J",
+      "prompt_file": "44-MOBILE-54-mobile-shared-api.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    },
+    {
+      "order": 45,
+      "task_code": null,
+      "wave": "J",
+      "prompt_file": "45-OVERVIEW-73-final-integration.md",
+      "primary_features_count": 0,
+      "dashboard_blocks": []
+    }
+  ]
+}

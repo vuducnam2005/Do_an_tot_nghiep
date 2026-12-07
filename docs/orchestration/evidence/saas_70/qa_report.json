@@ -1,0 +1,154 @@
+{
+  "status": "PASSED",
+  "checks_total": 24,
+  "checks": [
+    {
+      "name": "dashboard_shell_plan_pill_visible",
+      "passed": true,
+      "detail": "Pill: Gói Tiêu chuẩn nội bộ"
+    },
+    {
+      "name": "free_tier_locks_custom_branding_ui",
+      "passed": true,
+      "detail": "Disabled on FREE: true"
+    },
+    {
+      "name": "pro_invoice_honest_awaiting_provider",
+      "passed": true,
+      "detail": "PRO invoice recorded cleanly as awaiting provider without fake PAID status"
+    },
+    {
+      "name": "dashboard_shows_custom_brand",
+      "passed": true,
+      "detail": "Dashboard Brand badge: Sao Việt Retail"
+    },
+    {
+      "name": "overflow_saas_org_1920x1080",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px "
+    },
+    {
+      "name": "overflow_dash_1920x1080",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px"
+    },
+    {
+      "name": "overflow_saas_org_1440x900",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px "
+    },
+    {
+      "name": "overflow_dash_1440x900",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px"
+    },
+    {
+      "name": "overflow_saas_org_1280x720",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px "
+    },
+    {
+      "name": "overflow_dash_1280x720",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px"
+    },
+    {
+      "name": "overflow_saas_org_1024x768",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px "
+    },
+    {
+      "name": "overflow_dash_1024x768",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px"
+    },
+    {
+      "name": "overflow_saas_org_768x1024",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px "
+    },
+    {
+      "name": "overflow_dash_768x1024",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px"
+    },
+    {
+      "name": "overflow_saas_org_375x812",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px "
+    },
+    {
+      "name": "overflow_dash_375x812",
+      "passed": true,
+      "detail": "scrollWidth-clientWidth = 0px"
+    },
+    {
+      "name": "zoom_200_effective_720px_overflow",
+      "passed": true,
+      "detail": "720px overflow = 0px"
+    },
+    {
+      "name": "admin_zero_console_errors",
+      "passed": true,
+      "detail": "admin console errors: 0 sample=[]"
+    },
+    {
+      "name": "admin_zero_http_4xx",
+      "passed": true,
+      "detail": "admin http 4xx: 0 sample=[]"
+    },
+    {
+      "name": "viewer_zero_saas_tab",
+      "passed": true,
+      "detail": "Viewer SaaS tab count = 0"
+    },
+    {
+      "name": "viewer_capabilities_zero_secrets_and_403_admin_apis",
+      "passed": true,
+      "detail": "Viewer check: ws=403, putSub=403"
+    },
+    {
+      "name": "zero_console_errors_non_403",
+      "passed": true,
+      "detail": "unexpected console: []"
+    },
+    {
+      "name": "zero_page_errors",
+      "passed": true,
+      "detail": "pageErrors=0"
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true,
+      "detail": "http5xx=0"
+    }
+  ],
+  "screenshots": [
+    "01_organization_saas_initial_1440.png",
+    "02_organization_saas_pro_branding_1440.png",
+    "03_dashboard_branded_pro_1440.png",
+    "04_settings_capabilities_1440.png",
+    "05_organization_saas_mobile_375.png",
+    "06_organization_saas_zoom200.png",
+    "07_dashboard_viewer_branded_no_secrets_1440.png"
+  ],
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/org/calendar",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/scenarios/overview-selection",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/decisions/overview-summary",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/anomalies/overview?limit=60",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/inventory/overview-summary",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/forecast/scoped/latest?scope_type=overall&target_metric=revenue&horizon=7",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/forecast/monitoring?scope_type=overall&target_metric=revenue&horizon=7&include_dq_sensitivity=false",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/forecast/status",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/analytics/overview",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/metrics/query",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/forecast/research/overview-summary?scope_type=overall&target_metric=revenue&horizon=7",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/analytics/deep-dive?grain=day&compare_mode=none",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/org/branch-performance",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/saas/workspace",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://127.0.0.1:13081/api/v1/saas/subscription"
+  ],
+  "page_errors": [],
+  "http_5xx": []
+}

@@ -1,0 +1,83 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "AUTH-09",
+  "status": "CODE_AND_OFFLINE_CHECKS_PASS__LIVE_PG_PENDING_USER_ACTION",
+  "branch": "main",
+  "head": "UNBORN",
+  "canonical_ports": {
+    "web_url": "http://127.0.0.1:3000",
+    "web_entry_url": "http://127.0.0.1:3000/login",
+    "api_url": "http://127.0.0.1:8000",
+    "postgresql_native_port": 5433,
+    "postgresql_native_service": "postgresql-x64-18 (Running; no credentials/DATABASE_URL configured in env)"
+  },
+  "pending_user_action": [
+    "Provide local PostgreSQL credentials / DATABASE_URL and TEST_DATABASE_URL (for native PostgreSQL 18 on 127.0.0.1:5433 or Compose infra/compose.postgres.yml)",
+    "Run `alembic upgrade head` against target app DB",
+    "Run explicit bootstrap CLI `python -m app.modules.auth.cli create-admin --username admin` for local initial account `admin` / `admin123` (never created or logged automatically without DB connection)",
+    "Run `pytest -v tests/auth` with TEST_DATABASE_URL set to execute the 3 skipped real PostgreSQL integration tests"
+  ],
+  "live_postgres_admin_created": false,
+  "check_ps1": {
+    "exit_code": 0,
+    "pytest": {
+      "passed": 112,
+      "failed": 0,
+      "skipped": 3,
+      "skip_reason": "PENDING_USER_ACTION: TEST_DATABASE_URL is not configured",
+      "warnings": 2
+    },
+    "web_unit": {
+      "passed": 22,
+      "failed": 0
+    },
+    "eslint": "PASS (0 errors, 0 warnings)",
+    "typecheck": "PASS (0 errors)",
+    "next_build": "PASS (16/16 routes built with cacheComponents: true)"
+  },
+  "playwright_e2e": {
+    "live_canonical_auth_09": {
+      "target": "http://127.0.0.1:3000 & http://127.0.0.1:8000",
+      "script": "apps/web/tests/e2e/auth-09.playwright.txt",
+      "exit_code": 0,
+      "passed": 97,
+      "page_errors": 0,
+      "notes": "Includes 2 client-side MOCK_FOR_TEST_ONLY page.route checks on /login for 401/429 alerts after live unmocked 503 check & forged-cookie SSR fail-closed check."
+    },
+    "isolated_authenticated_flow_auth_09": {
+      "target": "http://127.0.0.1:13100 & http://127.0.0.1:18100 (ephemeral; terminated immediately after test)",
+      "mode": "MOCK_FOR_TEST_ONLY_EPHEMERAL_SSR_BFF_HARNESS",
+      "script": "apps/web/tests/e2e/auth-09-authenticated-flow.playwright.txt",
+      "exit_code": 0,
+      "passed": 29,
+      "page_errors": 0
+    },
+    "isolated_brand_ui_07": {
+      "target": "http://127.0.0.1:13100 & http://127.0.0.1:18100 (ephemeral; terminated immediately after test)",
+      "mode": "MOCK_FOR_TEST_ONLY_EPHEMERAL_SSR_BFF_HARNESS",
+      "script": "apps/web/tests/e2e/brand-ui-07.playwright.txt",
+      "exit_code": 0,
+      "passed": 82,
+      "page_errors": 0
+    }
+  },
+  "screenshots": [
+    "docs/orchestration/evidence/auth_09/auth-09-login-desktop.png",
+    "docs/orchestration/evidence/auth_09/auth-09-login-mobile.png",
+    "docs/orchestration/evidence/auth_09/auth-09-change-password.png",
+    "docs/orchestration/evidence/auth_09/auth-09-authenticated-dashboard.png"
+  ],
+  "protected_data_integrity": {
+    "checked_count": 26,
+    "diffs_count": 0,
+    "diffs": []
+  },
+  "workspace_hygiene": {
+    "playwright_cli_dir_present": false,
+    "ephemeral_ports_terminated": true,
+    "temp_next_build_dir_removed": true,
+    "git_commit_or_push": false,
+    "real_gemini_called": false
+  }
+}

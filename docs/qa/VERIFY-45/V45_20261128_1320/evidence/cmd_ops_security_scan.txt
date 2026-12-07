@@ -1,0 +1,20 @@
+$ D:\luufilecode\DoAnTotNghiep\services\api\.venv\Scripts\python.exe scripts/ops_security_scan.py
+[cwd=D:/luufilecode/DoAnTotNghiep]
+
+--- STDOUT ---
+{
+  "status": "PASSED",
+  "files_scanned": 820,
+  "python_ast_files_scanned": 284,
+  "secret_findings_count": 0,
+  "ast_findings_count": 0,
+  "dependency_pins_ok": true,
+  "staging_isolation_ok": true,
+  "issues_count": 0,
+  "issues_preview": [],
+  "duration_ms": 3359
+}
+
+
+--- STDERR ---
+

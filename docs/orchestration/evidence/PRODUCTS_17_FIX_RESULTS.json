@@ -1,0 +1,61 @@
+{
+  "task_id": "PRODUCTS-17-FIX",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-23T16:05:00+07:00",
+  "check_ps1": {
+    "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 172,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 42,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 17
+  },
+  "playwright_e2e": {
+    "script": "apps/web/tests/e2e/products-17-fix-e2e.playwright.txt",
+    "viewports": ["1440x900", "768x1024", "375x812"],
+    "checks_passed": 34,
+    "checks_failed": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "server_5xx_errors": 0,
+    "screenshots": [
+      "docs/orchestration/evidence/products_17_fix/01_catalog_repaired_1440.png",
+      "docs/orchestration/evidence/products_17_fix/02_inventory_invalid_preview_1440.png",
+      "docs/orchestration/evidence/products_17_fix/03_inventory_valid_preview_1440.png",
+      "docs/orchestration/evidence/products_17_fix/04_inventory_tab_populated_1440.png",
+      "docs/orchestration/evidence/products_17_fix/05_drawer_location_stocks_1440.png",
+      "docs/orchestration/evidence/products_17_fix/06_inventory_tablet_768.png",
+      "docs/orchestration/evidence/products_17_fix/07_inventory_mobile_375.png",
+      "docs/orchestration/evidence/products_17_fix/08_viewer_readonly_1440.png",
+      "docs/orchestration/evidence/products_17_fix/09_live_3000_check.png"
+    ]
+  },
+  "live_database_verification": {
+    "database": "retail_decision_ai",
+    "alembic_revision": "20261123_0005",
+    "products_total": 120,
+    "products_with_selling_price": 120,
+    "products_with_cost_price": 120,
+    "products_with_unit": 120,
+    "products_active": 115,
+    "products_inactive": 5,
+    "products_demo_synthetic_data": 120,
+    "inventory_items_count": 120,
+    "inventory_total_on_hand_quantity": 8537,
+    "inventory_location_stocks_rows": 360,
+    "inventory_locations_count": 3,
+    "inventory_location_zero_rows": 69,
+    "inventory_adjustments_snapshot_import": 120,
+    "sales_orders_preserved": 1800,
+    "sales_order_items_preserved": 6486,
+    "sales_revenue_vnd_preserved": 667340000,
+    "auth_users_preserved": 1
+  },
+  "runtime_endpoints": {
+    "web_url": "http://127.0.0.1:3000",
+    "api_url": "http://127.0.0.1:8000"
+  }
+}

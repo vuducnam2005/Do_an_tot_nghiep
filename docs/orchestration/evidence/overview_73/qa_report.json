@@ -1,0 +1,113 @@
+{
+  "status": "PASSED",
+  "total_checks": 18,
+  "passed_checks": 18,
+  "passive_paid_ai_calls": 0,
+  "admin_console_errors": [],
+  "admin_http_4xx": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01_admin_dashboard_1920.png",
+    "02_admin_dashboard_1440.png",
+    "03_admin_dashboard_1280.png",
+    "04_admin_dashboard_tablet_768.png",
+    "05_admin_dashboard_mobile_375.png",
+    "06_admin_dashboard_zoom200_720.png",
+    "07_manager_dashboard_1440.png",
+    "08_analyst_dashboard_1440.png",
+    "09_viewer_dashboard_1440.png"
+  ],
+  "checks": [
+    {
+      "name": "d01_sidebar_4_groups_zero_duplicate_nav",
+      "passed": true,
+      "detail": "groups=Phân tích & Vận hành | AI & Quyết định | Dữ liệu & Nền tảng | Hệ thống, unique=28, duplicates=0"
+    },
+    {
+      "name": "d04_d05_six_kpi_cards_canonical_and_drilldowns",
+      "passed": true,
+      "detail": "all6Href=true, revMatch=true, ordersMatch=true, honestFc=true"
+    },
+    {
+      "name": "d09_d17_d20_full_executive_blocks_and_mobile_consistency",
+      "passed": true,
+      "detail": "d09Chips=true, d20=true, lake72=true, ops=true, audit=true, mobile=\"Ứng dụng di động & Đồng nhất dữ liệu Hợp đồng chung v1 0 thiết bị hoạt động · Chưa cấu hình kênh đẩy Phiên & Bảo mật\""
+    },
+    {
+      "name": "plain_vietnamese_zero_banned_copy",
+      "passed": true,
+      "detail": "0 banned terms on full /dashboard"
+    },
+    {
+      "name": "web_mobile_canonical_kpi_parity",
+      "passed": true,
+      "detail": "mobileSyncRev=4618756400, webRenderedMatch=true"
+    },
+    {
+      "name": "d02_d16_filter_compare_reset_and_browser_back",
+      "passed": true,
+      "detail": "apply=compare_mode=previous_period, back=compare_mode=previous_period"
+    },
+    {
+      "name": "overflow_dashboard_1920x1080",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_dashboard_1440x900",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_dashboard_1280x800",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_dashboard_768x1024",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_dashboard_375x812",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "mobile_drawer_keyboard_escape_and_reduced_motion",
+      "passed": true,
+      "detail": "opened=true, closedByEsc=true"
+    },
+    {
+      "name": "overflow_dashboard_zoom200_720x450",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "zero_passive_paid_llm_calls",
+      "passed": true,
+      "detail": "passivePaidAiCalls=0"
+    },
+    {
+      "name": "admin_zero_console_4xx_5xx_page_errors",
+      "passed": true,
+      "detail": "console=0, 4xx=0, pageErr=0, 5xx=0"
+    },
+    {
+      "name": "role_manager_dashboard_rbac",
+      "passed": true,
+      "detail": "managerOps=true, managerAudit=true"
+    },
+    {
+      "name": "role_analyst_dashboard_rbac",
+      "passed": true,
+      "detail": "opsHidden=true, auditHidden=true, askVisible=true, opsApi=403"
+    },
+    {
+      "name": "role_viewer_dashboard_rbac_zero_leak",
+      "passed": true,
+      "detail": "opsHidden=true, auditHidden=true, mobileHidden=true, askHidden=true, api={\"ops\":403,\"audit\":403,\"ai\":403}"
+    }
+  ]
+}

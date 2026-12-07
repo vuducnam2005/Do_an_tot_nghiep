@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "DS-06",
+  "status": "READY_FOR_REVIEW",
+  "branch": "main",
+  "head": "UNBORN",
+  "rule_set_version": "ds-06-v1",
+  "method": "RULE_BASED",
+  "real_gemini_network": "NOT_RUN / NOT_VERIFIED / PENDING_USER_ACTION",
+  "check_ps1": {
+    "cwd": "D:/luufilecode/DoAnTotNghiep",
+    "command": "$env:NEXT_DIST_DIR='.next-ds06-verify'; .\\scripts\\check.ps1 (with post-check cleanup)",
+    "exit_code": 0,
+    "pytest_passed": 103,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_warnings": 2,
+    "web_unit_passed": 16,
+    "web_unit_failed": 0,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "static_pages": 12
+  },
+  "browser": {
+    "evidence_file": "docs/orchestration/evidence/DS_06_BROWSER_EVIDENCE.json",
+    "checks_passed": 32,
+    "mock_label": "MOCK_FOR_TEST_ONLY",
+    "actual_page_errors": []
+  },
+  "protected_data_and_models": {
+    "total": 26,
+    "unchanged": 26,
+    "diffs": [],
+    "start_snapshot": "docs/orchestration/evidence/DS_06_START_SNAPSHOT.json",
+    "final_snapshot": "docs/orchestration/evidence/DS_06_SOURCE_SNAPSHOT.json"
+  }
+}

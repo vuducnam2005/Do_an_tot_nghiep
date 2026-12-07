@@ -1,0 +1,36 @@
+{
+  "modified": [
+    "services\\api\\app\\ai\\context_builder.py",
+    "services\\api\\app\\ai\\router.py",
+    "services\\api\\app\\ai\\schemas.py",
+    "services\\api\\app\\ai\\service.py",
+    "services\\api\\app\\core\\config.py",
+    "services\\api\\app\\ml\\artifacts.py",
+    "services\\api\\app\\ml\\cli.py",
+    "services\\api\\app\\ml\\dataset.py",
+    "services\\api\\app\\ml\\evaluation.py",
+    "services\\api\\app\\ml\\forecast.py",
+    "services\\api\\app\\ml\\repository.py",
+    "services\\api\\app\\ml\\schemas.py",
+    "services\\api\\app\\ml\\training.py",
+    "services\\api\\app\\ai\\prompts\\retail_assistant.py",
+    "services\\api\\app\\modules\\analytics\\repository.py",
+    "services\\api\\app\\modules\\analytics\\schemas.py",
+    "services\\api\\app\\modules\\recommendations\\schemas.py",
+    "services\\api\\app\\modules\\recommendations\\service.py",
+    "apps\\web\\src\\types\\ai.ts",
+    "apps\\web\\src\\types\\forecasting.ts",
+    "apps\\web\\src\\components\\assistant\\assistant-view.tsx",
+    "apps\\web\\src\\components\\decisions\\decisions-view.tsx",
+    "apps\\web\\src\\components\\forecasting\\forecast-helpers.ts",
+    "apps\\web\\src\\components\\forecasting\\forecasting-view.tsx",
+    "apps\\web\\tests\\unit\\forecast-helpers.test.mjs"
+  ],
+  "new": [
+    "apps\\web\\tests\\e2e\\forecast19-browser.mjs",
+    "apps\\web\\tests\\e2e\\forecast19_harness.py",
+    "services\\api\\app\\ml\\source.py",
+    "services\\api\\tests\\ml\\test_snapshot_refresh.py"
+  ],
+  "deleted": []
+}

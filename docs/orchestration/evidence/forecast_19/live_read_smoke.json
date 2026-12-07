@@ -1,0 +1,13 @@
+{
+  "forecast_total": 5757997,
+  "decisions_forecast_total": 5757997,
+  "assistant_context_total": 5757997,
+  "inventory_total": 8537,
+  "inventory_status": "READY",
+  "analytics_total_revenue": 667340000,
+  "analytics_total_orders": 1800,
+  "assistant_context_chars": 2356,
+  "source_fingerprint": "5b743a8fabb120e6a63f84819851ecd305f0664d3a1974f631ac483ffac040b4",
+  "live_ai_calls": 0,
+  "method": "read-only service composition with configured data; no authentication override or provider call"
+}

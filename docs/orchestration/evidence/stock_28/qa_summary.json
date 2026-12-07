@@ -1,0 +1,149 @@
+{
+  "status": "PASSED",
+  "base_url": "http://127.0.0.1:13066",
+  "screenshots": [
+    "01_cutover_applied.png",
+    "02_balances_and_drawer.png",
+    "03_transfer_in_transit.png",
+    "04_dashboard_d18_and_d10.png",
+    "05_ledger_movements.png",
+    "06_mobile_375.png"
+  ],
+  "checks": [
+    {
+      "name": "cutover_staged_reconciled",
+      "passed": true,
+      "detail": "Staged cutover shows exact 42 units, 5 UNKNOWN bucket, no historical sales deduction"
+    },
+    {
+      "name": "balance_drawer_equation",
+      "passed": true,
+      "detail": "Balance drawer shows verified equation and honest unverified opening cost"
+    },
+    {
+      "name": "in_transit_conservation",
+      "passed": true,
+      "detail": "Mid-transit KPIs: sellable=34, transit=8, owned=42"
+    },
+    {
+      "name": "dashboard_d18_and_d10_live_sync",
+      "passed": true,
+      "detail": "D18=(34/8/42), D10 inbound badge visible, paidAI=0"
+    },
+    {
+      "name": "decisions_in_transit_badge",
+      "passed": true,
+      "detail": "Đang chuyển đến: 8"
+    },
+    {
+      "name": "ledger_movements_recorded",
+      "passed": true,
+      "detail": "Ledger contains cutover, transfer out/in, stocktake gain, and reversal"
+    },
+    {
+      "name": "products_live_sync",
+      "passed": true,
+      "detail": "/products inventory reflects live ledger sync = 30 for SP-01"
+    },
+    {
+      "name": "viewport_1920x1080",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_1440x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_1280x720",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_768x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_720x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_375x812",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewer_readonly",
+      "passed": true,
+      "detail": "Viewer hides mutation controls"
+    },
+    {
+      "name": "scoped_q1_blocks_wh_and_q7",
+      "passed": true,
+      "detail": "SCOPED HTTP statuses WH=403, Q7=403"
+    },
+    {
+      "name": "zero_console_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_page_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true,
+      "detail": "[]"
+    }
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "overflowPx": 0
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "width": 720,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "width": 375,
+      "height": 812,
+      "overflowPx": 0
+    }
+  ],
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "http_5xx_count": 0,
+  "paid_ai_calls_during_passive_dashboard_load": 0,
+  "db_invariants": {
+    "sales_orders_preserved": true,
+    "cutover_status": "APPLIED",
+    "historical_sales_deducted": false,
+    "equation_all_balanced": true,
+    "stock_balances_sum": 42,
+    "inventory_items_sum": 42,
+    "single_source_match": true
+  }
+}

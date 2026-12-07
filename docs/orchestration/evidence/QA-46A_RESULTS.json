@@ -1,0 +1,43 @@
+{
+  "task_code": "QA-46A",
+  "run_id": "QA46_20261128_1548",
+  "verdict": "AUDIT_COMPLETE_WITH_FINDINGS",
+  "phase2_qa46b_status": "NOT_STARTED",
+  "app_code_modified": false,
+  "app_code_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "router_20128_protected": true,
+  "canonical_urls": {
+    "web": "http://127.0.0.1:3000",
+    "api": "http://127.0.0.1:8000"
+  },
+  "browser_provider": "antigravity_builtin_webview",
+  "browser_host_facts_verified": true,
+  "coverage": {
+    "routes_discovered": 31,
+    "routes_opened": 31,
+    "routes_ui_blocked": ["/analytics"],
+    "route_states_inventoried": 34,
+    "control_groups_inventoried": 59,
+    "coverage_cases_total": 46,
+    "coverage_cases_executed": 45,
+    "coverage_cases_not_run_external": 1,
+    "feature_traceability_rows": 271,
+    "screenshots_visually_inspected": 85
+  },
+  "findings": {
+    "total": 39,
+    "P0": 1,
+    "P1": 16,
+    "P2": 18,
+    "P3": 4,
+    "v45_origin_linked": "24/24",
+    "new_qa46a_ui_ux_security_findings": 15
+  },
+  "cleanup_verification": {
+    "active_admins": ["admin"],
+    "student_retail_v2_1_orders": 41136,
+    "student_retail_v2_1_stock": 4039,
+    "test_data_ledger_rows": 17
+  },
+  "deliverables_dir": "docs/qa/QA-46/QA46_20261128_1548"
+}

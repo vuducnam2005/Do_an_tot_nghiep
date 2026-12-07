@@ -1,0 +1,101 @@
+{
+  "prompt_id": "QUALITY-42",
+  "executed_at": "2026-11-24T18:30:04.259Z",
+  "total_checks": 16,
+  "passed_checks": 16,
+  "failed_checks": 0,
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01-dashboard-d03-d11-d17-1440.png",
+    "02-quality-overview-formula-1440.png",
+    "03-quality-profiling-outliers-1440.png",
+    "04-quality-contracts-approved-1440.png",
+    "05-quality-freshness-impact-1440.png",
+    "06-quality-suggestions-reviewed-1440.png",
+    "07-quality-mobile-375.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_d03_d11_d17_same_batch_and_no_fake_996",
+      "passed": true,
+      "detail": "score=100,00%, valid=96, rej=0, d17=Kiểm định xuất bản Sẵn sàng khai thác Phiên #1 · 5/5 hợp đồng đạt chuẩn Hợp đồng dữ liệu"
+    },
+    {
+      "name": "quality_overview_formula_and_halted_batch_preserved",
+      "passed": true,
+      "detail": "4-dimension formula score 100,00% on active #1 (96/96) while surfacing halted batch (9/10) separately"
+    },
+    {
+      "name": "profiling_detects_and_preserves_outlier_rows",
+      "passed": true,
+      "detail": "outlierBadge=1 điểm (đã giữ nguyên)"
+    },
+    {
+      "name": "contract_proposal_and_human_approval_activates_v2",
+      "passed": true,
+      "detail": "d0Eval=Giao dịch bán hàng hợp lệ đã chuẩn hóa Phiên bản hiệu lực: v2 · Tối đa 10,0% loại · Tối đa 2,0% rỗng Tuân thủ hợp đồng Mã dòng giao dịch Mã đơn hàng Ngày giao dịch Mã mặt hàng Tên mặt hàng Nhóm ngành hàng Kênh bán hàng Đơn vị tiền tệ Số lượng bán Đơn giá bán Thành tiền dòng Mã đợt tiếp nhận gốc Phân loại nguồn dữ liệu Số thứ tự dòng gốc Tùy chọn: Trường mở rộng (ma chien dich)"
+    },
+    {
+      "name": "freshness_sla_policy_and_4_downstream_impacts",
+      "passed": true,
+      "detail": "impactCards=4"
+    },
+    {
+      "name": "grounded_suggestion_drafts_require_human_approval",
+      "passed": true,
+      "detail": "Generated deterministic draft and approved with audit note without modifying raw data"
+    },
+    {
+      "name": "viewport_1920x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_1440x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_1280x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_768x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_375x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "viewport_720x900_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "dashboard_mobile_375_zero_overflow",
+      "passed": true,
+      "detail": "overflow_x=0px"
+    },
+    {
+      "name": "analyst_read_only_data_quality",
+      "passed": true,
+      "detail": "prop=0, sla=0, gen=0"
+    },
+    {
+      "name": "viewer_hides_quality_nav_and_blocks_direct_visit",
+      "passed": true,
+      "detail": "viewerNavCount=0"
+    },
+    {
+      "name": "zero_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "console=0, page=0, 5xx=0"
+    }
+  ]
+}

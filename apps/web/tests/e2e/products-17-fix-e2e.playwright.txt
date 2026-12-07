@@ -1,0 +1,234 @@
+// Run against isolated PRODUCTS-17 harness on http://127.0.0.1:13017 (API :18017, isolated auth_test_* schema).
+// Also checks canonical http://127.0.0.1:3000 redirect & layout cleanly without modifying live DB/admin.
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:13017";
+
+  const PACK_DIR = "d:/luufilecode/DoAnTotNghiep/tmp/dataset-pack-repro";
+  const PRE_FIX_CSV_PATH = "d:/luufilecode/DoAnTotNghiep/tmp/products-17/products_master_legacy.csv";
+  const EVIDENCE_DIR = "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/products_17_fix";
+
+  const results = [];
+  const unexpectedConsoleErrors = [];
+  const pageErrors = [];
+  const serverErrors = [];
+  let allowExpectedErrorConsole = false;
+
+  const attachListeners = p => {
+    p.on("console", msg => {
+      if (msg.type() === "error") {
+        const text = msg.text();
+        if (allowExpectedErrorConsole && /status of (40[139]|503)/i.test(text)) {
+          return;
+        }
+        unexpectedConsoleErrors.push(text);
+      }
+    });
+    p.on("pageerror", err => pageErrors.push(err.message));
+    p.on("response", res => {
+      if (res.status() >= 500 && !allowExpectedErrorConsole) {
+        serverErrors.push(`${res.status()} ${res.url()}`);
+      }
+    });
+  };
+  attachListeners(page);
+
+  const BANNED_UI_RE =
+    /\bBackend\b|FastAPI|PostgreSQL|\bParquet\b|\bchecksum\b|\bnamespace\b|\bmigration\b|\bAPI\b|\bSKU\b|\bdatabase\b|\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b|PRODUCTS-17/i;
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  const assertCleanBodyAndViewport = async (targetPage, label) => {
+    const info = await targetPage.evaluate(() => ({
+      text: document.body.innerText,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    const match = info.text.match(BANNED_UI_RE);
+    check(
+      !match,
+      `Clean plain Vietnamese without banned term${match ? ` (${match[0]})` : ""} on ${label}`,
+    );
+    check(
+      info.scrollWidth <= info.innerWidth,
+      `No horizontal overflow (${info.scrollWidth} <= ${info.innerWidth}) on ${label}`,
+    );
+  };
+
+  const loginAs = async (targetPage, username, password, nextPath = "/products") => {
+    await targetPage.goto(`${webBase}/login?next=${encodeURIComponent(nextPath)}`, {
+      waitUntil: "networkidle",
+    });
+    await targetPage.getByLabel("Tên đăng nhập").fill(username);
+    await targetPage.getByLabel("Mật khẩu").fill(password);
+    const loginRes = targetPage.waitForResponse(
+      r => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST",
+    );
+    await targetPage.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    check((await loginRes).status() === 200, `Login succeeded for ${username}`);
+    await targetPage.waitForURL(`**${nextPath}`);
+  };
+
+  // 1. Admin at 1440x900: import unpriced 120 products -> controlled repair using products_master.csv
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAs(page, "prod17_e2e_admin", "Prod17Admin#2026!", "/products");
+  await page.getByText("Chưa có sản phẩm").waitFor({ timeout: 10000 });
+
+  await page.getByRole("button", { name: "Nhập từ tệp CSV" }).click();
+  await page.locator("#product-import-source-confirmed").check();
+  await page.locator("#product-import-file-input").setInputFiles(PRE_FIX_CSV_PATH);
+  await page.getByRole("button", { name: "Xác nhận nhập danh mục" }).waitFor({ timeout: 15000 });
+  const preCommitRes = page.waitForResponse(
+    r => /\/api\/v1\/products\/preview\/pip_[^/]+\/commit$/.test(r.url()) && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Xác nhận nhập danh mục" }).click();
+  check((await preCommitRes).status() === 200, "Pre-fix 120 unpriced products committed");
+  await page.getByText("Đã nhập danh mục sản phẩm thành công").waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Xem danh mục sản phẩm" }).click();
+  await page.getByText("120").first().waitFor({ timeout: 10000 });
+
+  // Controlled repair using exact products_master.csv (list_price, unit, is_active)
+  await page.getByRole("button", { name: "Nhập từ tệp CSV" }).click();
+  await page.locator("#product-import-source-confirmed").check();
+  await page.locator("#product-import-file-input").setInputFiles(`${PACK_DIR}/products_master.csv`);
+  await page.getByText("Bổ sung thiếu").first().waitFor({ timeout: 15000 });
+  const repairCommitRes = page.waitForResponse(
+    r => /\/api\/v1\/products\/preview\/pip_[^/]+\/commit$/.test(r.url()) && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Xác nhận nhập danh mục" }).click();
+  check((await repairCommitRes).status() === 200, "Controlled repair via list_price CSV committed");
+  await page.getByRole("button", { name: "Xem danh mục sản phẩm" }).click();
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("115").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/products repaired catalog 1440x900");
+  await page.screenshot({ path: `${EVIDENCE_DIR}/01_catalog_repaired_1440.png`, fullPage: true });
+
+  // 2. Switch to Inventory tab -> upload inventory_invalid.csv (must block + show 4 errors)
+  await page.getByRole("tab", { name: "Tồn kho hiện tại" }).click();
+  await page.getByRole("button", { name: "Nhập tồn kho từ tệp" }).click();
+  await page.locator("#inventory-import-source-confirmed").check();
+  await page.locator("#inventory-import-file-input").setInputFiles(`${PACK_DIR}/inventory_invalid.csv`);
+  await page.getByText("Danh sách dòng cần sửa trước khi cập nhật").waitFor({ timeout: 15000 });
+  await page.getByText("P-9999").first().waitFor({ timeout: 10000 });
+  check(
+    await page.getByRole("button", { name: "Xác nhận cập nhật tồn kho" }).isDisabled(),
+    "Invalid inventory CSV disables commit button",
+  );
+  await assertCleanBodyAndViewport(page, "/products inventory invalid preview 1440x900");
+  await page.screenshot({ path: `${EVIDENCE_DIR}/02_inventory_invalid_preview_1440.png`, fullPage: true });
+
+  // 3. Upload valid inventory_snapshot.csv (360 rows, 3 locations, 8537 units) -> Preview -> Commit
+  await page.getByRole("button", { name: "Chọn tệp khác" }).click();
+  await page.locator("#inventory-import-source-confirmed").check();
+  await page.locator("#inventory-import-file-input").setInputFiles(`${PACK_DIR}/inventory_snapshot.csv`);
+  await page.getByText("8.537").first().waitFor({ timeout: 15000 });
+  await assertCleanBodyAndViewport(page, "/products inventory valid preview 1440x900");
+  await page.screenshot({ path: `${EVIDENCE_DIR}/03_inventory_valid_preview_1440.png`, fullPage: true });
+
+  const invCommitRes = page.waitForResponse(
+    r => /\/api\/v1\/inventory\/imports\/iib_[^/]+\/commit$/.test(r.url()) && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Xác nhận cập nhật tồn kho" }).click();
+  check((await invCommitRes).status() === 200, "Valid inventory_snapshot.csv committed");
+  await page.getByText("Đã cập nhật tồn kho thành công").waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Xem tồn kho hiện tại" }).click();
+
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("tab", { name: "Tồn kho hiện tại" }).click();
+  await page.getByText("8.537").first().waitFor({ timeout: 10000 });
+  await page.locator("tbody tr >> visible=true").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/products inventory populated 1440x900");
+  await page.screenshot({ path: `${EVIDENCE_DIR}/04_inventory_tab_populated_1440.png`, fullPage: true });
+
+  // Open detail drawer for P-0001 -> verify location breakdown and SNAPSHOT_IMPORT audit label
+  await page.getByLabel("Tìm sản phẩm").fill("P-0001");
+  await page.locator("text=P-0001 >> visible=true").first().waitFor({ timeout: 10000 });
+  await page.locator("text=P-0001 >> visible=true").first().click();
+  await page.getByText("Tồn kho theo từng địa điểm").waitFor({ timeout: 10000 });
+  await page.getByText("Kho trung tâm").first().waitFor({ timeout: 10000 });
+  await page.getByText("Cập nhật từ tệp tồn kho").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/products detail location drawer 1440x900");
+  await page.screenshot({ path: `${EVIDENCE_DIR}/05_drawer_location_stocks_1440.png`, fullPage: true });
+
+  // 4. Manager at 768x1024 tablet
+  const managerCtx = await page.context().browser().newContext({
+    viewport: { width: 768, height: 1024 },
+  });
+  const managerPage = await managerCtx.newPage();
+  attachListeners(managerPage);
+  await loginAs(managerPage, "prod17_e2e_manager", "Prod17Manager#2026!", "/products");
+  await managerPage.getByRole("tab", { name: "Tồn kho hiện tại" }).click();
+  await managerPage.getByRole("button", { name: "Nhập tồn kho từ tệp" }).waitFor({ timeout: 10000 });
+  await managerPage.getByText("8.537").first().waitFor({ timeout: 10000 });
+  await managerPage.locator("tbody tr >> visible=true").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(managerPage, "/products manager inventory 768x1024");
+  await managerPage.screenshot({ path: `${EVIDENCE_DIR}/06_inventory_tablet_768.png`, fullPage: true });
+  await managerCtx.close();
+
+  // 5. Viewer at 375x812 mobile & 1440x900 desktop
+  const viewerCtx = await page.context().browser().newContext({
+    viewport: { width: 375, height: 812 },
+  });
+  const viewerPage = await viewerCtx.newPage();
+  attachListeners(viewerPage);
+  await loginAs(viewerPage, "prod17_e2e_viewer", "Prod17Viewer#2026!", "/products");
+  await viewerPage.getByText("Chế độ chỉ xem").waitFor({ timeout: 10000 });
+  await viewerPage.getByRole("tab", { name: "Tồn kho hiện tại" }).click();
+  check(
+    (await viewerPage.getByRole("button", { name: "Nhập tồn kho từ tệp" }).count()) === 0,
+    "Viewer hides Nhập tồn kho từ tệp button",
+  );
+  await viewerPage.getByText("8.537").first().waitFor({ timeout: 10000 });
+  await viewerPage.getByText("Tổng tồn kho").first().waitFor({ timeout: 10000 });
+  await viewerPage.waitForTimeout(400);
+  await assertCleanBodyAndViewport(viewerPage, "/products viewer inventory 375x812");
+  await viewerPage.screenshot({ path: `${EVIDENCE_DIR}/07_inventory_mobile_375.png`, fullPage: true });
+
+  await viewerPage.setViewportSize({ width: 1440, height: 900 });
+  await viewerPage.getByLabel("Tìm sản phẩm").fill("P-0001");
+  await viewerPage.locator("text=P-0001 >> visible=true").first().waitFor({ timeout: 10000 });
+  await viewerPage.locator("text=P-0001 >> visible=true").first().click();
+  await viewerPage.getByText("Tồn kho theo từng địa điểm").waitFor({ timeout: 10000 });
+  check(
+    (await viewerPage.getByRole("button", { name: "Lưu điều chỉnh tồn kho" }).count()) === 0,
+    "Viewer drawer hides stock adjustment form",
+  );
+  await assertCleanBodyAndViewport(viewerPage, "/products viewer drawer 1440x900");
+  await viewerPage.screenshot({ path: `${EVIDENCE_DIR}/08_viewer_readonly_1440.png`, fullPage: true });
+  await viewerCtx.close();
+
+  // 6. Verify canonical http://127.0.0.1:3000 renders cleanly across 3 viewports without console/5xx/overflow
+  const liveCtx = await page.context().browser().newContext({
+    viewport: { width: 1440, height: 900 },
+  });
+  const livePage = await liveCtx.newPage();
+  attachListeners(livePage);
+  for (const vp of [
+    { width: 1440, height: 900, tag: "1440x900" },
+    { width: 768, height: 1024, tag: "768x1024" },
+    { width: 375, height: 812, tag: "375x812" },
+  ]) {
+    await livePage.setViewportSize({ width: vp.width, height: vp.height });
+    await livePage.goto("http://127.0.0.1:3000/products", { waitUntil: "networkidle" });
+    await assertCleanBodyAndViewport(livePage, `canonical :3000 /products redirect ${vp.tag}`);
+  }
+  await livePage.screenshot({ path: `${EVIDENCE_DIR}/09_live_3000_check.png`, fullPage: true });
+  await liveCtx.close();
+
+  check(
+    unexpectedConsoleErrors.length === 0,
+    `Zero unexpected console errors (${unexpectedConsoleErrors.length})`,
+  );
+  check(pageErrors.length === 0, `Zero page errors (${pageErrors.length})`);
+  check(serverErrors.length === 0, `Zero 5xx server errors (${serverErrors.length})`);
+
+  return { passed: results.length, checks: results };
+}

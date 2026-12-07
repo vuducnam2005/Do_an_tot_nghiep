@@ -1,0 +1,281 @@
+{
+  "status": "PASS_OFFLINE_REVIEW",
+  "zip_sha256": "58c3d5cb54ca7119c129d79c497d3175467fb637f70cf3177e7f7b11f629b97a",
+  "zip_bytes": 2433175,
+  "extracted_path": "D:\\luufilecode\\DoAnTotNghiep\\tmp\\data22-review-58c3d5cb54ca\\retail_student_pack_v2",
+  "archive_entries": 95,
+  "checksum_files_verified": 94,
+  "standalone_script_matches_zip": true,
+  "standalone_report_matches_zip": true,
+  "generator_static_imports": [
+    "argparse",
+    "collections",
+    "csv",
+    "datetime",
+    "hashlib",
+    "json",
+    "math",
+    "os",
+    "platform",
+    "random",
+    "re",
+    "shutil",
+    "statistics",
+    "sys",
+    "zipfile"
+  ],
+  "generator_dangerous_calls": [],
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "totals": {
+    "observed_days": 730,
+    "sales_parts": 27,
+    "sales_orders": 40730,
+    "sales_lines": 125163,
+    "revenue_vnd": 5796427300,
+    "units_sold": 180126,
+    "products": 120,
+    "active_products": 114,
+    "inventory_rows": 360,
+    "inventory_units": 4011,
+    "ledger_movements": 125558,
+    "transfer_pairs": 19435
+  },
+  "current_parser_compatibility": {
+    "products": true,
+    "inventory": true,
+    "sales_parts": [
+      {
+        "file": "sales_part_001.csv",
+        "rows": 4799,
+        "orders": 1574,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_002.csv",
+        "rows": 4798,
+        "orders": 1581,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_003.csv",
+        "rows": 4799,
+        "orders": 1567,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_004.csv",
+        "rows": 4798,
+        "orders": 1552,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_005.csv",
+        "rows": 4797,
+        "orders": 1543,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_006.csv",
+        "rows": 4800,
+        "orders": 1566,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_007.csv",
+        "rows": 4799,
+        "orders": 1548,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_008.csv",
+        "rows": 4799,
+        "orders": 1588,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_009.csv",
+        "rows": 4800,
+        "orders": 1537,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_010.csv",
+        "rows": 4796,
+        "orders": 1534,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_011.csv",
+        "rows": 4799,
+        "orders": 1543,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_012.csv",
+        "rows": 4800,
+        "orders": 1576,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_013.csv",
+        "rows": 4800,
+        "orders": 1531,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_014.csv",
+        "rows": 4800,
+        "orders": 1587,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_015.csv",
+        "rows": 4800,
+        "orders": 1563,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_016.csv",
+        "rows": 4800,
+        "orders": 1564,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_017.csv",
+        "rows": 4800,
+        "orders": 1562,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_018.csv",
+        "rows": 4799,
+        "orders": 1564,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_019.csv",
+        "rows": 4799,
+        "orders": 1553,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_020.csv",
+        "rows": 4799,
+        "orders": 1553,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_021.csv",
+        "rows": 4798,
+        "orders": 1580,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_022.csv",
+        "rows": 4799,
+        "orders": 1565,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_023.csv",
+        "rows": 4800,
+        "orders": 1588,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_024.csv",
+        "rows": 4798,
+        "orders": 1560,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_025.csv",
+        "rows": 4798,
+        "orders": 1573,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_026.csv",
+        "rows": 4800,
+        "orders": 1547,
+        "parser_valid": true,
+        "warnings": 0
+      },
+      {
+        "file": "sales_part_027.csv",
+        "rows": 389,
+        "orders": 131,
+        "parser_valid": true,
+        "warnings": 0
+      }
+    ],
+    "qa": {
+      "sales_duplicate.csv": {
+        "valid": true,
+        "duplicate_orders": 30,
+        "conflict_orders": 0,
+        "new_orders": 0,
+        "warnings": 30
+      },
+      "sales_conflict.csv": {
+        "valid": false,
+        "duplicate_orders": 0,
+        "conflict_orders": 20,
+        "new_orders": 0,
+        "warnings": 0
+      },
+      "mixed_conflict_atomic.csv": {
+        "valid": false,
+        "duplicate_orders": 0,
+        "conflict_orders": 1,
+        "new_orders": 2,
+        "warnings": 0
+      },
+      "zero_price_promotion.csv": {
+        "valid": true,
+        "duplicate_orders": 0,
+        "conflict_orders": 0,
+        "new_orders": 1,
+        "warnings": 1
+      }
+    }
+  },
+  "ledger_replayed_independently": true,
+  "database_import": "NOT_RUN",
+  "http_runtime": "NOT_RUN",
+  "forecast_training": "NOT_RUN",
+  "existing_app_data_changed": false,
+  "review_qualification": "FORMAT_AND_LEDGER_PASS; REALISM_REFINEMENT_REQUIRED_BEFORE_MAIN_IMPORT",
+  "on_host_generator_reproduction": "NOT_RUN",
+  "realism_findings": [
+    "Category-wide random prices create implausible pack-size pairs; regenerate derived data after per-product pricing fix.",
+    "2024-11 coverage 7/30 and 2026-11 coverage 23/30 distort raw monthly growth comparisons.",
+    "All six chain-zero products are inactive; no active-chain-zero or high-chain-stock scenario in main profile."
+  ],
+  "next_prompt": "docs/orchestration/prompts/DATA-23-student-pack-refine-import-forecast.md"
+}

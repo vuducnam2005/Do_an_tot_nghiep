@@ -1,0 +1,173 @@
+{
+  "status": "PASSED",
+  "base_url": "http://127.0.0.1:13069",
+  "screenshots": [
+    "01_finance_profitability_and_coverage.png",
+    "02_customer_return_composer_quote.png",
+    "03_customer_return_drawer_and_manual_refund.png",
+    "04_finance_valuation_opening_unknown.png",
+    "05_inventory_customer_return_ledger.png",
+    "06_dashboard_d18_profit_and_coverage.png"
+  ],
+  "checks": [
+    {
+      "name": "current_cost_does_not_rewrite_past_profit_and_missing_cost_never_zero",
+      "passed": true,
+      "detail": "SP-01 keeps historical COGS 270.000 ₫ & profit 140.000 ₫ despite newer 45k PO; SP-02 shows 'Chưa xác định giá vốn'"
+    },
+    {
+      "name": "partial_coverage_banner_separates_verified_and_unknown_scopes",
+      "passed": true,
+      "detail": "Phân tách minh bạch phần đủ giá vốn và phần chưa rõ giá vốn Trong phạm vi đang xem có 320.000 ₫ doanh thu phát sinh từ hàng tồn mở sổ đầu kỳ hoặc lịch sử tệp chưa có phiếu nhập mua"
+    },
+    {
+      "name": "sales_drawer_links_directly_to_finance_return_composer",
+      "passed": true,
+      "detail": "http://127.0.0.1:13069/finance?tab=returns&sale_id=opso_369973d5ffca2e161a96"
+    },
+    {
+      "name": "return_quote_reverses_original_cost_at_issue_and_cumulative_rounding",
+      "passed": true,
+      "detail": "Server quote computed -273.333 ₫ net, 300.666 ₫ refund ceiling, and 90.000 ₫ original cost reversal (3 * 30k, not 40k)"
+    },
+    {
+      "name": "over_return_and_over_refund_blocked_409",
+      "passed": true,
+      "detail": "{\"overQtyStatus\":409,\"overQtyCode\":\"RETURN_EXCEEDS_SOLD_QUANTITY\",\"overRefundStatus\":409,\"overRefundCode\":\"OVER_REFUND_BLOCKED\"}"
+    },
+    {
+      "name": "manual_refund_settlement_and_escape_drawer",
+      "passed": true,
+      "detail": "Manual refund settled & drawer closed via Escape"
+    },
+    {
+      "name": "valuation_restores_original_cost_and_marks_opening_unknown",
+      "passed": true,
+      "detail": "verifiedPool=2.610.000 ₫, total=Chưa xác định (còn tồn mở sổ)"
+    },
+    {
+      "name": "inventory_restock_vs_damaged_writeoff_ledger",
+      "passed": true,
+      "detail": "Restock +3 & Damaged +3/-3 reconciled to 66 on_hand"
+    },
+    {
+      "name": "dashboard_d18_profit_and_coverage_cards_with_zero_ai_calls",
+      "passed": true,
+      "detail": "D18=Lợi nhuận gộp vận hành & độ phủ giá vốn Phủ một phần giá vốn Đối soát lợi nhuận → Phiếu trả hàng (1) → Doanh thu sau trả 456.667 ₫ Lợi nhuận gộp (phần đủ giá) -43.333 ₫ Độ phủ giá  | paidAI=0"
+    },
+    {
+      "name": "alerts_36_return_spike_unlocked_and_signaled",
+      "passed": true,
+      "detail": "{\"status\":\"AVAILABLE\",\"enabled\":true,\"fired\":true}"
+    },
+    {
+      "name": "viewport_1920x1080",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_1440x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_1280x800",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_768x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_720x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_375x812",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zoom_200_no_horizontal_break",
+      "passed": true,
+      "detail": "zoom 200% overflow=0px"
+    },
+    {
+      "name": "analyst_readonly_and_403_on_post_return",
+      "passed": true,
+      "detail": "composer=0, post=403"
+    },
+    {
+      "name": "viewer_sees_aggregated_profit_but_403_on_raw_returns",
+      "passed": true,
+      "detail": "retTab=0, status=403"
+    },
+    {
+      "name": "scoped_q1_blocks_q7_finance_endpoints",
+      "passed": true,
+      "detail": "{\"prof\":403,\"ret\":403}"
+    },
+    {
+      "name": "zero_console_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_page_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true,
+      "detail": "[]"
+    }
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "width": 720,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "width": 375,
+      "height": 812,
+      "overflowPx": 0
+    }
+  ],
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "http_5xx_count": 0,
+  "paid_ai_calls_during_passive_dashboard_load": 0,
+  "db_invariants": {
+    "equation_all_balanced": true,
+    "stock_balances_sum": 89,
+    "inventory_items_sum": 89,
+    "single_source_match": true,
+    "customer_return_ledger_entries_count": 3,
+    "posted_customer_returns_count": 1
+  }
+}

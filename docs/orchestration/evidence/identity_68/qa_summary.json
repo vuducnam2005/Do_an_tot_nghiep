@@ -1,0 +1,121 @@
+{
+  "status": "PASS",
+  "checks_total": 20,
+  "checks_passed": 20,
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01-login-oidc-and-recovery-1440.png",
+    "02-settings-profile-mfa-1440.png",
+    "03-login-mfa-challenge-1440.png",
+    "04-settings-sessions-1440.png",
+    "05-settings-policies-abac-1440.png",
+    "06-settings-viewer-requests-1440.png",
+    "07-settings-tablet-768.png",
+    "08-settings-mobile-390.png",
+    "09-settings-1280-zoom200.png"
+  ],
+  "checks": [
+    {
+      "name": "login_honest_oidc_and_recovery_entry",
+      "passed": true,
+      "detail": "Honest OIDC unconfigured badges present=true"
+    },
+    {
+      "name": "self_profile_update_syncs_header",
+      "passed": true,
+      "detail": "Header synced updated display name=true"
+    },
+    {
+      "name": "mfa_enroll_and_backup_codes",
+      "passed": true,
+      "detail": "badge=Đã kích hoạt, backupCodesCount=8"
+    },
+    {
+      "name": "mfa_two_step_challenge_login",
+      "passed": true,
+      "detail": "Wrong TOTP blocked; single-use backup code succeeded"
+    },
+    {
+      "name": "settings_device_sessions_and_policy",
+      "passed": true,
+      "detail": "Policy banner and auth method badge shown=true"
+    },
+    {
+      "name": "admin_recovery_handoff_issued",
+      "passed": true,
+      "detail": "Recovery code length=16"
+    },
+    {
+      "name": "abac_policy_create_and_simulate",
+      "passed": true,
+      "detail": "noMfa=Bị chặn: Chính sách truy cập yêu cầu phiên đã hoàn tất xác thực hai bước. | withMfa=Được phép: Không có quy tắc thuộc tính nào chặn thao tác này."
+    },
+    {
+      "name": "recovery_confirm_password_reset_login",
+      "passed": true,
+      "detail": "Analyst logged in using reset password"
+    },
+    {
+      "name": "abac_runtime_blocks_unmfa_manager_export",
+      "passed": true,
+      "detail": "GET /api/v1/audit/events/export returned 403"
+    },
+    {
+      "name": "viewer_rbac_and_access_request_submit",
+      "passed": true,
+      "detail": "viewerAdminTabs=0, adminWorkspaceStatus=403"
+    },
+    {
+      "name": "admin_approve_and_revoke_access_request",
+      "passed": true,
+      "detail": "Approved and revoked acrq_97c1e42882f760858bef; viewer /auth/me status after revoke=401"
+    },
+    {
+      "name": "responsive_1920x1080",
+      "passed": true,
+      "detail": "Horizontal overflow at 1920x1080 = 0px"
+    },
+    {
+      "name": "responsive_1440x900",
+      "passed": true,
+      "detail": "Horizontal overflow at 1440x900 = 0px"
+    },
+    {
+      "name": "responsive_1280x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 = 0px"
+    },
+    {
+      "name": "responsive_1024x768",
+      "passed": true,
+      "detail": "Horizontal overflow at 1024x768 = 0px"
+    },
+    {
+      "name": "responsive_768x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 768x1024 = 0px"
+    },
+    {
+      "name": "responsive_390x844",
+      "passed": true,
+      "detail": "Horizontal overflow at 390x844 = 0px"
+    },
+    {
+      "name": "responsive_360x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 360x800 = 0px"
+    },
+    {
+      "name": "responsive_zoom_200_pct",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 zoom 200% = 0px"
+    },
+    {
+      "name": "zero_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0 [], pageErrors=0, http5xx=0 []"
+    }
+  ]
+}

@@ -1,0 +1,245 @@
+{
+  "run_id": "TFC_20261206_2216",
+  "completed_at": "2026-12-07T09:30:00+07:00",
+  "overall_status": "READY_FOR_USER_REVIEW",
+  "verification_badges": [
+    "UI_VERIFIED",
+    "CLEANUP_VERIFIED",
+    "AI_LOCAL_VERIFIED",
+    "AI_LIVE_DEPLOY_VERIFIED",
+    "DEPLOYED_VERIFIED"
+  ],
+  "user_approved": false,
+  "source_and_artifact_identity": {
+    "pre_change_source_files": 673,
+    "pre_change_aggregate_sha256": "0e01c41831fc91a3a9c7eeb42db343687447cb60cf1875a50d48a2d35dab45cc",
+    "post_change_app_src_files": 497,
+    "post_change_app_src_sha256": "bd0b8eed5184cdc0341003b49a9842befab423bfa1a3d5fce13e17f8d2135243",
+    "next_build_id": "d18JkYNwZ8HtNL-JwMRpA",
+    "next_built_routes_count": 32,
+    "recovery_archive": "%TEMP%\\retail-decision-ai-tfc-recovery\\TFC_20261206_2216\\pre_change_source.zip",
+    "alembic_version": "20261128_0044",
+    "public_tables_count": 208
+  },
+  "protected_resources": {
+    "router_9router_20128": {
+      "status": "PRESERVED_UNTOUCHED",
+      "pid": 23336,
+      "endpoint": "http://127.0.0.1:20128/v1/models",
+      "http_status": 200,
+      "models_count": 105
+    },
+    "canonical_db": {
+      "status": "PRESERVED_INTACT",
+      "student_retail_v2_1_orders": 41136,
+      "student_retail_v2_1_revenue_vnd": 4618756400,
+      "student_retail_v2_1_stock_units": 4039,
+      "default_retail_orders": 1800,
+      "default_retail_revenue_vnd": 667340000,
+      "default_retail_stock_units": 8537,
+      "active_admins": ["admin"],
+      "qa_active_remaining": []
+    }
+  },
+  "automated_gates": [
+    {
+      "name": "backend_pytest_full_with_postgres",
+      "command": ".\\services\\api\\.venv\\Scripts\\python.exe scripts\\run-with-env.py --env-file .env.auth.local --cwd services\\api -- -m pytest -q --strict-markers",
+      "exit_code": 0,
+      "passed": 390,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 24,
+      "duration_seconds": 1147.36,
+      "status": "PASS"
+    },
+    {
+      "name": "web_unit_tests",
+      "command": "npm.cmd run test:unit (apps/web)",
+      "exit_code": 0,
+      "passed": 131,
+      "failed": 0,
+      "skipped": 0,
+      "duration_ms": 462.5,
+      "status": "PASS"
+    },
+    {
+      "name": "web_eslint",
+      "command": "npm.cmd run lint (apps/web)",
+      "exit_code": 0,
+      "errors": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "web_typecheck_after_clean_build",
+      "command": "npm.cmd run typecheck (apps/web)",
+      "exit_code": 0,
+      "errors": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "web_production_build",
+      "command": "npm.cmd run build (apps/web via deploy-public.ps1 -RebuildWeb)",
+      "exit_code": 0,
+      "routes_built": 32,
+      "build_id": "d18JkYNwZ8HtNL-JwMRpA",
+      "status": "PASS"
+    },
+    {
+      "name": "mobile_unit_and_typecheck",
+      "command": "npm.cmd run test:unit && npm.cmd run typecheck (apps/mobile)",
+      "exit_code": 0,
+      "passed": 9,
+      "failed": 0,
+      "ts_errors": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "gemini_sdk_offline_contract",
+      "command": ".\\services\\api\\.venv\\Scripts\\python.exe scripts\\verify-gemini-sdk-offline.py",
+      "exit_code": 0,
+      "scenarios_passed": 2,
+      "status": "PASS"
+    },
+    {
+      "name": "ops_security_scan",
+      "command": ".\\services\\api\\.venv\\Scripts\\python.exe scripts\\ops_security_scan.py",
+      "exit_code": 0,
+      "files_scanned": 1196,
+      "python_ast_files_scanned": 284,
+      "secret_findings": 0,
+      "ast_findings": 0,
+      "issues": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "ops_verify_release",
+      "command": ".\\services\\api\\.venv\\Scripts\\python.exe scripts\\ops_verify_release.py",
+      "exit_code": 0,
+      "files_packaged": 1196,
+      "secret_findings": 0,
+      "env_leak_files": 0,
+      "status": "PASS"
+    },
+    {
+      "name": "docker_compose_config_validation",
+      "command": "docker compose -f infra/compose.{staging,lakehouse-iceberg,deploy}.yml config",
+      "exit_code": 0,
+      "files_validated": 3,
+      "status": "PASS"
+    },
+    {
+      "name": "ops_load_baseline_local",
+      "command": ".\\services\\api\\.venv\\Scripts\\python.exe scripts\\ops_load_baseline.py --rounds 10",
+      "exit_code": 0,
+      "success_2xx": 10,
+      "server_5xx": 0,
+      "p50_ms": 17.02,
+      "p95_ms": 929.09,
+      "note": "Warmup spike on cold /openapi.json; 0 errors",
+      "status": "PASS"
+    }
+  ],
+  "browser_and_live_ai_verification": {
+    "primary_tool": "playwright-core (chrome headless)",
+    "host_verified_tool": "Antigravity built-in browser subagent (b6fc97bc-5f88-42e9-a8b3-b7ef671eb89a, BROWSER_HOST_FACTS verified)",
+    "local_url": "http://127.0.0.1:3000",
+    "api_url": "http://127.0.0.1:8000",
+    "public_https_url": "https://elvis-incentive-bedroom-sys.trycloudflare.com",
+    "tunnel_protocol": "http2",
+    "dashboard_api_calls_before_admin": 51,
+    "dashboard_api_calls_after_admin": 20,
+    "dashboard_api_calls_reduction_pct": 60.8,
+    "passive_llm_calls_on_dashboard": 0,
+    "legacy_redirects_verified": [
+      "/anomalies -> /decisions?tab=anomalies",
+      "/alerts?tab=tasks -> /decisions?tab=inbox&subtab=tasks",
+      "/knowledge -> /assistant?view=knowledge",
+      "/jobs -> /ops?section=jobs",
+      "/sources -> /ops?section=sources",
+      "/lakehouse -> /ops?section=lakehouse"
+    ],
+    "removed_routes_404_verified": [
+      "/customers",
+      "/marketing",
+      "/product-recommendations",
+      "/experiments"
+    ],
+    "roles_verified": {
+      "admin": { "nav_groups": 6, "nav_items": 13, "dashboard_errors_4xx_5xx": 0, "status": "PASS" },
+      "manager": { "nav_items": 13, "dashboard_errors_4xx_5xx": 0, "status": "PASS" },
+      "analyst": { "nav_items": 11, "ops_section_scope": "lakehouse:view only", "dashboard_errors_4xx_5xx": 0, "status": "PASS" },
+      "viewer": { "nav_items": 7, "dashboard_errors_4xx_5xx": 0, "forbidden_routes_guarded": ["/assistant", "/ops"], "status": "PASS" }
+    },
+    "responsive_viewports_overflow_x_0": [
+      "1920x1080",
+      "1440x900",
+      "1280x800",
+      "768x1024",
+      "375x812",
+      "720x450 (200% zoom)"
+    ],
+    "a11y_and_resilience": {
+      "dashboard_builder_drawer_escape": "PASS",
+      "mobile_375_drawer_escape": "PASS",
+      "prefers_reduced_motion": "PASS",
+      "fault_injection_503_error_and_retry": "PASS"
+    },
+    "real_exports_verified": {
+      "csv": {
+        "filename": "bao-cao-doanh-thu-theo-ngay-20261207.csv",
+        "bytes": 19775,
+        "rows": 731,
+        "header": "Ngày,Doanh thu (VND),Số đơn hàng,Số lượng bán",
+        "status": "PASS"
+      },
+      "xlsx": {
+        "filename": "bao-cao-doanh-thu-theo-ngay-20261207.xlsx",
+        "bytes": 22063,
+        "zip_signature_pk": true,
+        "status": "PASS"
+      }
+    },
+    "live_ai_local_9router": {
+      "turn_1_http": 200,
+      "turn_1_ms": 4315,
+      "turn_1_verification": "VERIFIED_GROUNDED",
+      "turn_2_http": 200,
+      "turn_2_ms": 11419,
+      "turn_2_verification": "VERIFIED_GROUNDED",
+      "verified_fact_observed": "Gạo và ngũ cốc đóng gói: 874.855.400 ₫ (18,94%) [C10]",
+      "evidence_screenshot": "screenshots/after/after_12_assistant_ai_live_turn2_1440.png",
+      "status": "PASS"
+    },
+    "live_ai_public_https_9router": {
+      "url": "https://elvis-incentive-bedroom-sys.trycloudflare.com",
+      "cookie_httponly": true,
+      "cookie_secure": true,
+      "http_errors": 0,
+      "turn_1_http": 200,
+      "turn_1_verification": "VERIFIED_GROUNDED",
+      "turn_2_http": 200,
+      "turn_2_verification": "VERIFIED_GROUNDED",
+      "verified_fact_observed": "Gạo thơm túi 5kg: 285.627.400 ₫ (6,18%) [C5]",
+      "evidence_screenshot": "screenshots/after/after_13_public_https_assistant_ai_1440.png",
+      "status": "PASS"
+    },
+    "host_verified_browser_subagent": {
+      "subagent_id": "b6fc97bc-5f88-42e9-a8b3-b7ef671eb89a",
+      "visited_origins": [
+        "http://127.0.0.1:3000",
+        "https://elvis-incentive-bedroom-sys.trycloudflare.com"
+      ],
+      "blocked_origins": [],
+      "brand_verified": "Bán Lẻ Thông Minh",
+      "console_errors": 0,
+      "status": "PASS"
+    },
+    "not_run_or_external_limits": [
+      "REAL_DATA doanh nghiệp thực tế: NOT_AVAILABLE (đang vận hành nguồn tổng hợp có cấu trúc student_retail_v2_1 gắn nhãn DEMO_SYNTHETIC_DATA trong metadata)",
+      "Mobile physical iOS/Android device: NOT_RUN_PHYSICAL_DEVICE (chỉ chạy unit test + TS)",
+      "Remote GitHub Actions CI live run: NOT_RUN (chỉ có cấu hình .github/workflows/ci.yml và chạy cổng cục bộ)",
+      "Cloudflare Quick Tunnel URL mang tính phiên tạm thời (trycloudflare.com), có thể thay đổi khi khởi động lại hầm; môi trường cố định lâu dài cần Named Tunnel hoặc tên miền riêng"
+    ]
+  }
+}

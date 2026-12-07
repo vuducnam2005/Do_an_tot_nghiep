@@ -1,0 +1,171 @@
+{
+  "task": "SALES-11",
+  "title": "Sales Import and Management (PostgreSQL + Durable Worker + Immutable Gold Snapshot)",
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "branch": "main",
+  "head": "UNBORN",
+  "prompt_path": "docs/orchestration/prompts/SALES-11-sales-import-and-management.md",
+  "canonical_runtime": {
+    "web_url": "http://127.0.0.1:3000",
+    "web_entry": "http://127.0.0.1:3000/login",
+    "sales_route": "http://127.0.0.1:3000/sales",
+    "internal_api_url": "http://127.0.0.1:8000",
+    "postgres_port": 5433,
+    "live_http_verification": {
+      "api_health": {
+        "url": "http://127.0.0.1:8000/health",
+        "status": 200
+      },
+      "web_login": {
+        "url": "http://127.0.0.1:3000/login",
+        "status": 200
+      },
+      "bff_unauthenticated_sales_orders": {
+        "url": "http://127.0.0.1:3000/api/v1/sales/orders",
+        "status": 401,
+        "error_code": "AUTHENTICATION_REQUIRED"
+      },
+      "ssr_unauthenticated_sales_page": {
+        "url": "http://127.0.0.1:3000/sales",
+        "status": 200,
+        "has_login_redirect_marker": true,
+        "leaks_sales_orders": false
+      }
+    }
+  },
+  "app_database_verification": {
+    "database": "retail_decision_ai",
+    "alembic_version": [
+      "20261122_0002"
+    ],
+    "public_tables": [
+      "alembic_version",
+      "auth_sessions",
+      "auth_users",
+      "sales_import_batches",
+      "sales_import_errors",
+      "sales_import_jobs",
+      "sales_order_items",
+      "sales_orders",
+      "sales_publish_state"
+    ],
+    "sales_table_counts": {
+      "sales_import_batches": 0,
+      "sales_import_errors": 0,
+      "sales_orders": 0,
+      "sales_order_items": 0,
+      "sales_import_jobs": 0,
+      "sales_publish_state": 0
+    },
+    "admin_preserved": {
+      "id": 1,
+      "username": "admin",
+      "display_name": "Quản trị viên hệ thống",
+      "is_active": true,
+      "is_admin": true,
+      "must_change_password": false,
+      "created_at": "2026-11-22 19:54:31.669593+07",
+      "updated_at": "2026-11-22 20:22:39.754691+07",
+      "auth_user_count": 1
+    }
+  },
+  "protected_analytical_data_integrity": {
+    "baseline_file": "docs/orchestration/evidence/SALES_11_BASELINE.json",
+    "total_files": 26,
+    "matched_count": 26,
+    "mismatches": [],
+    "published_gold_manifest_sha256": "4dc2b815777cbf3c87ce8a3d4ec961d5e13cda274e985042fffc1b5a32f73589",
+    "model_file_count": 7
+  },
+  "full_gate": {
+    "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "cwd": "D:/luufilecode/DoAnTotNghiep",
+    "exit_code": 0,
+    "ran_after_final_code_edit": true,
+    "backend_pytest": {
+      "total": 155,
+      "passed": 155,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 49.24,
+      "breakdown": {
+        "existing_suites": 134,
+        "new_sales_auth_guard_test": 1,
+        "test_sales_gold_versioned_publication": 4,
+        "test_sales_parser_and_contract": 11,
+        "test_sales_postgres_integration": 2,
+        "test_sales_worker_resilience": 3
+      }
+    },
+    "frontend_unit": {
+      "total": 29,
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "breakdown": {
+        "existing_unit_tests": 22,
+        "new_bff_sales_tests": 2,
+        "new_sales_helper_tests": 5
+      }
+    },
+    "frontend_lint": {
+      "exit_code": 0,
+      "errors": 0,
+      "warnings": 0
+    },
+    "frontend_typecheck": {
+      "exit_code": 0,
+      "errors": 0
+    },
+    "frontend_build": {
+      "exit_code": 0,
+      "next_version": "16.4.6",
+      "routes_built": 16
+    }
+  },
+  "isolated_browser_e2e": {
+    "script_path": "apps/web/tests/e2e/sales-11-e2e.playwright.txt",
+    "summary_path": "docs/orchestration/evidence/sales_11/e2e_browser_summary.json",
+    "mode": "ISOLATED_PG_AND_LAKEHOUSE_REAL_BROWSER_E2E",
+    "isolation": {
+      "schema_prefix": "sales_test_<isolated>",
+      "isolated_schemas_remaining_after_cleanup": 0,
+      "source_namespace": "e2e_sales_isolated",
+      "data_classification": "DEMO_SYNTHETIC_DATA",
+      "temp_ports_cleaned": [
+        18011,
+        13011
+      ],
+      "app_db_seeded": false
+    },
+    "exit_code": 0,
+    "passed_checks": 25,
+    "console_errors": 0,
+    "page_errors": 0,
+    "server_5xx_responses": 0,
+    "viewports_verified": [
+      "1440x900",
+      "768x1024",
+      "375x812"
+    ],
+    "screenshots": [
+      "docs/orchestration/evidence/sales_11/01_preview_errors.png",
+      "docs/orchestration/evidence/sales_11/02_preview_valid.png",
+      "docs/orchestration/evidence/sales_11/03_published_status.png",
+      "docs/orchestration/evidence/sales_11/04_orders_and_drawer.png",
+      "docs/orchestration/evidence/sales_11/05_import_history.png",
+      "docs/orchestration/evidence/sales_11/06_dashboard_batch_a.png",
+      "docs/orchestration/evidence/sales_11/07_dashboard_cumulative_ab.png",
+      "docs/orchestration/evidence/sales_11/08_sales_tablet_768.png",
+      "docs/orchestration/evidence/sales_11/09_sales_mobile_375.png"
+    ]
+  },
+  "not_implemented_or_pending_user_action": [
+    "No real confirmed enterprise CSV has been loaded into retail_decision_ai; default classification remains DEMO_SYNTHETIC_DATA until a real source is approved and configured with SALES_PROVENANCE_CONFIRMED_BY.",
+    "Sales V1 supports single configured namespace, standard_retail_vnd (integer VND precision), unique (order_id, product_id) per order, and excludes returns/cancellations/inventory/COGS.",
+    "/settings UI, multi-role RBAC/user CRUD, apps/mobile (React Native + Expo), and live Google Gemini network calls remain outside scope.",
+    "User acceptance / git commit / push remain pending user decision."
+  ]
+}

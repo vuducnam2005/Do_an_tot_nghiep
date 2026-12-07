@@ -1,0 +1,7 @@
+{
+  "changed_field": "GEMINI_MODEL",
+  "previous_value": "gemini/gemini-3.6-flash",
+  "new_value": "gemini/gemini-3.5-flash-lite",
+  "other_configuration_preserved": true,
+  "reason": "existing route timed out; alternate advertised Gemini route returned HTTP 200 in 4.8 seconds"
+}

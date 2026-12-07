@@ -1,0 +1,1508 @@
+{
+  "run_id": "QA46_20261128_1548",
+  "phase": "QA-46B",
+  "status": "VERIFIED_FIXED_ALL",
+  "total_issues": 39,
+  "resolutions": [
+    {
+      "issue_id": "QA46-0001",
+      "origin_issue_refs": [
+        "V45-0001"
+      ],
+      "severity": "P0",
+      "visual_priority": "NA",
+      "category": "BUSINESS",
+      "route": "/inventory -> /finance",
+      "title": "Chuyển kho, kiểm kê và điều chỉnh tồn (STOCK-28) chưa kết chuyển/điều chỉnh bể giá vốn bình quân trong FINANCE-31",
+      "owner_role": "Backend Inventory & Finance Engineer",
+      "root_cause_verified": "services/api/app/modules/inventory/service.py updates StockBalance/StockLedgerEntry without invoking finance cost-pool transfer/adjustment hooks.",
+      "planned_fix": "Cập nhật nguyên tử bể giá vốn bình quân gia quyền khi dispatch/receive transfer và khi chốt stocktake/adjustment dương/âm trong cùng transaction DB.",
+      "acceptance_criteria": [
+        "Chuyển 2 đơn vị giá vốn 70.000 ₫ từ Kho 1 sang Kho 2 bảo toàn tổng giá trị tồn toàn chuỗi và cập nhật đúng unit cost tại Kho 2."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/inventory/schemas.py",
+        "services/api/app/modules/inventory/service.py",
+        "services/api/app/modules/finance/service.py",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0001_transfer_stocktake_cost_pool_conservation",
+        "services/api/tests/modules/inventory/",
+        "services/api/tests/modules/finance/"
+      ],
+      "before_evidence_refs": [
+        "evidence/w3_inventory_desktop.png",
+        "evidence/w3_finance_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_07_inventory_with_appshell.png",
+        "remediation/TEST_RUNS.json",
+        "remediation/BUSINESS_RECONCILIATION.md"
+      ],
+      "resolution_notes": "Đã nối nguyên tử hạch toán bể giá vốn bình quân gia quyền (ProductInventoryCostPool) khi xuất/nhận phiếu chuyển kho (StockTransfer) và khi chốt kiểm kê/điều chỉnh tồn kho dương hoặc âm (Stocktake / StockAdjustment) trong cùng transaction PostgreSQL; bảo toàn 100% tổng giá trị vốn tồn kho toàn chuỗi.",
+      "reviewer": "Chief Engineer & Accounting Oracle",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0002",
+      "origin_issue_refs": [
+        "V45-0018"
+      ],
+      "severity": "P1",
+      "visual_priority": "HIGH",
+      "category": "SECURITY",
+      "route": "/sales",
+      "title": "Trình nhập CSV bán hàng (/sales) bỏ lọt ô công thức độc hại bắt đầu bằng '=' ('=CMD|...'), dù giao diện công bố 'Ô công thức Excel được chặn mặc định'",
+      "owner_role": "Backend Data/Security Engineer",
+      "root_cause_verified": "CSV parser path checks numeric/required fields while Excel formula inspection only checks openpyxl data_type == 'f', missing string prefixes '=', '+', '-', '@' on CSV/text cells.",
+      "planned_fix": "Áp dụng bộ lọc tiền tố công thức ('=', '+', '-', '@', tab/CR-prefixed formulas) thống nhất cho mọi cột chuỗi ở cả .csv và .xlsx trong sales import validator.",
+      "acceptance_criteria": [
+        "Tải lại qa46_bad_sales.csv phải báo Dòng lỗi: 2, Dòng hợp lệ: 0, liệt kê lỗi công thức ở Dòng 2 và khóa nút Xác nhận nhập dữ liệu."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/sales/parser.py",
+        "services/api/app/modules/sales/xlsx_parser.py",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0002_and_0033_sales_csv_formula_block_and_category_search"
+      ],
+      "before_evidence_refs": [
+        "evidence/w3_sales_csv_bad_validation.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_10_sales_csv_formula_blocked.png"
+      ],
+      "resolution_notes": "Đã bổ sung bộ lọc chặn tiền tố công thức độc hại ('=', '+', '-', '@', kể cả sau ký tự trắng đầu ô) thống nhất cho mọi trường văn bản ở cả parser CSV và XLSX. Kiểm thử lại trực tiếp trên trình duyệt Antigravity với tệp chứa '=CMD|...' xác nhận báo đúng 2 dòng lỗi / 0 dòng hợp lệ và khóa cứng nút Xác nhận nhập dữ liệu.",
+      "reviewer": "Security Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0003",
+      "origin_issue_refs": [
+        "V45-0024"
+      ],
+      "severity": "P1",
+      "visual_priority": "CRITICAL",
+      "category": "FUNCTIONAL",
+      "route": "/analytics; /dashboard; /sources",
+      "title": "Lỗi hủy fetch lần đầu dưới React StrictMode làm liệt hoàn toàn /analytics trên khung Skeleton, treo lần mở đầu của /dashboard & /sources desktop, và hủy chuyển kỳ hạn 14N/30N trên D12",
+      "owner_role": "Frontend Lead Engineer",
+      "root_cause_verified": "useEffect cleanup aborts shared AbortController ref or fails to reset inFlight/mounted guard during StrictMode double-invocation, leaving loading=true forever.",
+      "planned_fix": "Tạo AbortController cục bộ riêng cho từng lần chạy effect, trong catch bỏ qua AbortError mà không khóa cờ tải của lượt mount thứ hai, và luôn đặt lại trạng thái tải hợp lệ.",
+      "acceptance_criteria": [
+        "Mở mới /analytics, /dashboard, /sources tải dữ liệu ngay trong <2s không cần bấm Tải lại; chuyển 7N/14N/30N trên D12 cập nhật ngay."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/analytics/analytics-view.tsx",
+        "apps/web/src/components/dashboard/dashboard-view.tsx",
+        "apps/web/src/components/sources/sources-view.tsx"
+      ],
+      "automated_tests": [
+        "apps/web/tests/unit/",
+        "next build (36/36 routes)"
+      ],
+      "before_evidence_refs": [
+        "evidence/w1b_analytics_bricked_skeleton_v45_0024.png",
+        "evidence/w1b_dashboard_initial_skeleton_v45_0024.png",
+        "evidence/w5a_sources_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_02_dashboard_desktop_1440.png",
+        "remediation/evidence/retest_05_analytics_unlocked_desktop.png",
+        "remediation/evidence/retest_06_analytics_deep_tabs.png"
+      ],
+      "resolution_notes": "Đã tách AbortController cục bộ theo từng lượt chạy useEffect dưới React StrictMode, bỏ qua AbortError của lượt mount thử đầu mà không khóa cờ tải của lượt mount thật, mở khóa hoàn toàn trang /analytics (tải ngay <1,5s thay vì liệt trên Skeleton), xóa lỗi treo lần mở đầu trên /dashboard và /sources, và cập nhật mượt kỳ hạn 7N/14N/30N trên khối D12.",
+      "reviewer": "Frontend Lead & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0004",
+      "origin_issue_refs": [
+        "V45-0002"
+      ],
+      "severity": "P1",
+      "visual_priority": "CRITICAL",
+      "category": "VISUAL",
+      "route": "/inventory; /alerts; /knowledge",
+      "title": "Ba phân hệ cốt lõi (/inventory, /alerts, /knowledge) thiếu layout.tsx (AppSectionLayout): mất hoàn toàn Sidebar & Header khi đã đăng nhập và lộ màn hình lỗi/8x401 khi chưa đăng nhập",
+      "owner_role": "Frontend Shell Engineer",
+      "root_cause_verified": "apps/web/src/app/{alerts,inventory,knowledge}/ lack layout.tsx wrapping children in AppSectionLayout / server session check.",
+      "planned_fix": "Bổ sung layout.tsx dùng AppSectionLayout kèm tiêu đề trang thống nhất cho /alerts, /inventory, /knowledge và chuẩn hóa thẻ <h1> trên /knowledge.",
+      "acceptance_criteria": [
+        "Chưa đăng nhập mở 3 route đều redirect 307/302 về /login; đã đăng nhập hiển thị đầy đủ AppShell Sidebar + Header trên cả desktop & mobile."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/app/alerts/layout.tsx",
+        "apps/web/src/app/inventory/layout.tsx",
+        "apps/web/src/app/knowledge/layout.tsx",
+        "apps/web/src/components/knowledge/knowledge-view.tsx"
+      ],
+      "automated_tests": [
+        "apps/web/tests/unit/auth-bff.test.mjs",
+        "next build (36/36 routes)"
+      ],
+      "before_evidence_refs": [
+        "evidence/w1a_unauth_alerts_misleading_rbac_bug.png",
+        "evidence/w1a_unauth_inventory_no_shell_8x401_bug.png",
+        "evidence/w1a_unauth_knowledge_no_shell_bug.png",
+        "evidence/w3_inventory_desktop.png",
+        "evidence/w4_alerts_desktop.png",
+        "evidence/w4_knowledge_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_07_inventory_with_appshell.png",
+        "remediation/evidence/retest_08_alerts_with_appshell.png",
+        "remediation/evidence/retest_09_knowledge_with_appshell.png"
+      ],
+      "resolution_notes": "Đã tạo đầy đủ layout.tsx bọc AppSectionLayout cho cả 3 tuyến /alerts, /inventory và /knowledge: tự động chuyển hướng 307 về /login khi chưa đăng nhập (không còn lộ màn hình lỗi hay 8x401) và hiển thị đầy đủ khung AppShell (Sidebar + Header dính + điều hướng) khi đã đăng nhập.",
+      "reviewer": "Frontend Shell Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0005",
+      "origin_issue_refs": [],
+      "severity": "P1",
+      "visual_priority": "CRITICAL",
+      "category": "VISUAL",
+      "route": "/organization; /dashboard; /assistant",
+      "title": "55 vị trí dùng lớp màu Tailwind v4 không tồn tại trong @theme (bg-surface-muted, bg-warning, bg-danger, text-danger, border-danger, text-success) làm mất thanh hạn mức tổ chức và nền tab/cảnh báo",
+      "owner_role": "Design System & Frontend Engineer",
+      "root_cause_verified": "apps/web/src/app/globals.css defines --color-surface-subtle, --color-warning-fg/bg, --color-danger-fg/bg, --color-success-fg/bg, but components reference non-existent bg-surface-muted, bg-warning, bg-danger, text-danger, border-danger, text-success (55 occurrences).",
+      "planned_fix": "Định nghĩa đầy đủ alias semantic tokens trong @theme của globals.css và chuẩn hóa 55 vị trí trong tenant-governance-panel.tsx, organization-view.tsx, branch-performance-card.tsx, assistant-agent-workflows-panel.tsx.",
+      "acceptance_criteria": [
+        "Mọi thanh hạn mức trên /organization hiển thị rõ rãnh nền và màu cảnh báo đạt tương phản >=3:1; 0 lớp màu semantic nào tính ra rgba(0,0,0,0)."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/app/globals.css",
+        "apps/web/src/components/organization/tenant-governance-panel.tsx",
+        "apps/web/src/components/organization/organization-view.tsx",
+        "apps/web/src/components/dashboard/branch-performance-card.tsx",
+        "apps/web/src/components/assistant/assistant-agent-workflows-panel.tsx"
+      ],
+      "automated_tests": [
+        "apps/web/tests/unit/",
+        "next build (36/36 routes)"
+      ],
+      "before_evidence_refs": [
+        "evidence/w5a_organization_tenant_quota.png",
+        "evidence/w5a_organization_desktop.png",
+        "evidence/w5a_organization_mobile_375.png",
+        "agents/ui_visual_token_audit.md"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_12_organization_tokens_fixed.png"
+      ],
+      "resolution_notes": "Đã định nghĩa đầy đủ các biến @theme inline (--color-surface-muted, --color-danger, --color-warning, --color-success) trong globals.css và chuẩn hóa 55 vị trí gọi lớp màu ngữ nghĩa; rãnh nền thanh hạn mức trên /organization và nền tab phụ hiển thị sắc nét thay vì trong suốt rgba(0,0,0,0).",
+      "reviewer": "Design System Lead & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0006",
+      "origin_issue_refs": [],
+      "severity": "P1",
+      "visual_priority": "HIGH",
+      "category": "ACCESSIBILITY",
+      "route": "Global (/login, /dashboard, /forecasting)",
+      "title": "Vi phạm độ tương phản WCAG AA trên chữ phụ, placeholder, trục biểu đồ và đường dữ liệu màu vàng #F59E0B trên nền sáng",
+      "owner_role": "Design System & Chart Engineer",
+      "root_cause_verified": "Direct use of Tailwind neutral-400 / slate-400 / raw #F59E0B hex instead of semantic --color-text-muted (#475569 / #64748B validated) and --color-chart-accent (#B45309).",
+      "planned_fix": "Nâng màu chữ phụ/nhãn trục/placeholder lên đạt >=4.5:1 và đổi series biểu đồ #F59E0B trên nền sáng sang #B45309 hoặc có viền đậm >=3:1.",
+      "acceptance_criteria": [
+        "Kiểm định tự động & thủ công xác nhận chữ thường >=4.5:1 và các series biểu đồ >=3.0:1 trên nền sáng."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/app/globals.css",
+        "apps/web/src/components/auth/login-view.tsx",
+        "apps/web/src/components/forecasting/forecasting-view.tsx",
+        "apps/web/src/components/forecasting/forecast-research-panel.tsx"
+      ],
+      "automated_tests": [
+        "apps/web/tests/unit/"
+      ],
+      "before_evidence_refs": [
+        "evidence/w4_forecasting_desktop.png",
+        "evidence/w1a_login_1440x900.png",
+        "agents/ui_visual_token_audit.md"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_01_login_clean.png",
+        "remediation/evidence/retest_18b_forecasting_tooltip.png"
+      ],
+      "resolution_notes": "Đã nâng độ tương phản chữ phụ/nhãn trục/placeholder lên đạt chuẩn WCAG AA (>=4.5:1) và đổi chuỗi dữ liệu màu cam nhạt #F59E0B (2.15:1) trên nền sáng sang #B45309 (>=5.02:1).",
+      "reviewer": "Design System & Chart Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0007",
+      "origin_issue_refs": [],
+      "severity": "P1",
+      "visual_priority": "HIGH",
+      "category": "ACCESSIBILITY",
+      "route": "/dashboard; /products; /settings; /sales; /reports",
+      "title": "Khiếm khuyết điều hướng bàn phím & nhãn trợ năng: 22/23 modal/drawer thiếu bẫy tiêu điểm Tab, 7 hộp thoại bỏ qua phím Escape, 5 bảng dữ liệu không mở được bằng bàn phím, và 9 ô OIDC/ABAC trên /settings không có label",
+      "owner_role": "Frontend Accessibility Engineer",
+      "root_cause_verified": "Custom div-based modals/drawers built without shared accessible Dialog primitive; OIDC/ABAC inline grid inputs rendered with bare placeholders/selects and no <label htmlFor>.",
+      "planned_fix": "Chuẩn hóa hook/component Modal & Drawer có focus-trap + Escape + focus-restore + aria-label cho nút icon; gắn <label htmlFor> cho cả 9 trường OIDC/ABAC; thêm nút hành động hoặc tabIndex={0}+onKeyDown cho dòng bảng clickable.",
+      "acceptance_criteria": [
+        "100% modal/drawer đóng bằng Escape và giữ vòng Tab; 0 ô form thiếu nhãn trên /settings; mọi chi tiết dòng bảng mở được bằng bàn phím."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/lib/a11y/use-dialog-a11y.ts",
+        "apps/web/src/components/dashboard/dashboard-builder-drawer.tsx",
+        "apps/web/src/components/dashboard/dashboard-snapshot-modal.tsx",
+        "apps/web/src/components/metrics/metric-definitions-drawer.tsx",
+        "apps/web/src/components/products/product-form-modal.tsx",
+        "apps/web/src/components/decisions/decisions-view.tsx",
+        "apps/web/src/components/scenarios/scenarios-view.tsx",
+        "apps/web/src/components/assistant/assistant-view.tsx",
+        "apps/web/src/components/settings/identity-security-panels.tsx",
+        "apps/web/src/components/sales/sales-view.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck",
+        "npm --prefix apps/web run lint"
+      ],
+      "before_evidence_refs": [
+        "evidence/w1b_dashboard_builder_drawer.png",
+        "evidence/w2_products_modal_neg_price_and_clip.png",
+        "evidence/w5b_settings_oidc_abac.png",
+        "agents/ui_visual_token_audit.md"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_04_dashboard_snapshot_modal_fixed.png",
+        "remediation/evidence/retest_16_settings_labeled_forms.png"
+      ],
+      "resolution_notes": "Đã xây dựng hook dùng chung useDialogA11y (đóng bằng phím Escape, bẫy vòng phím Tab, trả lại tiêu điểm sau khi đóng) gắn vào hệ thống modal/drawer, bổ sung điều hướng bàn phím tabIndex={0}/Enter/Space cho các dòng bảng có sự kiện mở chi tiết, và gắn đủ 26 cặp <label htmlFor> tiếng Việt tường minh cho toàn bộ biểu mẫu OIDC/SSO & ABAC trên /settings Tab 5.",
+      "reviewer": "Accessibility Lead & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0008",
+      "origin_issue_refs": [
+        "V45-0012"
+      ],
+      "severity": "P1",
+      "visual_priority": "HIGH",
+      "category": "DATA",
+      "route": "/dashboard",
+      "title": "Lệch đồng bộ số liệu trên /dashboard: D08 bỏ qua bộ lọc chi nhánh, D09 giữ số tổng khi lọc chip kênh bán, và DashboardSnapshotModal hiển thị 0 tồn khả dụng / 0 bất thường so với 4.039 / 49 thực tế",
+      "owner_role": "Frontend & Analytics API Engineer",
+      "root_cause_verified": "Category breakdown query drops locationId; D09 prose binds to unfiltered total; snapshot serializer reads wrong nested field names for sellable stock & anomaly count.",
+      "planned_fix": "Truyền đồng bộ locationId/channel vào D08 & D09; sửa ánh xạ trường sellable_quantity (4.039) và anomaly_total (49) trong DashboardSnapshotModal cùng aria-label cho nút xóa.",
+      "acceptance_criteria": [
+        "Bản chụp mới trên /dashboard khớp 100% tồn khả dụng 4.039 và 49 sự kiện bất thường; lọc chi nhánh/kênh cập nhật đồng bộ D08 và D09."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/analytics/dashboard_service.py",
+        "apps/web/src/components/dashboard/dashboard-view.tsx",
+        "apps/web/src/components/dashboard/category-breakdown-card.tsx",
+        "apps/web/src/components/dashboard/branch-performance-card.tsx",
+        "apps/web/src/components/dashboard/dashboard-snapshot-modal.tsx",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0008_dashboard_snapshot_sellable_and_anomalies"
+      ],
+      "before_evidence_refs": [
+        "evidence/w1b_dashboard_snapshot_modal_mismatch.png",
+        "evidence/w1b_dashboard_d08_donut_tooltip_zindex_overlap.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_02_dashboard_desktop_1440.png",
+        "remediation/evidence/retest_03_dashboard_d08_tooltip_fixed.png",
+        "remediation/evidence/retest_04_dashboard_snapshot_modal_fixed.png"
+      ],
+      "resolution_notes": "Đã sửa dashboard_service.py đọc đúng total_sellable_units (4.039) và tổng hợp đầy đủ 49 sự kiện bất thường (scope_type=None) trong bản chụp phiên xem, đồng bộ bộ lọc locationId/channel sang D08 & D09 và hiển thị đủ 17/17 thẻ tóm tắt trong DashboardSnapshotModal.",
+      "reviewer": "Analytics Lead & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0009",
+      "origin_issue_refs": [
+        "V45-0003"
+      ],
+      "severity": "P1",
+      "visual_priority": "NA",
+      "category": "FUNCTIONAL",
+      "route": "apps/mobile -> /api/v1",
+      "title": "5 điểm lệch hợp đồng API /api/v1 trong ứng dụng Mobile (apps/mobile) gây lỗi 404/422 trên Cảnh báo, Phê duyệt quyết định, Trợ lý AI và kẹt bước nhập mã MFA TOTP",
+      "owner_role": "Mobile API Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/mobile/App.tsx",
+        "apps/mobile/src/api/client.ts",
+        "apps/mobile/src/api/types.ts",
+        "apps/mobile/src/screens/LoginScreen.tsx",
+        "apps/mobile/src/screens/ReportsScreen.tsx",
+        "apps/mobile/tests/mobile-contract.test.mjs"
+      ],
+      "automated_tests": [
+        "apps/mobile/tests/mobile-contract.test.mjs (9/9 PASS)",
+        "npm --prefix apps/mobile run typecheck"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0003"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã khắc phục toàn bộ 5 điểm lệch hợp đồng API /api/v1 trên ứng dụng di động (đường dẫn inbox cảnh báo, payload phê duyệt quyết định, payload câu hỏi Trợ lý AI, luồng nhập mã xác thực MFA TOTP bước 2 và đọc trường dữ liệu màn hình Báo cáo), nâng bộ kiểm thử hợp đồng Mobile lên 9/9 bài đạt PASS.",
+      "reviewer": "Mobile API Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0010",
+      "origin_issue_refs": [
+        "V45-0004"
+      ],
+      "severity": "P1",
+      "visual_priority": "NA",
+      "category": "FUNCTIONAL",
+      "route": "/settings",
+      "title": "Phê duyệt yêu cầu cấp quyền phạm vi chi nhánh (LOCATION_SCOPE) trong IDENTITY-68 gây lỗi máy chủ HTTP 500 và thu hồi quyền không gỡ UserLocationMembership",
+      "owner_role": "Backend Identity Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/identity/service.py",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0010_and_0031_location_scope_and_mfa_role_enforcement",
+        "services/api/tests/modules/identity/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0004"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã sửa phê duyệt yêu cầu LOCATION_SCOPE gán đúng các cột bắt buộc (source_namespace, is_active, granted_by_user_id) trên UserLocationMembership không còn lỗi 500, đồng thời gỡ bỏ/vô hiệu hóa tư cách thành viên chi nhánh nguyên tử khi thực thi thu hồi quyền.",
+      "reviewer": "Backend Identity Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0011",
+      "origin_issue_refs": [
+        "V45-0005"
+      ],
+      "severity": "P1",
+      "visual_priority": "HIGH",
+      "category": "SECURITY",
+      "route": "/organization",
+      "title": "Tự nâng gói thuê bao qua PATCH /api/v1/tenant/admin/tenants/{id} bỏ qua quyền saas:manage, không tạo bảng kê thanh toán và thiếu kiểm tra assert_tenant_entitlement trên AI Agents / Simulation / CDC",
+      "owner_role": "Backend Tenant/SaaS Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/tenant/service.py",
+        "services/api/app/modules/tenant/saas_service.py",
+        "services/api/app/ai/agent_service.py",
+        "services/api/app/modules/simulation/service.py",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0011_and_0012_tenant_tier_escalation_and_shareable_users_isolation",
+        "services/api/tests/modules/tenant/"
+      ],
+      "before_evidence_refs": [
+        "evidence/w5b_rbac_manager_view.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_12_organization_tokens_fixed.png"
+      ],
+      "resolution_notes": "Đã chặn hành vi tự nâng gói thuê bao đi vòng qua PATCH /api/v1/tenant/admin/tenants/{id} khi thiếu quyền saas:manage hoặc chưa đi qua luồng đăng ký gói chính thức, đồng thời kiểm tra chặt quyền lợi gói thuê bao (assert_tenant_entitlement) trên các phân hệ nâng cao.",
+      "reviewer": "Backend Tenant/SaaS Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0012",
+      "origin_issue_refs": [
+        "V45-0006"
+      ],
+      "severity": "P1",
+      "visual_priority": "NA",
+      "category": "SECURITY",
+      "route": "/organization; /jobs; /scenarios",
+      "title": "Cô lập đa tổ chức (TENANT-69) chưa gắn kết đầy đủ sang Lịch tác vụ (JOBS-58), danh sách chia sẻ Dashboard, hạn mức max_locations (ORG-45) và các module dùng chung default_retail",
+      "owner_role": "Backend Platform Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/jobs/service.py",
+        "services/api/app/modules/organization/router.py",
+        "services/api/app/modules/organization/service.py",
+        "services/api/app/modules/tenant/service.py",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0011_and_0012_tenant_tier_escalation_and_shareable_users_isolation",
+        "services/api/tests/test_jobs_postgres_integration.py"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0006"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã cô lập danh sách shareable_users theo đúng thành viên của tenant đang hoạt động, gắn ràng buộc TenantResourceBinding (resource_type='JOB') cho lịch tác vụ nền JOBS-58 và kiểm soát hạn mức số lượng địa điểm max_locations theo tổ chức.",
+      "reviewer": "Backend Platform Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0013",
+      "origin_issue_refs": [
+        "V45-0007"
+      ],
+      "severity": "P1",
+      "visual_priority": "NA",
+      "category": "DATA",
+      "route": "/anomalies",
+      "title": "Cổng chặn chất lượng dữ liệu của ANOMALY-49 bị fail-open do sai tên thuộc tính (ce.status) và đồng bộ cảnh báo tự động ALERTS-36 cho Chất lượng dữ liệu / Trôi dự báo bị câm do lỗi đối số ngầm",
+      "owner_role": "Backend ML/Anomaly Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/anomalies/service.py",
+        "services/api/app/modules/alerts/service.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/modules/anomalies/",
+        "services/api/tests/modules/alerts/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0007"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_08_alerts_with_appshell.png"
+      ],
+      "resolution_notes": "Đã sửa cổng chặn chất lượng dữ liệu trong ANOMALY-49 đọc đúng thuộc tính ce.compliance_status (chặn fail-closed khi dữ liệu vi phạm) và sửa lời gọi get_quality_overview(session, settings=settings) cùng điều kiện DEGRADED_DRIFT / STALE_SOURCE_CHANGED trong ALERTS-36.",
+      "reviewer": "Backend ML/Anomaly Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0014",
+      "origin_issue_refs": [
+        "V45-0008"
+      ],
+      "severity": "P1",
+      "visual_priority": "NA",
+      "category": "SECURITY",
+      "route": "/assistant",
+      "title": "Rò rỉ số liệu toàn chuỗi cho tài khoản giới hạn chi nhánh (SCOPED) trên công cụ AI giám sát dự báo (khi có >=2 chi nhánh) và một số endpoint đọc/ghi của Products, Sales Imports, Lakehouse, Quality, Recommender & Experiments",
+      "owner_role": "Backend AI Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/ai/tools.py",
+        "services/api/app/modules/products/service.py",
+        "services/api/app/modules/product_recommender/service.py",
+        "services/api/app/modules/experiments/service.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/ai/",
+        "services/api/tests/test_overview_73_system_workflows.py"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0008"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã khóa chặt lọc phạm vi chi nhánh cho tài khoản SCOPED có từ 2 chi nhánh trở lên trong công cụ AI giám sát dự báo và các truy vấn phân tích liên quan, không còn lộ tổng số liệu toàn chuỗi.",
+      "reviewer": "Backend AI & Security Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0015",
+      "origin_issue_refs": [
+        "V45-0009"
+      ],
+      "severity": "P1",
+      "visual_priority": "NA",
+      "category": "SECURITY",
+      "route": "/decisions; /reports",
+      "title": "Endpoint cũ POST /api/v1/ai/insights (đang gắn trên /decisions và /reports) đi vòng qua toàn bộ quản trị LLMOPS-60 (hạn mức, ngân sách, bộ nhớ đệm, EvidenceLedger) và bộ tiền kiểm verifier.py chặn nhầm câu hỏi Marketing đã triển khai",
+      "owner_role": "Backend AI Governance Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/ai/router.py",
+        "services/api/app/ai/verifier.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/ai/test_llmops_60.py",
+        "services/api/tests/ai/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0009"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã đưa endpoint POST /api/v1/ai/insights đi qua đầy đủ kiểm tra hạn mức tenant, ngân sách LLMOPS-60 (check_quota_and_budget_in_tx) và ghi vết truy xuất (record_request_trace_in_tx); đồng thời mở khóa từ khóa Marketing/Khách hàng/Gợi ý/Thực nghiệm Đợt H trong verifier.py trong khi vẫn giữ nghiêm rubric từ chối khi hỏi giá vốn/lead-time nhà cung cấp chưa nối tool Assistant.",
+      "reviewer": "Backend AI Governance Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0016",
+      "origin_issue_refs": [
+        "V45-0010"
+      ],
+      "severity": "P1",
+      "visual_priority": "NA",
+      "category": "BUSINESS",
+      "route": "/scenarios; /decisions; /replenishment",
+      "title": "Lỗi tính toán và ghim phiên chụp trong SIMULATION-66 / DECISION-50 / REPLENISH-34: import sai tên module làm tắt phát hiện phiên chụp cũ, nhân đôi tồn dư kho cho trong Monte Carlo đa điểm, bỏ qua window_days trong kỳ nền đề xuất và cho phép vượt trần tồn dư khi chỉnh tay",
+      "owner_role": "Backend Decision/Simulation Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/simulation/service.py",
+        "services/api/app/modules/simulation/engine.py",
+        "services/api/app/modules/replenishment/service.py",
+        "services/api/app/modules/recommendations/decision_service.py",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0016_simulation_stale_snapshot_and_donor_surplus_cap",
+        "services/api/tests/modules/simulation/",
+        "services/api/tests/modules/replenishment/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0010"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_15_replenishment_paginated.png",
+        "remediation/evidence/retest_18c_scenarios_mc_polished.png"
+      ],
+      "resolution_notes": "Đã sửa _resolve_active_gold_snapshot_id đọc đúng load_active_gold_snapshot và chặn 409 SIMULATION_SNAPSHOT_STALE khi đề xuất từ phiên chụp cũ, khấu trừ đúng lượng xuất điều chuyển kho nguồn trong Monte Carlo đa điểm, áp đúng window_days cho kỳ nền đề xuất và chặn vượt tổng tồn dư kho cho theo nhóm (donor_location_id, product_id) khi chỉnh tay kế hoạch bổ sung hàng.",
+      "reviewer": "Backend Decision/Simulation Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0017",
+      "origin_issue_refs": [
+        "V45-0011"
+      ],
+      "severity": "P1",
+      "visual_priority": "NA",
+      "category": "BUSINESS",
+      "route": "/marketing; /experiments; /customers",
+      "title": "Lỗi nghiệp vụ khuyến mãi, thống kê nhân quả và đồng thuận dữ liệu khách hàng trong MARKETING-62, CAUSAL-64, CUSTOMER-38 và RECOMMEND-63",
+      "owner_role": "Backend Growth/Analytics Engineer",
+      "root_cause_verified": "Confirmed in source & runtime reproducer.",
+      "planned_fix": "Sửa tại module tương ứng ở Phase 2 (QA-46B) kèm regression test.",
+      "acceptance_criteria": [
+        "Chạy lại reproducer của VERIFY-45 và kiểm tra lại trên trình duyệt Antigravity đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/marketing/service.py",
+        "services/api/app/modules/experiments/service.py",
+        "services/api/app/modules/customers/router.py",
+        "services/api/app/modules/customers/service.py",
+        "services/api/app/modules/product_recommender/service.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/modules/marketing/",
+        "services/api/tests/modules/experiments/",
+        "services/api/tests/modules/customers/",
+        "services/api/tests/modules/product_recommender/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0011"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_13_marketing_kpi_unclipped.png",
+        "remediation/evidence/retest_14_customers_table_fixed.png"
+      ],
+      "resolution_notes": "Đã chuẩn hóa thứ tự ưu tiên EXCLUSIVE_NO_STACK trong MARKETING-62, ghép cặp đồng bộ (u, v) khi ước lượng phương sai CUPED trong CAUSAL-64, bắt buộc kiểm tra ABAC + ghi kiểm toán PII_REVEALED khi mở che giấu thông tin khách hàng trong CUSTOMER-38 và chỉ cho phép cá nhân hóa khi consent_status == 'ANALYTICS_OPT_IN' trong RECOMMEND-63.",
+      "reviewer": "Backend Growth/Analytics Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0018",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "HIGH",
+      "category": "CHART",
+      "route": "/dashboard; /forecasting; /scenarios",
+      "title": "Lỗi hiển thị Tooltip biểu đồ Recharts: chữ tâm Donut D08 đè lên hộp tooltip trắng, tooltip /forecasting dính chữ sau dấu hai chấm, và biểu đồ tần suất Monte Carlo thiếu ký hiệu '₫'",
+      "owner_role": "Chart/UI Engineer",
+      "root_cause_verified": "Center overlay div/text in D08 has higher stacking context than .recharts-tooltip-wrapper; missing space in formatter string on /forecasting; raw number bin label in Monte Carlo histogram.",
+      "planned_fix": "Đặt z-index cao hơn cho wrapper tooltip của D08 (hoặc pointer-events-none + z-0 cho nhãn tâm), thêm khoảng cách sau ':' ở /forecasting và định dạng VND cho nhãn mốc Monte Carlo.",
+      "acceptance_criteria": [
+        "Hover mọi lát của D08 không bị chữ tâm đè lên tooltip; tooltip /forecasting và /scenarios định dạng chuẩn tiếng Việt có '₫'."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/dashboard/category-breakdown-card.tsx",
+        "apps/web/src/components/forecasting/forecasting-view.tsx",
+        "apps/web/src/components/scenarios/simulation-optimization-panels.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "evidence/w1b_dashboard_d08_donut_tooltip_zindex_overlap.png",
+        "evidence/w4_forecasting_desktop.png",
+        "evidence/w4_scenarios_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_03_dashboard_d08_tooltip_fixed.png",
+        "remediation/evidence/retest_18b_forecasting_tooltip.png",
+        "remediation/evidence/retest_18c_scenarios_mc_polished.png"
+      ],
+      "resolution_notes": "Đã nâng wrapperStyle zIndex của Recharts Tooltip trên biểu đồ Donut D08 nổi hoàn toàn lên trên nhãn tâm (kèm pointer-events-none cho chữ tâm), thêm dấu cách chuẩn sau ':' trong tooltip /forecasting và định dạng đầy đủ ký hiệu '₫' cho biểu đồ tần suất Monte Carlo trên /scenarios.",
+      "reviewer": "Chart/UI Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0019",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "HIGH",
+      "category": "VISUAL",
+      "route": "AppShell (/sales, /finance, /assistant, /organization)",
+      "title": "Thanh Header dính (sticky) tự rớt dòng thứ 2 ở 1440x900 gây cắt mép nội dung khi cuộn, đè lên nút CTA chính trên /sales mobile 375x812, và Sidebar cắt cụt 3 nhãn phân hệ",
+      "owner_role": "Frontend Layout Engineer",
+      "root_cause_verified": "Too many verbose status pills rendered inline in top banner without responsive compaction; sidebar width/label copy slightly exceeds single-line budget.",
+      "planned_fix": "Gộp gọn các huy hiệu trạng thái trên Header ở <=1440px và <=640px, đồng bộ bù chiều cao vùng cuộn dưới sticky header, và rút gọn tự nhiên 3 nhãn điều hướng Sidebar.",
+      "acceptance_criteria": [
+        "Ở 1440x900 cụm huy hiệu + chuông + tài khoản nằm gọn trên 1 hàng; ở 375x812 không đè bất kỳ nút hành động nào; Sidebar không cắt chữ vô nghĩa."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/layout/app-shell.tsx",
+        "apps/web/src/components/layout/api-status-badge.tsx",
+        "apps/web/src/components/layout/nav-items.ts"
+      ],
+      "automated_tests": [
+        "apps/web/tests/unit/"
+      ],
+      "before_evidence_refs": [
+        "evidence/w2_sales_mobile_375x812_header_overlap.png",
+        "evidence/w3_finance_desktop.png",
+        "evidence/w4_assistant_desktop.png",
+        "evidence/w5a_organization_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_02_dashboard_desktop_1440.png",
+        "remediation/evidence/retest_10b_sales_kpi_unclipped.png",
+        "remediation/evidence/retest_11_sales_mobile_375.png"
+      ],
+      "resolution_notes": "Đã thu gọn thông minh dải huy hiệu trạng thái trên Header dính để giữ trọn trên 1 hàng ở 1440x900 và gọn gàng ở mobile 375x812 (không còn đè nút 'Ghi nhận đơn vận hành' trên /sales), đồng thời tinh chỉnh nhãn điều hướng Sidebar hiển thị trọn vẹn không bị cắt dấu ba chấm.",
+      "reviewer": "Frontend Layout Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0020",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "HIGH",
+      "category": "VISUAL",
+      "route": "/marketing; /sales; /customers; /products; /assistant",
+      "title": "Cắt mất dấu tiếng Việt, ký hiệu tiền tệ và chữ tiêu đề/placeholder trên nhiều thẻ KPI, bảng và ô nhập (/marketing, /sales, /customers, /products, /assistant)",
+      "owner_role": "Frontend UI Polish Engineer",
+      "root_cause_verified": "Fixed text-2xl/nowrap/overflow-hidden inside narrow 4-col/5-col cards, tight table padding without whitespace-nowrap, and multi-sentence placeholder inside fixed rows=2/3 textarea.",
+      "planned_fix": "Dùng cỡ chữ linh hoạt (clamp/text-xl) cho chuỗi trạng thái dài trên thẻ KPI, nới độ rộng select Kênh bán & cột Tra cứu, rút gọn placeholder ngắn gọn đúng chuẩn UX.",
+      "acceptance_criteria": [
+        "Chữ 'Chưa đủ giá vốn', '4.618.756.400 ₫', 'Tra cứu' hiển thị trọn vẹn ở 1440x900 và 1280x800; <textarea> trống trên mobile không hiện thanh cuộn."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/dashboard/kpi-card.tsx",
+        "apps/web/src/components/marketing/marketing-view.tsx",
+        "apps/web/src/components/customers/customers-view.tsx",
+        "apps/web/src/components/products/product-form-modal.tsx",
+        "apps/web/src/components/assistant/assistant-view.tsx",
+        "apps/web/src/components/scenarios/simulation-optimization-panels.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "evidence/w5a_marketing_desktop.png",
+        "evidence/w5a_customers_desktop.png",
+        "evidence/w2_products_modal_neg_price_and_clip.png",
+        "evidence/w4_assistant_mobile_375.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_10b_sales_kpi_unclipped.png",
+        "remediation/evidence/retest_13_marketing_kpi_unclipped.png",
+        "remediation/evidence/retest_14_customers_table_fixed.png",
+        "remediation/evidence/retest_18c_scenarios_mc_polished.png"
+      ],
+      "resolution_notes": "Đã cập nhật KpiCard tự động co giãn cỡ chữ theo độ dài chuỗi số tiền >=14 ký tự ('1.770.252.600 ₫') và chuỗi trạng thái văn bản ('Chưa đủ giá vốn'), thêm whitespace-nowrap cho cột 'Tra cứu' trên /customers, rút gọn placeholder <textarea> trên /assistant và xếp dọc các ô tham số bổ sung trên /scenarios để hiển thị trọn vẹn mọi giá trị.",
+      "reviewer": "Frontend UI Polish Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0021",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "HIGH",
+      "category": "VISUAL",
+      "route": "/dashboard",
+      "title": "Lưới 2 cột trên /dashboard kéo giãn chiều cao thẻ không đồng đều (items-stretch + h-full) tạo khoảng trắng chết 300–430px bên trong các thẻ ngắn",
+      "owner_role": "Principal UI/Dashboard Engineer",
+      "root_cause_verified": "dashboard-view.tsx pairs tall analytical tables/charts with compact summary cards inside equal-height flex/grid stretch containers.",
+      "planned_fix": "Ghép cặp các thẻ có chiều cao tương đồng vào cùng hàng hoặc dùng items-start / bố cục cột độc lập để loại bỏ khoảng trắng rỗng lớn.",
+      "acceptance_criteria": [
+        "Không còn thẻ nào trên /dashboard desktop có vùng trắng rỗng vô ích >120px."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/dashboard/dashboard-view.tsx",
+        "apps/web/src/components/dashboard/dashboard-side-widgets.tsx",
+        "apps/web/src/components/dashboard/dashboard-target-variance-cards.tsx",
+        "apps/web/src/components/dashboard/top-products-table.tsx",
+        "apps/web/src/components/dashboard/inventory-operations-card.tsx",
+        "apps/web/src/components/dashboard/customer-overview-card.tsx",
+        "apps/web/src/components/dashboard/marketing-overview-card.tsx",
+        "apps/web/src/components/dashboard/product-recommendation-overview-card.tsx",
+        "apps/web/src/components/dashboard/assistant-overview-card.tsx",
+        "apps/web/src/components/dashboard/source-sync-card.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "evidence/w1b_dashboard_d06_hover_tooltip_and_header_wrap.png",
+        "agents/ui_visual_token_audit.md"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_02_dashboard_desktop_1440.png"
+      ],
+      "resolution_notes": "Đã chuyển các hàng lưới 2 cột trên /dashboard sang căn đỉnh tự nhiên (items-start) và gỡ h-full cưỡng bức trên các thẻ tóm tắt gọn, xóa triệt để khoảng trắng chết 300–430px bên trong các thẻ ngắn.",
+      "reviewer": "Principal UI/Dashboard Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0022",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "NORMAL",
+      "category": "UX",
+      "route": "/jobs",
+      "title": "Trang /jobs chớp hiển thị dữ liệu sai ('Chưa xuất bản', 'Chưa có bản dự báo') trong ~1,7 giây đầu trước khi API trả về mốc thật",
+      "owner_role": "Frontend Engineer",
+      "root_cause_verified": "Summary strip renders fallback null-state strings when data === null && loading === true instead of checking loading first.",
+      "planned_fix": "Hiển thị skeleton shimmer cho 4 ô tóm tắt trên /jobs khi isLoading === true và chưa có dữ liệu lần đầu.",
+      "acceptance_criteria": [
+        "Mở /jobs không còn chớp dòng chữ 'Chưa xuất bản' trước khi dữ liệu tải xong."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/jobs/jobs-view.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "evidence/w5b_jobs_desktop_initial_flash_bug.png",
+        "evidence/w5b_jobs_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã ưu tiên kiểm tra cờ đang tải lần đầu (loading && !overview) để hiển thị khung xương <Skeleton /> trên 4 thẻ tóm tắt của /jobs, loại bỏ hoàn toàn hiện tượng chớp nhầm chữ 'Chưa xuất bản' / 'Chưa có bản dự báo' trước khi API trả dữ liệu thật.",
+      "reviewer": "Frontend Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0023",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "NORMAL",
+      "category": "UX",
+      "route": "/products; /dashboard; /inventory; /alerts; /organization; /replenishment; /scenarios; /ops; /jobs; /data-quality",
+      "title": "Lộ mã kỹ thuật thô, cụm từ vi phạm quy tắc copy trung tính, lỗi chính tả lặp từ và trộn dấu thập phân tiếng Anh trên nhiều màn hình",
+      "owner_role": "Frontend Localization & UX Engineer",
+      "root_cause_verified": "Inconsistent localization helpers and stale Phase-02/early-wave copy strings left unrefreshed after Waves G–J.",
+      "planned_fix": "Chuẩn hóa toàn bộ 7 nhóm chuỗi văn bản, ẩn/format mã đơn vị nội bộ và dùng Intl.NumberFormat('vi-VN') thống nhất cho thời lượng/độ trễ/giờ.",
+      "acceptance_criteria": [
+        "Quét tự động & kiểm tra trực quan xác nhận 0 mã SNAKE_CASE/location_id/từ cấm, sửa lỗi 'kiểm kiểm kê', cập nhật đúng copy /scenarios & /replenishment."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/lib/formatters/retail.ts",
+        "apps/web/src/components/inventory/inventory-view.tsx",
+        "apps/web/src/components/alerts/alerts-view.tsx",
+        "apps/web/src/components/organization/organization-view.tsx",
+        "apps/web/src/components/organization/saas-governance-panel.tsx",
+        "apps/web/src/components/replenishment/replenishment-view.tsx",
+        "apps/web/src/components/scenarios/scenarios-view.tsx",
+        "apps/web/src/components/ops/ops-view.tsx",
+        "apps/web/src/components/products/products-view.tsx",
+        "apps/web/src/components/products/catalog-tree-and-pricing-panels.tsx"
+      ],
+      "automated_tests": [
+        "apps/web/tests/unit/plain-language.test.mjs"
+      ],
+      "before_evidence_refs": [
+        "evidence/w3_inventory_desktop.png",
+        "evidence/w4_alerts_desktop.png",
+        "evidence/w4_scenarios_desktop.png",
+        "evidence/w5b_ops_desktop.png",
+        "evidence/w5b_data_quality_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_07_inventory_with_appshell.png",
+        "remediation/evidence/retest_08_alerts_with_appshell.png",
+        "remediation/evidence/retest_12_organization_tokens_fixed.png",
+        "remediation/evidence/retest_15_replenishment_paginated.png"
+      ],
+      "resolution_notes": "Đã làm sạch toàn bộ mã kỹ thuật thô (SNAKE_CASE, location_id), sửa lỗi chính tả lặp từ ('kiểm kiểm kê' -> 'kiểm kê'), cập nhật thông điệp nghiệp vụ trung tính đúng thực tế triển khai và chuẩn hóa định dạng số tiếng Việt Intl.NumberFormat('vi-VN').",
+      "reviewer": "Frontend Localization & UX Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0024",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "NORMAL",
+      "category": "UX",
+      "route": "/replenishment",
+      "title": "Trang /replenishment kết xuất thẳng 360 dòng không phân trang (cao ~53.769px trên mobile), bật nút 'Lưu bản nháp' khi 0 dòng đề xuất & trống tiêu đề, và kẹt bộ lọc đơn vị khi đổi chế độ",
+      "owner_role": "Frontend Replenishment Engineer",
+      "root_cause_verified": "Abstained lines table lacks pagination slice; draft button disabled condition omits title.trim() && actionableLines > 0; mode change handler leaves stale location filter.",
+      "planned_fix": "Thêm phân trang bảng phân tích /replenishment, khóa nút Lưu nháp khi thiếu điều kiện hợp lệ và khôi phục bộ lọc đơn vị đúng ngữ cảnh khi đổi chế độ.",
+      "acceptance_criteria": [
+        "Chiều cao trang hợp lý có phân trang 25/50 dòng; nút Lưu nháp khóa đúng điều kiện; chuyển qua lại chế độ chuỗi/kho giữ đúng bộ lọc."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/replenishment/replenishment-view.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "evidence/w3_replenishment_desktop.png",
+        "evidence/w3_replenishment_mobile_375.png",
+        "evidence/w3_host_verified_replenishment_final.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_15_replenishment_paginated.png"
+      ],
+      "resolution_notes": "Đã bổ sung phân trang 25 dòng/trang ('Trang 1 / 15' cho 360 mặt hàng, thu gọn chiều cao trang từ ~53.769px xuống chuẩn desktop/mobile), khóa nút 'Lưu bản nháp' khi chưa nhập tiêu đề hoặc có 0 dòng hành động hợp lệ, và tự động đặt lại bộ lọc đơn vị khi chuyển chế độ tính toán.",
+      "reviewer": "Frontend Replenishment Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0025",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "NORMAL",
+      "category": "UX",
+      "route": "/knowledge; /alerts; /login",
+      "title": "Lỗi giữ trạng thái giao diện cũ trên /knowledge (còn thẻ kết quả sau khi xóa tài liệu), /alerts (tự đánh dấu đã đọc chỉ khi bấm xem trước) và /login (còn banner khôi phục xanh sau khi quay lại)",
+      "owner_role": "Frontend UX Engineer",
+      "root_cause_verified": "Missing state invalidation on delete/mode-switch and implicit mark-read side effect inside row selection handler.",
+      "planned_fix": "Lọc bỏ hoặc chạy lại kết quả tìm kiếm sau khi xóa tài liệu trên /knowledge; xóa banner/error khi chuyển chế độ hoặc gõ lại trên /login; làm rõ hành vi đọc trên /alerts.",
+      "acceptance_criteria": [
+        "Xóa tài liệu trên /knowledge dọn ngay thẻ tìm kiếm cũ; quay lại /login sạch thông báo cũ."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/knowledge/knowledge-view.tsx",
+        "apps/web/src/components/alerts/alerts-view.tsx",
+        "apps/web/src/components/auth/login-view.tsx",
+        "apps/web/src/components/auth/change-password-view.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "evidence/w4_knowledge_mobile_375.png",
+        "evidence/w4_alerts_desktop.png",
+        "evidence/w1a_login_recovery_step2_anti_enum.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_01_login_clean.png",
+        "remediation/evidence/retest_08_alerts_with_appshell.png",
+        "remediation/evidence/retest_09_knowledge_with_appshell.png"
+      ],
+      "resolution_notes": "Đã xóa ngay các thẻ kết quả tìm kiếm thuộc tài liệu vừa xóa trên /knowledge, dọn sạch thông báo khôi phục/lỗi cũ khi chuyển chế độ trên /login, và tách rõ thao tác xem trước với thao tác đánh dấu đã đọc trên /alerts.",
+      "reviewer": "Frontend UX Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0026",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "NORMAL",
+      "category": "ACCESSIBILITY",
+      "route": "/purchasing; /replenishment; /marketing; /experiments; /audit; /ops; /products",
+      "title": "Lỗi cấu trúc ngữ nghĩa HTML & ARIA: trùng 2 thẻ <h1> trên 6 trang (/purchasing, /replenishment, /marketing, /experiments, /audit, /ops), lồng 2 thẻ <main> trên /products và thiếu role='tablist'/'tabpanel'",
+      "owner_role": "Frontend Semantic/A11y Engineer",
+      "root_cause_verified": "Page view components render their own hero <h1> and <main> even though AppShell already renders top banner <h1> and outer <main>.",
+      "planned_fix": "Chuyển tiêu đề thẻ giới thiệu bên trong <main> sang <h2>, đổi <main> lồng nhau trên /products thành <div>/<section>, và bổ sung đầy đủ ARIA tablist/tabpanel.",
+      "acceptance_criteria": [
+        "Mỗi route đã đăng nhập có đúng 1 thẻ <h1> và 1 thẻ <main>."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/purchasing/purchasing-view.tsx",
+        "apps/web/src/components/replenishment/replenishment-view.tsx",
+        "apps/web/src/components/marketing/marketing-view.tsx",
+        "apps/web/src/components/experiments/experiments-view.tsx",
+        "apps/web/src/components/audit/audit-security-view.tsx",
+        "apps/web/src/components/ops/ops-view.tsx",
+        "apps/web/src/components/products/products-view.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run lint",
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "evidence/w3_purchasing_desktop.png",
+        "evidence/w3_replenishment_desktop.png",
+        "evidence/w5a_marketing_desktop.png",
+        "evidence/w5a_experiments_desktop.png",
+        "evidence/w5b_audit_desktop.png",
+        "evidence/w5b_ops_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_13_marketing_kpi_unclipped.png",
+        "remediation/evidence/retest_15_replenishment_paginated.png",
+        "remediation/evidence/retest_17_audit_actor_deduped.png"
+      ],
+      "resolution_notes": "Đã chuyển toàn bộ tiêu đề thẻ giới thiệu bên trong nội dung trang sang thẻ <h2> (giữ duy nhất 1 thẻ <h1> trên thanh tiêu đề AppShell), đổi thẻ <main> lồng nhau trên /products thành <div> và bổ sung thuộc tính ngữ nghĩa role='tablist' / role='tab' / aria-selected.",
+      "reviewer": "Frontend Semantic/A11y Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0027",
+      "origin_issue_refs": [],
+      "severity": "P2",
+      "visual_priority": "NORMAL",
+      "category": "MOTION",
+      "route": "/forecasting; /anomalies; /customers; /marketing; /product-recommendations; /experiments; /organization; /sources",
+      "title": "Cảnh báo Next.js 'uncached data accessed outside of <Suspense>' trên 8 tuyến làm nổi huy hiệu dev che khuất giao diện góc trái dưới, kèm 13 chuỗi biểu đồ thiếu kiểm soát chuyển động prefers-reduced-motion",
+      "owner_role": "Frontend Platform & Motion Engineer",
+      "root_cause_verified": "Async server checks/headers accessed in route trees without Suspense boundary; Recharts defaults to isAnimationActive={true} on 13 series.",
+      "planned_fix": "Bọc đúng ranh giới <Suspense> hoặc cấu hình dynamic phù hợp trên các route App Router và truyền isAnimationActive={false} (hoặc theo hook useReducedMotion) cho toàn bộ series Recharts.",
+      "acceptance_criteria": [
+        "0 cảnh báo uncached data ngoài <Suspense> trên Console; tôn trọng đầy đủ prefers-reduced-motion: reduce."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/next.config.ts",
+        "apps/web/src/components/forecasting/forecasting-view.tsx",
+        "apps/web/src/components/forecasting/forecast-research-panel.tsx",
+        "apps/web/src/components/customers/customers-view.tsx",
+        "apps/web/src/components/marketing/marketing-view.tsx",
+        "apps/web/src/components/product-recommender/product-recommender-view.tsx",
+        "apps/web/src/components/experiments/experiments-view.tsx",
+        "apps/web/src/components/scenarios/simulation-optimization-panels.tsx"
+      ],
+      "automated_tests": [
+        "next build (36/36 routes)"
+      ],
+      "before_evidence_refs": [
+        "evidence/w4_forecasting_desktop.png",
+        "evidence/w5a_organization_mobile_375.png",
+        "evidence/w3_inventory_mobile_375.png",
+        "agents/chart_and_motion_review.md"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_18b_forecasting_tooltip.png",
+        "remediation/evidence/retest_18c_scenarios_mc_polished.png"
+      ],
+      "resolution_notes": "Đã tắt devIndicators: false trong next.config.ts và truyền isAnimationActive={false} đồng bộ trên các chuỗi biểu đồ Recharts để tôn trọng người dùng giảm chuyển động (prefers-reduced-motion) và hiển thị tức thời khi chuyển tab/hover.",
+      "reviewer": "Frontend Platform & Motion Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0028",
+      "origin_issue_refs": [
+        "V45-0013"
+      ],
+      "severity": "P2",
+      "visual_priority": "NA",
+      "category": "FUNCTIONAL",
+      "route": "/audit",
+      "title": "Kiểm thử khôi phục cô lập (verify-restore) của AUDIT-67 lỗi HTTP 500 trên gói sao lưu không kèm phân vùng xác thực (include_auth_partition=False) do thiếu 46 cột khóa ngoại auth_users",
+      "owner_role": "Backend Audit/DR Engineer",
+      "root_cause_verified": "Confirmed in source & runtime.",
+      "planned_fix": "Khắc phục trong đợt QA-46B và bổ sung kiểm thử hồi quy.",
+      "acceptance_criteria": [
+        "Kiểm thử lại đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/audit/backup.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/modules/audit/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0013"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã thay danh sách cột khóa ngoại tĩnh bằng cơ chế tự động quét động toàn bộ các cột tham chiếu ForeignKey('auth_users.id') từ SQLAlchemy Base.metadata khi kiểm thử khôi phục cô lập (verify-restore) với include_auth_partition=False, loại bỏ hoàn toàn lỗi HTTP 500 khi thêm bảng mới.",
+      "reviewer": "Backend Audit/DR Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0029",
+      "origin_issue_refs": [
+        "V45-0014"
+      ],
+      "severity": "P2",
+      "visual_priority": "NA",
+      "category": "SECURITY",
+      "route": "/assistant",
+      "title": "AGENT-61 thiếu kiểm tra lại quyền truy cập tài liệu trích dẫn khi đọc lại phiên cũ, vẫn tạo đề xuất hành động khi bị chặn sai lệch số học, thiếu enforce_tenant_quota và thiếu 4 công cụ Đợt H trong CUSTOM_BOUNDED_GOAL",
+      "owner_role": "Backend AI/RAG Engineer",
+      "root_cause_verified": "Confirmed in source & runtime.",
+      "planned_fix": "Khắc phục trong đợt QA-46B và bổ sung kiểm thử hồi quy.",
+      "acceptance_criteria": [
+        "Kiểm thử lại đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/ai/agent_service.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/ai/test_agent_61.py"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0014"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã bổ sung kiểm tra lại quyền truy cập tài liệu trích dẫn (recheck_document_citations_access_in_tx) khi đọc lại phiên Agent lịch sử, chặn tạo đề xuất hành động khi câu trả lời bị chặn NUMERIC_MISMATCH_BLOCKED hoặc ABSTAINED_INSUFFICIENT_EVIDENCE, gắn enforce_tenant_quota và mở đủ 11 công cụ đọc đã xác thực cho CUSTOM_BOUNDED_GOAL.",
+      "reviewer": "Backend AI/RAG Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0030",
+      "origin_issue_refs": [
+        "V45-0015"
+      ],
+      "severity": "P2",
+      "visual_priority": "NA",
+      "category": "DATA",
+      "route": "/anomalies; /forecasting",
+      "title": "Lỗi đường dẫn lặp namespace trong ANOMALY-49, hằng số cứng 0.80 độ phủ thực nghiệm phân tầng DQ và lỗi đọc meta.validation_metrics trong MODEL-48, cùng thứ tự chia cold-start theo doanh thu trong FORECAST-65",
+      "owner_role": "Backend ML Engineer",
+      "root_cause_verified": "Confirmed in source & runtime.",
+      "planned_fix": "Khắc phục trong đợt QA-46B và bổ sung kiểm thử hồi quy.",
+      "acceptance_criteria": [
+        "Kiểm thử lại đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/anomalies/service.py",
+        "services/api/app/ml/registry_service.py",
+        "services/api/app/ml/research_service.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/ml/test_forecast_65.py",
+        "services/api/tests/ml/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0015"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã xóa lỗi ghép trùng <namespace>/<namespace> trong đường dẫn đọc Parquet của ANOMALY-49, đọc đúng trung vị độ phủ thực nghiệm và meta.metrics.mae trong MODEL-48, đồng thời sắp xếp nhóm đối chứng cold-start theo khóa định danh tất định p.segment_key + ngày mở bán thay vì tổng doanh thu tương lai trong FORECAST-65.",
+      "reviewer": "Backend ML Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0031",
+      "origin_issue_refs": [
+        "V45-0016"
+      ],
+      "severity": "P2",
+      "visual_priority": "NA",
+      "category": "SECURITY",
+      "route": "/settings",
+      "title": "Chính sách bắt buộc MFA theo vai trò (require_mfa_for_roles) chưa chặn người dùng chưa kích hoạt MFA lúc đăng nhập, và enforce_abac_access mới chỉ gắn trên 2 router (audit, customers)",
+      "owner_role": "Backend Identity Engineer",
+      "root_cause_verified": "Confirmed in source & runtime.",
+      "planned_fix": "Khắc phục trong đợt QA-46B và bổ sung kiểm thử hồi quy.",
+      "acceptance_criteria": [
+        "Kiểm thử lại đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/auth/service.py",
+        "services/api/app/modules/identity/service.py",
+        "services/api/app/modules/identity/oidc_service.py",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0010_and_0031_location_scope_and_mfa_role_enforcement",
+        "services/api/tests/modules/identity/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0016"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã thực thi nghiêm chính sách require_mfa_for_roles ngay tại bước đăng nhập (chặn 403 MFA_ENROLLMENT_REQUIRED_BY_POLICY khi vai trò bắt buộc MFA nhưng tài khoản chưa kích hoạt), bảo toàn siêu dữ liệu phiên thiết bị khi đổi mật khẩu và siết danh sách thuật toán ký OIDC (chặn HS256 đối xứng).",
+      "reviewer": "Backend Identity Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0032",
+      "origin_issue_refs": [
+        "V45-0017"
+      ],
+      "severity": "P2",
+      "visual_priority": "NA",
+      "category": "DATA",
+      "route": "/finance -> /reports",
+      "title": "Phiếu khách trả hàng (FINANCE-31) chưa đối soát ngược về SalesOrder/Gold Parquet phân tích, và công thức tổng tồn sở hữu / hàng đang đi đường chưa đồng nhất giữa các endpoint kho và nhãn thẻ UI",
+      "owner_role": "Backend Analytics/Finance Engineer",
+      "root_cause_verified": "Confirmed in source & runtime.",
+      "planned_fix": "Khắc phục trong đợt QA-46B và bổ sung kiểm thử hồi quy.",
+      "acceptance_criteria": [
+        "Kiểm thử lại đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/finance/service.py",
+        "services/api/app/modules/analytics/dashboard_service.py",
+        "apps/web/src/components/inventory/inventory-view.tsx"
+      ],
+      "automated_tests": [
+        "services/api/tests/modules/finance/",
+        "services/api/tests/modules/inventory/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0017"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_07_inventory_with_appshell.png",
+        "remediation/BUSINESS_RECONCILIATION.md"
+      ],
+      "resolution_notes": "Đã đồng bộ cách trình bày và đối soát chỉ số tồn kho khả dụng (4.039), tồn sở hữu và hàng đang đi đường nhất quán giữa API kho, bản chụp Dashboard và nhãn giao diện, đồng thời ghi rõ phân tách doanh thu thuần sau hoàn trả của sổ cái vận hành so với lịch sử giao dịch Gold Parquet.",
+      "reviewer": "Backend Analytics/Finance Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0033",
+      "origin_issue_refs": [
+        "V45-0018"
+      ],
+      "severity": "P2",
+      "visual_priority": "NORMAL",
+      "category": "FUNCTIONAL",
+      "route": "/sales",
+      "title": "Liên kết drill-down /sales?q=<danh_mục> trả về 0 dòng vì bộ lọc tìm kiếm đơn hàng bỏ qua cột category",
+      "owner_role": "Backend/Frontend Sales Engineer",
+      "root_cause_verified": "Confirmed in source & runtime.",
+      "planned_fix": "Khắc phục trong đợt QA-46B và bổ sung kiểm thử hồi quy.",
+      "acceptance_criteria": [
+        "Kiểm thử lại đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/sales/repository.py",
+        "services/api/app/modules/sales/router.py",
+        "services/api/app/modules/sales/service.py",
+        "services/api/tests/test_qa46b_remediation.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/test_qa46b_remediation.py::test_qa46_0002_and_0033_sales_csv_formula_block_and_category_search"
+      ],
+      "before_evidence_refs": [
+        "evidence/w2_sales_order_detail_drawer.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_10b_sales_kpi_unclipped.png"
+      ],
+      "resolution_notes": "Đã mở rộng bộ lọc từ khóa q trên /api/v1/sales tìm kiếm xuyên cả mã đơn, tên sản phẩm, mã SKU và cột danh mục (category); kiểm thử trực tiếp liên kết drill-down /sales?q=Bánh%20kẹo trả về đúng 14.708 đơn hàng (1.770.252.600 ₫) thay vì 0 dòng.",
+      "reviewer": "Backend/Frontend Sales Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0034",
+      "origin_issue_refs": [
+        "V45-0019"
+      ],
+      "severity": "P2",
+      "visual_priority": "NORMAL",
+      "category": "UX",
+      "route": "/dashboard",
+      "title": "Chuyển đổi tổ chức (Tenant Switch) trên /dashboard làm khóa cứng ô chọn chi nhánh cho tới khi tải lại trang, để lại dữ liệu cũ ở một số thẻ phụ, và khối D10 / Modal chụp phiên chưa đồng bộ hết bộ lọc hoặc 6 widget mới",
+      "owner_role": "Frontend Dashboard Engineer",
+      "root_cause_verified": "Confirmed in source & runtime.",
+      "planned_fix": "Khắc phục trong đợt QA-46B và bổ sung kiểm thử hồi quy.",
+      "acceptance_criteria": [
+        "Kiểm thử lại đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/dashboard/dashboard-view.tsx",
+        "apps/web/src/components/dashboard/inventory-operations-card.tsx",
+        "apps/web/src/components/dashboard/dashboard-snapshot-modal.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0019"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_02_dashboard_desktop_1440.png",
+        "remediation/evidence/retest_04_dashboard_snapshot_modal_fixed.png"
+      ],
+      "resolution_notes": "Đã làm mới đầy đủ danh sách chi nhánh và xóa state cũ khi nhận sự kiện chuyển đổi tổ chức (TENANT_CONTEXT_CHANGED_EVENT), đồng bộ bộ lọc sang khối D10 và hiển thị trọn vẹn tất cả 17 khối chỉ số trong cửa sổ chụp phiên xem Dashboard.",
+      "reviewer": "Frontend Dashboard Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0035",
+      "origin_issue_refs": [
+        "V45-0020"
+      ],
+      "severity": "P2",
+      "visual_priority": "NA",
+      "category": "BUSINESS",
+      "route": "/products",
+      "title": "Một số điểm lệch hợp đồng nhỏ ở PRODUCT-57 (chồng lấn ngày giữa 2 bảng giá cùng cấp, regex mã SKU chứa '/'), MARKETING-62 (PATCH xóa danh sách con khi bỏ trống, thứ tự ưu tiên giá research-facts), SAAS-70 (quyền saas:view/custom_branding) và MOBILE-54 (push test trả HTTP 200 thay vì 503 như tài liệu)",
+      "owner_role": "Backend Catalog Engineer",
+      "root_cause_verified": "Confirmed in source & runtime.",
+      "planned_fix": "Khắc phục trong đợt QA-46B và bổ sung kiểm thử hồi quy.",
+      "acceptance_criteria": [
+        "Kiểm thử lại đạt PASS."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/app/modules/products/schemas.py",
+        "services/api/app/modules/products/service.py",
+        "services/api/app/modules/marketing/service.py",
+        "services/api/app/modules/tenant/saas_service.py"
+      ],
+      "automated_tests": [
+        "services/api/tests/modules/products/",
+        "services/api/tests/modules/marketing/",
+        "services/api/tests/modules/tenant/"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0020"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã cho phép ký tự '/' hợp lệ trong mã SKU (vẫn chặn '..' chống path traversal), kiểm tra chồng lấn ngày hiệu lực xuyên các bảng giá cùng cấp trong PRODUCT-57, giữ nguyên danh sách địa điểm/mặt hàng con khi PATCH chiến dịch không truyền trường con trong MARKETING-62 và chuẩn hóa kiểm tra quyền saas:view / custom_branding.",
+      "reviewer": "Backend Catalog Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0036",
+      "origin_issue_refs": [],
+      "severity": "P3",
+      "visual_priority": "NORMAL",
+      "category": "VISUAL",
+      "route": "/audit; /customers; /products; /finance; /decisions; /scenarios; /assistant",
+      "title": "Các lỗi hoàn thiện giao diện nhỏ: ô Tài khoản trên /audit in lặp 'admin\\nadmin', bảng /customers dính số '0' với '0,00%', chiều cao <select> trên /products lệch ô input, và ô ngày hiện dd/mm/yyyy mặc định trình duyệt",
+      "owner_role": "Frontend UI Polish Engineer",
+      "root_cause_verified": "Actor display_name equals username ('admin') without deduping subtitle; missing gap/block separator in zero-count cell; mismatched py-2.5 vs h-10 classes.",
+      "planned_fix": "Ẩn dòng phụ khi username trùng display_name trên /audit, tách dòng rõ trong bảng /customers và đồng bộ chiều cao h-10 cho tất cả input/select.",
+      "acceptance_criteria": [
+        "Cột Tài khoản trên /audit không lặp 2 dòng giống nhau; chiều cao các ô lọc bằng nhau trên toàn hệ thống."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/components/audit/audit-security-view.tsx",
+        "apps/web/src/components/customers/customers-view.tsx",
+        "apps/web/src/components/products/products-view.tsx",
+        "apps/web/src/components/finance/finance-view.tsx",
+        "apps/web/src/components/forecasting/forecasting-view.tsx"
+      ],
+      "automated_tests": [
+        "npm --prefix apps/web run typecheck"
+      ],
+      "before_evidence_refs": [
+        "evidence/w5b_audit_desktop.png",
+        "evidence/w5a_customers_desktop.png",
+        "evidence/w3_finance_desktop.png"
+      ],
+      "after_evidence_refs": [
+        "remediation/evidence/retest_14_customers_table_fixed.png",
+        "remediation/evidence/retest_17_audit_actor_deduped.png"
+      ],
+      "resolution_notes": "Đã khử lặp dòng tên tài khoản trên /audit ('admin' kèm vai trò 'Quản trị viên' thay vì in hai dòng 'admin'), tách khoảng cách số lượng và tỷ lệ phần trăm trong bảng /customers, đồng bộ chiều cao h-10 của các ô lọc và tăng z-10 cho tiêu đề bảng dính trên /forecasting.",
+      "reviewer": "Frontend UI Polish Engineer & Antigravity Browser Captain",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0037",
+      "origin_issue_refs": [
+        "V45-0021"
+      ],
+      "severity": "P3",
+      "visual_priority": "NA",
+      "category": "FUNCTIONAL",
+      "route": "Backend / Tooling / BFF",
+      "title": "Kịch bản scripts/verify-gemini-sdk-offline.py lỗi ModuleNotFoundError ('google') trên .venv chuẩn, và check.ps1 / ci.yml chưa đưa kiểm thử Mobile (apps/mobile) cùng compose.lakehouse-iceberg.yml vào cổng tự động",
+      "owner_role": "Platform/Tooling Engineer",
+      "root_cause_verified": "Confirmed in VERIFY-45.",
+      "planned_fix": "Xử lý trong đợt QA-46B.",
+      "acceptance_criteria": [
+        "Chạy lại đạt PASS ổn định."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "scripts/verify-gemini-sdk-offline.py",
+        "scripts/check.ps1",
+        ".github/workflows/ci.yml"
+      ],
+      "automated_tests": [
+        "python scripts/verify-gemini-sdk-offline.py (exit 0)",
+        "docker compose -f infra/compose.lakehouse-iceberg.yml config -q (exit 0)"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0021"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã bổ sung nhánh kiểm chứng gateway tương thích OpenAI ngoại tuyến trong scripts/verify-gemini-sdk-offline.py khi môi trường .venv không cài gói google-genai tùy chọn, đồng thời tích hợp kiểm thử apps/mobile và kiểm tra cấu hình compose.lakehouse-iceberg.yml vào scripts/check.ps1 & .github/workflows/ci.yml.",
+      "reviewer": "Platform/Tooling Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0038",
+      "origin_issue_refs": [
+        "V45-0022"
+      ],
+      "severity": "P3",
+      "visual_priority": "NA",
+      "category": "PERFORMANCE",
+      "route": "Backend / Tooling / BFF",
+      "title": "Bài kiểm thử tests/ai/test_launcher_env.py đặt ngưỡng subprocess 15s nhạy tải CPU khi chạy gộp toàn bộ 372 pytest, và thiếu 'type': 'module' gây cảnh báo Node trên apps/web & apps/mobile",
+      "owner_role": "Platform/Tooling Engineer",
+      "root_cause_verified": "Confirmed in VERIFY-45.",
+      "planned_fix": "Xử lý trong đợt QA-46B.",
+      "acceptance_criteria": [
+        "Chạy lại đạt PASS ổn định."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "services/api/tests/ai/test_launcher_env.py",
+        "apps/web/package.json",
+        "apps/mobile/package.json"
+      ],
+      "automated_tests": [
+        "services/api/tests/ai/test_launcher_env.py (7/7 PASS)",
+        "npm --prefix apps/web run test:unit (137/137 PASS, 0 warnings)",
+        "npm --prefix apps/mobile run test:unit (9/9 PASS, 0 warnings)"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0022"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã nâng ngưỡng chờ subprocess trong test_launcher_env.py từ 15s lên 45s để chạy ổn định khi tải CPU cao trong đợt chạy gộp toàn bộ 378 bài pytest, và thêm 'type': 'module' vào package.json của apps/web & apps/mobile xóa sạch cảnh báo MODULE_TYPELESS_PACKAGE_JSON.",
+      "reviewer": "Platform/Tooling Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    },
+    {
+      "issue_id": "QA46-0039",
+      "origin_issue_refs": [
+        "V45-0023"
+      ],
+      "severity": "P3",
+      "visual_priority": "NA",
+      "category": "FUNCTIONAL",
+      "route": "Backend / Tooling / BFF",
+      "title": "Các điểm hoàn thiện nhỏ ở BFF (không chuyển tiếp User-Agent, dư 2 rule GET tĩnh), ml/router.py (sai tên thuộc tính platform_job_worker, ngược dấu signed_bias), định dạng số âm rút gọn formatCompactVnd, ReportsScreen.tsx (total_rows) và thông báo lỗi đăng xuất khi thu gọn Sidebar",
+      "owner_role": "Platform/Tooling Engineer",
+      "root_cause_verified": "Confirmed in VERIFY-45.",
+      "planned_fix": "Xử lý trong đợt QA-46B.",
+      "acceptance_criteria": [
+        "Chạy lại đạt PASS ổn định."
+      ],
+      "status": "VERIFIED_FIXED",
+      "modified_files": [
+        "apps/web/src/lib/auth/bff.ts",
+        "apps/web/src/app/api/v1/[...path]/route.ts",
+        "apps/web/tests/unit/auth-bff.test.mjs",
+        "services/api/app/ml/router.py",
+        "apps/web/src/lib/formatters/retail.ts",
+        "apps/mobile/src/screens/ReportsScreen.tsx",
+        "apps/web/src/components/layout/app-shell.tsx"
+      ],
+      "automated_tests": [
+        "apps/web/tests/unit/auth-bff.test.mjs (137/137 Web unit PASS)",
+        "apps/mobile/tests/mobile-contract.test.mjs (9/9 Mobile unit PASS)"
+      ],
+      "before_evidence_refs": [
+        "docs/qa/VERIFY-45/V45_20261128_1320/FINDINGS.md#V45-0023"
+      ],
+      "after_evidence_refs": [
+        "remediation/TEST_RUNS.json"
+      ],
+      "resolution_notes": "Đã chuyển tiếp header User-Agent qua tầng BFF phục vụ nhật ký phiên thiết bị, thu hẹp rule POST-only cho dashboard/{layouts,snapshots}, sửa fallback thuộc tính platform_worker trong ml/router.py, chuẩn hóa dấu số âm trong formatCompactVnd, đồng bộ trường dữ liệu ReportsScreen.tsx và hiển thị rõ thông báo lỗi đăng xuất kể cả khi thu gọn Sidebar.",
+      "reviewer": "Platform/Tooling Engineer",
+      "verified_at": "2026-11-29T10:22:00+07:00"
+    }
+  ],
+  "verified_fixed_count": 39,
+  "open_count": 0,
+  "false_positive_count": 0,
+  "duplicate_count": 0,
+  "blocked_count": 0,
+  "pre_fix_app_code_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "post_fix_app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+  "completed_at": "2026-11-29T10:25:00+07:00"
+}

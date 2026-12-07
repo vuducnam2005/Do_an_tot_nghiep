@@ -1,0 +1,19 @@
+{
+  "date": "2026-11-24",
+  "status": "PASS",
+  "scope": "DOCUMENT_AND_BACKLOG_VALIDATION_ONLY",
+  "sections_2_to_31": true,
+  "unique_ids": 206,
+  "counts": {
+    "CODE_PRESENT": 40,
+    "NOT_FOUND_IN_REVIEW": 97,
+    "PARTIAL": 69
+  },
+  "phase_dependency_cycles": false,
+  "missing_relative_links": [],
+  "source_reference_sha256_matches": true,
+  "http_200_probes": 3,
+  "business_e2e": "NOT_RUN",
+  "pytest_lint_typecheck_build": "NOT_RUN",
+  "data_db_model_changes": false
+}

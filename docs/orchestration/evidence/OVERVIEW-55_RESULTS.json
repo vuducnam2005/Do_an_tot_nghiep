@@ -1,0 +1,135 @@
+{
+  "task_code": "OVERVIEW-55",
+  "title": "Nâng AppShell và Tổng quan theo ảnh — bản đầu",
+  "wave": "A",
+  "order": 2,
+  "date": "2026-11-24",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "git": {
+    "branch": "main",
+    "head_state": "UNBORN",
+    "committed": false,
+    "pushed": false
+  },
+  "checks": {
+    "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 211,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_duration_seconds": 91.9,
+    "web_unit_passed": 48,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 18
+  },
+  "browser_qa": {
+    "mode": "isolated_pg_schema_and_temp_ports",
+    "api_port": 18055,
+    "web_port": 13055,
+    "viewports": [
+      {
+        "label": "desktop_1920",
+        "width": 1920,
+        "height": 1080,
+        "scrollWidth": 1920,
+        "innerWidth": 1920,
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      {
+        "label": "desktop_1440",
+        "width": 1440,
+        "height": 900,
+        "scrollWidth": 1440,
+        "innerWidth": 1440,
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      {
+        "label": "desktop_1280",
+        "width": 1280,
+        "height": 800,
+        "scrollWidth": 1280,
+        "innerWidth": 1280,
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      {
+        "label": "tablet_768",
+        "width": 768,
+        "height": 1024,
+        "scrollWidth": 768,
+        "innerWidth": 768,
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      {
+        "label": "mobile_375",
+        "width": 375,
+        "height": 812,
+        "scrollWidth": 375,
+        "innerWidth": 375,
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      {
+        "label": "zoom200_640",
+        "width": 640,
+        "height": 480,
+        "scrollWidth": 640,
+        "innerWidth": 640,
+        "overflowX": false,
+        "hasBannedText": false
+      }
+    ],
+    "interactions": {
+      "sidebarCollapsedVisible": true,
+      "chartTogglesWorked": true,
+      "filteredCategory": "Bánh kẹo",
+      "exportedFilename": "bao-cao-doanh-thu-theo-ngay-20261124.csv",
+      "refreshWorked": true,
+      "corePreservedDuringForecastOutage": true,
+      "viewerHidesDataQuality": true,
+      "viewerHidesAiPill": true,
+      "viewerSeesRevenue": true,
+      "viewer403Responses": 0
+    },
+    "console_errors_before_outage": 0,
+    "viewer_console_errors": 0,
+    "page_errors": 0,
+    "unexpected_http_errors_excluding_simulated_503": 0,
+    "screenshots_dir": "docs/orchestration/evidence/overview_55",
+    "screenshots_count": 11
+  },
+  "canonical_runtime": {
+    "api_health_status": 200,
+    "web_login_status": 200,
+    "data_classification": "DEMO_SYNTHETIC_DATA"
+  },
+  "baseline_preservation": {
+    "alembic_version": "20261123_0006",
+    "auth_users_count": 1,
+    "auth_users_roles": {
+      "admin": 1
+    },
+    "student_retail_v2_1_gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+    "student_retail_v2_1_active_model_sha256": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af",
+    "default_retail_gold_manifest_sha256": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "default_retail_active_model_sha256": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "preserved_vs_base40": true
+  },
+  "not_implemented_in_wave_a": [
+    "D09_branch_performance",
+    "D04_period_over_period_growth",
+    "D02_date_range_and_store_filters",
+    "D13_anomaly_notification_inbox",
+    "D15_to_D20_advanced_modules"
+  ],
+  "not_run": [
+    "CI_REMOTE_LIVE",
+    "LIVE_GEMINI_GENERATION_CALL_NOT_TRIGGERED_FROM_OVERVIEW"
+  ]
+}

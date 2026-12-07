@@ -1,0 +1,75 @@
+{
+  "task": "UI-14",
+  "status": "READY_FOR_REVIEW",
+  "date": "2026-11-23",
+  "timezone": "Asia/Saigon",
+  "urls": {
+    "web": "http://127.0.0.1:3000",
+    "api_internal": "http://127.0.0.1:8000"
+  },
+  "full_gate": {
+    "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 157,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_warnings": 2,
+    "web_unit_passed": 34,
+    "web_unit_failed": 0,
+    "web_unit_skipped": 0,
+    "eslint_errors": 0,
+    "typecheck_errors": 0,
+    "next_build_routes": 16
+  },
+  "playwright_qa": {
+    "runner": "tmp/ui-14/run_visual_qa.py",
+    "passed": true,
+    "checks_passed": 145,
+    "routes_checked": [
+      "/login",
+      "/change-password",
+      "/dashboard",
+      "/analytics",
+      "/data-quality",
+      "/sales",
+      "/forecasting",
+      "/decisions",
+      "/assistant",
+      "/settings"
+    ],
+    "viewports": ["1440x900", "768x1024", "375x812"],
+    "assistant_status": "Sẵn sàng",
+    "assistant_live_outcome": "live_200",
+    "horizontal_overflows": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "server_errors": 0,
+    "screenshots_dir": "docs/orchestration/evidence/ui_14",
+    "screenshots": [
+      "01_login_1440.png",
+      "02_login_375.png",
+      "03_dashboard_1440.png",
+      "04_dashboard_375.png",
+      "05_analytics_1440.png",
+      "06_data_quality_1440.png",
+      "07_sales_1440.png",
+      "08_forecasting_1440.png",
+      "09_decisions_1440.png",
+      "10_assistant_empty_1440.png",
+      "11_assistant_answered_1440.png",
+      "12_assistant_768.png",
+      "13_assistant_375.png",
+      "14_settings_1440.png",
+      "15_change_password_1440.png"
+    ]
+  },
+  "data_and_db_integrity": {
+    "protected_data_files_checked": 26,
+    "protected_data_mismatches": 0,
+    "auth_users_count": 1,
+    "sales_import_batches_count": 0,
+    "sales_orders_count": 0
+  },
+  "user_approved": false,
+  "git_committed": false
+}

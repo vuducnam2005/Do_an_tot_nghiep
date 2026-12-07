@@ -1,0 +1,122 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "AUTH-QA-10",
+  "status": "PENDING_USER_ACTION / LIVE_PG_NOT_VERIFIED",
+  "ready_for_review": false,
+  "ready_for_sales": false,
+  "branch": "main",
+  "head": "UNBORN",
+  "canonical_ports": {
+    "web_url": "http://127.0.0.1:3000",
+    "web_entry_url": "http://127.0.0.1:3000/login",
+    "api_url": "http://127.0.0.1:8000",
+    "postgresql_native_port": 5433,
+    "postgresql_native_service": "postgresql-x64-18 (Running)"
+  },
+  "databases": {
+    "app_db": {
+      "target_name": "retail_decision_ai",
+      "dsn_redacted": "UNCONFIGURED",
+      "migrated": false,
+      "migration_revision": null
+    },
+    "test_db": {
+      "target_name": "retail_decision_ai_test",
+      "dsn_redacted": "UNCONFIGURED",
+      "owned_schema_pattern": "^auth_test_[0-9a-f]{16}$",
+      "public_schema_clean": true,
+      "sentinel_verified_on_live_pg": false
+    }
+  },
+  "admin_account": {
+    "username": "admin",
+    "status": "NOT_CREATED",
+    "must_change_password_confirmed": null,
+    "reason": "PENDING_USER_ACTION: PostgreSQL local credentials / DATABASE_URL not provided in non-interactive environment."
+  },
+  "checks": {
+    "configure_auth_db_check_only": {
+      "command": ".\\services\\api\\.venv\\Scripts\\python.exe scripts\\configure-auth-db.py --check-only",
+      "exit_code": 2,
+      "outcome": "PENDING_USER_ACTION",
+      "secrets_leaked": false
+    },
+    "check_ps1_full_without_test_url": {
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\check.ps1",
+      "exit_code": 1,
+      "outcome": "FAIL_CLOSED_AS_DESIGNED (PENDING_USER_ACTION)",
+      "false_green_prevented": true
+    },
+    "pytest_pg_integration_without_test_url": {
+      "command": ".\\.venv\\Scripts\\python.exe -m pytest -v --strict-markers tests/auth/test_postgres_auth_integration.py",
+      "exit_code": 1,
+      "failed": 1,
+      "errors": 3,
+      "skipped": 0,
+      "false_green_skip_removed": true
+    },
+    "check_ps1_unit_only": {
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\check.ps1 -UnitOnly",
+      "exit_code": 0,
+      "valid_for_auth_acceptance": false,
+      "pytest": {
+        "passed": 129,
+        "deselected": 4,
+        "failed": 0,
+        "skipped": 0,
+        "warnings": 2
+      },
+      "web_unit": {
+        "passed": 22,
+        "failed": 0
+      },
+      "eslint": "PASS (0 errors, 0 warnings)",
+      "typecheck": "PASS (0 errors)",
+      "next_build": "PASS (16/16 routes)"
+    },
+    "live_canonical_probe": {
+      "api_health": {
+        "url": "http://127.0.0.1:8000/health",
+        "status": 200,
+        "auth_status": "IMPLEMENTED"
+      },
+      "web_health": {
+        "url": "http://127.0.0.1:3000/health",
+        "status": 200,
+        "auth_status": "IMPLEMENTED"
+      },
+      "login_probe": {
+        "url": "http://127.0.0.1:8000/api/v1/auth/login",
+        "status": 503,
+        "error_code": "AUTH_NOT_CONFIGURED"
+      }
+    },
+    "playwright_live_unauthenticated_and_faults": {
+      "script": "apps/web/tests/e2e/auth-09.playwright.txt",
+      "target": "http://127.0.0.1:3000 & http://127.0.0.1:8000",
+      "exit_code": 0,
+      "passed": 97,
+      "page_errors": 0,
+      "mock_faults_scope": "MOCK_FOR_TEST_ONLY client-side page.route for 401/429 UI banners only; live 503 and forged-cookie SSR fail-closed tested unmocked."
+    },
+    "playwright_real_postgres_authenticated": {
+      "status": "PENDING_USER_ACTION / NOT_RUN",
+      "reason": "Requires live PostgreSQL .env.auth.local, Alembic upgrade head, and test account."
+    }
+  },
+  "protected_data_integrity": {
+    "checked_count": 26,
+    "diffs_count": 0,
+    "diffs": []
+  },
+  "pending_user_action": [
+    "Run locally in interactive PowerShell: .\\services\\api\\.venv\\Scripts\\python.exe scripts\\configure-auth-db.py --host 127.0.0.1 --port 5433 --user postgres --create-dbs",
+    "Run full PG + app/web gate: .\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "Run Alembic upgrade head against DATABASE_URL from .env.auth.local",
+    "Run explicit bootstrap CLI: python -m app.modules.auth.cli create-admin --username admin (enter local initial password admin123 via getpass)",
+    "Restart canonical :8000/:3000 with -ApiEnvFile .env.auth.local and verify real PostgreSQL authenticated browser flow + admin first-change"
+  ],
+  "git_commit_or_push": false,
+  "real_gemini_called": false
+}

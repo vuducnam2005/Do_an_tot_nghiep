@@ -1,0 +1,75 @@
+{
+  "task_code": "OVERVIEW-56",
+  "title": "Dashboard bộ lọc chung và biểu đồ so sánh",
+  "wave": "A",
+  "order": 4,
+  "date": "2026-11-24",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "git": {
+    "branch": "main",
+    "head_state": "UNBORN",
+    "committed": false,
+    "pushed": false
+  },
+  "checks": {
+    "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 222,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 51,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 18
+  },
+  "browser_qa": {
+    "mode": "isolated_pg_schema_and_temp_ports",
+    "api_port": 18057,
+    "web_port": 13057,
+    "viewports_zero_overflow_x": [
+      "1920x1080",
+      "1440x900",
+      "1280x800",
+      "768x1024",
+      "375x812",
+      "640x800"
+    ],
+    "features_verified": {
+      "six_kpi_cards_unfiltered": true,
+      "global_filter_url_sync": true,
+      "comparison_previous_period_chart_and_kpi": true,
+      "grain_switch_day_month_year": true,
+      "donut_and_top_products_drilldown": true,
+      "browser_back_forward_and_reset": true,
+      "rapid_switch_race_guard": true,
+      "filtered_csv_export": "bao-cao-doanh-thu-theo-ngay-20261124.csv",
+      "analytics_url_drilldown": true,
+      "viewer_rbac_isolation": true,
+      "has_banned_text": false
+    },
+    "console_errors": 0,
+    "page_errors": 0,
+    "unexpected_http_errors": 0,
+    "screenshots_dir": "docs/orchestration/evidence/overview_56",
+    "screenshots_count": 9
+  },
+  "canonical_runtime": {
+    "api_health_status": 200,
+    "web_login_status": 200,
+    "data_classification": "DEMO_SYNTHETIC_DATA"
+  },
+  "baseline_preservation": {
+    "alembic_version": "20261123_0006",
+    "auth_users_count": 1,
+    "auth_users_roles": {
+      "admin": 1
+    },
+    "student_retail_v2_1_gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+    "student_retail_v2_1_active_model_sha256": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af",
+    "default_retail_gold_manifest_sha256": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "default_retail_active_model_sha256": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "preserved_vs_base40": true
+  }
+}

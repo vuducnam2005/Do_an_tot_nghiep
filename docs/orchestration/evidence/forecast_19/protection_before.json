@@ -1,0 +1,268 @@
+{
+  "data_hashes": {
+    "data\\demo_sales.csv": "962e45b6f4e5fb257bb901000c4be475eb5ddbe5b2740709dfc53de3d236b42d",
+    "data\\README.md": "63fa17878db1d0551904c4a41417f5d9e14ad9f48f5b0dd02d3f45da1e58ae46",
+    "data\\metadata\\bronze_index.json": "1600178c992211f3f48e414c107ab079ca69479f17b7d65a7e75c43bb01744c3",
+    "data\\metadata\\published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "data\\models\\active_model.json": "934c72167cd26430094f1ad9e17101475c04edb316c8a6f7c52eb6c60ff28e8e",
+    "data\\models\\latest_evaluation.json": "683ef5743f9a7ca5b0c028d0b4f5bc627e5eff620c77dfc6d197a71c481f7c3f",
+    "data\\models\\latest_forecast.json": "72bb2d1f53474dec7e0c06f543ee9422bf4febcf92511b68428648aea2f38b69",
+    "data\\models\\model_ridge_20261121_183614.joblib": "17f0272da6151b8ebdef2f3f8294fd842d57ff4c88f4145290a25ba684aa8cea",
+    "data\\models\\model_ridge_20261121_183614_metadata.json": "3e7bb4451109e68bd61e0e89dda122f634b7c8c14acc8989923162c5ff8deb78",
+    "data\\models\\model_ridge_20261121_183627.joblib": "17f0272da6151b8ebdef2f3f8294fd842d57ff4c88f4145290a25ba684aa8cea",
+    "data\\models\\model_ridge_20261121_183627_metadata.json": "05c6cbefeefbb4d63b384d03eb6d1565cedb4250cce3d56aa00def9006d93e99",
+    "data\\quality\\batch_20261117T092220765007Z_962e45b6_quality_report.json": "1af667c53f2f742cebcb2d94b04e917b7c22cca90e221c394e5ed83f4ff35cb2",
+    "data\\quality\\batch_20261123T065657497461Z_fa104678_quality_report.json": "ad5d55bb1ea9eac739509e538d569f6839c0668565ec1af0dabb812aa6f873c0",
+    "data\\quality\\batch_20261123T065707697588Z_e6b47519_quality_report.json": "542f6a7694bf2afc9b97f600d96f1cfe85704454f0aee17976a0627a6f734210",
+    "data\\quality\\batch_20261123T071524477813Z_e6b47519_quality_report.json": "f213afd3764dd03066aaa2b79513d7f76f46c57b90483edfb214334b96677ba5",
+    "data\\quality\\latest_quality_report.json": "f213afd3764dd03066aaa2b79513d7f76f46c57b90483edfb214334b96677ba5",
+    "data\\sources\\benchmark_retail_120d.csv": "18db065a67b5b7783cde137ee02a3e71cb5baf32c925a1fb77848d7c565366b1",
+    "data\\sources\\README.md": "dca8abd72948e0e042cc617c6b7bebaffb1455ddc3fdbd7026c2629f1de5d9a6",
+    "data\\lake\\gold\\category_performance.parquet": "bd3a8f8f499459649cda6b1932525a6304ec39d7e0c2846d418f8e904cc3a3d1",
+    "data\\lake\\gold\\daily_revenue.parquet": "c5a517176a58393b6f86d4bdb7d7ac5fcada8bed419e86b18436938dd753d69a",
+    "data\\lake\\gold\\product_performance.parquet": "a5a1bbd76a638422cafbf6b8d43deef97419372831107e25216a7213460f32af",
+    "data\\lake\\gold\\sales_summary.parquet": "08503956882ce10f6b29aa05122531241ec1f1d3bc222fd87c8f8da51b25ece3",
+    "data\\lake\\bronze\\sales\\batch=batch_20261117T092220765007Z_962e45b6\\bronze_metadata.json": "9b7fd8522d57c1690d337dfea7b2a7b54cc5480349e6f34508b440bb95f67422",
+    "data\\lake\\bronze\\sales\\batch=batch_20261117T092220765007Z_962e45b6\\raw.csv": "962e45b6f4e5fb257bb901000c4be475eb5ddbe5b2740709dfc53de3d236b42d",
+    "data\\lake\\bronze\\sales\\batch=batch_20261123T065657497461Z_fa104678\\bronze_metadata.json": "48829c1d6aa5e2e610805da777a728fd26dea44beb9d68dff280d19a28c424d8",
+    "data\\lake\\bronze\\sales\\batch=batch_20261123T065657497461Z_fa104678\\raw.csv": "fa104678dbbaa2f22936e27f652b46f118a2498c93409a46044d92ea16ab4762",
+    "data\\lake\\bronze\\sales\\batch=batch_20261123T065707697588Z_e6b47519\\bronze_metadata.json": "cc9a3efa6aab4b99100d7812ca824ab7f2edfdb4e119c2c003aa1f6deb2ce941",
+    "data\\lake\\bronze\\sales\\batch=batch_20261123T065707697588Z_e6b47519\\raw.csv": "e6b475194d72a402f1b4a55cfb145f8879cb93f847fb2cdd9f8e98add724fde9",
+    "data\\lake\\bronze\\sales\\batch=batch_20261123T071524477813Z_e6b47519\\bronze_metadata.json": "bdce744375eecf10220b6770971d60541ee7af19b097582239e13d960153c8c2",
+    "data\\lake\\bronze\\sales\\batch=batch_20261123T071524477813Z_e6b47519\\raw.csv": "e6b475194d72a402f1b4a55cfb145f8879cb93f847fb2cdd9f8e98add724fde9",
+    "data\\lake\\bronze\\sales_uploads\\batch=imp_1f687d794c3153981f8f\\raw.csv": "e031dedb011912f11ee744a6fbcf7d5a06ecf146a5da29fc1c6cbbc0fa4434de",
+    "data\\lake\\bronze\\sales_uploads\\batch=imp_38b9a16d249f8cdb184a\\raw.csv": "ae5b7c38c2745db4a7e996afed323d27bd255c490e8d4ddf6c21eec339f8489e",
+    "data\\lake\\bronze\\sales_uploads\\batch=imp_addeee53a89eeaa62b86\\raw.csv": "095c6788c1678f9a4927e587abe38bba4f17d38965842750d918fdbd5eb3b9ed",
+    "data\\lake\\bronze\\sales_uploads\\batch=imp_c5a3ce8c7930a555eab7\\raw.csv": "274f2eaf8f01d49be42f89b11dac20c05e78294e075d4e543db8ac5b94335d26",
+    "data\\lake\\gold\\versions\\gold_20261123T065657704302Z_fa104678\\category_performance.parquet": "8deade6e4a2d9f093f39363a2361d91f3277a7734d5bb172c4c4a143737d5ba4",
+    "data\\lake\\gold\\versions\\gold_20261123T065657704302Z_fa104678\\daily_revenue.parquet": "c1a4b64c6d34a4f1181201269962aff2e5ad343acf6ead06cbe993a38c6a4280",
+    "data\\lake\\gold\\versions\\gold_20261123T065657704302Z_fa104678\\forecasting_dataset.parquet": "2f9cb0a88bbcf5a448354ba579dffafc111df8e07d32c1e6e6f6b84eb2a359a6",
+    "data\\lake\\gold\\versions\\gold_20261123T065657704302Z_fa104678\\product_performance.parquet": "66db882b7cc5d6d63240554fae58adbd2323786e64dd4ec1edf8c7f81626da14",
+    "data\\lake\\gold\\versions\\gold_20261123T065657704302Z_fa104678\\sales_summary.parquet": "498b2a900443a0e054f2a8d0d07f8f16c69ea0b3f49a059a42fc7ad685fb7883",
+    "data\\lake\\gold\\versions\\gold_20261123T065707910969Z_e6b47519\\category_performance.parquet": "23d2b4061f49b78c8963cc55fb24aeb02f7eb9ee87c2261348e6515cc50c14ad",
+    "data\\lake\\gold\\versions\\gold_20261123T065707910969Z_e6b47519\\daily_revenue.parquet": "0ba0c2e23659558834283db84ffe705b75ed2e94e45e97d8a19237f88e9fa133",
+    "data\\lake\\gold\\versions\\gold_20261123T065707910969Z_e6b47519\\forecasting_dataset.parquet": "b8f297d835272c37a3f17b433bc4109c40c034dc399071cb302f0f24634903bd",
+    "data\\lake\\gold\\versions\\gold_20261123T065707910969Z_e6b47519\\product_performance.parquet": "4f93e688e9746e047f693ca8022d5dd1b44a0aeba61ddc7df3735e1611e11756",
+    "data\\lake\\gold\\versions\\gold_20261123T065707910969Z_e6b47519\\sales_summary.parquet": "16abd025ba55859ba0e0a5d8ce49fee006c6ff463da334b49b08c64678f422ef",
+    "data\\lake\\gold\\versions\\gold_20261123T071524846185Z_e6b47519\\category_performance.parquet": "0b8f1c21de59835faec722576f86132209003b68d6172bfaef7439e7ce10788f",
+    "data\\lake\\gold\\versions\\gold_20261123T071524846185Z_e6b47519\\daily_revenue.parquet": "d01fa3e522d36f2d33dfde7011a0339c2e5ce635a39dcbf367eff1c281d04e40",
+    "data\\lake\\gold\\versions\\gold_20261123T071524846185Z_e6b47519\\forecasting_dataset.parquet": "88158b0f7a4b72ecc2341929b1f57a6e9ba7babe25b4de655d9405951e7861bc",
+    "data\\lake\\gold\\versions\\gold_20261123T071524846185Z_e6b47519\\product_performance.parquet": "fa2f89bbee584d1228281c3876e545d099562f2bf403d884737e4bd249fb1bbf",
+    "data\\lake\\gold\\versions\\gold_20261123T071524846185Z_e6b47519\\sales_summary.parquet": "98429bbbd310f021bbcdf1bc1d63e579ac681a878b8fe0d9551b73812be6d4cb",
+    "data\\lake\\silver\\sales\\batch=batch_20261117T092220765007Z_962e45b6\\rejected_records.parquet": "eb22c8f90878e32027c5f41fc00f96ae5a890cd9969517777bc87a9d6a9ecc6b",
+    "data\\lake\\silver\\sales\\batch=batch_20261117T092220765007Z_962e45b6\\valid_sales.parquet": "485ec646c0a15e072896959b4531ca04bd05b12d289c9c551e9d33812b75b789",
+    "data\\lake\\silver\\sales\\batch=batch_20261123T065657497461Z_fa104678\\rejected_records.parquet": "eb22c8f90878e32027c5f41fc00f96ae5a890cd9969517777bc87a9d6a9ecc6b",
+    "data\\lake\\silver\\sales\\batch=batch_20261123T065657497461Z_fa104678\\valid_sales.parquet": "492ca4fdb2bcd7928867b82053f1667a3747ff5453ea2ebf9d75659d6dbda841",
+    "data\\lake\\silver\\sales\\batch=batch_20261123T065707697588Z_e6b47519\\rejected_records.parquet": "eb22c8f90878e32027c5f41fc00f96ae5a890cd9969517777bc87a9d6a9ecc6b",
+    "data\\lake\\silver\\sales\\batch=batch_20261123T065707697588Z_e6b47519\\valid_sales.parquet": "d0f772b5177d2b8462e3c74f3acfb6fd019bdb5b9478b0e6d73454eb4459603e",
+    "data\\lake\\silver\\sales\\batch=batch_20261123T071524477813Z_e6b47519\\rejected_records.parquet": "eb22c8f90878e32027c5f41fc00f96ae5a890cd9969517777bc87a9d6a9ecc6b",
+    "data\\lake\\silver\\sales\\batch=batch_20261123T071524477813Z_e6b47519\\valid_sales.parquet": "69064dff45211cc7d2de563814184e7882a1f22807809a2d6e28cd1626466d82",
+    "data\\metadata\\lineage\\gold_20261117T092220794990Z_962e45b6.json": "3b9961eff457b3b647bacbc6d952d47c0c1da84cc7154b34e880ee19eb1c99ef",
+    "data\\metadata\\lineage\\gold_20261117T092634247346Z_962e45b6.json": "346c932ac3952f38dd4e6d21aa83e520dd738b70737df5fe197ca2db85cdaae6",
+    "data\\metadata\\lineage\\gold_20261117T093909237577Z_962e45b6.json": "4dc2b815777cbf3c87ce8a3d4ec961d5e13cda274e985042fffc1b5a32f73589",
+    "data\\metadata\\lineage\\gold_20261123T065657704302Z_fa104678.json": "6a29d8d780bb7c4c7417168ad9c3044ef21359643c1d16d0dd220cd1fc90b5c8",
+    "data\\metadata\\lineage\\gold_20261123T065707910969Z_e6b47519.json": "632d3fd554f874d1822160eddccc8028ae3d2b137409c5c37afa4fedf241fc4d",
+    "data\\metadata\\lineage\\gold_20261123T071524846185Z_e6b47519.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0"
+  },
+  "database": {
+    "auth_users": {
+      "count": 1,
+      "content_sha256": "63d64cd33a87b6b5f4cee32687e86af36aa376b0a5fcb212b6c9572b69a07e95"
+    },
+    "products": {
+      "count": 120,
+      "content_sha256": "b78540a6f93e6d979137f238985a966adb3df7fbb00d6c070e57aac34fb9d947"
+    },
+    "inventory_items": {
+      "count": 120,
+      "content_sha256": "e7b2f9ccb2b352479fc523f4a87f57470d96eb6bb389bf1789ca3534b5e79773"
+    },
+    "inventory_snapshot_records": {
+      "count": 360,
+      "content_sha256": "bb594efd5a301926e00012df4105b66f3ef660de79349c601cf5d70308ea443a"
+    },
+    "inventory_adjustments": {
+      "count": 120,
+      "content_sha256": "e5deaba835a04adb5b35db40003e557355cc1709cbe2e16f42a2ca382e375b5c"
+    },
+    "sales_orders": {
+      "count": 1800,
+      "content_sha256": "e4bd43e936f8a8ac8ae98b2a3527d0c576b638ad7d56c7c8dd57d606497360c4"
+    },
+    "sales_order_items": {
+      "count": 6486,
+      "content_sha256": "7d99e6f77a7d0fece7dc9c3a9cb0aa0764bcb3366396c40f8d9789c512da8dfc"
+    },
+    "sales_import_batches": {
+      "count": 4,
+      "content_sha256": "7fbffd82578731681f3883a005a040e69a392fd63b876b795a88f5dc964fac19"
+    },
+    "sales_publish_state": {
+      "count": 1,
+      "content_sha256": "b0560d99e69f80b50fc05911da9696f6f516ed2225e51d8a23c57d63333ca531"
+    },
+    "decision_alert_reviews": {
+      "count": 0,
+      "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "totals": {
+      "inventory": 8537,
+      "revenue": "667340000"
+    }
+  },
+  "snapshot": {
+    "manifest_version": 2,
+    "gold_run_id": "gold_20261123T071524846185Z_e6b47519",
+    "silver_run_id": "silver_20261123T071524533475Z_e6b47519",
+    "bronze_batch_id": "batch_20261123T071524477813Z_e6b47519",
+    "gold_version_dir_relpath": "gold/versions/gold_20261123T071524846185Z_e6b47519",
+    "silver_valid_parquet_relpath": "silver/sales/batch=batch_20261123T071524477813Z_e6b47519/valid_sales.parquet",
+    "silver_rejected_parquet_relpath": "silver/sales/batch=batch_20261123T071524477813Z_e6b47519/rejected_records.parquet",
+    "source_name": "sales_operational:default_retail",
+    "source_checksum_sha256": "e6b475194d72a402f1b4a55cfb145f8879cb93f847fb2cdd9f8e98add724fde9",
+    "data_classification": "DEMO_SYNTHETIC_DATA",
+    "currency": "VND",
+    "period_start": "2025-01-01",
+    "period_end": "2026-11-22",
+    "published_at": "2026-11-23T07:15:24.846185Z",
+    "gold_checks_passed": true,
+    "source_namespace": "default_retail",
+    "snapshot_id": "snap_22a77a49e9631574ab88",
+    "snapshot_version": 2,
+    "source_origin": "postgresql_sales",
+    "data_fingerprint": "5b743a8fabb120e6a63f84819851ecd305f0664d3a1974f631ac483ffac040b4",
+    "datasets": [
+      {
+        "dataset_name": "daily_revenue",
+        "parquet_relpath": "gold/versions/gold_20261123T071524846185Z_e6b47519/daily_revenue.parquet",
+        "row_count": 628,
+        "schema_columns": [
+          "date",
+          "revenue",
+          "order_count",
+          "quantity_sold",
+          "data_classification",
+          "silver_run_id",
+          "bronze_batch_id"
+        ],
+        "status": "PUBLISHED",
+        "notes": null,
+        "sha256": "d01fa3e522d36f2d33dfde7011a0339c2e5ce635a39dcbf367eff1c281d04e40"
+      },
+      {
+        "dataset_name": "product_performance",
+        "parquet_relpath": "gold/versions/gold_20261123T071524846185Z_e6b47519/product_performance.parquet",
+        "row_count": 120,
+        "schema_columns": [
+          "product_id",
+          "product_name",
+          "category",
+          "total_quantity_sold",
+          "total_revenue",
+          "order_count",
+          "data_classification",
+          "silver_run_id",
+          "bronze_batch_id"
+        ],
+        "status": "PUBLISHED",
+        "notes": null,
+        "sha256": "fa2f89bbee584d1228281c3876e545d099562f2bf403d884737e4bd249fb1bbf"
+      },
+      {
+        "dataset_name": "category_performance",
+        "parquet_relpath": "gold/versions/gold_20261123T071524846185Z_e6b47519/category_performance.parquet",
+        "row_count": 14,
+        "schema_columns": [
+          "category",
+          "total_revenue",
+          "total_quantity_sold",
+          "order_count",
+          "product_count",
+          "revenue_share_pct",
+          "currency",
+          "data_classification",
+          "silver_run_id",
+          "bronze_batch_id"
+        ],
+        "status": "PUBLISHED",
+        "notes": null,
+        "sha256": "0b8f1c21de59835faec722576f86132209003b68d6172bfaef7439e7ce10788f"
+      },
+      {
+        "dataset_name": "sales_summary",
+        "parquet_relpath": "gold/versions/gold_20261123T071524846185Z_e6b47519/sales_summary.parquet",
+        "row_count": 1,
+        "schema_columns": [
+          "period_start",
+          "period_end",
+          "total_revenue",
+          "total_orders",
+          "total_quantity_sold",
+          "total_valid_records",
+          "currency",
+          "data_classification",
+          "silver_run_id",
+          "bronze_batch_id",
+          "published_at"
+        ],
+        "status": "PUBLISHED",
+        "notes": null,
+        "sha256": "98429bbbd310f021bbcdf1bc1d63e579ac681a878b8fe0d9551b73812be6d4cb"
+      },
+      {
+        "dataset_name": "forecasting_dataset",
+        "parquet_relpath": "gold/versions/gold_20261123T071524846185Z_e6b47519/forecasting_dataset.parquet",
+        "row_count": 6081,
+        "schema_columns": [
+          "date",
+          "product_id",
+          "historical_quantity",
+          "historical_revenue",
+          "data_classification",
+          "silver_run_id",
+          "bronze_batch_id"
+        ],
+        "status": "PUBLISHED",
+        "notes": "Đạt ngưỡng tối thiểu 30 ngày lịch sử (628 ngày).",
+        "sha256": "88158b0f7a4b72ecc2341929b1f57a6e9ba7babe25b4de655d9405951e7861bc"
+      }
+    ]
+  },
+  "daily": [
+    628,
+    "2025-01-01",
+    "2026-11-22",
+    667340000
+  ],
+  "summary": [
+    {
+      "period_start": "2025-01-01 00:00:00",
+      "period_end": "2026-11-22 00:00:00",
+      "total_revenue": 667340000,
+      "total_orders": 1800,
+      "total_quantity_sold": 12621,
+      "total_valid_records": 6486,
+      "currency": "VND",
+      "data_classification": "DEMO_SYNTHETIC_DATA",
+      "silver_run_id": "silver_20261123T071524533475Z_e6b47519",
+      "bronze_batch_id": "batch_20261123T071524477813Z_e6b47519",
+      "published_at": "2026-11-23T07:15:24.846185+00:00"
+    }
+  ],
+  "forecast_status": {
+    "status": "SOURCE_MISMATCH",
+    "model_status": "NOT_TRAINED",
+    "data_readiness": "NOT_READY",
+    "active_model_id": null,
+    "active_model_type": null,
+    "active_model_name": null,
+    "protocol_version": null,
+    "last_trained_at": null,
+    "training_data_days": 0,
+    "forecast_horizon": 7,
+    "active_mae": null,
+    "active_wape": null,
+    "data_classification": "DEMO_SYNTHETIC_DATA",
+    "message": "Nguồn dữ liệu bán hàng hiện tại đã thay đổi so với mô hình dự báo đã lưu. Chưa có dự báo phù hợp cho phiên dữ liệu mới; cần huấn luyện lại mô hình ngoại tuyến khi nguồn dữ liệu đạt đủ ngưỡng ngày lịch sử."
+  }
+}

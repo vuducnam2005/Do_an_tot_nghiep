@@ -1,0 +1,107 @@
+{
+  "task_code": "IDENTITY-68",
+  "prompt_order": 39,
+  "wave": "I",
+  "title": "Hồ sơ, khôi phục tài khoản, SSO và MFA",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-27",
+  "feature_ids": [
+    "F2-01",
+    "F2-02",
+    "F2-03",
+    "F2-04",
+    "F2-05",
+    "F2-06",
+    "F2-08",
+    "F14-06",
+    "F26-02",
+    "F26-03",
+    "F29-03"
+  ],
+  "migration_revision": "20261127_0039",
+  "previous_migration_revision": "20261127_0038",
+  "public_tables_count": 180,
+  "new_tables": [
+    "identity_user_profiles",
+    "identity_security_policies",
+    "identity_registration_requests",
+    "identity_recovery_tokens",
+    "identity_mfa_credentials",
+    "identity_auth_challenges",
+    "identity_session_metadata",
+    "identity_oidc_providers",
+    "identity_sso_links",
+    "identity_access_requests",
+    "identity_abac_policies"
+  ],
+  "contracts": {
+    "openapi_paths": 373,
+    "openapi_operations": 415,
+    "new_identity_and_auth_paths": 25,
+    "nextjs_routes_count": 36,
+    "settings_tabs_count": 5,
+    "oidc_live_verified": false,
+    "smtp_live_verified": false,
+    "auto_git_push": false
+  },
+  "verification_gates": {
+    "check_ps1_passed": true,
+    "backend_pytest_passed": 350,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_duration_seconds": 769.05,
+    "web_unit_tests_passed": 125,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 36,
+    "ops_security_scan": {
+      "status": "PASSED",
+      "files_scanned": 727,
+      "python_ast_files_scanned": 266,
+      "secret_findings_count": 0,
+      "ast_findings_count": 0,
+      "dependency_pins_ok": true,
+      "staging_isolation_ok": true
+    },
+    "playwright_isolated_qa": {
+      "status": "PASS",
+      "passed_checks": 20,
+      "total_checks": 20,
+      "http_5xx_count": 0,
+      "console_errors_count": 0,
+      "page_errors_count": 0,
+      "responsive_max_horizontal_overflow_px": 0,
+      "zoom_200_horizontal_overflow_px": 0,
+      "screenshots_dir": "docs/orchestration/evidence/identity_68",
+      "screenshots_count": 9
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261127_0039",
+    "public_tables": 180,
+    "active_admins": 1,
+    "leftover_test_schemas_main": 0,
+    "leftover_test_schemas_test": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [360, 4039, 4039],
+    "default_retail_stock_balances": [360, 8537, 8537],
+    "canonical_identity_fake_rows": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http": {
+      "api_health": 200,
+      "api_health_ready": 200,
+      "auth_public_options": 200,
+      "web_login": 200,
+      "web_settings": 200,
+      "web_dashboard": 200,
+      "router9_status": 200
+    }
+  }
+}

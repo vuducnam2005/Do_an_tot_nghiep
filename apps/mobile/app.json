@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Retail Decision AI",
+    "slug": "retail-decision-mobile",
+    "version": "1.0.0",
+    "scheme": "retaildecision",
+    "icon": "./assets/icon.png",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "vn.retaildecision.mobile",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Sử dụng Face ID để mở khóa nhanh phiên đăng nhập đã lưu an toàn trên thiết bị."
+      }
+    },
+    "android": {
+      "package": "vn.retaildecision.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#102A43"
+      },
+      "permissions": [
+        "USE_BIOMETRIC",
+        "USE_FINGERPRINT"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "apiContractVersion": "v1",
+      "defaultApiBaseUrl": "http://127.0.0.1:8000"
+    },
+    "plugins": [
+      "expo-secure-store"
+    ]
+  }
+}

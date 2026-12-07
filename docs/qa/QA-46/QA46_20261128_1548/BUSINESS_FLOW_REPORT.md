@@ -1,0 +1,29 @@
+# Báo Cáo Luồng Nghiệp Vụ Xuyên Module & Đối Chiếu Giá Trị Kỳ Vọng Độc Lập — QA-46A (`QA46_20261128_1548`)
+
+## 1. Đối Chiếu Expected Values Độc Lập Trước & Trong Khi Thao Tác (`GOLDEN_EXPECTATIONS.md`)
+
+Toàn bộ phép tính tham chiếu được tính độc lập bằng Python/SQL trực tiếp trên dữ liệu gốc (`student_retail_v2_1` & `default_retail`) thay vì tin cùng API đang kiểm thử:
+
+1. **Chuỗi Doanh thu – Đơn hàng – Sản lượng – AOV (`24/11/2024 – 23/11/2026`):**
+   - Kỳ vọng độc lập: Doanh thu gộp = `4.618.756.400 ₫`, Số đơn duy nhất (`COUNT(DISTINCT order_id)`) = `41.136` (không cộng nhầm `126.465` dòng mặt hàng), Sản lượng = `181.756`, AOV = `ROUND(4618756400 / 41136) = 112.280 ₫`.
+   - Đối chiếu thực tế trên trình duyệt: `/dashboard` (`D04`, `D06`), `/sales`, `/finance`, `/lakehouse` (`Snapshot #27`) và câu trả lời có kiểm chứng số học của `/assistant` (`[C1..C4]`) **khớp chính xác 100% từng đồng và từng đơn**.
+2. **Bất biến Kho – Đơn bán nháp – Hoàn trả – Giá vốn (`STOCK-28` ↔ `POS-30` ↔ `FINANCE-31`):**
+   - Kỳ vọng độc lập: Tồn mở sổ `student_retail_v2_1` = `4.039` đơn vị trên `360` dòng `SKU × địa điểm` (`0` đang vận chuyển); đơn bán vận hành ở trạng thái `DRAFT` tuyệt đối không trừ tồn khả dụng; tồn mở sổ chưa có hóa đơn nhập nhà cung cấp phải giữ giá vốn = `NULL` (`0,0%` độ phủ giá vốn, tuyệt đối không gán `0 ₫` làm lợi nhuận gộp bằng `100%` doanh thu).
+   - Kết quả thực tế trên trình duyệt:
+     - Lập báo giá (`36.400 ₫`) → lưu đơn nháp `HDB-20261128-EE270F` → hủy nháp trên `/sales`: tồn khả dụng giữ nguyên **`4.039`** (**PASS**).
+     - Trên `/finance` và `/marketing`: giá vốn ròng và lợi nhuận gộp hiển thị **`Chưa xác định giá vốn` / `Chưa đủ giá vốn`** (`0,0%` trên `126.465` dòng) (**PASS**).
+     - **Điểm gãy bất biến phát hiện (`QA46-0001` / `V45-0001`, `P0`):** Khi điều chuyển tồn có giá vốn thực giữa hai kho trong `STOCK-28` (đã chứng minh trên schema kiểm thử cô lập `retail_decision_ai_test` và xác nhận trong mã nguồn `inventory/service.py`), số lượng tồn chuyển đúng nhưng bể giá vốn bình quân gia quyền tại kho nhận không được kết chuyển từ kho xuất.
+     - **Điểm lệch bản chụp Dashboard (`QA46-0008`, `P1`):** `DashboardSnapshotModal` đọc sai trường làm hiển thị `Khả dụng: 0` trong khi `Tổng sở hữu: 4.039`.
+
+---
+
+## 2. Kết Quả 6 Chuỗi Luồng Xuyên Module Bắt Buộc (QA-46A §10)
+
+| Mã luồng | Chuỗi xuyên module | Thực thi trên UI Antigravity + Kiểm chứng nền | Kết quả & Phát hiện |
+|---|---|---|---|
+| **FLOW-01** | Source/Import → Preview lỗi → Kiểm tra sửa tệp → Gold/Metrics → Dashboard → Report Export → AI cùng scope | Tải `qa46_bad_sales.csv` (bắt số lượng âm `-3`, tải `errors.csv` `246B`, khóa Commit, **phát hiện bỏ lọt `=CMD|...` `QA46-0002`**) → tải `qa46_preview_only_sales.csv` (`290.000 ₫` khớp `2 × 145.000 ₫`, đóng không ghi đè Gold chuẩn) → đối chiếu Gold `#27` trên `/dashboard` → xuất `.xlsx` thật (`22.063B`) trên `/reports` → hỏi `/assistant` nhận `[C1..C4]` khớp `4.618.756.400 ₫` / `41.136` đơn | **FAIL (`QA46-0002` công thức CSV)**; luồng số liệu Gold→Dashboard→Export→AI đạt **PASS 100%** |
+| **FLOW-02** | Product/Store → Opening Stock → PO → Receipt → Sales Confirm → Partial Return → Transfer → Stocktake → Reconcile Profit/Stock | Trên UI chính: kiểm tra `120` SKU, `4` đơn vị, sổ cái tồn `4.039`, ngăn kéo phương trình sổ kho (`Khớp phương trình sổ`), form PO/chuyển kho/kiểm kê/POS nháp & hủy nháp, và ràng buộc trả hàng yêu cầu đơn bán vận hành đã chốt xuất kho; kết hợp đối chiếu chuỗi giao dịch đầy đủ `CHAIN-02..05` trên DB test cô lập | **FAIL (`QA46-0001` kết chuyển giá vốn chuyển kho & `QA46-0032` đối soát trả hàng sang Gold)** |
+| **FLOW-03** | Updated Data → Model/Snapshot Parity → Forecast H7/14/30 → Scenario/Monte Carlo/MILP → Decision Proposal → Replenishment Draft | Kiểm tra đồng bộ `snap_ace19adddebb442dca41` ↔ `Phiên 25/11-325dda` trên `/lakehouse` & `/forecasting` (`WLS gap = 0 ₫`, cổng chống rò rỉ sau `23/11/2026`), chạy mô phỏng trên `/scenarios` (kiểm biên `-999 -> 422`), kiểm tra quy tắc `/decisions` (`114` SKU, không tự đặt hàng) và preview `/replenishment` (`360` dòng từ chối đoán mò khi thiếu đầu vào) | **PASS về chống rò rỉ & không tự thực thi**; ghi nhận lỗi tính toán biên `QA46-0016` (`V45-0010`) và UX `QA46-0024` |
+| **FLOW-04** | Customer → Sale → Promotion → Recommendation → Experiment (giữ đúng phạm vi & phi nhân quả) | Kiểm tra `21.334` đơn khách lẻ ẩn danh trên `/customers` (0 hồ sơ giả), bộ mô phỏng chiết khấu chống cộng dồn trên `/marketing`, lọc `"Gạo"` → `"Thử trong giỏ"` trên `/product-recommendations` (loại trừ hàng hết tồn, tách mốc thời gian `24/08/2026`), và công cụ cỡ mẫu trên `/experiments` | **PASS trên UI**; ghi nhận lỗi biên khuyến mãi/đồng thuận ở tầng API `QA46-0017` (`V45-0011`) |
+| **FLOW-05** | User/Store/Tenant A → Switch Role (`admin` → `qa46_manager` → `qa46_viewer`) → Logout/Back/Reload → Cache/Document/Audit Isolation | Đăng xuất `@admin` → bấm `Back` trình duyệt (giữ nguyên `/login`, `0` dữ liệu admin rò rỉ) → đăng nhập `qa46_manager` (ẩn tab thành viên/OIDC `/settings` & nút ghi `/ops`, **nhưng lộ nhãn Quản trị viên tổ chức ở `/organization` Tab 4 `QA46-0011`**) → đăng nhập `qa46_viewer` (Sidebar rút từ `28` còn `16` mục, chặn sạch `/audit` & `/ops`, `/products` chỉ xem); nạp → tìm → xóa tài liệu `DOC-QA46-SOP-KIEM-KE` trên `/knowledge` | **FAIL (`QA46-0011`, `QA46-0012`, `QA46-0014`, `QA46-0029`, `QA46-0034`)**; chặn quyền `viewer` & xóa cache sau đăng xuất đạt **PASS** |
+| **FLOW-06** | Export / Download / Print / Save / Template / Schedule dưới đúng quyền | Tải và kiểm kích thước tệp thật: `.xlsx`/`.csv` trên `/dashboard`, `.xlsx` (`22.063B`) trên `/reports`, `.csv` trên `/products`, `errors.csv` (`246B`) trên `/sales`; lưu → tải lại → xóa bố cục `/dashboard`, bản chụp `/dashboard`, mẫu báo cáo `v1 -> v2 -> xóa` trên `/reports`; gửi email `/reports` bị chặn fail-closed `422 BLOCKED_SERVICE_DISABLED` | **PASS 100%** cho tải tệp thật & fail-closed dịch vụ ngoài |

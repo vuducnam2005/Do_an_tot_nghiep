@@ -1,0 +1,23 @@
+{
+  "date": "2026-11-22",
+  "task": "AUTH-QA-10 prompt preparation",
+  "headings": "A-N PASS",
+  "milestones": "M0-M6 PASS",
+  "links": "PASS",
+  "prompt_lines": 182,
+  "source_files_compared": 165,
+  "source_changes_during_preparation": [],
+  "analytical_data_files_compared": 26,
+  "analytical_data_changes": [],
+  "codex_actual_tests": {
+    "auth_contract_passed": 8,
+    "pg_skipped": 3,
+    "web_unit_passed": 22
+  },
+  "live_admin_login_http": 503,
+  "live_admin_login_error_code": "AUTH_NOT_CONFIGURED",
+  "application_changes_by_codex": false,
+  "database_data_changes_by_codex": false,
+  "new_prompt_implemented": false,
+  "real_gemini_called": false
+}

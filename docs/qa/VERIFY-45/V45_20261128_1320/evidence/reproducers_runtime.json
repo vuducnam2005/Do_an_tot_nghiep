@@ -1,0 +1,160 @@
+{
+  "executed_at": "2026-11-28T08:10:22.615982+00:00",
+  "test_database": "retail_decision_ai_test",
+  "isolated_schema": "sales_test_2ef26af523fffcad",
+  "reproducers_total": 10,
+  "reproducers_confirmed": 10,
+  "results": [
+    {
+      "id": "REPRO-01",
+      "target": "services/api/app/modules/anomalies/service.py:102-106,179",
+      "duration_ms": 491.31,
+      "expected": "Halted batch / breached contract blocks anomaly scan and writes under models/<ns>/anomalies.",
+      "actual": {
+        "quality_has_halted_batch": false,
+        "anomaly_http_status": 200,
+        "pipeline_gate": {},
+        "doubled_namespace_dir_exists": false
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-02",
+      "target": "services/api/app/modules/alerts/service.py:827",
+      "duration_ms": 492.09,
+      "expected": "Halted batch emits DATA_QUALITY alert event during /api/v1/alerts/evaluate.",
+      "actual": {
+        "evaluate_status_code": 200,
+        "dq_events_emitted_count": 0,
+        "evaluate_body": {
+          "source_namespace": "default_retail",
+          "evaluated_rules_count": 5,
+          "skipped_unbuilt_rules_count": 2,
+          "active_signals_found": 0,
+          "created_events_count": 0,
+          "deduplicated_existing_count": 0,
+          "suppressed_cooldown_count": 0,
+          "evaluated_at": "2026-11-28T08:10:14.752734Z"
+        }
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-03",
+      "target": "services/api/app/modules/identity/service.py:1328-1333",
+      "duration_ms": 69.36,
+      "expected": "HTTP 200 APPROVED provisioning UserLocationMembership without server error.",
+      "actual": {
+        "create_status": 201,
+        "decide_status": 500,
+        "decide_body": {
+          "error_code": "INTERNAL_SERVER_ERROR",
+          "message": "Đã xảy ra lỗi hệ thống nội bộ.",
+          "details": null
+        },
+        "leaks_stacktrace": false
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-04",
+      "target": "services/api/app/modules/tenant/service.py:813-820",
+      "duration_ms": 287.99,
+      "expected": "Non-admin manager blocked (403) on both /saas/subscription and tier change via /tenant/admin/tenants/{id}.",
+      "actual": {
+        "put_saas_subscription_status": 403,
+        "patch_tenant_tier_status": 200,
+        "resulting_plan_code": "ENTERPRISE"
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-05",
+      "target": "apps/mobile/src/api/client.ts:249,260,281,296,332 & App.tsx:286",
+      "duration_ms": 1008.9,
+      "expected": "Mobile client endpoints/payloads match FastAPI 200/404-resource schemas.",
+      "actual": {
+        "alerts_read_status": 404,
+        "alerts_triage_status": 404,
+        "ai_turns_status": 404,
+        "decisions_approve_mobile_payload_status": 422,
+        "mfa_challenge_schema_has_message_field": false
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-06",
+      "target": "services/api/app/ai/verifier.py:46 & services/api/app/ai/tools.py:421-430,1927",
+      "duration_ms": 8.46,
+      "expected": "Marketing question reaches registered marketing tool; 2-branch SCOPED user never falls back to None/overall chain monitoring.",
+      "actual": {
+        "marketing_tool_registered": true,
+        "registered_tool_count": 11,
+        "marketing_question_abstained": true,
+        "marketing_abstain_code": "DOMAIN_NOT_AVAILABLE",
+        "scoped_2branch_effective_location_id": null,
+        "scoped_2branch_tool_audit_status": "ACCESS_DENIED"
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-07",
+      "target": "services/api/app/modules/analytics/dashboard_service.py:1022 & jobs/service.py:134",
+      "duration_ms": 379.87,
+      "expected": "Tenant B sees only Tenant B members in shareable_users and gets 403/404 binding Tenant A DataSource.",
+      "actual": {
+        "tenant_b_sees_non_member_users": [
+          "rp_admin",
+          "rp_proposer_only",
+          "rp_scoped_2"
+        ],
+        "cross_tenant_schedule_status": 422,
+        "leaked_tenant_a_source_name": null
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-09",
+      "target": "services/api/app/modules/inventory/service.py:2296,2491 & finance/service.py:2458-2501",
+      "duration_ms": 917.66,
+      "expected": "Warehouse 40 units valued at 400,000 VND; Store Q1 50 units FULL_VERIFIED with COGS=100,000 VND and Gross Profit=150,000 VND.",
+      "actual": {
+        "warehouse_on_hand": 40,
+        "warehouse_reported_total_value_vnd": "1000000",
+        "store_q1_on_hand": 50,
+        "store_q1_verified_costed_qty": 0,
+        "store_q1_cost_coverage_status": "UNVERIFIED_OPENING_ONLY",
+        "store_q1_profitability_status": "NO_VERIFIED_COST",
+        "store_q1_gross_profit_vnd": null
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-08",
+      "target": "services/api/app/modules/audit/backup.py:566-613",
+      "duration_ms": 4739.74,
+      "expected": "verify-restore succeeds (200) on include_auth_partition=False backup by stubbing all auth_users FK columns.",
+      "actual": {
+        "backup_create_status": 201,
+        "verify_restore_status": 503,
+        "verify_restore_body": {
+          "error_code": "DATABASE_UNAVAILABLE",
+          "message": "Cơ sở dữ liệu xác thực tạm thời không khả dụng.",
+          "details": null
+        },
+        "leaked_restore_schemas": []
+      },
+      "bug_reproduced": true
+    },
+    {
+      "id": "REPRO-10",
+      "target": "services/api/app/modules/simulation/service.py:152-163",
+      "duration_ms": 0.12,
+      "expected": "_resolve_active_gold_snapshot_id returns 'snap_repro_v1' when published_gold_manifest.json exists.",
+      "actual": {
+        "resolved_snapshot_id": null
+      },
+      "bug_reproduced": true
+    }
+  ]
+}

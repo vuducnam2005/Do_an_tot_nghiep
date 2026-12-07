@@ -1,0 +1,85 @@
+{
+  "task_id": "RELEASE-26",
+  "date": "2026-11-24",
+  "status": "READY_FOR_REVIEW",
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "environment_tested": {
+    "os": "Windows 11",
+    "python": "3.12.6",
+    "node": "v24.15.0",
+    "npm": "12.2.0",
+    "postgresql": "18 native (5433)",
+    "second_physical_machine_tested": false
+  },
+  "submission_dir": "dist/retail-decision-ai-submission",
+  "deliverables": {
+    "retail-decision-ai-source.zip": {
+      "bytes": 987799,
+      "uncompressed_bytes": 3374039,
+      "file_count": 325,
+      "sha256": "5d21225794ab1f0f28a473f4e02b0c42ae50fee5c1173573761ecb342f30d938"
+    },
+    "retail-student-data-v2_1.zip": {
+      "bytes": 2452878,
+      "total_files": 101,
+      "verified_sha256sums": 100,
+      "canonical_import_files": 29,
+      "sha256": "01122ef89ca0839b21c9c1e3564dcd94e4a1c675cb9bc819d700ed3a8ebceb6c"
+    },
+    "START_HERE.md": {
+      "bytes": 2644,
+      "sha256": "ccc26b367c6079868ce1dd3fe56f19b3be6cd71a6f8d94c9f38620581e487a89"
+    },
+    "RELEASE_NOTES.md": {
+      "bytes": 3490,
+      "sha256": "324ba006b08ec62f05d64a07f67b88a9968bd454d8b87affc5d6271c77df10c7"
+    },
+    "PRE_DEFENSE_CHECKLIST.md": {
+      "bytes": 2687,
+      "sha256": "0d8179910cdc5052a247820674a63d06df6403e1d9185a4b3dd905ce902a3802"
+    }
+  },
+  "reproduction_m3": {
+    "isolated_schema": "auth_test_ee7b2496a1c729d3",
+    "generated_v2_1_zip_sha256": "40a4c19ceda603f66101c4134417bc942c218d57f2b40216eee9bb9acc7543e2",
+    "imported_canonical_files": 29,
+    "dashboard_orders": 41136,
+    "dashboard_revenue_vnd": 4618756400,
+    "retrained_model_id": "model_ridge_20261124_074003_331165_a29b01",
+    "total_forecast_revenue_vnd": 44407062,
+    "ridge_mae": 829812.96,
+    "ridge_wape": 0.1204,
+    "moving_average_mae": 793139.94,
+    "moving_average_wape": 0.115,
+    "empirical_coverage": 0.8571,
+    "ai_without_key_status": "NOT_CONFIGURED",
+    "ai_with_local_gateway_smoke": "200_OK_len_45"
+  },
+  "extracted_final_zip_gate_m5": {
+    "extracted_path_tested": "tmp/release26/verify_extract/source/retail-decision-ai-source",
+    "secret_leaks_after_extract": 0,
+    "check_ps1_exit_code": 0,
+    "pytest_passed": 207,
+    "pytest_duration_seconds": 115.15,
+    "web_unit_passed": 44,
+    "eslint_errors": 0,
+    "typecheck_errors": 0,
+    "next_build_routes": 18,
+    "extracted_boot_smoke": {
+      "api_18027_health": 200,
+      "web_13027_login": 200
+    }
+  },
+  "canonical_preservation_m5": {
+    "web_3000_login": 200,
+    "api_8000_health": 200,
+    "student_retail_v2_1_orders": 41136,
+    "student_retail_v2_1_revenue_vnd": 4618756400,
+    "student_retail_v2_1_inventory_units": 4039,
+    "default_retail_orders": 1800,
+    "default_retail_revenue_vnd": 667340000,
+    "default_retail_inventory_units": 8537,
+    "gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+    "active_model_pointer_sha256": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+  }
+}

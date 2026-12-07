@@ -1,0 +1,94 @@
+{
+  "task_id": "ANALYTICS-32",
+  "prompt_order": 12,
+  "wave": "C",
+  "title": "Phân tích chuyên sâu và drill-down",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25T02:32:00+07:00",
+  "dependencies_verified": [
+    "OVERVIEW-56",
+    "ORG-45",
+    "PRODUCT-57",
+    "QUALITY-42"
+  ],
+  "database": {
+    "canonical_alembic_revision": "20261125_0014",
+    "new_tables": [
+      "business_targets",
+      "analytics_saved_views"
+    ],
+    "canonical_business_targets_count": 0,
+    "canonical_saved_views_count": 0,
+    "canonical_sales_orders_count": 42936,
+    "canonical_products_count": 240,
+    "leftover_test_schemas": []
+  },
+  "api_surface": {
+    "openapi_paths": 113,
+    "openapi_operations": 127,
+    "new_endpoints": [
+      "GET /api/v1/analytics/deep-dive",
+      "GET /api/v1/analytics/targets",
+      "POST /api/v1/analytics/targets",
+      "PATCH /api/v1/analytics/targets/{target_id}",
+      "GET /api/v1/analytics/saved-views",
+      "POST /api/v1/analytics/saved-views",
+      "DELETE /api/v1/analytics/saved-views/{view_id}"
+    ],
+    "abc_xyz_policy_version": "abc-xyz-v1.0",
+    "variance_interpretation_type": "ARITHMETIC_ACCOUNTING_BRIDGE"
+  },
+  "verification": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest": {
+      "passed": 260,
+      "failed": 0,
+      "skipped": 0
+    },
+    "web_unit_tests": {
+      "passed": 58,
+      "failed": 0
+    },
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 22,
+    "playwright_isolated_qa": {
+      "status": "PASS",
+      "passed_checks": 18,
+      "total_checks": 18,
+      "viewports_zero_overflow": [
+        "1920x900",
+        "1440x900",
+        "1280x900",
+        "768x900",
+        "375x900",
+        "720x900"
+      ],
+      "console_errors": 0,
+      "page_errors": 0,
+      "http_5xx": 0,
+      "evidence_dir": "docs/orchestration/evidence/analytics_32",
+      "screenshots": [
+        "01-analytics-overview-month-guard-1440.png",
+        "02-analytics-abc-xyz-pareto-1440.png",
+        "03-analytics-decomposition-waterfall-1440.png",
+        "04-analytics-seasonality-benchmarks-1440.png",
+        "05-analytics-targets-progress-1440.png",
+        "06-dashboard-d20-and-variance-1440.png",
+        "07-analytics-mobile-375.png"
+      ]
+    },
+    "canonical_http_probes": {
+      "http://127.0.0.1:8000/health": 200,
+      "http://127.0.0.1:3000/login": 200,
+      "http://127.0.0.1:3000/analytics": 200,
+      "http://127.0.0.1:3000/dashboard": 200
+    }
+  },
+  "protected_baseline_sha256": {
+    "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+    "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+  }
+}

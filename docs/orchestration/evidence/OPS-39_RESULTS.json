@@ -1,0 +1,125 @@
+{
+  "task_code": "OPS-39",
+  "prompt_order": 38,
+  "wave": "I",
+  "title": "CI/CD, đóng gói và vận hành có đo lường",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-27",
+  "feature_ids": [
+    "F25-06",
+    "F26-03",
+    "F28-01",
+    "F28-02",
+    "F28-03",
+    "F28-04",
+    "F28-05",
+    "F28-08",
+    "F31-05"
+  ],
+  "migration_revision": "20261127_0038",
+  "previous_migration_revision": "20261127_0037",
+  "public_tables_count": 169,
+  "new_tables": [
+    "ops_telemetry_rollups",
+    "ops_deployment_events",
+    "ops_verification_runs"
+  ],
+  "contracts": {
+    "openapi_paths": 348,
+    "openapi_operations": 390,
+    "new_ops_paths": 9,
+    "new_ops_operations": 9,
+    "added_ready_probe": "/health/ready",
+    "nextjs_routes_count": 36,
+    "ops_workspace_tabs_count": 4,
+    "staging_ports": {
+      "postgres": 5440,
+      "api": 18100,
+      "web": 13100
+    },
+    "ci_remote_live_verified": false,
+    "auto_git_push": false
+  },
+  "verification_gates": {
+    "check_ps1_passed": true,
+    "backend_pytest_passed": 347,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_duration_seconds": 771.44,
+    "web_unit_tests_passed": 123,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 36,
+    "standalone_ops_scripts": {
+      "ops_security_scan": {
+        "status": "PASSED",
+        "files_scanned": 713,
+        "python_ast_files_scanned": 258,
+        "secret_findings_count": 0,
+        "ast_findings_count": 0,
+        "dependency_pins_ok": true,
+        "staging_isolation_ok": true
+      },
+      "ops_load_baseline": {
+        "status": "PASSED",
+        "rounds": 30,
+        "success_2xx_count": 30,
+        "server_5xx_count": 0,
+        "latency_p50_ms": 12.36,
+        "latency_p95_ms": 28.2,
+        "latency_p99_ms": 1091.86,
+        "avg_latency_ms": 63.95,
+        "throughput_rps": 15.48
+      },
+      "ops_verify_release": {
+        "status": "PASSED",
+        "files_packaged": 713,
+        "archive_bytes": 3463281,
+        "archive_sha256": "eefaef0360f959d8e5b42e374fcdfdcd3da5f1dbd196adeab18ae45d043dcd73",
+        "secret_findings_count": 0,
+        "env_leak_files_count": 0
+      },
+      "docker_compose_staging_config_exit_code": 0
+    },
+    "playwright_isolated_qa": {
+      "status": "PASS",
+      "passed_checks": 16,
+      "total_checks": 16,
+      "passive_paid_ai_calls": 0,
+      "http_5xx_count": 0,
+      "console_errors_count": 0,
+      "page_errors_count": 0,
+      "responsive_max_horizontal_overflow_px": 0,
+      "zoom_200_horizontal_overflow_px": 0,
+      "screenshots_dir": "docs/orchestration/evidence/ops_39",
+      "screenshots_count": 12
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261127_0038",
+    "active_admins": 1,
+    "leftover_test_schemas_main": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [360, 4039, 4039],
+    "default_retail_stock_balances": [360, 8537, 8537],
+    "canonical_ops_telemetry_rollups": 0,
+    "canonical_ops_deployment_events": 0,
+    "canonical_ops_verification_runs": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http": {
+      "api_health": 200,
+      "api_health_ready": 200,
+      "web_login": 200,
+      "web_ops": 200,
+      "web_dashboard": 200,
+      "router9_status": 200
+    }
+  }
+}

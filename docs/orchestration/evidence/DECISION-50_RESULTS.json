@@ -1,0 +1,131 @@
+{
+  "task_code": "DECISION-50",
+  "plan_version": "v4",
+  "step_order": 25,
+  "wave": "F",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T06:00:00+07:00",
+  "feature_ids": [
+    "F19-01",
+    "F19-03",
+    "F19-04",
+    "F19-06",
+    "F24-04",
+    "F31-04"
+  ],
+  "dashboard_blocks_connected": [
+    "priority_recommendations",
+    "target_progress"
+  ],
+  "alembic_revision": "20261126_0025",
+  "openapi_surface": {
+    "paths": 215,
+    "operations": 241,
+    "new_endpoints": [
+      "GET /api/v1/decisions/workspace",
+      "GET /api/v1/decisions/overview-summary",
+      "POST /api/v1/decisions/proposals",
+      "GET /api/v1/decisions/proposals/{proposal_id}",
+      "POST /api/v1/decisions/proposals/{proposal_id}/versions",
+      "POST /api/v1/decisions/proposals/{proposal_id}/submit",
+      "POST /api/v1/decisions/proposals/{proposal_id}/approve",
+      "POST /api/v1/decisions/proposals/{proposal_id}/reject",
+      "POST /api/v1/decisions/proposals/{proposal_id}/assign",
+      "POST /api/v1/decisions/proposals/{proposal_id}/execute-action",
+      "POST /api/v1/decisions/proposals/{proposal_id}/outcomes/evaluate"
+    ]
+  },
+  "invariants": {
+    "valid_dashboard_widget_ids_count": 13,
+    "allowlisted_ai_tools_count": 7,
+    "ack_never_auto_approves_proposal": true,
+    "ranking_formula": "decision-rank-v1.0",
+    "is_probability_of_success": false,
+    "outcome_attribution_type": "OBSERVATIONAL_BEFORE_AFTER_ONLY",
+    "causal_claim_allowed": false,
+    "causal_design_status": "DEFERRED_TO_CAUSAL_64"
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 309,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 3,
+    "backend_pytest_duration_seconds": 399.24,
+    "targeted_auth_recommendations_pytest_passed": 23,
+    "web_unit_tests_passed": 87,
+    "web_unit_tests_failed": 0,
+    "web_unit_tests_skipped": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 26,
+    "playwright_browser_checks_passed": 11,
+    "playwright_browser_checks_total": 11,
+    "passive_llm_calls_on_dashboard_load": 0,
+    "zero_operational_mutations": true,
+    "playwright_screenshots_count": 6,
+    "playwright_evidence_dir": "docs/orchestration/evidence/decision_50",
+    "playwright_screenshot_files": [
+      "01_decisions_tab1_alerts_and_propose.png",
+      "02_decisions_tab2_proposals_ranking_and_stale.png",
+      "03_decisions_tab2_approved_and_unsupported_guard.png",
+      "04_decisions_tab3_outcomes_before_after_confounders.png",
+      "05_dashboard_d10_d20_decision_linkage.png",
+      "06_decisions_mobile_375.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": {
+      "1920x1080": 0,
+      "1440x900": 0,
+      "1280x800": 0,
+      "768x1024": 0,
+      "720x900": 0,
+      "375x812": 0
+    }
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "web_decisions_http": 200,
+    "nine_router_port_20128_open": true,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_sales_orders": 41136,
+    "active_admin_users": 1,
+    "decision_tables": [
+      "decision_audit_events",
+      "decision_outcome_evaluations",
+      "decision_proposal_versions",
+      "decision_proposals"
+    ],
+    "canonical_decision_rows_leaked": 0,
+    "leftover_test_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "disabled_execution_domains": [
+      "STOCK_REPLENISHMENT_ADVISORY",
+      "PROMOTION_CAMPAIGN_ADVISORY"
+    ],
+    "missing_upstream_business_data": [
+      "COGS_and_margin (FINANCE-31)",
+      "supplier_lead_time_safety_stock_moq (STOCK-28 / PURCHASE-29)",
+      "promotion_campaigns (MARKETING-62)"
+    ],
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 26,
+    "code": "STOCK-28",
+    "title": "Sổ kho, kiểm kê và chuyển kho"
+  }
+}

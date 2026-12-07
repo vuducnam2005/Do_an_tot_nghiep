@@ -1,0 +1,10 @@
+{
+  "test": "full grounded context latency diagnostic",
+  "model": "gemini/gemini-3.5-flash-lite",
+  "timeout_seconds": 55,
+  "max_output_tokens": 600,
+  "elapsed_ms": 2593,
+  "status": "PASS",
+  "answer_chars": 147,
+  "raw_transactions_sent": false
+}

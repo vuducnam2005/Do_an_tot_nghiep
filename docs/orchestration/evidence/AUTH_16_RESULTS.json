@@ -1,0 +1,45 @@
+{
+  "task_id": "AUTH-16",
+  "status": "READY_FOR_REVIEW",
+  "date": "2026-11-23",
+  "alembic_migration": "20261123_0003",
+  "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+  "test_counts": {
+    "pytest_passed": 160,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 37,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 16
+  },
+  "isolated_playwright_e2e": {
+    "target_web": "http://127.0.0.1:13016",
+    "target_api": "http://127.0.0.1:18016",
+    "pg_schema": "auth_test_5e712bcac924bb2b",
+    "passed": true,
+    "checks_passed": 22,
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "server_5xx_errors": 0,
+    "viewports": ["1440x900", "768x1024", "375x812"],
+    "screenshots": [
+      "docs/orchestration/evidence/auth_16/01_settings_user_created_once_1440.png",
+      "docs/orchestration/evidence/auth_16/02_settings_admin_users_1440.png",
+      "docs/orchestration/evidence/auth_16/03_settings_viewer_restricted_1440.png",
+      "docs/orchestration/evidence/auth_16/04_settings_member_locked_1440.png",
+      "docs/orchestration/evidence/auth_16/05_settings_tablet_768.png",
+      "docs/orchestration/evidence/auth_16/06_settings_mobile_users_375.png",
+      "docs/orchestration/evidence/auth_16/07_settings_mobile_sessions_375.png"
+    ]
+  },
+  "app_db_and_data_integrity": {
+    "alembic_version": "20261123_0003",
+    "admin_preserved": true,
+    "admin_password_hash_unchanged": true,
+    "app_db_auth_users": 1,
+    "app_db_sales_orders": 0,
+    "protected_data_files_matched": 26
+  }
+}

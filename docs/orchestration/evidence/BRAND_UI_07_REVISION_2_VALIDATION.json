@@ -1,0 +1,17 @@
+{
+  "date": "2026-11-22",
+  "task": "BRAND-UI-07",
+  "revision": 2,
+  "status": "READY_FOR_HANDOFF_NOT_IMPLEMENTED",
+  "headings": "A-N PASS",
+  "milestones": "M0-M6 PASS",
+  "obsolete_ui_label_requirements_removed": true,
+  "neutral_cta": "Mở không gian phân tích",
+  "provenance_metadata_kept_truthful": true,
+  "no_fake_auth_requirement_retained": true,
+  "runtime_backend_no_mock_requirement": true,
+  "agents_display_policy_updated": true,
+  "prompt_lines": 261,
+  "prompt_sha256": "2561b8250c9c6fdc65498f03d9b0d50ed2f0452e0db01d841f5ab0b8a39d0768",
+  "validation_scope": "Document consistency only; no application tests run, no application/data/auth implementation performed by Codex this turn."
+}

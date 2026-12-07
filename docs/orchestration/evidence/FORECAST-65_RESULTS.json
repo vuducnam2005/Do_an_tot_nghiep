@@ -1,0 +1,97 @@
+{
+  "task_code": "FORECAST-65",
+  "prompt_order": 35,
+  "wave": "H",
+  "title": "Dự báo đa cấp và phương pháp nâng cao",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26",
+  "feature_ids": [
+    "F17-10",
+    "F17-11",
+    "F17-12"
+  ],
+  "migration_revision": "20261126_0035",
+  "previous_migration_revision": "20261126_0034",
+  "public_tables_count": 156,
+  "new_tables": [
+    "ml_hierarchy_reconciliation_runs",
+    "ml_hierarchy_reconciliation_nodes",
+    "ml_advanced_experiment_runs",
+    "ml_advanced_experiment_candidates",
+    "ml_feature_attribution_runs",
+    "ml_feature_attribution_items",
+    "ml_segment_bias_runs",
+    "ml_segment_bias_rows"
+  ],
+  "contracts": {
+    "openapi_paths": 317,
+    "openapi_operations": 357,
+    "new_forecast_research_paths": 3,
+    "new_forecast_research_operations": 3,
+    "valid_dashboard_widget_ids_count": 17,
+    "dashboard_enriched_blocks": [
+      "D05",
+      "D06",
+      "D12"
+    ],
+    "allowlisted_ai_tools_count": 11,
+    "nextjs_routes_count": 34,
+    "forecasting_workspace_tabs_count": 5,
+    "post_reconciliation_max_gap": 0.0,
+    "quantile_crossing_after_count": 0,
+    "is_causal_claim": false
+  },
+  "verification_gates": {
+    "check_ps1_passed": true,
+    "backend_pytest_passed": 340,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_duration_seconds": 673.3,
+    "web_unit_tests_passed": 121,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 34,
+    "playwright_isolated_qa": {
+      "status": "PASSED",
+      "passed_checks": 17,
+      "total_checks": 17,
+      "passive_paid_ai_calls": 0,
+      "http_5xx_count": 0,
+      "console_errors_count": 0,
+      "page_errors_count": 0,
+      "screenshots_dir": "docs/orchestration/evidence/forecast_65",
+      "screenshots_count": 13
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261126_0035",
+    "active_admins": 1,
+    "leftover_test_schemas": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [360, 4039, 4039],
+    "default_retail_stock_balances": [360, 8537, 8537],
+    "canonical_synthetic_research_runs_injected": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http_status": {
+      "http://127.0.0.1:8000/health": 200,
+      "http://127.0.0.1:8000/openapi.json": 200,
+      "http://127.0.0.1:3000/login": 200,
+      "http://127.0.0.1:3000/forecasting": 200,
+      "http://127.0.0.1:3000/dashboard": 200,
+      "http://localhost:20128/": 200
+    }
+  },
+  "recommended_next_prompt": {
+    "order": 36,
+    "code": "SIMULATION-66",
+    "title": "Monte Carlo, ngân sách và tối ưu phương án",
+    "prompt_path": "docs/orchestration/prompts/v4/36-SIMULATION-66-optimization-and-risk.md"
+  }
+}

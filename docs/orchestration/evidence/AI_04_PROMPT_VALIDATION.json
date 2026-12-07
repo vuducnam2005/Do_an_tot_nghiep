@@ -1,0 +1,10 @@
+{
+  "headings": "A-N PASS",
+  "milestones": "M0-M6 PASS",
+  "protected_data_hashes": "26/26 unchanged",
+  "application_source_test_hashes": "95 unchanged",
+  "coordination_links": "PASS",
+  "prompt_lines": 258,
+  "approx_words": 3992,
+  "application_changed": false
+}

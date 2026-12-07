@@ -1,0 +1,66 @@
+{
+  "checks": {
+    "initial1440": {
+      "overflowX": false,
+      "hasAll6Cards": true,
+      "growthOffText": true,
+      "wapeShown": true,
+      "hasBannedText": false
+    },
+    "filteredComparison": {
+      "urlSynced": true,
+      "forecastDisabledOnFilter": true,
+      "growthComputed": true,
+      "comparisonLegendShown": true,
+      "overflowX": false
+    },
+    "grainAndDrilldown": {
+      "urlHasGrainMonth": true,
+      "urlHasCategory": true,
+      "urlHasProductId": true,
+      "overflowX": false
+    },
+    "historyAndReset": {
+      "backRemovedProductId": true,
+      "forwardRestoredProductId": true,
+      "resetClearedQuery": true
+    },
+    "csvExport": {
+      "suggestedFilename": "bao-cao-doanh-thu-theo-ngay-20261124.csv",
+      "startsCorrectly": true
+    },
+    "rapidSwitchRaceGuard": {
+      "urlHasGrainYear": true,
+      "chartShowsYearlySubtitle": true
+    },
+    "responsive": {
+      "1920x1080": {
+        "overflowX": false
+      },
+      "1280x800": {
+        "overflowX": false
+      },
+      "768x1024": {
+        "overflowX": false
+      },
+      "375x812": {
+        "overflowX": false
+      },
+      "640x800": {
+        "overflowX": false
+      }
+    },
+    "analyticsDrilldown": {
+      "url": "http://127.0.0.1:13057/analytics?start_date=2026-10-01&end_date=2026-10-31",
+      "hasStartDate": true
+    },
+    "viewerRbac": {
+      "hasCoreCardsWithPermittedForecast": true,
+      "hidesRestrictedAdminAndAiNav": true,
+      "overflowX": false
+    }
+  },
+  "consoleErrors": [],
+  "pageErrors": [],
+  "unexpectedResponses": []
+}

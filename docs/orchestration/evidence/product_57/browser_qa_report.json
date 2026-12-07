@@ -1,0 +1,49 @@
+{
+  "checks": {
+    "topProductDrilldown": {
+      "topHref": "/products?q=DA22-P-0052",
+      "currentUrl": "/products?q=DA22-P-0052",
+      "searchPrefilled": true,
+      "overflowX": false
+    },
+    "drawerVariantsAudit": {
+      "hasVariant": true,
+      "hasUnitConversion": true,
+      "hasAudit": true,
+      "hasBannedText": false
+    },
+    "categoryCycleBlocked": "Cấu trúc cây danh mục bị vòng lặp: không thể chọn danh mục con làm danh mục cha.",
+    "priceOverlapBlocked": "Dữ liệu trùng hoặc xung đột khoảng hiệu lực với danh mục hiện có.",
+    "csvDownload": {
+      "filename": "danh-muc-san-pham-20261124.csv",
+      "savedPath": "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/product_57/exported_catalog.csv",
+      "utf8Bom": true,
+      "hasProductRow": true
+    },
+    "viewports": {
+      "1920x1080": {
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      "1440x900": {
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      "1280x800": {
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      "768x1024": {
+        "overflowX": false,
+        "hasBannedText": false
+      },
+      "375x812": {
+        "overflowX": false,
+        "hasBannedText": false
+      }
+    }
+  },
+  "unexpectedConsoleErrors": [],
+  "pageErrors": [],
+  "serverErrors5xx": []
+}

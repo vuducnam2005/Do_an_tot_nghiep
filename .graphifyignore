@@ -1,0 +1,7 @@
+node_modules/
+.venv/
+.next/
+graphify-out/
+.git/
+.agents/
+skills-lock.json

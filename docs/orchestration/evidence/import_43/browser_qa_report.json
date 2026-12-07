@@ -1,0 +1,107 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "xlsx_formula_reject_alert",
+      "passed": true,
+      "detail": "không thể tiếp tục bước hiện tại\n\nô f2 chứa công thức excel. chính sách bảo mật mặc định không cho phép tự thực thi hoặc nạp ô công thức."
+    },
+    {
+      "name": "mapping_profile_saved_visible",
+      "passed": true,
+      "detail": "-- Tự động ghép hoặc chỉnh thủ công --\nMẫu POS Tầng 1 (XLSX)"
+    },
+    {
+      "name": "xlsx_worker_published_ui",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "dashboard_synced_after_xlsx_import",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "errors_csv_download_sanitized",
+      "passed": true,
+      "detail": "﻿row_number,field_name,error_code,message,order_id_ref,product_id_ref\r\n2,quantity,NEGATIVE_QUANTITY_UNCONFIRMED_RETURN,Số lượng âm (nghi vấn hoàn trả) chưa được hỗ trợ nhập vào sổ đơn hàng.,\"'=HYPERLI"
+    },
+    {
+      "name": "multi_file_batch_commit_published",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "viewport_desktop_1920_no_overflow",
+      "passed": true,
+      "detail": "false"
+    },
+    {
+      "name": "viewport_desktop_1920_plain_vietnamese",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "viewport_desktop_1440_no_overflow",
+      "passed": true,
+      "detail": "false"
+    },
+    {
+      "name": "viewport_desktop_1440_plain_vietnamese",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "viewport_desktop_1280_no_overflow",
+      "passed": true,
+      "detail": "false"
+    },
+    {
+      "name": "viewport_desktop_1280_plain_vietnamese",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "viewport_tablet_768_no_overflow",
+      "passed": true,
+      "detail": "false"
+    },
+    {
+      "name": "viewport_tablet_768_plain_vietnamese",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "viewport_mobile_375_no_overflow",
+      "passed": true,
+      "detail": "false"
+    },
+    {
+      "name": "viewport_mobile_375_plain_vietnamese",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_console_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_page_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "screenshots": [
+    "01_sales_xlsx_mapping_desktop.png",
+    "02_sales_xlsx_preview_desktop.png",
+    "03_sales_xlsx_published_desktop.png",
+    "04_sales_tablet_768.png",
+    "04_sales_mobile_375.png"
+  ]
+}

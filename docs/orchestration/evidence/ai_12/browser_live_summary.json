@@ -1,0 +1,75 @@
+{
+  "task": "AI-12",
+  "milestone": "M5",
+  "mode": "REAL_BROWSER_CANONICAL_WEB3000_API8000_PG5433_9ROUTER20128_NO_MOCK",
+  "live_browser_e2e": {
+    "results": [
+      "E2E login returns 200 via real BFF",
+      "Initial /assistant mount triggers 0 POST /api/v1/ai/insights",
+      "No banned copy or gateway URL on /assistant ready 1440x900",
+      "No horizontal overflow (1440 <= 1440) on /assistant ready 1440x900",
+      "No banned copy or gateway URL on /assistant tablet 768x1024",
+      "No horizontal overflow (768 <= 768) on /assistant tablet 768x1024",
+      "No banned copy or gateway URL on /assistant mobile 375x812",
+      "No horizontal overflow (375 <= 375) on /assistant mobile 375x812",
+      "Keyboard focus reaches question textarea",
+      "Submit button stays disabled when analytics scope is empty",
+      "Empty scope emits 0 POST /api/v1/ai/insights",
+      "Resetting filter re-enables submit button",
+      "Submit button disabled while live request pending",
+      "Live Gemini call 1 returned HTTP 200",
+      "Live call 1 rendered non-empty answer text",
+      "No banned copy or gateway URL on /assistant live insight full period",
+      "No horizontal overflow (1440 <= 1440) on /assistant live insight full period",
+      "Changing category filter immediately discards previous AI answer",
+      "Live Gemini call 2 returned HTTP 200",
+      "Live call 2 rendered non-empty answer text",
+      "No banned copy or gateway URL on /assistant live insight filtered category",
+      "No horizontal overflow (1440 <= 1440) on /assistant live insight filtered category",
+      "No assistant Q&A persisted to localStorage",
+      "Session cookie remains HttpOnly (inaccessible to JS)",
+      "Total live Gemini POST calls stayed within cap (2/3)",
+      "Logout redirects /assistant back to /login",
+      "Zero console errors ()",
+      "Zero page errors ()",
+      "Zero unexpected HTTP 5xx responses ()"
+    ],
+    "livePostCount": 2,
+    "callLatenciesMs": [
+      6968,
+      8523
+    ],
+    "consoleErrors": [],
+    "pageErrors": [],
+    "serverErrors": []
+  },
+  "real_backend_outage_and_recovery": {
+    "outage_verified": [
+      "Outage GET /api/v1/ai/status -> HTTP 503",
+      "Outage GET /api/v1/analytics/overview -> HTTP 503",
+      "Submit button disabled during outage"
+    ],
+    "recovery_verified": [
+      "Recovery GET /api/v1/ai/status -> HTTP 200",
+      "Recovery GET /api/v1/analytics/overview -> HTTP 200",
+      "Recovered analytics & re-enabled submit button",
+      "Logged out cleanly after recovery"
+    ],
+    "extra_live_llm_calls": 0
+  },
+  "viewports_verified": [
+    "1440x900",
+    "768x1024",
+    "375x812"
+  ],
+  "screenshots": [
+    "docs/orchestration/evidence/ai_12/01_assistant_ready_1440.png",
+    "docs/orchestration/evidence/ai_12/02_empty_filter_blocked.png",
+    "docs/orchestration/evidence/ai_12/03_live_insight_full_period.png",
+    "docs/orchestration/evidence/ai_12/04_live_insight_filtered_category.png",
+    "docs/orchestration/evidence/ai_12/05_assistant_tablet_768.png",
+    "docs/orchestration/evidence/ai_12/06_assistant_mobile_375.png",
+    "docs/orchestration/evidence/ai_12/07_backend_outage_503.png",
+    "docs/orchestration/evidence/ai_12/08_backend_recovered.png"
+  ]
+}

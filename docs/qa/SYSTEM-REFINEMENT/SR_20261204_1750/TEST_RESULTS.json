@@ -1,0 +1,137 @@
+{
+  "run_id": "SR_20261204_1750",
+  "task": "SYSTEM-REFINEMENT",
+  "completed_at": "2026-12-04T21:00:00+07:00",
+  "overall_status": "READY_FOR_USER_REVIEW",
+  "verification_badges": [
+    "UI_VERIFIED",
+    "AI_LOCAL_VERIFIED",
+    "AI_LIVE_DEPLOY_VERIFIED",
+    "DEPLOYED_VERIFIED"
+  ],
+  "user_approved": false,
+  "source_manifests": {
+    "pre_change": {
+      "file_count": 666,
+      "combined_sha256": "4999292e29c6c9fcb15d31d7fb5717cbbfdd2f67e5dd728a19795548101ed091"
+    },
+    "post_change": {
+      "file_count": 667,
+      "changed_files": 119,
+      "added_files": 1,
+      "removed_files": 0,
+      "combined_sha256": "9e7865e423cbedf8c2e68a08b9fad2683838555f07d05ae80608cb85890735d6"
+    },
+    "db_backup": {
+      "path": "tmp/backups/retail_decision_ai_pre_sr_20261204_1750.dump",
+      "bytes": 6312322,
+      "sha256_prefix": "1d808e55de32876d"
+    }
+  },
+  "automated_gates": {
+    "web_unit_tests": { "status": "PASSED", "passed": 144, "failed": 0 },
+    "web_typecheck": { "status": "PASSED", "errors": 0 },
+    "web_eslint": { "status": "PASSED", "errors": 0, "warnings": 0 },
+    "web_production_build": { "status": "PASSED", "routes_compiled": 36 },
+    "mobile_unit_tests": { "status": "PASSED", "passed": 9, "failed": 0 },
+    "mobile_typecheck": { "status": "PASSED", "errors": 0 },
+    "backend_pytest_full": { "status": "PASSED", "passed": 390, "failed": 0, "skipped": 0, "duration_seconds": 848.27 },
+    "backend_ai_pytest_subset": { "status": "PASSED", "passed": 127, "failed": 0 },
+    "backend_9router_deploy_fix_pytest": { "status": "PASSED", "passed": 12, "failed": 0 },
+    "gemini_sdk_offline_verify": { "status": "PASSED", "exit_code": 0 },
+    "ops_security_scan": { "status": "PASSED", "secret_findings": 0, "ast_findings": 0 },
+    "ops_verify_release": { "status": "PASSED", "env_leaks": 0 },
+    "docker_compose_staging_config": { "status": "PASSED", "exit_code": 0 },
+    "docker_compose_deploy_config": { "status": "PASSED", "exit_code": 0 }
+  },
+  "ui_and_performance_metrics": {
+    "routes_verified_count": 31,
+    "routes_total_count": 31,
+    "screenshots_captured": {
+      "before": 82,
+      "interactive_m1": 26,
+      "after": 60,
+      "deploy": 9,
+      "total": 177
+    },
+    "sidebar": {
+      "expanded_width_px": 240,
+      "collapsed_width_px": 68,
+      "item_font_size": "13px",
+      "item_line_height": "20px",
+      "business_groups_count": 5,
+      "uppercase_headers": 0,
+      "count_badges": 0,
+      "truncated_slogan_footer": false
+    },
+    "dashboard": {
+      "baseline_kpi_load_ms_approx": 15600,
+      "after_kpi_render_from_mount_ms": 835,
+      "after_login_to_usable_kpi_ms": 1149,
+      "tier1_requests_at_kpi_ready": 10,
+      "charts_visible_above_fold_1440x900": 2,
+      "trend_chart_top_px_1440x900": 502,
+      "category_donut_top_px_1440x900": 466
+    },
+    "responsive_and_a11y": {
+      "desktop_1440x900_overflow_x_px": 0,
+      "login_1280x800_overflow_y_px": 0,
+      "login_1440x900_overflow_y_px": 0,
+      "mobile_375x812_overflow_x_px": 0,
+      "zoom_200pct_720x450_overflow_x_px": 0,
+      "reduced_motion_verified": true,
+      "viewer_http_403_count": 0,
+      "banned_copy_tokens_found": 0,
+      "raw_internal_ids_exposed": 0
+    }
+  },
+  "live_deployment_and_ai_verification": {
+    "protected_9router": {
+      "url": "http://localhost:20128/",
+      "pid": 31420,
+      "status": "UNTOUCHED_AND_HEALTHY",
+      "configured_model": "gemini/gemini-3.5-flash-lite"
+    },
+    "local_production": {
+      "web_url": "http://127.0.0.1:3000",
+      "api_url": "http://127.0.0.1:8000",
+      "web_pid": 27248,
+      "api_pid": 14044,
+      "antigravity_browser_subagent_id": "db886da6-d2cb-4b53-8bda-d97c254d259d",
+      "browser_host_facts_visited_origins": ["http://127.0.0.1:3000"],
+      "browser_host_facts_blocked_origins": [],
+      "csv_export_bytes": 19775,
+      "xlsx_export_bytes": 22062,
+      "ai_two_turn_verified": true
+    },
+    "public_https_tunnel": {
+      "public_url": "https://bridal-previews-outlets-rachel.trycloudflare.com",
+      "cloudflared_pid": 9444,
+      "protocol": "http2",
+      "secure_cookie_verified": true,
+      "turn1_http_status": 200,
+      "turn1_latency_ms": 9215,
+      "turn1_citations_count": 5,
+      "turn2_http_status": 200,
+      "turn2_latency_ms": 7227,
+      "turn2_same_conversation": true,
+      "numeric_verifier_badge": "Số liệu khớp nguồn đối chiếu",
+      "http_errors_count": 0
+    }
+  },
+  "data_reconciliation_and_cleanup": {
+    "alembic_version": "20261128_0044",
+    "public_table_count": 208,
+    "revenue_vnd_api_vs_duckdb_gold_diff": 0,
+    "orders_api_vs_duckdb_gold_diff": 0,
+    "units_api_vs_duckdb_gold_diff": 0,
+    "total_revenue_vnd": 4618756400,
+    "total_orders": 41136,
+    "total_units_sold": 181756,
+    "student_retail_v2_1_stock_on_hand": 4039,
+    "default_retail_stock_on_hand": 8537,
+    "canonical_active_admins": ["admin"],
+    "qa_active_accounts_remaining": 0,
+    "temp_credential_files_removed": true
+  }
+}

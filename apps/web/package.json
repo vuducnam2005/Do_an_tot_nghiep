@@ -1,0 +1,34 @@
+{
+  "name": "web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 3000",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --test tests/unit/retail-formatters.test.mjs tests/unit/forecast-helpers.test.mjs tests/unit/assistant-helpers.test.mjs tests/unit/decision-helpers.test.mjs tests/unit/auth-bff.test.mjs tests/unit/sales-helpers.test.mjs tests/unit/plain-language.test.mjs tests/unit/nav-items.test.mjs tests/unit/user-role-helpers.test.mjs tests/unit/identity-helpers.test.mjs tests/unit/tenant-helpers.test.mjs tests/unit/saas-helpers.test.mjs tests/unit/connect-helpers.test.mjs tests/unit/lakehouse-lifecycle-helpers.test.mjs tests/unit/product-helpers.test.mjs tests/unit/inventory-helpers.test.mjs tests/unit/purchasing-helpers.test.mjs tests/unit/finance-helpers.test.mjs tests/unit/replenishment-helpers.test.mjs tests/unit/dashboard-helpers.test.mjs tests/unit/anomaly-helpers.test.mjs tests/unit/alert-helpers.test.mjs tests/unit/scenario-helpers.test.mjs"
+  },
+  "dependencies": {
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.74.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "recharts": "^3.10.1",
+    "tailwind-merge": "^3.7.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.6",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5"
+  }
+}

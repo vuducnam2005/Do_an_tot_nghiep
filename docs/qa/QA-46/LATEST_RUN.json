@@ -1,0 +1,31 @@
+{
+  "task_code": "QA-46B",
+  "latest_run_id": "QA46_20261128_1548",
+  "run_dir": "docs/qa/QA-46/QA46_20261128_1548",
+  "phase": "PHASE_2_REMEDIATION_AND_RETEST_COMPLETED",
+  "phase1_verdict": "AUDIT_COMPLETE_WITH_FINDINGS",
+  "phase2_qa46b_status": "READY_FOR_USER_REVIEW",
+  "pre_fix_app_code_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "post_fix_app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+  "routes_audited": "31/31",
+  "routes_unlocked_and_verified": "31/31",
+  "phase1_screenshots_frozen": 85,
+  "phase2_after_screenshots_reviewed": 22,
+  "findings_count": 39,
+  "verified_fixed_count": 39,
+  "open_findings_count": 0,
+  "severity_counts": {
+    "P0": 1,
+    "P1": 16,
+    "P2": 18,
+    "P3": 4
+  },
+  "updated_at": "2026-11-29T10:32:00+07:00",
+  "phase1_report": "docs/qa/QA-46/QA46_20261128_1548/PHASE1_REPORT.md",
+  "phase2_fix_brief": "docs/qa/QA-46/QA46_20261128_1548/PHASE2_FIX_BRIEF.md",
+  "findings_json": "docs/qa/QA-46/QA46_20261128_1548/FINDINGS.json",
+  "remediation_dir": "docs/qa/QA-46/QA46_20261128_1548/remediation",
+  "issue_resolutions_json": "docs/qa/QA-46/QA46_20261128_1548/remediation/ISSUE_RESOLUTIONS.json",
+  "ui_before_after_report": "docs/qa/QA-46/QA46_20261128_1548/remediation/UI_BEFORE_AFTER.md",
+  "final_report": "docs/qa/QA-46/QA46_20261128_1548/remediation/FINAL_REPORT.md"
+}

@@ -1,0 +1,43 @@
+{
+  "status": "PASS_ALL_ENDPOINTS_ALIGNED",
+  "namespace": "student_retail_v2_1",
+  "health": "ok",
+  "dashboard": {
+    "revenue": 4618756400,
+    "orders": 41136,
+    "units": 181756
+  },
+  "sales": {
+    "orders": 41136,
+    "revenue": "4618756400"
+  },
+  "products": {
+    "total_products": 120,
+    "active_count": 114,
+    "inactive_count": 6,
+    "out_of_stock_count": 6,
+    "low_stock_count": 34,
+    "missing_price_count": 0,
+    "missing_cost_count": 0,
+    "attention_count": 40,
+    "total_on_hand_units": 4039
+  },
+  "forecast": {
+    "model_id": "model_ridge_20261123_203921_168508_afaa92",
+    "model_type": "ridge",
+    "total_7d_revenue": 44407062,
+    "cutoff_date": "2026-11-23",
+    "period": [
+      "2026-11-24",
+      "2026-11-30"
+    ]
+  },
+  "decisions": {
+    "inventory_status": "READY",
+    "total_on_hand": 4039,
+    "forecast_status": "READY",
+    "forecast_total": 44407062
+  },
+  "ai_status": "READY_WITH_API_KEY",
+  "ai_model": null
+}

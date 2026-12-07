@@ -1,0 +1,108 @@
+{
+  "status": "PASS",
+  "checked_at": "2026-11-26T06:51:45.829Z",
+  "total_checks": 15,
+  "passed_checks": 15,
+  "paid_ai_calls_during_passive_load": 0,
+  "viewport_overflows": {
+    "1920x1080": 0,
+    "1440x900": 0,
+    "1280x800": 0,
+    "768x1024": 0,
+    "720x1024": 0,
+    "375x812": 0
+  },
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01_replenishment_simulator_and_inventory_position.png",
+    "02_replenishment_budget_cap_constraint.png",
+    "03_replenishment_plan_adjustment_v2_and_approval.png",
+    "04_replenishment_idempotent_drafts_and_outcome.png",
+    "05_dashboard_d10_and_decisions_integration.png",
+    "06_mobile_responsive_and_rbac_guards.png"
+  ],
+  "checks": [
+    {
+      "name": "inventory_position_zero_double_counting_verified",
+      "passed": true,
+      "detail": "Cà phê hạt Arabica 1kg (SP-CAFE) Cửa hàng Quận 1 · Đồ uống · Nhà cung cấp: Công ty Nguyên Liệu Minh Tâm Vị thế tồn 27 Gói (tại quầy 10, đang chuyển 5, chờ đơn mua đã duyệt 6, nháp "
+    },
+    {
+      "name": "transfer_vs_buy_donor_surplus_not_double_allocated_and_rounding_uplift_shown",
+      "passed": true,
+      "detail": "Warehouse 15 surplus allocated to Q1 once; Q7 gets 0 transfer and buys externally"
+    },
+    {
+      "name": "missing_terms_and_unmapped_locations_abstain_never_zero",
+      "passed": true,
+      "detail": "SP-LYSU & unmapped Thu Duc render 'Chưa đủ thông tin' (never 0)"
+    },
+    {
+      "name": "budget_cap_defers_excess_line_respecting_moq_and_priority",
+      "passed": true,
+      "detail": "SP-TRA (4.500.000 ₫ minimum order) marked 'Hoãn theo trần ngân sách' under 3.800.000 ₫ cap"
+    },
+    {
+      "name": "plan_saved_and_submitted_with_immutable_v1",
+      "passed": true,
+      "detail": "Created plan rpln_32add64e654ee2572eea"
+    },
+    {
+      "name": "adjustment_guards_enforce_moq_multiple_and_missing_input_lock",
+      "passed": true,
+      "detail": "{\"moqCode\":\"PO_MOQ_VIOLATION\",\"multCode\":\"PO_ORDER_MULTIPLE_VIOLATION\",\"abstainCode\":\"REPLENISHMENT_LINE_MISSING_INPUTS\"}"
+    },
+    {
+      "name": "manager_adjustment_v2_and_approval_with_decision_link",
+      "passed": true,
+      "detail": "Plan adjusted to v2, approved, and linked to DecisionProposal"
+    },
+    {
+      "name": "draft_generation_no_auto_order_and_idempotency_409_guard",
+      "passed": true,
+      "detail": "{\"poStatusInitial\":\"DRAFT\",\"trfStatusInitial\":\"DRAFT\",\"dupCode\":\"REPLENISHMENT_DRAFTS_ALREADY_CREATED\"}"
+    },
+    {
+      "name": "observational_outcome_100pct_adherence_and_non_causal_disclosure",
+      "passed": true,
+      "detail": "100.0% receipt adherence rendered with non-causal before-after disclosure"
+    },
+    {
+      "name": "dashboard_d10_displays_verified_replenishment_summary_with_zero_passive_llm",
+      "passed": true,
+      "detail": "D10 replenishment rendered; passive paid AI calls = 0"
+    },
+    {
+      "name": "decisions_page_links_to_replenishment",
+      "passed": true,
+      "detail": "decisions-open-replenishment-link visible and clean"
+    },
+    {
+      "name": "responsive_zero_horizontal_overflow_all_6_viewports_and_200pct_zoom",
+      "passed": true,
+      "detail": "{\"1920x1080\":0,\"1440x900\":0,\"1280x800\":0,\"768x1024\":0,\"720x1024\":0,\"375x812\":0}"
+    },
+    {
+      "name": "viewer_rbac_read_only_enforced_ui_and_api",
+      "passed": true,
+      "detail": "saveBtnCount=0, POST /plans status=403"
+    },
+    {
+      "name": "org45_branch_isolation_enforced_for_scoped_manager",
+      "passed": true,
+      "detail": "{\"crossPlanStatus\":403,\"chainPreviewStatus\":403}"
+    },
+    {
+      "name": "zero_console_page_or_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0, pageErrors=0, http5xx=0"
+    }
+  ],
+  "db_invariants": {
+    "stock_equation_all_balanced": true,
+    "replenishment_plans_count": 1,
+    "executed_drafts_plans_count": 1
+  }
+}

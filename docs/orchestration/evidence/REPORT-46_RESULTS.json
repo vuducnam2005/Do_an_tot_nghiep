@@ -1,0 +1,91 @@
+{
+  "task_id": "REPORT-46",
+  "prompt_order": 13,
+  "wave": "C",
+  "title": "Báo cáo Excel/PDF, mẫu và lịch sử",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25T04:21:13+07:00",
+  "alembic_head": "20261125_0015",
+  "verification_gates": {
+    "full_check_ps1": {
+      "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+      "exit_code": 0,
+      "backend_pytest": {
+        "passed": 264,
+        "failed": 0,
+        "skipped": 0
+      },
+      "frontend_unit_tests": {
+        "passed": 60,
+        "failed": 0
+      },
+      "frontend_eslint_errors": 0,
+      "frontend_typecheck_errors": 0,
+      "nextjs_production_build_routes": 22
+    },
+    "isolated_browser_playwright_qa": {
+      "report_path": "docs/orchestration/evidence/report_46/browser_qa_report.json",
+      "status": "PASS",
+      "total_checks": 15,
+      "passed_checks": 15,
+      "unexpected_console_errors": 0,
+      "expected_negative_path_422_logs": 1,
+      "page_errors": 0,
+      "http_5xx": 0,
+      "viewports_verified_zero_overflow": [
+        "1920x900",
+        "1440x900",
+        "1280x900",
+        "768x900",
+        "375x900",
+        "720x900"
+      ],
+      "screenshots": [
+        "docs/orchestration/evidence/report_46/01-reports-preview-8-types-and-xlsx-1440.png",
+        "docs/orchestration/evidence/report_46/02-reports-variance-comparison-1440.png",
+        "docs/orchestration/evidence/report_46/03-reports-templates-versioning-1440.png",
+        "docs/orchestration/evidence/report_46/04-reports-history-schedule-and-email-policy-1440.png",
+        "docs/orchestration/evidence/report_46/05-dashboard-d14-xlsx-and-report-links-1440.png",
+        "docs/orchestration/evidence/report_46/06-reports-mobile-375.png",
+        "docs/orchestration/evidence/report_46/07-reports-viewer-rbac-1440.png"
+      ]
+    }
+  },
+  "canonical_runtime": {
+    "api_health_url": "http://127.0.0.1:8000/health",
+    "api_health_status": 200,
+    "openapi_paths": 122,
+    "openapi_operations": 137,
+    "web_login_url": "http://127.0.0.1:3000/login",
+    "web_login_status": 200,
+    "web_reports_url": "http://127.0.0.1:3000/reports",
+    "web_reports_status": 200,
+    "web_dashboard_url": "http://127.0.0.1:3000/dashboard",
+    "web_dashboard_status": 200
+  },
+  "canonical_db_invariants": {
+    "database": "retail_decision_ai",
+    "alembic_version": "20261125_0015",
+    "admin_active": true,
+    "student_retail_v2_1_orders": 41136,
+    "total_orders": 42936,
+    "total_products": 240,
+    "clean_table_counts": {
+      "report_templates": 0,
+      "report_template_versions": 0,
+      "report_export_runs": 0,
+      "report_delivery_policies": 0,
+      "report_delivery_logs": 0,
+      "business_targets": 0,
+      "analytics_saved_views": 0
+    },
+    "leftover_test_schemas": []
+  },
+  "protected_baseline_hashes": {
+    "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+    "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af",
+    "all_matched": true
+  }
+}

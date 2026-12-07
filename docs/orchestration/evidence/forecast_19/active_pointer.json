@@ -1,0 +1,16 @@
+{
+  "active_model_id": "model_moving_average_20261123_144931_910677_b2fe70",
+  "run_dir": "runs/model_moving_average_20261123_144931_910677_b2fe70",
+  "files_sha256": {
+    "active_model.json": "5ee56cd2d790decec2166294efd5e4f0faa5ccba8f6286d54405fb16696e0690",
+    "calendar_evidence.json": "db4b12338d08bfabe5927d5abef1f15ac05f60394637b5035a94d64e5f7400fb",
+    "latest_evaluation.json": "4cd03cd1c61334c7b525f364a72bbc20ab159121634a157163e50613449f0c3e",
+    "latest_forecast.json": "1567cdac2def5be478decb2ace0ea38e5fd173ebc6cbfa74f5d28a5eff4a33a7",
+    "model_moving_average_20261123_144931_910677_b2fe70.joblib": "cfe831d60583acad0c43725dcad3643a58baa15f53c5d82e2bd0c2cebb7da68f",
+    "model_moving_average_20261123_144931_910677_b2fe70_metadata.json": "dade1d5ffb90f3aa4ebeae46b91dcc39e3c1cf7844d150779d1c2f167339f007",
+    "rollback_pointer.json": "934c72167cd26430094f1ad9e17101475c04edb316c8a6f7c52eb6c60ff28e8e",
+    "snapshot_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "training_daily.csv": "2b1be111466d78351701bf14c6e486f065ab45c1a2914471c6b3625459dc099f"
+  },
+  "updated_at": "2026-11-23T14:49:32.097517+00:00"
+}

@@ -1,0 +1,92 @@
+{
+  "task_code": "CAUSAL-64",
+  "prompt_order": 34,
+  "wave": "H",
+  "title": "Thử nghiệm và đánh giá tác động",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26",
+  "feature_ids": [
+    "F7-04",
+    "F19-04",
+    "F19-06",
+    "F24-01",
+    "F24-02",
+    "F24-03",
+    "F24-04",
+    "F31-04"
+  ],
+  "migration_revision": "20261126_0034",
+  "previous_migration_revision": "20261126_0033",
+  "public_tables_count": 148,
+  "new_tables": [
+    "causal_experiments",
+    "causal_analysis_protocols",
+    "causal_experiment_units",
+    "causal_analysis_runs",
+    "causal_experiment_events"
+  ],
+  "contracts": {
+    "openapi_paths": 314,
+    "openapi_operations": 354,
+    "new_experiments_paths": 10,
+    "new_experiments_operations": 10,
+    "valid_dashboard_widget_ids_count": 17,
+    "dashboard_d20_enriched_widget_id": "target_progress",
+    "allowlisted_ai_tools_count": 11,
+    "new_ai_tool_id": "query_causal_impact_overview",
+    "nextjs_routes_count": 34,
+    "uses_forecast_band_as_effect_ci": false,
+    "auto_execution_enabled": false
+  },
+  "verification_gates": {
+    "check_ps1_passed": true,
+    "backend_pytest_passed": 337,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_duration_seconds": 525.29,
+    "web_unit_tests_passed": 119,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 34,
+    "playwright_isolated_qa": {
+      "status": "PASSED",
+      "passed_checks": 18,
+      "total_checks": 18,
+      "passive_paid_ai_calls": 0,
+      "http_5xx_count": 0,
+      "console_errors_count": 0,
+      "page_errors_count": 0,
+      "screenshots_dir": "docs/orchestration/evidence/causal_64",
+      "screenshots_count": 13
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261126_0034",
+    "active_admins": 1,
+    "leftover_test_schemas": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [360, 4039, 4039],
+    "default_retail_stock_balances": [360, 8537, 8537],
+    "canonical_synthetic_experiments_injected": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http_status": {
+      "http://127.0.0.1:8000/health": 200,
+      "http://127.0.0.1:3000/login": 200,
+      "http://127.0.0.1:3000/experiments": 200,
+      "http://localhost:20128/": 200
+    }
+  },
+  "recommended_next_prompt": {
+    "order": 35,
+    "code": "FORECAST-65",
+    "title": "Dự báo đa cấp và phương pháp nâng cao",
+    "prompt_path": "docs/orchestration/prompts/v4/35-FORECAST-65-advanced-forecast-research.md"
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "status": "PASS",
+  "checks_count": 13,
+  "live_gemini_turns_executed": 3,
+  "screenshots": [
+    "01_dashboard_d19_live_grounded_answer_1920.png",
+    "02_assistant_allowlisted_tools_modal_1920.png",
+    "03_assistant_retention_policy_modal_1920.png",
+    "04_assistant_followup_chart_and_report_drafts_1920.png",
+    "05_assistant_sql_and_domain_abstain_1920.png",
+    "06_assistant_desktop_1440.png",
+    "07_assistant_laptop_1280.png",
+    "08_assistant_tablet_768.png",
+    "09_assistant_mobile_375.png",
+    "10_assistant_zoom200_720x450.png",
+    "11_assistant_scoped_q1_analyst_1440.png"
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "expected_negative_logs_count": 6,
+  "checks": [
+    {
+      "name": "dashboard_d19_live_gemini_turn_and_snapshot_citations",
+      "passed": true,
+      "detail": "d19Snippet=Số liệu khớp nguồn đối chiếu Xem trọn bộ dẫn chứng & biểu đồ nháp → Trong kỳ hiện tại (từ"
+    },
+    {
+      "name": "tools_and_retention_modals_accessible_with_escape_focus_restore",
+      "passed": true,
+      "detail": "focusReturned=true"
+    },
+    {
+      "name": "followup_turn_renders_controlled_chart_and_report_draft_and_saves_template",
+      "passed": true,
+      "detail": "savedBtn=\"Đã lưu mẫu báo cáo\""
+    },
+    {
+      "name": "sql_and_unavailable_domain_abstain_cleanly",
+      "passed": true,
+      "detail": "badge=\"Từ chối kết luận · Thiếu dữ liệu hoặc ngoài quyền\""
+    },
+    {
+      "name": "reports_to_assistant_handoff_preserves_report_context",
+      "passed": true,
+      "detail": "url=http://127.0.0.1:13035/assistant?from=reports&widget=ReportPreview&report_type=product_performance&report=1"
+    },
+    {
+      "name": "zero_horizontal_overflow_1440x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_1280x800",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_768x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_375x812",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zero_horizontal_overflow_720x450_zoom200",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "owner_isolation_and_org45_scoped_branch_guard",
+      "passed": true,
+      "detail": "adminConvsLeaked=0, retentionBtns=0, crossBranchStatus=403"
+    },
+    {
+      "name": "viewer_role_hides_d19_and_blocks_ai_endpoints",
+      "passed": true,
+      "detail": "d19=0, askBtn=0, apiStatus=403"
+    },
+    {
+      "name": "zero_unexpected_console_page_or_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0, pageErrors=0, http5xx=0, expectedNegativeLogs=6"
+    }
+  ]
+}

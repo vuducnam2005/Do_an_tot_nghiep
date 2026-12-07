@@ -1,0 +1,118 @@
+{
+  "status": "PASSED",
+  "total_checks": 17,
+  "passed_checks": 17,
+  "passive_paid_ai_calls": 0,
+  "http_5xx_count": 0,
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "screenshots": [
+    "01-dashboard-d06-d12-forecast-capabilities-1440.png",
+    "02-forecast-hierarchy-reconciliation-1440.png",
+    "03-forecast-quantile-and-experiments-1440.png",
+    "04-forecast-attribution-and-segment-bias-1440.png",
+    "05-forecast-h30-not-validated-honesty-1440.png",
+    "06-forecast-research-1920.png",
+    "07-forecast-research-1280.png",
+    "08-forecast-research-1024.png",
+    "09-forecast-research-768.png",
+    "10-forecast-research-390.png",
+    "11-forecast-research-360.png",
+    "12-forecast-research-1280-zoom200.png",
+    "13-forecast-research-scoped-branch-q1-1440.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_d05_d06_d12_capabilities_and_non_causal_zero_passive_ai",
+      "passed": true,
+      "detail": "D06 & D12 rendered coherent + non-crossing quantile + non-causal note, passive AI calls=0"
+    },
+    {
+      "name": "hierarchy_reconciliation_coherent_and_unmapped_transparent",
+      "passed": true,
+      "detail": "4-level reconciliation verified 0 post-reconciliation gap, non-negative nodes, and transparent unmapped channel share"
+    },
+    {
+      "name": "four_separated_experiments_and_3nf_persistence_verified",
+      "passed": true,
+      "detail": "Persisted 3NF snapshot (201) and verified Quantile, Intermittent, Cold-Start, and Ensemble tabs"
+    },
+    {
+      "name": "non_causal_feature_attribution_and_segment_bias",
+      "passed": true,
+      "detail": "Attribution banner explicitly enforces non-causal correlation boundary"
+    },
+    {
+      "name": "honest_not_validated_when_h30_history_insufficient",
+      "passed": true,
+      "detail": "H=30 on 140-day dataset honestly renders Chưa đủ lịch sử kiểm định"
+    },
+    {
+      "name": "honest_not_validated_for_cold_start_sku",
+      "passed": true,
+      "detail": "12-day Cold-Start SKU SP-COLD-08 honestly marks NOT_VALIDATED"
+    },
+    {
+      "name": "responsive_zero_overflow_1920x1080",
+      "passed": true,
+      "detail": "Horizontal overflow at 1920x1080 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1440x900",
+      "passed": true,
+      "detail": "Horizontal overflow at 1440x900 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1280x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1024x768",
+      "passed": true,
+      "detail": "Horizontal overflow at 1024x768 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_768x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 768x1024 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_390x844",
+      "passed": true,
+      "detail": "Horizontal overflow at 390x844 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_360x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 360x800 = 0px"
+    },
+    {
+      "name": "responsive_zoom_200_pct",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 zoom 200% = 0px"
+    },
+    {
+      "name": "org45_branch_isolation_mgr_q1",
+      "passed": true,
+      "detail": "overall=403, Q3=403, Q1=200"
+    },
+    {
+      "name": "rbac_viewer_readonly_and_post_blocked_403",
+      "passed": true,
+      "detail": "viewer persist buttons=0, POST /forecast/research/run=403"
+    },
+    {
+      "name": "zero_runtime_5xx_and_page_errors",
+      "passed": true,
+      "detail": "http5xx=0, pageErrors=0, consoleErrors=0"
+    }
+  ],
+  "db_invariants": {
+    "reconciliation_runs_count": 1,
+    "advanced_experiment_runs_count": 4,
+    "feature_attribution_runs_count": 1,
+    "segment_bias_runs_count": 1,
+    "causal_claim_violations_count": 0
+  }
+}

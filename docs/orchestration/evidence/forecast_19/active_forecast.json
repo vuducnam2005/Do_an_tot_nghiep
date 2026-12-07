@@ -1,0 +1,159 @@
+{
+  "forecast_id": "fc_20261123_144931_462569",
+  "model_id": "model_moving_average_20261123_144931_910677_b2fe70",
+  "model_type": "moving_average",
+  "model_display_name": "Moving Average (Trung bình 7 ngày)",
+  "generated_at": "2026-11-23T14:49:31.913677Z",
+  "cutoff_date": "2026-11-22",
+  "forecast_start_date": "2026-11-23",
+  "forecast_end_date": "2026-11-29",
+  "forecast_horizon": 7,
+  "total_forecast_revenue": 5757997,
+  "currency": "VND",
+  "source_identity": {
+    "gold_run_id": "gold_20261123T071524846185Z_e6b47519",
+    "snapshot_id": "snap_22a77a49e9631574ab88",
+    "snapshot_version": 2,
+    "source_namespace": "default_retail",
+    "data_fingerprint": "5b743a8fabb120e6a63f84819851ecd305f0664d3a1974f631ac483ffac040b4",
+    "source_checksum_sha256": "e6b475194d72a402f1b4a55cfb145f8879cb93f847fb2cdd9f8e98add724fde9",
+    "daily_revenue_sha256": "d01fa3e522d36f2d33dfde7011a0339c2e5ce635a39dcbf367eff1c281d04e40",
+    "data_classification": "DEMO_SYNTHETIC_DATA",
+    "currency": "VND",
+    "period_start": "2025-01-01",
+    "period_end": "2026-11-22"
+  },
+  "interval_status": "CALIBRATED",
+  "interval_method": "split_conformal_abs_residual_per_step",
+  "predictions": [
+    {
+      "step": 1,
+      "date": "2026-11-23",
+      "predicted_revenue": 822571,
+      "lower_bound": 190285,
+      "upper_bound": 1454857,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 2,
+      "date": "2026-11-24",
+      "predicted_revenue": 822571,
+      "lower_bound": 54571,
+      "upper_bound": 1590571,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 3,
+      "date": "2026-11-25",
+      "predicted_revenue": 822571,
+      "lower_bound": 0,
+      "upper_bound": 1667642,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 4,
+      "date": "2026-11-26",
+      "predicted_revenue": 822571,
+      "lower_bound": 0,
+      "upper_bound": 1778285,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 5,
+      "date": "2026-11-27",
+      "predicted_revenue": 822571,
+      "lower_bound": 0,
+      "upper_bound": 1906285,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 6,
+      "date": "2026-11-28",
+      "predicted_revenue": 822571,
+      "lower_bound": 0,
+      "upper_bound": 1825357,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 7,
+      "date": "2026-11-29",
+      "predicted_revenue": 822571,
+      "lower_bound": 0,
+      "upper_bound": 1806928,
+      "confidence_level": 0.8
+    }
+  ],
+  "historical_context": [
+    {
+      "date": "2026-11-09",
+      "actual_revenue": 1355000
+    },
+    {
+      "date": "2026-11-10",
+      "actual_revenue": 0
+    },
+    {
+      "date": "2026-11-11",
+      "actual_revenue": 1658500
+    },
+    {
+      "date": "2026-11-12",
+      "actual_revenue": 508500
+    },
+    {
+      "date": "2026-11-13",
+      "actual_revenue": 253500
+    },
+    {
+      "date": "2026-11-14",
+      "actual_revenue": 2128500
+    },
+    {
+      "date": "2026-11-15",
+      "actual_revenue": 866500
+    },
+    {
+      "date": "2026-11-16",
+      "actual_revenue": 496500
+    },
+    {
+      "date": "2026-11-17",
+      "actual_revenue": 469500
+    },
+    {
+      "date": "2026-11-18",
+      "actual_revenue": 875500
+    },
+    {
+      "date": "2026-11-19",
+      "actual_revenue": 663500
+    },
+    {
+      "date": "2026-11-20",
+      "actual_revenue": 316500
+    },
+    {
+      "date": "2026-11-21",
+      "actual_revenue": 651000
+    },
+    {
+      "date": "2026-11-22",
+      "actual_revenue": 2285500
+    }
+  ],
+  "metrics_summary": {
+    "protocol_version": "target-aware-h7-v1",
+    "mae": 575084.55,
+    "rmse": 684175.64,
+    "wape": 0.6396,
+    "mape": 108.97,
+    "test_days": 14,
+    "test_origins": 14,
+    "nominal_confidence_level": 0.8,
+    "empirical_coverage": 0.7959,
+    "calibration_samples": 14
+  },
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "is_demo": true,
+  "disclaimer": "Mô hình Moving Average (Trung bình 7 ngày) được chọn trên validation và đánh giá trên holdout test (691 ngày, DEMO_SYNTHETIC_DATA). Kết quả chỉ dùng tham khảo kỹ thuật, không phải doanh thu cam kết thực tế."
+}

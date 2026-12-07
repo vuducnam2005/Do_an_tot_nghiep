@@ -1,0 +1,337 @@
+{
+  "audit_id": "FEATURE-MAP-20261124",
+  "date": "2026-11-24",
+  "timezone": "Asia/Saigon",
+  "kind": "SOURCE_AUDIT_AND_PUBLIC_HTTP_PROBES",
+  "source_sha256": "74251e39eff6ae015a47acd47fc4d5df523aa4983893a1685c630659388e0e1d",
+  "source_lines": 876,
+  "source_snapshot": "SOURCE_FEATURE_MAP.txt",
+  "http_probes": [
+    {
+      "url": "http://127.0.0.1:3000/login",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8000/health",
+      "status": 200
+    },
+    {
+      "url": "http://127.0.0.1:8000/openapi.json",
+      "status": 200
+    }
+  ],
+  "openapi_path_count": 46,
+  "openapi_operation_count": 49,
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/health",
+      "operation_id": "health_check_health_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "operation_id": "login_api_v1_auth_login_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "operation_id": "get_me_api_v1_auth_me_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "operation_id": "logout_api_v1_auth_logout_post"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/change-password",
+      "operation_id": "change_password_api_v1_auth_change_password_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/sessions",
+      "operation_id": "get_own_sessions_api_v1_auth_sessions_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/sessions/{session_id}/revoke",
+      "operation_id": "revoke_own_session_endpoint_api_v1_auth_sessions__session_id__revoke_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/users",
+      "operation_id": "get_users_directory_api_v1_auth_users_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/users",
+      "operation_id": "create_user_endpoint_api_v1_auth_users_post"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/auth/users/{user_id}",
+      "operation_id": "update_user_endpoint_api_v1_auth_users__user_id__patch"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/users/{user_id}/revoke-sessions",
+      "operation_id": "admin_revoke_user_sessions_endpoint_api_v1_auth_users__user_id__revoke_sessions_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/dashboard/summary",
+      "operation_id": "get_dashboard_summary_api_v1_dashboard_summary_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/dashboard/revenue-trend",
+      "operation_id": "get_revenue_trend_api_v1_dashboard_revenue_trend_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/analytics/overview",
+      "operation_id": "get_business_analytics_overview_api_v1_analytics_overview_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reports/preview",
+      "operation_id": "get_report_preview_api_v1_reports_preview_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reports/export.csv",
+      "operation_id": "export_report_csv_api_v1_reports_export_csv_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lakehouse/status",
+      "operation_id": "get_lakehouse_status_api_v1_lakehouse_status_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lakehouse/gold/daily-revenue",
+      "operation_id": "get_gold_daily_revenue_api_v1_lakehouse_gold_daily_revenue_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lakehouse/gold/products",
+      "operation_id": "get_gold_products_api_v1_lakehouse_gold_products_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/lakehouse/quality/latest",
+      "operation_id": "get_latest_quality_report_api_v1_lakehouse_quality_latest_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/ai/status",
+      "operation_id": "get_ai_provider_status_api_v1_ai_status_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/ai/insights",
+      "operation_id": "generate_ai_insight_api_v1_ai_insights_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/forecast/status",
+      "operation_id": "get_forecast_status_api_v1_forecast_status_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/forecast/latest",
+      "operation_id": "get_latest_forecast_api_v1_forecast_latest_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/forecast/models",
+      "operation_id": "get_models_comparison_api_v1_forecast_models_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/forecast/evaluation",
+      "operation_id": "get_evaluation_detail_api_v1_forecast_evaluation_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/recommendations/overview",
+      "operation_id": "get_recommendations_overview_api_v1_recommendations_overview_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/recommendations/reviews",
+      "operation_id": "acknowledge_decision_alert_api_v1_recommendations_reviews_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sales/orders",
+      "operation_id": "get_sales_orders_api_v1_sales_orders_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sales/orders/{order_id}",
+      "operation_id": "get_sales_order_detail_api_v1_sales_orders__order_id__get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sales/imports",
+      "operation_id": "get_sales_imports_api_v1_sales_imports_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sales/imports/preview",
+      "operation_id": "preview_sales_import_api_v1_sales_imports_preview_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sales/imports/{import_id}",
+      "operation_id": "get_sales_import_detail_api_v1_sales_imports__import_id__get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sales/imports/{import_id}/errors",
+      "operation_id": "get_sales_import_errors_api_v1_sales_imports__import_id__errors_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sales/imports/{import_id}/commit",
+      "operation_id": "commit_sales_import_api_v1_sales_imports__import_id__commit_post"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/sales/imports/{import_id}/retry",
+      "operation_id": "retry_sales_import_api_v1_sales_imports__import_id__retry_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/products",
+      "operation_id": "get_products_endpoint_api_v1_products_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/products",
+      "operation_id": "create_product_endpoint_api_v1_products_post"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/products/preview",
+      "operation_id": "preview_products_csv_endpoint_api_v1_products_preview_post"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/products/preview/{import_id}/commit",
+      "operation_id": "commit_products_csv_endpoint_api_v1_products_preview__import_id__commit_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/products/preview/{import_id}/errors",
+      "operation_id": "get_product_preview_errors_endpoint_api_v1_products_preview__import_id__errors_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/products/{product_id}",
+      "operation_id": "get_product_detail_endpoint_api_v1_products__product_id__get"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/products/{product_id}",
+      "operation_id": "update_product_endpoint_api_v1_products__product_id__patch"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory",
+      "operation_id": "get_inventory_endpoint_api_v1_inventory_get"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/inventory/adjustments",
+      "operation_id": "create_inventory_adjustment_endpoint_api_v1_inventory_adjustments_post"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/inventory/imports/preview",
+      "operation_id": "preview_inventory_csv_endpoint_api_v1_inventory_imports_preview_post"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/inventory/imports/{import_id}/commit",
+      "operation_id": "commit_inventory_csv_endpoint_api_v1_inventory_imports__import_id__commit_post"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/imports/{import_id}/errors",
+      "operation_id": "get_inventory_preview_errors_endpoint_api_v1_inventory_imports__import_id__errors_get"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory/{product_id}/history",
+      "operation_id": "get_inventory_history_endpoint_api_v1_inventory__product_id__history_get"
+    }
+  ],
+  "business_end_to_end_tests": "NOT_RUN",
+  "pytest_lint_typecheck_build": "NOT_RUN",
+  "database_queries_or_writes": "NOT_RUN",
+  "live_ai_calls": "NOT_RUN",
+  "graph": "325 nodes, historical index; verified against current source",
+  "subagent_review": "UNAVAILABLE: inherited model unsupported; review performed by primary agent",
+  "reviewed_source_sha256": {
+    "services/api/app/main.py": "e9d2a9e1120153ad6146bbc1caecc1c5df78f62dfbd6d16c5e5b81378f190348",
+    "services/api/app/modules/auth/models.py": "3c410e1b5ac85ad366d520308d7a98fac034ab3efad3cbbf2ddd9ed13df72bac",
+    "services/api/app/modules/auth/router.py": "4956a9e15bfcf7b84075f381320c6addfff4c6a68ab631b1d0611b4234585dc1",
+    "services/api/app/modules/auth/schemas.py": "ce36f8a8ac9ab0a88ccc09b7dfd2e27e369c3e4edb0f91c37a7b9eed328b54d9",
+    "services/api/app/modules/sales/models.py": "fc133edec118dd66739e93fa90b9609fa92bfbc8c53ae88cc72d50fe85d99578",
+    "services/api/app/modules/sales/parser.py": "008d091d7170396967e0715f77948c396cfafffa60acb40ec7f71c913a3f0be8",
+    "services/api/app/modules/sales/repository.py": "a40279dd2f30bcb38e8de33834ed9627b8ccfca51ac88d16f742dfa545b721b1",
+    "services/api/app/modules/sales/worker.py": "77b36dc4661d5efebfe01f3424ae6091d4cfd5dc4064cdb2136b399b5f7e2ad8",
+    "services/api/app/modules/products/models.py": "c0bba8b5428e26a5a8826f80ec0845122f2510f8bd2499d77eee728fce43fd45",
+    "services/api/app/modules/products/service.py": "421a74fa24d55a8c0a6c6d512c5dedea244229cffc34129766e881e5fee18ff0",
+    "services/api/app/modules/analytics/schemas.py": "d55957dcc81168bf04f715da5652f7aca8f4f8da9dcdf00cacaffd34c62886a6",
+    "services/api/app/modules/analytics/repository.py": "2bd7590a5f372ab397e5303303ae547bfda35f06a052cd4cc03a710544a61f4d",
+    "services/api/app/modules/analytics/reports_schemas.py": "ba078df8d23b3211a1019e51ce380c94da4bf5401d8c32b189e96cf842eb5485",
+    "services/api/app/modules/recommendations/models.py": "5d793c32d7f2727a4116f0e2883fdde8c1188caa66913673fc3e17c1e6bb34e5",
+    "services/api/app/modules/recommendations/service.py": "a625f0387719c38ea8cc09e51e6c0072f7296c27972d17e5c49a5ae64baa7534",
+    "services/api/app/data_pipeline/schemas.py": "4d9575b553d41d980d2b08585df571117687d68bd6ce4bdbc256024949bddc9a",
+    "services/api/app/data_pipeline/validation/rules.py": "a3991b1436f8ae38155b97ada8d25c063e6f5a19c6c89c73a52b9387b1bce0c7",
+    "services/api/app/ml/split.py": "7c46dd0be1ea0f95642374e23594a2e72a7e1bb9ed892c860ab548ff5e2f91e1",
+    "services/api/app/ml/training.py": "566c1a29c285a6e2ee4f5b1d238f03405af01c24f62eb8f46be2ac9f7ae7d4be",
+    "services/api/app/ml/evaluation.py": "111cf2ef2b085e4e2acb6f853f934deccec6d36da481cfef1ec1aa5eba61004b",
+    "services/api/app/ml/artifacts.py": "d15e85966c12ff8372e678dc8e740067d138a5ff88f03f94d9056e1f6d00a6e4",
+    "services/api/app/ai/schemas.py": "628de4ab9360b2b842422b3786c83a1a5cda0036c1271aa5d0593da488f5db43",
+    "services/api/app/ai/service.py": "e1f5e958f7b83239432cbcf81c094e058c4a0347faa32fb1d04d29c94c65624a",
+    "services/api/app/ai/guardrails/validator.py": "9c4b359d798d57a1a4fb694513d22ffc964609a006f468dc8bb37559f2993463",
+    "apps/web/src/components/dashboard/dashboard-view.tsx": "72c74b2c48dce8a45ae0d19a8448703ff130b8ef079e3133ce6d67b860958e7c",
+    "apps/web/src/components/analytics/analytics-view.tsx": "42fcff968de8f3103ec4626cb8a78d11bdba3680426af814e54794006702d0d6",
+    "apps/web/src/components/assistant/assistant-view.tsx": "17c18e4b6645b5e18163775f5707e05222ad1b74b5f461c6eeb060b15b8603b9",
+    "apps/web/src/components/reports/reports-view.tsx": "4498461a106f63a855175ed04dd6e1edb80658b46ce625a2d9511dc4732175d3",
+    ".github/workflows/ci.yml": "788434afa29abab9f4c39de760a9c814a6e29055aeadaade8973f7c3e56073e9",
+    "apps/web/package.json": "4b8488d7cbefd1f54e76d9bf89386065cf70c8e8f7f04830e558cd94c7c3d222"
+  },
+  "backlog_summary": {
+    "sections": 30,
+    "clusters": 206,
+    "counts": {
+      "CODE_PRESENT": 40,
+      "NOT_FOUND_IN_REVIEW": 97,
+      "PARTIAL": 69
+    },
+    "not_a_completion_percentage": true
+  },
+  "status": "AUDIT_AND_PLAN_READY_NOT_IMPLEMENTED",
+  "affected_documents": [
+    "docs/orchestration/FEATURE_AUDIT_V3.md",
+    "docs/orchestration/FEATURE_BACKLOG_V3.md",
+    "docs/orchestration/FEATURE_BACKLOG_V3.json",
+    "docs/orchestration/PRODUCT_PLAN_V3.md",
+    "docs/orchestration/evidence/feature_map_20261124/SOURCE_FEATURE_MAP.txt",
+    "docs/orchestration/evidence/feature_map_20261124/OBSERVATIONS.json",
+    "docs/orchestration/evidence/feature_map_20261124/AUDIT_VALIDATION.json",
+    "docs/PROJECT_STATUS.md",
+    "docs/orchestration/TASK_BOARD.md",
+    "docs/orchestration/PROGRESS_SUMMARY.md",
+    "docs/orchestration/ROADMAP.md",
+    "docs/orchestration/PRODUCT_ROADMAP_V2.md",
+    "docs/UNCONFIRMED_REQUIREMENTS.md",
+    "docs/orchestration/prompts/THESIS-27-report-and-defense-materials.md"
+  ]
+}

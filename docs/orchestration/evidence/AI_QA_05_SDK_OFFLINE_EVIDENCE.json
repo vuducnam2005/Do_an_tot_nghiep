@@ -1,0 +1,49 @@
+﻿{
+  "task": "AI-QA-05",
+  "mock_label": "MOCK_FOR_TEST_ONLY",
+  "real_gemini_network": "NOT_RUN / NOT_VERIFIED",
+  "network_socket_blocked": true,
+  "python_version": "3.12.6",
+  "versions": {
+    "google-genai": "2.8.0",
+    "pydantic": "2.10.3",
+    "httpx": "0.28.1",
+    "fastapi": "0.115.6"
+  },
+  "total_transport_requests": 5,
+  "scenarios": [
+    {
+      "name": "valid_json_parse_and_config_serialization",
+      "passed": true,
+      "transport_requests": 1,
+      "client_options": {
+        "timeout": 15000,
+        "retry_attempts": 1
+      }
+    },
+    {
+      "name": "timeout_mapped_504_no_retry",
+      "passed": true,
+      "transport_requests": 1,
+      "error_code": "AI_PROVIDER_TIMEOUT"
+    },
+    {
+      "name": "upstream_503_mapped_502_no_retry",
+      "passed": true,
+      "transport_requests": 1,
+      "error_code": "AI_PROVIDER_ERROR"
+    },
+    {
+      "name": "upstream_429_mapped_502_no_retry",
+      "passed": true,
+      "transport_requests": 1,
+      "error_code": "AI_PROVIDER_ERROR"
+    },
+    {
+      "name": "blocked_empty_candidate_mapped_502_invalid_response",
+      "passed": true,
+      "transport_requests": 1,
+      "error_code": "AI_INVALID_RESPONSE"
+    }
+  ]
+}

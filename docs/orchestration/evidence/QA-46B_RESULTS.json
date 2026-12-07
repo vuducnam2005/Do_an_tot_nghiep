@@ -1,0 +1,57 @@
+{
+  "task_code": "QA-46B",
+  "run_id": "QA46_20261128_1548",
+  "verdict": "READY_FOR_USER_REVIEW",
+  "pre_fix_app_code_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "post_fix_app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+  "alembic_head": "20261128_0044",
+  "new_migrations_created": 0,
+  "router_20128_protected": true,
+  "phase1_artifacts_immutable": true,
+  "canonical_urls": {
+    "web": "http://127.0.0.1:3000",
+    "api": "http://127.0.0.1:8000"
+  },
+  "browser_retest": {
+    "provider": "antigravity_builtin_webview",
+    "subagent_id": "78a6145b-2766-481c-abf3-91b664fce97d",
+    "browser_host_facts_verified": true,
+    "routes_unlocked_and_operational": "31/31",
+    "after_screenshots_visually_inspected": 22
+  },
+  "remediation_summary": {
+    "total_issues": 39,
+    "verified_fixed": 39,
+    "false_positive": 0,
+    "duplicate": 0,
+    "open": 0,
+    "blocked": 0,
+    "by_severity": {
+      "P0": 1,
+      "P1": 16,
+      "P2": 18,
+      "P3": 4
+    }
+  },
+  "automated_gates": {
+    "backend_pytest": "378/378 PASSED",
+    "gemini_offline_sdk_check": "2/2 PASSED",
+    "web_unit_tests": "137/137 PASSED",
+    "web_lint_and_typecheck": "PASSED (0 errors, 0 warnings)",
+    "web_isolated_next_build": "36/36 routes PASSED",
+    "mobile_unit_and_typecheck": "9/9 PASSED (0 TS errors)",
+    "ops_security_scan": "PASSED (994 files, 0 findings)",
+    "ops_verify_release": "PASSED (994 files, 0 secret leaks)",
+    "docker_compose_validation": "PASSED (staging + lakehouse-iceberg)"
+  },
+  "cleanup_and_reconciliation": {
+    "active_admins": ["admin"],
+    "active_qa_accounts": 0,
+    "student_retail_v2_1_orders": 41136,
+    "student_retail_v2_1_revenue_vnd": 4618756400,
+    "student_retail_v2_1_sellable_stock": 4039,
+    "total_stock_balances_units": 12576,
+    "active_gold_snapshot": "suite_20261125_015345_081834_325dda"
+  },
+  "deliverables_dir": "docs/qa/QA-46/QA46_20261128_1548/remediation"
+}

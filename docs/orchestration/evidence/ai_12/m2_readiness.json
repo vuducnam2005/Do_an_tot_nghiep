@@ -1,0 +1,22 @@
+{
+  "task": "AI-12",
+  "milestone": "M2",
+  "live_verification_status": "READY_LOCAL_NOT_LIVE_VERIFIED",
+  "sdk_package_installed": false,
+  "sdk_install_skipped_reason": "Local 9router OpenAI-compatible gateway mode active via core httpx; google-genai SDK not needed.",
+  "unauthenticated_ai_status_http": 401,
+  "pre_password_change_ai_status_http": 403,
+  "authenticated_ai_status_http": 200,
+  "ai_status_payload": {
+    "provider": "google_gemini",
+    "configured": true,
+    "sdk_installed": true,
+    "model_configured": true,
+    "generation_enabled": true,
+    "can_generate": true,
+    "status": "READY_WITH_API_KEY",
+    "capabilities_enabled_in_phase": "GROUNDED_ANALYTICS_INSIGHTS",
+    "message": "Google Gemini AI đã sẵn sàng ở Backend để diễn giải các chỉ số phân tích tổng hợp (có giới hạn nội dung và hạn mức cục bộ)."
+  },
+  "secret_or_gateway_leaked": false
+}

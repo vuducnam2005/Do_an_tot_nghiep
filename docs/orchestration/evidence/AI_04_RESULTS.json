@@ -1,0 +1,43 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "AI-04",
+  "status": "READY_FOR_REVIEW",
+  "branch": "main",
+  "head": "UNBORN",
+  "offline_tested": true,
+  "real_gemini_network": "NOT_RUN / NOT_VERIFIED / PENDING_USER_ACTION",
+  "check_ps1": {
+    "cwd": "D:/luufilecode/DoAnTotNghiep",
+    "command": ".\\scripts\\check.ps1",
+    "exit_code": 0,
+    "pytest_passed": 89,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_warnings": 2,
+    "web_unit_passed": 12,
+    "web_unit_failed": 0,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "static_pages": 12
+  },
+  "pip_dry_run_ai_sdk": {
+    "command": "services\\api\\.venv\\Scripts\\python.exe -m pip install --dry-run \"google-genai==2.8.0\" -r services/api/requirements.txt",
+    "exit_code": 0,
+    "installed_into_venv": false
+  },
+  "browser": {
+    "evidence_file": "docs/orchestration/evidence/AI_04_BROWSER_EVIDENCE.json",
+    "checks_passed": 33,
+    "mock_label": "MOCK_FOR_TEST_ONLY",
+    "actual_page_errors": []
+  },
+  "protected_data_and_models": {
+    "total": 26,
+    "unchanged": 26,
+    "diffs": [],
+    "start_snapshot": "docs/orchestration/evidence/AI_04_START_SNAPSHOT.json",
+    "final_snapshot": "docs/orchestration/evidence/AI_04_SOURCE_SNAPSHOT.json"
+  }
+}

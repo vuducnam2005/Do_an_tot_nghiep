@@ -1,0 +1,10 @@
+$ npm.cmd run typecheck
+[cwd=D:/luufilecode/DoAnTotNghiep/apps/mobile]
+
+--- STDOUT ---
+
+
+--- STDERR ---
+npm notice run retail-decision-mobile@1.0.0 typecheck
+npm notice run tsc --noEmit
+

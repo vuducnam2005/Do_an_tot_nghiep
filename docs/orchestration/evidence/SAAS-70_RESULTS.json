@@ -1,0 +1,100 @@
+{
+  "task_code": "SAAS-70",
+  "prompt_order": 41,
+  "wave": "I",
+  "title": "Thuê bao, hạn mức và thương hiệu tổ chức",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-27",
+  "feature_ids": [
+    "F29-02",
+    "F29-03",
+    "F29-05"
+  ],
+  "migration_revision": "20261127_0041",
+  "previous_migration_revision": "20261127_0040",
+  "public_tables_count": 195,
+  "new_tables": [
+    "saas_plans",
+    "tenant_subscriptions",
+    "saas_billing_provider_configs",
+    "saas_usage_records",
+    "saas_invoices",
+    "saas_billing_webhook_events",
+    "tenant_brand_domains"
+  ],
+  "contracts": {
+    "openapi_paths": 395,
+    "openapi_operations": 437,
+    "new_saas_and_webhook_paths": 10,
+    "nextjs_routes_count": 36,
+    "organization_tabs_count": 5,
+    "no_fake_paid_status_without_signed_webhook": true,
+    "auto_git_push": false
+  },
+  "verification_gates": {
+    "check_ps1_passed": true,
+    "backend_pytest_passed": 358,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_duration_seconds": 918.43,
+    "web_unit_tests_passed": 130,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 36,
+    "ops_security_scan": {
+      "status": "PASSED",
+      "files_scanned": 749,
+      "python_ast_files_scanned": 276,
+      "secret_findings_count": 0,
+      "ast_findings_count": 0,
+      "dependency_pins_ok": true,
+      "staging_isolation_ok": true,
+      "duration_ms": 2230
+    },
+    "playwright_isolated_qa": {
+      "status": "PASSED",
+      "passed_checks": 24,
+      "total_checks": 24,
+      "admin_console_errors_count": 0,
+      "admin_http_4xx_count": 0,
+      "unexpected_non_403_console_errors_count": 0,
+      "page_errors_count": 0,
+      "http_5xx_count": 0,
+      "responsive_max_horizontal_overflow_px": 0,
+      "zoom_200_horizontal_overflow_px": 0,
+      "screenshots_dir": "docs/orchestration/evidence/saas_70",
+      "screenshots_count": 7,
+      "report_path": "docs/orchestration/evidence/saas_70/qa_report.json"
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261127_0041",
+    "public_tables": 195,
+    "active_admins": 1,
+    "leftover_test_schemas_main": 0,
+    "leftover_test_schemas_test": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [360, 4039, 4039],
+    "default_retail_stock_balances": [360, 8537, 8537],
+    "canonical_saas_fake_rows": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http": {
+      "api_health": 200,
+      "api_health_ready": 200,
+      "openapi_status": 200,
+      "web_login": 200,
+      "web_organization": 200,
+      "web_dashboard": 200,
+      "web_settings": 200,
+      "web_reports": 200,
+      "router9_status": 200
+    }
+  }
+}

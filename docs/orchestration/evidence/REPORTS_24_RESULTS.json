@@ -1,0 +1,69 @@
+{
+  "task_id": "REPORTS-24",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-24T04:28:00+07:00",
+  "canonical_urls": {
+    "web": "http://127.0.0.1:3000",
+    "reports_page": "http://127.0.0.1:3000/reports",
+    "api_internal": "http://127.0.0.1:8000"
+  },
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "active_namespace": "student_retail_v2_1",
+  "report_types_implemented": [
+    "daily_revenue",
+    "product_performance",
+    "current_inventory",
+    "revenue_forecast_7d"
+  ],
+  "gates": {
+    "check_ps1": {
+      "exit_code": 0,
+      "pytest_passed": 203,
+      "pytest_failed": 0,
+      "pytest_skipped": 0,
+      "web_unit_passed": 44,
+      "web_unit_failed": 0,
+      "eslint_errors": 0,
+      "typescript_errors": 0,
+      "next_build_routes": 18
+    },
+    "playwright_isolated_e2e": {
+      "passed_checks": 27,
+      "total_checks": 27,
+      "live_gemini_calls": 2,
+      "console_errors": 0,
+      "page_errors": 0,
+      "server_errors": 0,
+      "csv_exports_verified": {
+        "daily_revenue_lines": 731,
+        "product_performance_lines": 121,
+        "current_inventory_lines": 361,
+        "revenue_forecast_7d_lines": 8
+      },
+      "print_pdf_verified": {
+        "file": "docs/orchestration/evidence/reports_24/reports_products_print_sample.pdf",
+        "size_bytes": 93840,
+        "rows_rendered": 120
+      }
+    }
+  },
+  "preserved_baseline": {
+    "student_retail_v2_1": {
+      "orders": 41136,
+      "items": 126465,
+      "units": 181756,
+      "revenue": 4618756400,
+      "products": 120,
+      "inventory_qty": 4039
+    },
+    "default_retail": {
+      "orders": 1800,
+      "items": 6486,
+      "units": 12621,
+      "revenue": 667340000,
+      "products": 120,
+      "inventory_qty": 8537
+    },
+    "users_count": 1
+  }
+}

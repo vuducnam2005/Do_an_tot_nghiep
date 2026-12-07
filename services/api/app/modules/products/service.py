@@ -1,0 +1,2088 @@
+from __future__ import annotations
+
+import csv
+from datetime import date, datetime, timezone
+from decimal import Decimal
+import hashlib
+import io
+import json
+import secrets
+
+from sqlalchemy import func, or_, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, joinedload
+
+from app.core.config import Settings
+from app.core.errors import (
+    InsufficientStockError,
+    InvalidProductDataError,
+    LocationAccessDeniedError,
+    ProductConflictError,
+    ProductImportConflictError,
+    ProductImportForbiddenError,
+    ProductImportNotFoundError,
+    ProductNotFoundError,
+)
+from app.modules.analytics.reports_service import sanitize_csv_cell
+from app.modules.auth.models import AuthUser
+from app.modules.auth.schemas import AuthUserPublic
+from app.modules.organization.access import (
+    assert_location_id_permitted,
+    assert_location_name_permitted,
+    resolve_user_location_scope_from_session,
+)
+from app.modules.organization.models import OrgLocation
+from app.modules.products.inventory_parser import parse_and_validate_inventory_csv
+from app.modules.products.models import (
+    InventoryAdjustment,
+    InventoryImportBatch,
+    InventoryImportError,
+    InventoryItem,
+    InventoryLocationStock,
+    InventorySnapshotRecord,
+    Product,
+    ProductCategory,
+    ProductImportBatch,
+    ProductImportError,
+    ProductPriceAudit,
+    ProductPriceList,
+    ProductPriceListItem,
+    ProductVariant,
+)
+from app.modules.products.parser import (
+    ExistingProductSnapshot,
+    ParsedProductRow,
+    classify_existing_product_row,
+    normalize_category_key,
+    parse_and_validate_product_csv,
+)
+from app.modules.products.repository import (
+    _build_category_meta_map,
+    adjustment_to_item,
+    batch_to_summary,
+    get_or_create_category,
+    inventory_batch_to_summary,
+    list_category_tree,
+    load_existing_products_map,
+    load_inventory_import_context,
+    load_products_for_csv_export,
+    product_to_summary,
+    resolve_product_by_identifier,
+    variant_to_item,
+)
+from app.modules.products.schemas import (
+    CategoryTreeItem,
+    CreateCategoryRequest,
+    CreateInventoryAdjustmentRequest,
+    CreatePriceListRequest,
+    CreateProductRequest,
+    CreateVariantRequest,
+    InventoryAdjustmentResponse,
+    InventoryImportCommitResponse,
+    InventoryImportPreviewRequest,
+    InventoryImportPreviewResponse,
+    PriceAuditField,
+    PriceListItemEntry,
+    PriceListSummary,
+    ProductImportCommitResponse,
+    ProductImportPreviewRequest,
+    ProductImportPreviewResponse,
+    ProductSortOption,
+    ProductStatus,
+    ProductSummaryItem,
+    ProductVariantItem,
+    UpdateCategoryRequest,
+    UpdateProductRequest,
+    UpdateVariantRequest,
+    UpsertPriceListItemRequest,
+    format_conversion_factor,
+    format_decimal_amount,
+)
+from app.modules.sales.profiles import resolve_sales_source_profile
+
+PREVIEW_ERRORS_SLICE_LIMIT = 25
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _generate_public_id(prefix: str) -> str:
+    return f"{prefix}_{secrets.token_hex(10)}"
+
+
+def _acquire_namespace_lock(session: Session, source_namespace: str) -> None:
+    digest = hashlib.sha256(f"products:{source_namespace}".encode("utf-8")).digest()
+    lock_key = int.from_bytes(digest[:8], "big", signed=True)
+    session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_key})
+
+
+def _record_price_audit(
+    session: Session,
+    *,
+    source_namespace: str,
+    product_id: int,
+    price_field: PriceAuditField,
+    old_price: Decimal | None,
+    new_price: Decimal | None,
+    currency: str,
+    reason: str,
+    changed_by_user_id: int | None,
+    variant_id: int | None = None,
+    price_list_id: int | None = None,
+    effective_from: date | None = None,
+    effective_to: date | None = None,
+    created_at: datetime | None = None,
+) -> None:
+    if old_price == new_price and price_field != "PRICE_LIST_UNIT_PRICE":
+        return
+    session.add(
+        ProductPriceAudit(
+            public_id=_generate_public_id("paud"),
+            source_namespace=source_namespace,
+            product_id=product_id,
+            variant_id=variant_id,
+            price_list_id=price_list_id,
+            price_field=price_field,
+            old_price=old_price,
+            new_price=new_price,
+            currency=currency,
+            effective_from=effective_from,
+            effective_to=effective_to,
+            reason=reason[:255],
+            changed_by_user_id=changed_by_user_id,
+            created_at=created_at or _utc_now(),
+        )
+    )
+
+
+def create_product(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    payload: CreateProductRequest,
+) -> ProductSummaryItem:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+
+    existing = session.execute(
+        select(Product).where(
+            Product.source_namespace == profile.source_namespace,
+            Product.external_product_id == payload.external_product_id,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise ProductConflictError(
+            f"Mã sản phẩm '{payload.external_product_id}' đã tồn tại trong danh mục."
+        )
+
+    category = get_or_create_category(
+        session,
+        source_namespace=profile.source_namespace,
+        category_name=payload.category,
+    )
+    now = _utc_now()
+    product = Product(
+        public_id=_generate_public_id("prd"),
+        source_namespace=profile.source_namespace,
+        external_product_id=payload.external_product_id,
+        product_name=payload.product_name,
+        category_id=category.id,
+        unit=payload.unit,
+        purchase_unit=payload.purchase_unit,
+        unit_conversion_factor=payload.unit_conversion_factor,
+        selling_price=payload.selling_price,
+        cost_price=payload.cost_price,
+        currency=payload.currency,
+        reorder_point=payload.reorder_point,
+        status=payload.status,
+        data_classification=profile.data_classification,
+        provenance_confirmed_by=profile.provenance_confirmed_by,
+        created_by_user_id=current_user.id,
+        updated_by_user_id=current_user.id,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(product)
+    try:
+        session.flush()
+    except IntegrityError:
+        raise ProductConflictError(
+            f"Mã sản phẩm '{payload.external_product_id}' đã tồn tại trong danh mục."
+        ) from None
+
+    if payload.selling_price is not None:
+        _record_price_audit(
+            session,
+            source_namespace=profile.source_namespace,
+            product_id=product.id,
+            price_field="BASE_SELLING_PRICE",
+            old_price=None,
+            new_price=payload.selling_price,
+            currency=payload.currency,
+            reason="Khởi tạo giá bán khi tạo sản phẩm",
+            changed_by_user_id=current_user.id,
+            created_at=now,
+        )
+    if payload.cost_price is not None:
+        _record_price_audit(
+            session,
+            source_namespace=profile.source_namespace,
+            product_id=product.id,
+            price_field="BASE_COST_PRICE",
+            old_price=None,
+            new_price=payload.cost_price,
+            currency=payload.currency,
+            reason="Khởi tạo giá vốn khi tạo sản phẩm",
+            changed_by_user_id=current_user.id,
+            created_at=now,
+        )
+
+    inventory = InventoryItem(
+        product_id=product.id,
+        source_namespace=profile.source_namespace,
+        on_hand_quantity=payload.initial_stock,
+        last_adjusted_at=now if payload.initial_stock > 0 else None,
+        last_adjusted_by_user_id=current_user.id if payload.initial_stock > 0 else None,
+        updated_at=now,
+    )
+    session.add(inventory)
+    session.flush()
+
+    if payload.initial_stock > 0:
+        session.add(
+            InventoryAdjustment(
+                public_id=_generate_public_id("adj"),
+                source_namespace=profile.source_namespace,
+                product_id=product.id,
+                adjustment_type="INITIAL_IMPORT",
+                quantity_delta=payload.initial_stock,
+                quantity_before=0,
+                quantity_after=payload.initial_stock,
+                reason=payload.initial_stock_reason or "Khai báo tồn kho ban đầu khi tạo sản phẩm",
+                idempotency_key=None,
+                adjusted_by_user_id=current_user.id,
+                created_at=now,
+            )
+        )
+
+    from app.modules.inventory.service import initialize_new_product_balance_in_tx
+
+    initialize_new_product_balance_in_tx(
+        session,
+        source_namespace=profile.source_namespace,
+        product=product,
+        initial_stock=payload.initial_stock,
+        actor_user_id=current_user.id,
+        now=now,
+    )
+
+    session.commit()
+    reloaded = session.execute(
+        select(Product)
+        .options(
+            joinedload(Product.category).joinedload(ProductCategory.parent),
+            joinedload(Product.inventory),
+        )
+        .where(Product.id == product.id)
+    ).scalar_one()
+    _, category_meta, _ = _build_category_meta_map(
+        session,
+        source_namespace=profile.source_namespace,
+    )
+    return product_to_summary(reloaded, category_meta=category_meta, variants_count=0)
+
+
+def update_product(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    product_ref: str,
+    payload: UpdateProductRequest,
+) -> ProductSummaryItem:
+    profile = resolve_sales_source_profile(settings, None)
+    product = resolve_product_by_identifier(
+        session,
+        source_namespace=profile.source_namespace,
+        product_ref=product_ref,
+    )
+
+    now = _utc_now()
+    fields_set = payload.model_fields_set
+    if "product_name" in fields_set and payload.product_name is not None:
+        product.product_name = payload.product_name
+    if "category" in fields_set and payload.category is not None:
+        category = get_or_create_category(
+            session,
+            source_namespace=profile.source_namespace,
+            category_name=payload.category,
+        )
+        product.category_id = category.id
+    if "unit" in fields_set:
+        product.unit = payload.unit
+    if "purchase_unit" in fields_set:
+        product.purchase_unit = payload.purchase_unit
+    if "unit_conversion_factor" in fields_set and payload.unit_conversion_factor is not None:
+        product.unit_conversion_factor = payload.unit_conversion_factor
+
+    reason = payload.price_change_reason or "Cập nhật giá trên danh mục"
+    if "selling_price" in fields_set:
+        old_selling = product.selling_price
+        if old_selling != payload.selling_price:
+            _record_price_audit(
+                session,
+                source_namespace=profile.source_namespace,
+                product_id=product.id,
+                price_field="BASE_SELLING_PRICE",
+                old_price=old_selling,
+                new_price=payload.selling_price,
+                currency=product.currency,
+                reason=reason,
+                changed_by_user_id=current_user.id,
+                created_at=now,
+            )
+            product.selling_price = payload.selling_price
+    if "cost_price" in fields_set:
+        old_cost = product.cost_price
+        if old_cost != payload.cost_price:
+            _record_price_audit(
+                session,
+                source_namespace=profile.source_namespace,
+                product_id=product.id,
+                price_field="BASE_COST_PRICE",
+                old_price=old_cost,
+                new_price=payload.cost_price,
+                currency=product.currency,
+                reason=reason,
+                changed_by_user_id=current_user.id,
+                created_at=now,
+            )
+            product.cost_price = payload.cost_price
+    if "reorder_point" in fields_set:
+        product.reorder_point = payload.reorder_point
+    if "status" in fields_set and payload.status is not None:
+        product.status = payload.status
+
+    product.updated_by_user_id = current_user.id
+    product.updated_at = now
+    session.commit()
+
+    reloaded = session.execute(
+        select(Product)
+        .options(
+            joinedload(Product.category).joinedload(ProductCategory.parent),
+            joinedload(Product.inventory),
+        )
+        .where(Product.id == product.id)
+    ).scalar_one()
+    _, category_meta, _ = _build_category_meta_map(
+        session,
+        source_namespace=profile.source_namespace,
+    )
+    variants_cnt = int(
+        session.execute(
+            select(func.count(ProductVariant.id)).where(ProductVariant.product_id == product.id)
+        ).scalar_one()
+    )
+    return product_to_summary(
+        reloaded,
+        category_meta=category_meta,
+        variants_count=variants_cnt,
+    )
+
+
+def adjust_inventory(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    payload: CreateInventoryAdjustmentRequest,
+) -> InventoryAdjustmentResponse:
+    profile = resolve_sales_source_profile(settings, None)
+    product = resolve_product_by_identifier(
+        session,
+        source_namespace=profile.source_namespace,
+        product_ref=payload.product_id,
+    )
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
+    if scope.enforced and not scope.has_all_access:
+        if not scope.allowed_location_ids or not scope.allowed_inventory_location_names:
+            raise LocationAccessDeniedError()
+        prod_locs = list(
+            session.scalars(
+                select(InventoryLocationStock.location).where(
+                    InventoryLocationStock.source_namespace == profile.source_namespace,
+                    InventoryLocationStock.product_id == product.id,
+                )
+            )
+        )
+        if prod_locs and not any(loc in scope.allowed_inventory_location_names for loc in prod_locs):
+            raise LocationAccessDeniedError(
+                "Bạn không có quyền điều chỉnh tồn kho cho sản phẩm thuộc đơn vị/kho khác."
+            )
+
+    if payload.idempotency_key:
+        existing_adj = session.execute(
+            select(InventoryAdjustment).where(
+                InventoryAdjustment.source_namespace == profile.source_namespace,
+                InventoryAdjustment.product_id == product.id,
+                InventoryAdjustment.idempotency_key == payload.idempotency_key,
+            )
+        ).scalar_one_or_none()
+        if existing_adj is not None:
+            actor = session.execute(
+                select(AuthUser).where(AuthUser.id == existing_adj.adjusted_by_user_id)
+            ).scalar_one_or_none()
+            current_qty = (
+                product.inventory.on_hand_quantity if product.inventory is not None else existing_adj.quantity_after
+            )
+            return InventoryAdjustmentResponse(
+                idempotent_replay=True,
+                adjustment=adjustment_to_item(existing_adj, product=product, actor=actor),
+                on_hand_quantity=current_qty,
+            )
+
+    now = _utc_now()
+    from app.modules.inventory.service import record_legacy_adjustment_via_ledger_in_tx
+
+    ledger_res = record_legacy_adjustment_via_ledger_in_tx(
+        session,
+        source_namespace=profile.source_namespace,
+        product=product,
+        quantity_delta=int(payload.quantity_delta),
+        reason=payload.reason,
+        idempotency_key=payload.idempotency_key,
+        actor_user_id=current_user.id,
+        location_id_ref=payload.location_id,
+        scope=scope,
+        now=now,
+    )
+    if ledger_res is not None:
+        _, after_qty, _, before_qty = ledger_res
+    else:
+        locked_inventory = (
+            session.execute(
+                select(InventoryItem)
+                .where(InventoryItem.product_id == product.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            .scalar_one_or_none()
+        )
+        if locked_inventory is None:
+            locked_inventory = InventoryItem(
+                product_id=product.id,
+                source_namespace=profile.source_namespace,
+                on_hand_quantity=0,
+                updated_at=now,
+            )
+            session.add(locked_inventory)
+            session.flush()
+            locked_inventory = (
+                session.execute(
+                    select(InventoryItem)
+                    .where(InventoryItem.id == locked_inventory.id)
+                    .with_for_update()
+                )
+                .scalar_one()
+            )
+
+        before_qty = int(locked_inventory.on_hand_quantity)
+        after_qty = before_qty + int(payload.quantity_delta)
+        if after_qty < 0:
+            raise InsufficientStockError()
+
+        locked_inventory.on_hand_quantity = after_qty
+        locked_inventory.last_adjusted_at = now
+        locked_inventory.last_adjusted_by_user_id = current_user.id
+        locked_inventory.updated_at = now
+
+    adj = InventoryAdjustment(
+        public_id=_generate_public_id("adj"),
+        source_namespace=profile.source_namespace,
+        product_id=product.id,
+        adjustment_type=payload.adjustment_type,
+        quantity_delta=int(payload.quantity_delta),
+        quantity_before=before_qty,
+        quantity_after=after_qty,
+        reason=payload.reason,
+        idempotency_key=payload.idempotency_key,
+        adjusted_by_user_id=current_user.id,
+        created_at=now,
+    )
+    session.add(adj)
+    try:
+        session.flush()
+    except IntegrityError:
+        if payload.idempotency_key:
+            session.rollback()
+            replay_adj = session.execute(
+                select(InventoryAdjustment).where(
+                    InventoryAdjustment.source_namespace == profile.source_namespace,
+                    InventoryAdjustment.product_id == product.id,
+                    InventoryAdjustment.idempotency_key == payload.idempotency_key,
+                )
+            ).scalar_one_or_none()
+            if replay_adj is not None:
+                actor = session.execute(
+                    select(AuthUser).where(AuthUser.id == replay_adj.adjusted_by_user_id)
+                ).scalar_one_or_none()
+                inv = session.execute(
+                    select(InventoryItem).where(InventoryItem.product_id == product.id)
+                ).scalar_one_or_none()
+                return InventoryAdjustmentResponse(
+                    idempotent_replay=True,
+                    adjustment=adjustment_to_item(replay_adj, product=product, actor=actor),
+                    on_hand_quantity=inv.on_hand_quantity if inv is not None else replay_adj.quantity_after,
+                )
+        raise
+
+    actor = session.execute(
+        select(AuthUser).where(AuthUser.id == current_user.id)
+    ).scalar_one_or_none()
+    session.commit()
+
+    return InventoryAdjustmentResponse(
+        idempotent_replay=False,
+        adjustment=adjustment_to_item(adj, product=product, actor=actor),
+        on_hand_quantity=after_qty,
+    )
+
+
+def create_product_import_preview(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    payload: ProductImportPreviewRequest,
+) -> ProductImportPreviewResponse:
+    profile = resolve_sales_source_profile(settings, payload.source_profile)
+
+    initial = parse_and_validate_product_csv(
+        filename=payload.filename,
+        csv_text=payload.csv_text,
+        profile=profile,
+        existing_products={},
+    )
+    candidate_ids = [entry.item.external_product_id for entry in initial.classified_rows]
+    existing_map = load_existing_products_map(
+        session,
+        source_namespace=profile.source_namespace,
+        external_product_ids=candidate_ids,
+    )
+    parsed = (
+        parse_and_validate_product_csv(
+            filename=payload.filename,
+            csv_text=payload.csv_text,
+            profile=profile,
+            existing_products=existing_map,
+        )
+        if existing_map
+        else initial
+    )
+
+    import_id = _generate_public_id("pip")
+    import_status = "PREVIEW_VALID" if parsed.can_commit else "PREVIEW_INVALID"
+    serialized_rows = [
+        {
+            "row_number": entry.item.row_number,
+            "external_product_id": entry.item.external_product_id,
+            "product_name": entry.item.product_name,
+            "category": entry.item.category,
+            "parent_category": entry.item.parent_category,
+            "unit": entry.item.unit,
+            "purchase_unit": entry.item.purchase_unit,
+            "unit_conversion_factor": format_conversion_factor(entry.item.unit_conversion_factor),
+            "selling_price": format_decimal_amount(entry.item.selling_price),
+            "cost_price": format_decimal_amount(entry.item.cost_price),
+            "currency": entry.item.currency,
+            "initial_stock": entry.item.initial_stock,
+            "reorder_point": entry.item.reorder_point,
+            "status": entry.item.status,
+            "action": entry.action,
+        }
+        for entry in parsed.classified_rows
+    ]
+
+    batch = ProductImportBatch(
+        public_id=import_id,
+        source_namespace=profile.source_namespace,
+        source_profile=profile.profile_id,
+        data_classification=profile.data_classification,
+        provenance_confirmed_by=profile.provenance_confirmed_by,
+        currency=profile.currency,
+        original_filename=parsed.sanitized_filename,
+        file_checksum_sha256=parsed.file_checksum_sha256,
+        file_size_bytes=parsed.file_size_bytes,
+        import_status=import_status,
+        total_rows=parsed.total_rows,
+        valid_rows=parsed.valid_rows,
+        error_rows=parsed.error_rows,
+        warning_count=len(parsed.warnings),
+        new_products_count=parsed.new_products_count,
+        repaired_products_count=parsed.repaired_products_count,
+        duplicate_products_count=parsed.duplicate_products_count,
+        conflict_products_count=parsed.conflict_products_count,
+        normalized_payload_json=json.dumps(serialized_rows, ensure_ascii=False)
+        if parsed.can_commit
+        else None,
+        preview_sample_json=json.dumps(
+            [row.model_dump(mode="json") for row in parsed.preview_rows],
+            ensure_ascii=False,
+        ),
+        warnings_json=json.dumps(
+            [warn.model_dump(mode="json") for warn in parsed.warnings],
+            ensure_ascii=False,
+        ),
+        created_by_user_id=current_user.id,
+    )
+    session.add(batch)
+    session.flush()
+
+    if parsed.errors:
+        session.add_all(
+            [
+                ProductImportError(
+                    batch_id=batch.id,
+                    row_number=err.row_number,
+                    field_name=err.field_name,
+                    error_code=err.error_code,
+                    message=err.message,
+                    product_id_ref=err.product_id_ref,
+                )
+                for err in parsed.errors
+            ]
+        )
+
+    session.commit()
+    summary = batch_to_summary(batch)
+    return ProductImportPreviewResponse(
+        **summary.model_dump(),
+        warnings=list(parsed.warnings),
+        preview_rows=list(parsed.preview_rows),
+        errors_preview=list(parsed.errors[:PREVIEW_ERRORS_SLICE_LIMIT]),
+        has_more_errors=len(parsed.errors) > PREVIEW_ERRORS_SLICE_LIMIT,
+    )
+
+
+def commit_product_import_preview(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    import_id: str,
+) -> ProductImportCommitResponse:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+
+    batch = session.execute(
+        select(ProductImportBatch)
+        .where(
+            ProductImportBatch.public_id == import_id,
+            ProductImportBatch.source_namespace == profile.source_namespace,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if batch is None:
+        raise ProductImportNotFoundError()
+
+    if batch.created_by_user_id != current_user.id and current_user.role != "admin":
+        raise ProductImportForbiddenError()
+
+    if batch.import_status == "COMMITTED":
+        return ProductImportCommitResponse(
+            idempotent_replay=True,
+            batch=batch_to_summary(batch),
+        )
+
+    if (
+        batch.import_status != "PREVIEW_VALID"
+        or batch.error_rows > 0
+        or batch.conflict_products_count > 0
+        or not batch.normalized_payload_json
+    ):
+        raise ProductImportConflictError(
+            "Phiên xem trước chứa lỗi hoặc xung đột danh mục nên không thể xác nhận nhập."
+        )
+
+    raw_rows = json.loads(batch.normalized_payload_json)
+    candidate_ids = [str(row["external_product_id"]) for row in raw_rows]
+    existing_map: dict[str, ExistingProductSnapshot] = load_existing_products_map(
+        session,
+        source_namespace=profile.source_namespace,
+        external_product_ids=candidate_ids,
+    )
+
+    # Re-evaluate against current locked DB state to guarantee zero partial insert on conflict
+    reverified_inserts: list[dict[str, object]] = []
+    reverified_repairs: list[dict[str, object]] = []
+    duplicate_skips = 0
+    conflict_errors: list[ProductImportError] = []
+
+    for row in raw_rows:
+        ext_id = str(row["external_product_id"])
+        existing = existing_map.get(ext_id)
+        selling = (
+            Decimal(str(row["selling_price"])).quantize(Decimal("0.01"))
+            if row.get("selling_price") is not None
+            else None
+        )
+        cost = (
+            Decimal(str(row["cost_price"])).quantize(Decimal("0.01"))
+            if row.get("cost_price") is not None
+            else None
+        )
+        init_stock = int(row["initial_stock"])
+        reorder_pt = int(row["reorder_point"]) if row.get("reorder_point") is not None else None
+        raw_unit = str(row["unit"]) if row.get("unit") is not None else None
+        raw_parent_cat = str(row["parent_category"]) if row.get("parent_category") is not None else None
+        raw_purchase_unit = str(row["purchase_unit"]) if row.get("purchase_unit") is not None else None
+        conv_factor = (
+            Decimal(str(row["unit_conversion_factor"])).quantize(Decimal("0.0001"))
+            if row.get("unit_conversion_factor") is not None
+            else Decimal("1")
+        )
+
+        if existing is None:
+            reverified_inserts.append(row)
+        else:
+            parsed_row = ParsedProductRow(
+                row_number=int(row["row_number"]),
+                external_product_id=ext_id,
+                product_name=str(row["product_name"]),
+                category=str(row["category"]),
+                category_normalized=normalize_category_key(str(row["category"])),
+                unit=raw_unit,
+                selling_price=selling,
+                cost_price=cost,
+                currency=str(row["currency"]),
+                initial_stock=init_stock,
+                reorder_point=reorder_pt,
+                status=str(row["status"]),  # type: ignore[arg-type]
+                parent_category=raw_parent_cat,
+                purchase_unit=raw_purchase_unit,
+                unit_conversion_factor=conv_factor,
+            )
+            action = classify_existing_product_row(
+                parsed_row,
+                existing,
+                profile_classification=batch.data_classification,
+            )
+            if action == "DUPLICATE_SKIP":
+                duplicate_skips += 1
+            elif action == "REPAIR_UPDATE":
+                reverified_repairs.append(row)
+            else:
+                conflict_errors.append(
+                    ProductImportError(
+                        batch_id=batch.id,
+                        row_number=int(row["row_number"]),
+                        field_name="product_id",
+                        error_code="PRODUCT_CONFLICT",
+                        message="Mã sản phẩm vừa xuất hiện trong danh mục với dữ liệu khác.",
+                        product_id_ref=ext_id,
+                    )
+                )
+
+    if conflict_errors:
+        batch.import_status = "PREVIEW_INVALID"
+        batch.conflict_products_count = len(conflict_errors)
+        batch.error_rows = len({err.row_number for err in conflict_errors})
+        batch.normalized_payload_json = None
+        session.add_all(conflict_errors)
+        session.commit()
+        raise ProductImportConflictError(
+            "Danh mục vừa thay đổi và phát sinh xung đột mã sản phẩm. Vui lòng kiểm tra lại tệp."
+        )
+
+    now = _utc_now()
+    inserted_products = 0
+    repaired_products = 0
+    stock_initialized = 0
+
+    for row in reverified_inserts:
+        raw_parent_cat = str(row["parent_category"]) if row.get("parent_category") is not None else None
+        category = get_or_create_category(
+            session,
+            source_namespace=profile.source_namespace,
+            category_name=str(row["category"]),
+            parent_category_name=raw_parent_cat,
+        )
+        selling = (
+            Decimal(str(row["selling_price"])).quantize(Decimal("0.01"))
+            if row.get("selling_price") is not None
+            else None
+        )
+        cost = (
+            Decimal(str(row["cost_price"])).quantize(Decimal("0.01"))
+            if row.get("cost_price") is not None
+            else None
+        )
+        init_stock = int(row["initial_stock"])
+        reorder_pt = int(row["reorder_point"]) if row.get("reorder_point") is not None else None
+        raw_unit = str(row["unit"]) if row.get("unit") is not None else None
+        raw_purchase_unit = str(row["purchase_unit"]) if row.get("purchase_unit") is not None else None
+        conv_factor = (
+            Decimal(str(row["unit_conversion_factor"])).quantize(Decimal("0.0001"))
+            if row.get("unit_conversion_factor") is not None
+            else Decimal("1")
+        )
+
+        product = Product(
+            public_id=_generate_public_id("prd"),
+            source_namespace=profile.source_namespace,
+            external_product_id=str(row["external_product_id"]),
+            product_name=str(row["product_name"]),
+            category_id=category.id,
+            unit=raw_unit,
+            purchase_unit=raw_purchase_unit,
+            unit_conversion_factor=conv_factor,
+            selling_price=selling,
+            cost_price=cost,
+            currency=str(row["currency"]),
+            reorder_point=reorder_pt,
+            status=str(row["status"]),
+            data_classification=batch.data_classification,
+            provenance_confirmed_by=batch.provenance_confirmed_by,
+            last_import_batch_id=batch.id,
+            created_by_user_id=current_user.id,
+            updated_by_user_id=current_user.id,
+            created_at=now,
+            updated_at=now,
+        )
+        session.add(product)
+        session.flush()
+
+        if selling is not None:
+            _record_price_audit(
+                session,
+                source_namespace=profile.source_namespace,
+                product_id=product.id,
+                price_field="BASE_SELLING_PRICE",
+                old_price=None,
+                new_price=selling,
+                currency=str(row["currency"]),
+                reason=f"Nhập danh mục từ tệp {batch.original_filename}"[:255],
+                changed_by_user_id=current_user.id,
+                created_at=now,
+            )
+        if cost is not None:
+            _record_price_audit(
+                session,
+                source_namespace=profile.source_namespace,
+                product_id=product.id,
+                price_field="BASE_COST_PRICE",
+                old_price=None,
+                new_price=cost,
+                currency=str(row["currency"]),
+                reason=f"Nhập danh mục từ tệp {batch.original_filename}"[:255],
+                changed_by_user_id=current_user.id,
+                created_at=now,
+            )
+
+        inv = InventoryItem(
+            product_id=product.id,
+            source_namespace=profile.source_namespace,
+            on_hand_quantity=init_stock,
+            last_adjusted_at=now if init_stock > 0 else None,
+            last_adjusted_by_user_id=current_user.id if init_stock > 0 else None,
+            updated_at=now,
+        )
+        session.add(inv)
+        inserted_products += 1
+
+        if init_stock > 0:
+            stock_initialized += 1
+            session.add(
+                InventoryAdjustment(
+                    public_id=_generate_public_id("adj"),
+                    source_namespace=profile.source_namespace,
+                    product_id=product.id,
+                    adjustment_type="INITIAL_IMPORT",
+                    quantity_delta=init_stock,
+                    quantity_before=0,
+                    quantity_after=init_stock,
+                    reason=f"Nhập danh mục từ tệp {batch.original_filename}"[:500],
+                    idempotency_key=f"{batch.public_id}:{product.external_product_id}"[:64],
+                    adjusted_by_user_id=current_user.id,
+                    import_batch_id=batch.id,
+                    created_at=now,
+                )
+            )
+
+    if reverified_repairs:
+        repair_ext_ids = [str(row["external_product_id"]) for row in reverified_repairs]
+        locked_targets = (
+            session.execute(
+                select(Product)
+                .where(
+                    Product.source_namespace == profile.source_namespace,
+                    Product.external_product_id.in_(repair_ext_ids),
+                )
+                .order_by(Product.id.asc())
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
+        target_by_ext = {prod.external_product_id: prod for prod in locked_targets}
+        for row in reverified_repairs:
+            ext_id = str(row["external_product_id"])
+            prod = target_by_ext.get(ext_id)
+            if prod is None:
+                continue
+            was_unpriced = prod.selling_price is None
+            selling = (
+                Decimal(str(row["selling_price"])).quantize(Decimal("0.01"))
+                if row.get("selling_price") is not None
+                else None
+            )
+            cost = (
+                Decimal(str(row["cost_price"])).quantize(Decimal("0.01"))
+                if row.get("cost_price") is not None
+                else None
+            )
+            reorder_pt = int(row["reorder_point"]) if row.get("reorder_point") is not None else None
+            raw_unit = str(row["unit"]) if row.get("unit") is not None else None
+            raw_purchase_unit = str(row["purchase_unit"]) if row.get("purchase_unit") is not None else None
+            conv_factor = (
+                Decimal(str(row["unit_conversion_factor"])).quantize(Decimal("0.0001"))
+                if row.get("unit_conversion_factor") is not None
+                else Decimal("1")
+            )
+
+            if prod.selling_price is None and selling is not None:
+                _record_price_audit(
+                    session,
+                    source_namespace=profile.source_namespace,
+                    product_id=prod.id,
+                    price_field="BASE_SELLING_PRICE",
+                    old_price=None,
+                    new_price=selling,
+                    currency=prod.currency,
+                    reason=f"Bổ sung giá từ tệp {batch.original_filename}"[:255],
+                    changed_by_user_id=current_user.id,
+                    created_at=now,
+                )
+                prod.selling_price = selling
+            if prod.cost_price is None and cost is not None:
+                _record_price_audit(
+                    session,
+                    source_namespace=profile.source_namespace,
+                    product_id=prod.id,
+                    price_field="BASE_COST_PRICE",
+                    old_price=None,
+                    new_price=cost,
+                    currency=prod.currency,
+                    reason=f"Bổ sung giá vốn từ tệp {batch.original_filename}"[:255],
+                    changed_by_user_id=current_user.id,
+                    created_at=now,
+                )
+                prod.cost_price = cost
+            if prod.reorder_point is None and reorder_pt is not None:
+                prod.reorder_point = reorder_pt
+            if prod.unit is None and raw_unit is not None:
+                prod.unit = raw_unit
+            if prod.purchase_unit is None and raw_purchase_unit is not None:
+                prod.purchase_unit = raw_purchase_unit
+            if prod.unit_conversion_factor == Decimal("1") and conv_factor != Decimal("1"):
+                prod.unit_conversion_factor = conv_factor
+            if was_unpriced and str(row["status"]) != prod.status:
+                prod.status = str(row["status"])
+            prod.last_import_batch_id = batch.id
+            prod.updated_by_user_id = current_user.id
+            prod.updated_at = now
+            repaired_products += 1
+
+    batch.import_status = "COMMITTED"
+    batch.inserted_products_count = inserted_products
+    batch.repaired_products_count = repaired_products
+    batch.skipped_duplicate_products_count = duplicate_skips
+    batch.stock_initialized_count = stock_initialized
+    batch.committed_at = now
+    batch.normalized_payload_json = None
+    session.commit()
+
+    return ProductImportCommitResponse(
+        idempotent_replay=False,
+        batch=batch_to_summary(batch),
+    )
+
+
+def create_inventory_import_preview(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    payload: InventoryImportPreviewRequest,
+) -> InventoryImportPreviewResponse:
+    profile = resolve_sales_source_profile(settings, payload.source_profile)
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
+    if scope.enforced and not scope.has_all_access and not scope.allowed_location_ids:
+        raise LocationAccessDeniedError()
+
+    catalog_products, exact_map, latest_map = load_inventory_import_context(
+        session,
+        source_namespace=profile.source_namespace,
+    )
+    parsed = parse_and_validate_inventory_csv(
+        filename=payload.filename,
+        csv_text=payload.csv_text,
+        profile=profile,
+        catalog_products=catalog_products,
+        existing_exact_snapshots=exact_map,
+        existing_latest_locations=latest_map,
+    )
+    if scope.enforced and not scope.has_all_access:
+        for loc_name in {entry.item.location for entry in parsed.classified_rows}:
+            assert_location_name_permitted(scope, loc_name)
+
+    import_id = _generate_public_id("iib")
+    import_status = "PREVIEW_VALID" if parsed.can_commit else "PREVIEW_INVALID"
+    serialized_rows = [
+        {
+            "row_number": entry.item.row_number,
+            "snapshot_date": entry.item.snapshot_date.isoformat(),
+            "external_product_id": entry.item.external_product_id,
+            "location": entry.item.location,
+            "quantity_on_hand": entry.item.quantity_on_hand,
+            "reorder_level": entry.item.reorder_level,
+            "unit": entry.item.unit,
+            "currency": entry.item.currency,
+            "action": entry.action,
+        }
+        for entry in parsed.classified_rows
+    ]
+
+    batch = InventoryImportBatch(
+        public_id=import_id,
+        source_namespace=profile.source_namespace,
+        source_profile=profile.profile_id,
+        data_classification=profile.data_classification,
+        provenance_confirmed_by=profile.provenance_confirmed_by,
+        currency=profile.currency,
+        original_filename=parsed.sanitized_filename,
+        file_checksum_sha256=parsed.file_checksum_sha256,
+        file_size_bytes=parsed.file_size_bytes,
+        import_status=import_status,
+        snapshot_date_min=parsed.snapshot_date_min,
+        snapshot_date_max=parsed.snapshot_date_max,
+        locations_count=parsed.locations_count,
+        total_rows=parsed.total_rows,
+        valid_rows=parsed.valid_rows,
+        error_rows=parsed.error_rows,
+        warning_count=len(parsed.warnings),
+        new_snapshots_count=parsed.new_snapshots_count,
+        duplicate_rows_count=parsed.duplicate_rows_count,
+        conflict_rows_count=parsed.conflict_rows_count,
+        total_quantity_in_file=parsed.total_quantity_in_file,
+        normalized_payload_json=json.dumps(serialized_rows, ensure_ascii=False)
+        if parsed.can_commit
+        else None,
+        preview_sample_json=json.dumps(
+            [row.model_dump(mode="json") for row in parsed.preview_rows],
+            ensure_ascii=False,
+        ),
+        warnings_json=json.dumps(
+            [warn.model_dump(mode="json") for warn in parsed.warnings],
+            ensure_ascii=False,
+        ),
+        created_by_user_id=current_user.id,
+    )
+    session.add(batch)
+    session.flush()
+
+    if parsed.errors:
+        session.add_all(
+            [
+                InventoryImportError(
+                    batch_id=batch.id,
+                    row_number=err.row_number,
+                    field_name=err.field_name,
+                    error_code=err.error_code,
+                    message=err.message,
+                    product_id_ref=err.product_id_ref,
+                )
+                for err in parsed.errors
+            ]
+        )
+
+    session.commit()
+    summary = inventory_batch_to_summary(batch)
+    return InventoryImportPreviewResponse(
+        **summary.model_dump(),
+        warnings=list(parsed.warnings),
+        preview_rows=list(parsed.preview_rows),
+        errors_preview=list(parsed.errors[:PREVIEW_ERRORS_SLICE_LIMIT]),
+        has_more_errors=len(parsed.errors) > PREVIEW_ERRORS_SLICE_LIMIT,
+    )
+
+
+def commit_inventory_import_preview(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    import_id: str,
+) -> InventoryImportCommitResponse:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+
+    batch = session.execute(
+        select(InventoryImportBatch)
+        .where(
+            InventoryImportBatch.public_id == import_id,
+            InventoryImportBatch.source_namespace == profile.source_namespace,
+        )
+        .with_for_update()
+    ).scalar_one_or_none()
+    if batch is None:
+        raise ProductImportNotFoundError("Không tìm thấy phiên kiểm tra tệp tồn kho.")
+
+    if batch.created_by_user_id != current_user.id and current_user.role != "admin":
+        raise ProductImportForbiddenError()
+
+    if batch.import_status == "COMMITTED":
+        return InventoryImportCommitResponse(
+            idempotent_replay=True,
+            batch=inventory_batch_to_summary(batch),
+        )
+
+    if (
+        batch.import_status != "PREVIEW_VALID"
+        or batch.error_rows > 0
+        or batch.conflict_rows_count > 0
+        or not batch.normalized_payload_json
+    ):
+        raise ProductImportConflictError(
+            "Phiên xem trước tồn kho chứa lỗi hoặc xung đột nên không thể xác nhận."
+        )
+
+    raw_rows = json.loads(batch.normalized_payload_json)
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
+    if scope.enforced and not scope.has_all_access:
+        if not scope.allowed_location_ids:
+            raise LocationAccessDeniedError()
+        for loc_name in {str(row["location"]) for row in raw_rows}:
+            assert_location_name_permitted(scope, loc_name)
+
+    catalog_products, exact_map, latest_map = load_inventory_import_context(
+        session,
+        source_namespace=profile.source_namespace,
+    )
+
+    reverified_apply: list[dict[str, object]] = []
+    duplicate_skips = 0
+    conflict_errors: list[InventoryImportError] = []
+
+    for row in raw_rows:
+        ext_id = str(row["external_product_id"])
+        snap_date = date.fromisoformat(str(row["snapshot_date"]))
+        location = str(row["location"])
+        qty = int(row["quantity_on_hand"])
+        reorder_lvl = int(row["reorder_level"]) if row.get("reorder_level") is not None else None
+        unit_val = str(row["unit"]) if row.get("unit") is not None else None
+        currency = str(row["currency"])
+
+        if ext_id not in catalog_products:
+            conflict_errors.append(
+                InventoryImportError(
+                    batch_id=batch.id,
+                    row_number=int(row["row_number"]),
+                    field_name="product_id",
+                    error_code="UNKNOWN_PRODUCT_ID",
+                    message="Mã sản phẩm không còn tồn tại trong danh mục.",
+                    product_id_ref=ext_id,
+                )
+            )
+            continue
+
+        exact_prev = exact_map.get((snap_date, ext_id, location))
+        latest_prev = latest_map.get((ext_id, location))
+        if exact_prev is not None:
+            if (
+                exact_prev.quantity_on_hand == qty
+                and exact_prev.reorder_level == reorder_lvl
+                and exact_prev.currency == currency
+                and (exact_prev.unit is None or unit_val is None or exact_prev.unit == unit_val)
+            ):
+                duplicate_skips += 1
+            else:
+                conflict_errors.append(
+                    InventoryImportError(
+                        batch_id=batch.id,
+                        row_number=int(row["row_number"]),
+                        field_name="quantity_on_hand",
+                        error_code="SNAPSHOT_CONFLICT",
+                        message="Dữ liệu tồn kho của cùng ngày và địa điểm vừa thay đổi.",
+                        product_id_ref=ext_id,
+                    )
+                )
+        elif latest_prev is not None and snap_date < latest_prev.snapshot_date:
+            conflict_errors.append(
+                InventoryImportError(
+                    batch_id=batch.id,
+                    row_number=int(row["row_number"]),
+                    field_name="snapshot_date",
+                    error_code="STALE_SNAPSHOT_DATE",
+                    message="Ngày chốt tồn kho cũ hơn mốc đã cập nhật.",
+                    product_id_ref=ext_id,
+                )
+            )
+        else:
+            reverified_apply.append(row)
+
+    if conflict_errors:
+        batch.import_status = "PREVIEW_INVALID"
+        batch.conflict_rows_count = len(conflict_errors)
+        batch.error_rows = len({err.row_number for err in conflict_errors})
+        batch.normalized_payload_json = None
+        session.add_all(conflict_errors)
+        session.commit()
+        raise ProductImportConflictError(
+            "Dữ liệu tồn kho vừa phát sinh xung đột. Vui lòng kiểm tra lại tệp."
+        )
+
+    now = _utc_now()
+    affected_product_ids: set[int] = set()
+    existing_loc_rows = (
+        session.execute(
+            select(InventoryLocationStock)
+            .where(InventoryLocationStock.source_namespace == profile.source_namespace)
+            .with_for_update()
+        )
+        .scalars()
+        .all()
+    )
+    loc_by_key = {(loc.product_id, loc.location): loc for loc in existing_loc_rows}
+
+    for row in reverified_apply:
+        ext_id = str(row["external_product_id"])
+        target = catalog_products[ext_id]
+        prod_db_id = target.product_db_id
+        snap_date = date.fromisoformat(str(row["snapshot_date"]))
+        location = str(row["location"])
+        qty = int(row["quantity_on_hand"])
+        reorder_lvl = int(row["reorder_level"]) if row.get("reorder_level") is not None else None
+        unit_val = str(row["unit"]) if row.get("unit") is not None else target.unit
+        currency = str(row["currency"])
+
+        affected_product_ids.add(prod_db_id)
+        session.add(
+            InventorySnapshotRecord(
+                source_namespace=profile.source_namespace,
+                snapshot_date=snap_date,
+                product_id=prod_db_id,
+                location=location,
+                quantity_on_hand=qty,
+                reorder_level=reorder_lvl,
+                unit=unit_val,
+                currency=currency,
+                import_batch_id=batch.id,
+                created_at=now,
+            )
+        )
+
+        existing_loc = loc_by_key.get((prod_db_id, location))
+        if existing_loc is not None:
+            existing_loc.snapshot_date = snap_date
+            existing_loc.quantity_on_hand = qty
+            existing_loc.reorder_level = reorder_lvl
+            existing_loc.unit = unit_val
+            existing_loc.currency = currency
+            existing_loc.last_import_batch_id = batch.id
+            existing_loc.updated_at = now
+        else:
+            new_loc = InventoryLocationStock(
+                source_namespace=profile.source_namespace,
+                product_id=prod_db_id,
+                location=location,
+                snapshot_date=snap_date,
+                quantity_on_hand=qty,
+                reorder_level=reorder_lvl,
+                unit=unit_val,
+                currency=currency,
+                last_import_batch_id=batch.id,
+                updated_at=now,
+            )
+            session.add(new_loc)
+            loc_by_key[(prod_db_id, location)] = new_loc
+
+    session.flush()
+
+    updated_products = 0
+    adjustments_created = 0
+    if affected_product_ids:
+        sorted_pids = sorted(affected_product_ids)
+        agg_rows = session.execute(
+            select(
+                InventoryLocationStock.product_id,
+                func.coalesce(func.sum(InventoryLocationStock.quantity_on_hand), 0),
+                func.coalesce(func.sum(InventoryLocationStock.reorder_level), 0),
+                func.count(InventoryLocationStock.reorder_level),
+            )
+            .where(
+                InventoryLocationStock.source_namespace == profile.source_namespace,
+                InventoryLocationStock.product_id.in_(sorted_pids),
+            )
+            .group_by(InventoryLocationStock.product_id)
+        ).all()
+        agg_by_pid = {
+            int(pid): (int(qty_sum), int(reorder_sum), int(reorder_cnt))
+            for pid, qty_sum, reorder_sum, reorder_cnt in agg_rows
+        }
+
+        locked_prods = (
+            session.execute(
+                select(Product)
+                .where(Product.id.in_(sorted_pids))
+                .order_by(Product.id.asc())
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
+        prod_by_id = {p.id: p for p in locked_prods}
+
+        locked_invs = (
+            session.execute(
+                select(InventoryItem)
+                .where(InventoryItem.product_id.in_(sorted_pids))
+                .order_by(InventoryItem.product_id.asc())
+                .with_for_update()
+            )
+            .scalars()
+            .all()
+        )
+        inv_by_pid = {inv.product_id: inv for inv in locked_invs}
+
+        date_label = (
+            batch.snapshot_date_max.isoformat()
+            if batch.snapshot_date_max is not None
+            else now.date().isoformat()
+        )
+
+        for pid in sorted_pids:
+            qty_sum, reorder_sum, reorder_cnt = agg_by_pid.get(pid, (0, 0, 0))
+            prod = prod_by_id[pid]
+            inv = inv_by_pid.get(pid)
+            if inv is None:
+                before_qty = 0
+                inv = InventoryItem(
+                    product_id=pid,
+                    source_namespace=profile.source_namespace,
+                    on_hand_quantity=qty_sum,
+                    last_adjusted_at=now,
+                    last_adjusted_by_user_id=current_user.id,
+                    updated_at=now,
+                )
+                session.add(inv)
+            else:
+                before_qty = int(inv.on_hand_quantity)
+                inv.on_hand_quantity = qty_sum
+                inv.last_adjusted_at = now
+                inv.last_adjusted_by_user_id = current_user.id
+                inv.updated_at = now
+
+            if prod.reorder_point is None and reorder_cnt > 0:
+                prod.reorder_point = reorder_sum
+                prod.updated_by_user_id = current_user.id
+                prod.updated_at = now
+
+            updated_products += 1
+            adjustments_created += 1
+            session.add(
+                InventoryAdjustment(
+                    public_id=_generate_public_id("adj"),
+                    source_namespace=profile.source_namespace,
+                    product_id=pid,
+                    adjustment_type="SNAPSHOT_IMPORT",
+                    quantity_delta=qty_sum - before_qty,
+                    quantity_before=before_qty,
+                    quantity_after=qty_sum,
+                    reason=f"Cập nhật tồn kho từ tệp {batch.original_filename} (mốc {date_label})"[:500],
+                    idempotency_key=f"{batch.public_id}:{prod.external_product_id}"[:64],
+                    adjusted_by_user_id=current_user.id,
+                    created_at=now,
+                )
+            )
+
+    from app.modules.inventory.service import reconcile_snapshot_import_via_ledger_in_tx
+
+    reconcile_rows = [
+        (
+            catalog_products[str(r["external_product_id"])].product_db_id,
+            str(r["location"]),
+            int(r["quantity_on_hand"]),
+            int(r["reorder_level"]) if r.get("reorder_level") is not None else None,
+            date.fromisoformat(str(r["snapshot_date"])),
+        )
+        for r in reverified_apply
+    ]
+    reconcile_snapshot_import_via_ledger_in_tx(
+        session,
+        source_namespace=profile.source_namespace,
+        batch_public_id=batch.public_id,
+        filename=batch.original_filename,
+        imported_rows=reconcile_rows,
+        actor_user_id=current_user.id,
+        now=now,
+    )
+
+    batch.import_status = "COMMITTED"
+    batch.duplicate_rows_count = duplicate_skips
+    batch.updated_products_count = updated_products
+    batch.adjustments_created_count = adjustments_created
+    batch.committed_at = now
+    batch.normalized_payload_json = None
+    session.commit()
+
+    return InventoryImportCommitResponse(
+        idempotent_replay=False,
+        batch=inventory_batch_to_summary(batch),
+    )
+
+
+def create_category(
+    session: Session,
+    *,
+    settings: Settings,
+    payload: CreateCategoryRequest,
+) -> CategoryTreeItem:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+    norm = normalize_category_key(payload.name)
+    existing = session.execute(
+        select(ProductCategory).where(
+            ProductCategory.source_namespace == profile.source_namespace,
+            ProductCategory.normalized_name == norm,
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise ProductConflictError(f"Danh mục '{payload.name}' đã tồn tại.")
+
+    parent_cat: ProductCategory | None = None
+    if payload.parent_category_id and payload.parent_category_id.strip():
+        parent_cat = session.execute(
+            select(ProductCategory).where(
+                ProductCategory.source_namespace == profile.source_namespace,
+                ProductCategory.public_id == payload.parent_category_id.strip(),
+            )
+        ).scalar_one_or_none()
+        if parent_cat is None:
+            raise InvalidProductDataError("Không tìm thấy danh mục cha đã chọn.")
+
+    cat = ProductCategory(
+        public_id=_generate_public_id("cat")[:24],
+        source_namespace=profile.source_namespace,
+        name=payload.name,
+        normalized_name=norm[:120],
+        parent_id=parent_cat.id if parent_cat is not None else None,
+        description=payload.description,
+        sort_order=payload.sort_order,
+        is_active=True,
+    )
+    session.add(cat)
+    session.commit()
+    tree = list_category_tree(session, source_namespace=profile.source_namespace)
+    for item in tree.items:
+        if item.category_id == cat.public_id:
+            return item
+    raise ProductNotFoundError("Không thể tải danh mục vừa tạo.")
+
+
+def update_category(
+    session: Session,
+    *,
+    settings: Settings,
+    category_id: str,
+    payload: UpdateCategoryRequest,
+) -> CategoryTreeItem:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+    cat = session.execute(
+        select(ProductCategory).where(
+            ProductCategory.source_namespace == profile.source_namespace,
+            ProductCategory.public_id == category_id,
+        )
+    ).scalar_one_or_none()
+    if cat is None:
+        raise ProductNotFoundError("Không tìm thấy danh mục cần cập nhật.")
+
+    fields_set = payload.model_fields_set
+    if "name" in fields_set and payload.name is not None:
+        new_norm = normalize_category_key(payload.name)
+        dup = session.execute(
+            select(ProductCategory).where(
+                ProductCategory.source_namespace == profile.source_namespace,
+                ProductCategory.normalized_name == new_norm,
+                ProductCategory.id != cat.id,
+            )
+        ).scalar_one_or_none()
+        if dup is not None:
+            raise ProductConflictError(f"Danh mục '{payload.name}' đã tồn tại.")
+        cat.name = payload.name
+        cat.normalized_name = new_norm[:120]
+
+    if "parent_category_id" in fields_set:
+        if payload.parent_category_id is None or not payload.parent_category_id.strip():
+            cat.parent_id = None
+        else:
+            target_parent = session.execute(
+                select(ProductCategory).where(
+                    ProductCategory.source_namespace == profile.source_namespace,
+                    ProductCategory.public_id == payload.parent_category_id.strip(),
+                )
+            ).scalar_one_or_none()
+            if target_parent is None:
+                raise InvalidProductDataError("Không tìm thấy danh mục cha đã chọn.")
+            if target_parent.id == cat.id:
+                raise InvalidProductDataError("Danh mục không thể tự làm danh mục cha của chính nó.")
+            cursor: ProductCategory | None = target_parent
+            visited: set[int] = {cat.id}
+            while cursor is not None:
+                if cursor.id in visited:
+                    raise InvalidProductDataError(
+                        "Cấu trúc cây danh mục bị vòng lặp: không thể chọn danh mục con làm danh mục cha."
+                    )
+                visited.add(cursor.id)
+                cursor = (
+                    session.get(ProductCategory, cursor.parent_id)
+                    if cursor.parent_id is not None
+                    else None
+                )
+            cat.parent_id = target_parent.id
+
+    if "description" in fields_set:
+        cat.description = payload.description
+    if "sort_order" in fields_set and payload.sort_order is not None:
+        cat.sort_order = payload.sort_order
+    if "is_active" in fields_set and payload.is_active is not None:
+        cat.is_active = payload.is_active
+
+    cat.updated_at = _utc_now()
+    session.commit()
+    tree = list_category_tree(session, source_namespace=profile.source_namespace)
+    for item in tree.items:
+        if item.category_id == cat.public_id:
+            return item
+    raise ProductNotFoundError("Không tìm thấy danh mục sau khi cập nhật.")
+
+
+def create_product_variant(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    product_ref: str,
+    payload: CreateVariantRequest,
+) -> ProductVariantItem:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+    product = resolve_product_by_identifier(
+        session,
+        source_namespace=profile.source_namespace,
+        product_ref=product_ref,
+    )
+
+    dup = session.execute(
+        select(ProductVariant).where(
+            ProductVariant.source_namespace == profile.source_namespace,
+            ProductVariant.variant_sku == payload.variant_sku,
+        )
+    ).scalar_one_or_none()
+    if dup is not None:
+        raise ProductConflictError(
+            f"Mã biến thể '{payload.variant_sku}' đã tồn tại trong danh mục."
+        )
+
+    now = _utc_now()
+    clean_attrs = {
+        str(k).strip()[:64]: str(v).strip()[:120]
+        for k, v in (payload.attributes or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+    variant = ProductVariant(
+        public_id=_generate_public_id("var")[:24],
+        source_namespace=profile.source_namespace,
+        product_id=product.id,
+        variant_sku=payload.variant_sku,
+        variant_name=payload.variant_name,
+        attributes_json=json.dumps(clean_attrs, ensure_ascii=False) if clean_attrs else None,
+        selling_unit=payload.selling_unit or product.unit,
+        purchase_unit=payload.purchase_unit or product.purchase_unit,
+        unit_conversion_factor=payload.unit_conversion_factor,
+        selling_price=payload.selling_price,
+        cost_price=payload.cost_price,
+        currency=product.currency,
+        status=payload.status,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(variant)
+    session.flush()
+
+    reason = payload.price_change_reason or f"Khởi tạo giá biến thể {variant.variant_sku}"
+    if payload.selling_price is not None:
+        _record_price_audit(
+            session,
+            source_namespace=profile.source_namespace,
+            product_id=product.id,
+            variant_id=variant.id,
+            price_field="VARIANT_SELLING_PRICE",
+            old_price=None,
+            new_price=payload.selling_price,
+            currency=variant.currency,
+            reason=reason,
+            changed_by_user_id=current_user.id,
+            created_at=now,
+        )
+    if payload.cost_price is not None:
+        _record_price_audit(
+            session,
+            source_namespace=profile.source_namespace,
+            product_id=product.id,
+            variant_id=variant.id,
+            price_field="VARIANT_COST_PRICE",
+            old_price=None,
+            new_price=payload.cost_price,
+            currency=variant.currency,
+            reason=reason,
+            changed_by_user_id=current_user.id,
+            created_at=now,
+        )
+
+    session.commit()
+    return variant_to_item(variant, product_public_id=product.public_id)
+
+
+def update_product_variant(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    product_ref: str,
+    variant_id: str,
+    payload: UpdateVariantRequest,
+) -> ProductVariantItem:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+    product = resolve_product_by_identifier(
+        session,
+        source_namespace=profile.source_namespace,
+        product_ref=product_ref,
+    )
+    variant = session.execute(
+        select(ProductVariant).where(
+            ProductVariant.source_namespace == profile.source_namespace,
+            ProductVariant.product_id == product.id,
+            ProductVariant.public_id == variant_id,
+        )
+    ).scalar_one_or_none()
+    if variant is None:
+        raise ProductNotFoundError("Không tìm thấy biến thể sản phẩm.")
+
+    now = _utc_now()
+    fields_set = payload.model_fields_set
+    if "variant_name" in fields_set and payload.variant_name is not None:
+        variant.variant_name = payload.variant_name
+    if "attributes" in fields_set:
+        clean_attrs = {
+            str(k).strip()[:64]: str(v).strip()[:120]
+            for k, v in (payload.attributes or {}).items()
+            if str(k).strip() and str(v).strip()
+        }
+        variant.attributes_json = json.dumps(clean_attrs, ensure_ascii=False) if clean_attrs else None
+    if "selling_unit" in fields_set:
+        variant.selling_unit = payload.selling_unit
+    if "purchase_unit" in fields_set:
+        variant.purchase_unit = payload.purchase_unit
+    if "unit_conversion_factor" in fields_set and payload.unit_conversion_factor is not None:
+        variant.unit_conversion_factor = payload.unit_conversion_factor
+
+    reason = payload.price_change_reason or f"Cập nhật giá biến thể {variant.variant_sku}"
+    if "selling_price" in fields_set and variant.selling_price != payload.selling_price:
+        _record_price_audit(
+            session,
+            source_namespace=profile.source_namespace,
+            product_id=product.id,
+            variant_id=variant.id,
+            price_field="VARIANT_SELLING_PRICE",
+            old_price=variant.selling_price,
+            new_price=payload.selling_price,
+            currency=variant.currency,
+            reason=reason,
+            changed_by_user_id=current_user.id,
+            created_at=now,
+        )
+        variant.selling_price = payload.selling_price
+    if "cost_price" in fields_set and variant.cost_price != payload.cost_price:
+        _record_price_audit(
+            session,
+            source_namespace=profile.source_namespace,
+            product_id=product.id,
+            variant_id=variant.id,
+            price_field="VARIANT_COST_PRICE",
+            old_price=variant.cost_price,
+            new_price=payload.cost_price,
+            currency=variant.currency,
+            reason=reason,
+            changed_by_user_id=current_user.id,
+            created_at=now,
+        )
+        variant.cost_price = payload.cost_price
+    if "status" in fields_set and payload.status is not None:
+        variant.status = payload.status
+
+    variant.updated_at = now
+    session.commit()
+    return variant_to_item(variant, product_public_id=product.public_id)
+
+
+def _assert_price_list_scope_permitted(
+    session: Session,
+    *,
+    source_namespace: str,
+    current_user: AuthUserPublic,
+    scope_type: str,
+    channel: str | None,
+    location: OrgLocation | None,
+) -> None:
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=source_namespace,
+    )
+    if not (scope.enforced and not scope.has_all_access):
+        return
+    if not scope.allowed_location_ids:
+        raise LocationAccessDeniedError()
+    if scope_type == "GLOBAL":
+        raise LocationAccessDeniedError(
+            "Tài khoản giới hạn theo cửa hàng không thể tạo hoặc sửa bảng giá toàn hệ thống."
+        )
+    if scope_type == "LOCATION":
+        if location is None:
+            raise LocationAccessDeniedError()
+        assert_location_id_permitted(scope, location.public_id)
+    elif scope_type == "CHANNEL":
+        allowed_channels = scope.allowed_sales_channels or ()
+        if not channel or channel not in allowed_channels:
+            raise LocationAccessDeniedError(
+                "Bạn không có quyền thao tác bảng giá cho kênh bán hàng này."
+            )
+
+
+def create_price_list(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    payload: CreatePriceListRequest,
+) -> PriceListSummary:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+
+    dup = session.execute(
+        select(ProductPriceList).where(
+            ProductPriceList.source_namespace == profile.source_namespace,
+            ProductPriceList.price_list_code == payload.price_list_code,
+        )
+    ).scalar_one_or_none()
+    if dup is not None:
+        raise ProductConflictError(f"Mã bảng giá '{payload.price_list_code}' đã tồn tại.")
+
+    location_obj: OrgLocation | None = None
+    if payload.scope_type == "LOCATION":
+        location_obj = session.execute(
+            select(OrgLocation).where(
+                OrgLocation.source_namespace == profile.source_namespace,
+                OrgLocation.public_id == str(payload.location_id).strip(),
+            )
+        ).scalar_one_or_none()
+        if location_obj is None:
+            raise InvalidProductDataError("Không tìm thấy cửa hàng/đơn vị áp dụng bảng giá.")
+
+    clean_channel = payload.channel.strip() if payload.channel and payload.channel.strip() else None
+    _assert_price_list_scope_permitted(
+        session,
+        source_namespace=profile.source_namespace,
+        current_user=current_user,
+        scope_type=payload.scope_type,
+        channel=clean_channel,
+        location=location_obj,
+    )
+
+    now = _utc_now()
+    pl = ProductPriceList(
+        public_id=_generate_public_id("prl")[:24],
+        source_namespace=profile.source_namespace,
+        price_list_code=payload.price_list_code,
+        price_list_name=payload.price_list_name,
+        scope_type=payload.scope_type,
+        channel=clean_channel if payload.scope_type == "CHANNEL" else None,
+        location_id=location_obj.id if location_obj is not None else None,
+        currency=profile.currency,
+        is_active=True,
+        description=payload.description.strip() if payload.description and payload.description.strip() else None,
+        created_by_user_id=current_user.id,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(pl)
+    session.commit()
+    return PriceListSummary(
+        price_list_id=pl.public_id,
+        price_list_code=pl.price_list_code,
+        price_list_name=pl.price_list_name,
+        scope_type=pl.scope_type,  # type: ignore[arg-type]
+        channel=pl.channel,
+        location_id=location_obj.public_id if location_obj is not None else None,
+        location_name=location_obj.location_name if location_obj is not None else None,
+        currency=pl.currency,
+        is_active=pl.is_active,
+        description=pl.description,
+        items_count=0,
+        items=[],
+        updated_at=pl.updated_at,
+    )
+
+
+def _dates_overlap(
+    start_a: date,
+    end_a: date | None,
+    start_b: date,
+    end_b: date | None,
+) -> bool:
+    return (end_a is None or start_b <= end_a) and (end_b is None or start_a <= end_b)
+
+
+def upsert_price_list_item(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    price_list_id: str,
+    payload: UpsertPriceListItemRequest,
+) -> PriceListItemEntry:
+    profile = resolve_sales_source_profile(settings, None)
+    _acquire_namespace_lock(session, profile.source_namespace)
+
+    pl = session.execute(
+        select(ProductPriceList).where(
+            ProductPriceList.source_namespace == profile.source_namespace,
+            ProductPriceList.public_id == price_list_id,
+        )
+    ).scalar_one_or_none()
+    if pl is None:
+        raise ProductNotFoundError("Không tìm thấy bảng giá.")
+
+    location_obj = (
+        session.get(OrgLocation, pl.location_id)
+        if pl.location_id is not None
+        else None
+    )
+    _assert_price_list_scope_permitted(
+        session,
+        source_namespace=profile.source_namespace,
+        current_user=current_user,
+        scope_type=pl.scope_type,
+        channel=pl.channel,
+        location=location_obj,
+    )
+
+    product = resolve_product_by_identifier(
+        session,
+        source_namespace=profile.source_namespace,
+        product_ref=payload.product_id,
+    )
+    variant_obj: ProductVariant | None = None
+    if payload.variant_id and payload.variant_id.strip():
+        variant_obj = session.execute(
+            select(ProductVariant).where(
+                ProductVariant.source_namespace == profile.source_namespace,
+                ProductVariant.product_id == product.id,
+                ProductVariant.public_id == payload.variant_id.strip(),
+            )
+        ).scalar_one_or_none()
+        if variant_obj is None:
+            raise ProductNotFoundError("Không tìm thấy biến thể thuộc sản phẩm này.")
+
+    variant_match_clause = (
+        ProductPriceListItem.variant_id == variant_obj.id
+        if variant_obj is not None
+        else ProductPriceListItem.variant_id.is_(None)
+    )
+    same_scope_pl_clause = [
+        ProductPriceList.source_namespace == profile.source_namespace,
+        ProductPriceList.scope_type == pl.scope_type,
+        ProductPriceList.is_active.is_(True) if pl.is_active else ProductPriceList.id == pl.id,
+    ]
+    if pl.location_id is not None:
+        same_scope_pl_clause.append(ProductPriceList.location_id == pl.location_id)
+    else:
+        same_scope_pl_clause.append(ProductPriceList.location_id.is_(None))
+    if pl.channel is not None:
+        same_scope_pl_clause.append(ProductPriceList.channel == pl.channel)
+    else:
+        same_scope_pl_clause.append(ProductPriceList.channel.is_(None))
+
+    existing_items = (
+        session.execute(
+            select(ProductPriceListItem)
+            .join(ProductPriceList, ProductPriceList.id == ProductPriceListItem.price_list_id)
+            .where(
+                *same_scope_pl_clause,
+                ProductPriceListItem.product_id == product.id,
+                variant_match_clause,
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for existing_item in existing_items:
+        if _dates_overlap(
+            existing_item.effective_from,
+            existing_item.effective_to,
+            payload.effective_from,
+            payload.effective_to,
+        ):
+            raise ProductConflictError(
+                "Khoảng ngày hiệu lực bị chồng lấn với một mức giá đang hoạt động trong cùng phạm vi áp dụng."
+            )
+
+    now = _utc_now()
+    new_item = ProductPriceListItem(
+        public_id=_generate_public_id("pli")[:24],
+        source_namespace=profile.source_namespace,
+        price_list_id=pl.id,
+        product_id=product.id,
+        variant_id=variant_obj.id if variant_obj is not None else None,
+        unit_price=payload.unit_price,
+        effective_from=payload.effective_from,
+        effective_to=payload.effective_to,
+        note=payload.note.strip() if payload.note and payload.note.strip() else None,
+        created_by_user_id=current_user.id,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(new_item)
+    session.flush()
+
+    _record_price_audit(
+        session,
+        source_namespace=profile.source_namespace,
+        product_id=product.id,
+        variant_id=variant_obj.id if variant_obj is not None else None,
+        price_list_id=pl.id,
+        price_field="PRICE_LIST_UNIT_PRICE",
+        old_price=None,
+        new_price=payload.unit_price,
+        currency=pl.currency,
+        effective_from=payload.effective_from,
+        effective_to=payload.effective_to,
+        reason=(payload.note.strip() if payload.note and payload.note.strip() else f"Áp giá theo bảng giá {pl.price_list_name}")[:255],
+        changed_by_user_id=current_user.id,
+        created_at=now,
+    )
+    pl.updated_at = now
+    session.commit()
+
+    return PriceListItemEntry(
+        price_item_id=new_item.public_id,
+        price_list_id=pl.public_id,
+        price_list_code=pl.price_list_code,
+        price_list_name=pl.price_list_name,
+        scope_type=pl.scope_type,  # type: ignore[arg-type]
+        channel=pl.channel,
+        location_id=location_obj.public_id if location_obj is not None else None,
+        location_name=location_obj.location_name if location_obj is not None else None,
+        product_id=product.public_id,
+        external_product_id=product.external_product_id,
+        product_name=product.product_name,
+        variant_id=variant_obj.public_id if variant_obj is not None else None,
+        variant_sku=variant_obj.variant_sku if variant_obj is not None else None,
+        unit_price=format_decimal_amount(new_item.unit_price) or "0",
+        currency=pl.currency,
+        effective_from=new_item.effective_from,
+        effective_to=new_item.effective_to,
+        note=new_item.note,
+        updated_at=new_item.updated_at,
+    )
+
+
+def export_catalog_csv(
+    session: Session,
+    *,
+    source_namespace: str,
+    q: str | None = None,
+    category: str | None = None,
+    status_filter: ProductStatus | None = None,
+    attention_only: bool = False,
+) -> tuple[bytes, str]:
+    """Export filtered catalog products as round-trip UTF-8 BOM CSV with formula neutralization."""
+    rows, category_meta = load_products_for_csv_export(
+        session,
+        source_namespace=source_namespace,
+        q=q,
+        category=category,
+        status_filter=status_filter,
+        attention_only=attention_only,
+    )
+    buf = io.StringIO(newline="")
+    buf.write("\ufeff")
+    writer = csv.writer(buf, lineterminator="\r\n")
+    writer.writerow(
+        [
+            "product_id",
+            "product_name",
+            "category",
+            "parent_category",
+            "unit",
+            "purchase_unit",
+            "unit_conversion_factor",
+            "selling_price",
+            "cost_price",
+            "currency",
+            "reorder_point",
+            "status",
+        ]
+    )
+    for prod in rows:
+        parent_name = (
+            category_meta[prod.category_id][0]
+            if prod.category_id in category_meta
+            else None
+        )
+        writer.writerow(
+            [
+                sanitize_csv_cell(prod.external_product_id),
+                sanitize_csv_cell(prod.product_name),
+                sanitize_csv_cell(prod.category.name if prod.category is not None else "Chưa phân loại"),
+                sanitize_csv_cell(parent_name or ""),
+                sanitize_csv_cell(prod.unit or ""),
+                sanitize_csv_cell(prod.purchase_unit or ""),
+                format_conversion_factor(prod.unit_conversion_factor),
+                format_decimal_amount(prod.selling_price) or "",
+                format_decimal_amount(prod.cost_price) or "",
+                sanitize_csv_cell(prod.currency),
+                str(prod.reorder_point) if prod.reorder_point is not None else "",
+                prod.status,
+            ]
+        )
+    stamp = _utc_now().strftime("%Y%m%d")
+    return buf.getvalue().encode("utf-8"), f"danh-muc-san-pham-{stamp}.csv"

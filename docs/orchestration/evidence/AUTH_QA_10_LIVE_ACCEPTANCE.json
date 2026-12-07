@@ -1,0 +1,224 @@
+{
+  "task": "AUTH-QA-10",
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "live_postgresql_status": "LIVE_PG_VERIFIED",
+  "web_url": "http://127.0.0.1:3000/login",
+  "internal_api_url": "http://127.0.0.1:8000",
+  "postgres_host": "127.0.0.1",
+  "postgres_port": 5433,
+  "database": {
+    "app_database": "retail_decision_ai",
+    "migration_revision": "20261122_0001",
+    "admin_created": true,
+    "admin_initial_login_verified": true,
+    "admin_password_unchanged": true,
+    "admin_must_change_password": true,
+    "owned_e2e_user_deleted": true,
+    "app_user_count": 1,
+    "test_database": "retail_decision_ai_test",
+    "remaining_test_owned_schemas": 0,
+    "protected_files": 26,
+    "protected_file_mismatches": []
+  },
+  "full_gate": {
+    "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest": {
+      "passed": 134,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 2,
+      "postgres_integration_passed": 4
+    },
+    "web_unit": {
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0
+    },
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS"
+  },
+  "api_smoke": {
+    "health": 200,
+    "login": 200,
+    "me": 200,
+    "first_change_business_guard": 403,
+    "logout": 200,
+    "revoked_session": 401,
+    "admin_password_changed": false
+  },
+  "browser": {
+    "checks_passed": 96,
+    "api_mocks_used": false,
+    "page_errors": 0,
+    "suites": [
+      {
+        "mode": "REAL_POSTGRES_CANONICAL_STACK",
+        "passedCount": 44,
+        "checks": [
+          "Credential form cannot fall back to native GET",
+          "Credential fields disabled before hydration",
+          "Submit blocked before hydration",
+          "Real BFF strips bearer token from login JSON",
+          "Anonymous dashboard redirects to login",
+          "Real admin initial login succeeds through BFF",
+          "Logout clears the previous password and re-enables login",
+          "Admin first-change page verified; admin password left unchanged",
+          "Invalid credentials return 401",
+          "Disposable PostgreSQL user logs in through real BFF",
+          "Session cookie HttpOnly, Lax, host scoped, root path",
+          "No session token in JS-accessible storage",
+          "First password change cannot be bypassed",
+          "Business API blocked before first password change",
+          "Short replacement password rejected",
+          "Real password change succeeds through BFF",
+          "Password change rotates session cookie",
+          "Previous session revoked in PostgreSQL after password change",
+          "Dashboard returns real backend analytics after password change",
+          "Shell displays real authenticated user",
+          "Dashboard has neutral user-facing copy",
+          "Authenticated access /analytics",
+          "No desktop overflow /analytics",
+          "Authenticated access /data-quality",
+          "No desktop overflow /data-quality",
+          "Authenticated access /forecasting",
+          "No desktop overflow /forecasting",
+          "Authenticated access /assistant",
+          "No desktop overflow /assistant",
+          "Authenticated access /decisions",
+          "No desktop overflow /decisions",
+          "Authenticated access /sales",
+          "No desktop overflow /sales",
+          "Authenticated access /settings",
+          "No desktop overflow /settings",
+          "Authenticated access /dashboard",
+          "No desktop overflow /dashboard",
+          "Dashboard responsive 1440",
+          "Dashboard responsive 768",
+          "Dashboard responsive 375",
+          "Session persists after full page reload",
+          "Cross-origin mutation rejected",
+          "Zero JavaScript page errors",
+          "Zero unexpected browser console errors"
+        ],
+        "pageErrors": [],
+        "consoleErrors": [],
+        "adminPasswordChanged": false
+      },
+      {
+        "mode": "REAL_BACKEND_STOPPED",
+        "passedCount": 4,
+        "checks": [
+          "Real backend outage renders Vietnamese alert",
+          "Protected shell hidden when auth unavailable",
+          "BFF returns 503 during backend outage",
+          "Zero JavaScript errors"
+        ],
+        "pageErrors": []
+      },
+      {
+        "mode": "REAL_POSTGRES_RECOVERY_AND_LOGOUT",
+        "passedCount": 10,
+        "checks": [
+          "Retry restores authenticated dashboard after backend restart",
+          "Logout clears session cookie",
+          "Logout clears password form",
+          "Logout revokes session in real PostgreSQL",
+          "Logged-out user cannot access dashboard",
+          "Rotated password works on subsequent login",
+          "Login responsive 1440",
+          "Login responsive 768",
+          "Login responsive 375",
+          "Zero JavaScript errors on recovery and repeated sessions"
+        ],
+        "pageErrors": []
+      },
+      {
+        "mode": "REAL_POSTGRES_REGRESSION",
+        "passedCount": 38,
+        "checks": [
+          "Credential form cannot fall back to a native GET",
+          "Credential inputs stay disabled until hydration",
+          "Login cannot submit before hydration",
+          "Invalid login renders 401 alert",
+          "First login returns 200 through Next BFF",
+          "Logout returns to a fresh login form without retained password",
+          "Login remains usable after first-change logout without manual reload",
+          "Session token stays exclusively in HttpOnly cookie (invisible to JS storage/cookie)",
+          "must_change_password=true blocks /dashboard navigation and redirects back to /change-password",
+          "/change-password validates minimum 12 characters before submitting",
+          "POST /api/v1/auth/change-password returns 200",
+          "AppShell sidebar displays authenticated username @auth_e2e_1e95369ccfbf00ec",
+          "AppShell sidebar displays Quản trị viên badge",
+          "Authenticated /dashboard contains zero banned demo/synthetic copy",
+          "Authenticated user accesses protected route /analytics",
+          "No horizontal overflow on /analytics at 1440x900",
+          "Authenticated user accesses protected route /data-quality",
+          "No horizontal overflow on /data-quality at 1440x900",
+          "Authenticated user accesses protected route /forecasting",
+          "No horizontal overflow on /forecasting at 1440x900",
+          "Authenticated user accesses protected route /assistant",
+          "No horizontal overflow on /assistant at 1440x900",
+          "Authenticated user accesses protected route /decisions",
+          "No horizontal overflow on /decisions at 1440x900",
+          "Authenticated user accesses protected route /sales",
+          "No horizontal overflow on /sales at 1440x900",
+          "Authenticated user accesses protected route /settings",
+          "No horizontal overflow on /settings at 1440x900",
+          "Session persists across protected route navigation and full page reload",
+          "POST /api/v1/auth/logout returns 200",
+          "Logged-out user visiting /dashboard redirects cleanly to /login",
+          "Rotated password authenticates through real BFF",
+          "BFF login response strips access_token before reaching browser JSON",
+          "BFF password-change body probe succeeds",
+          "BFF change-password response strips access_token",
+          "Disposable test user's rotated password restored",
+          "BFF probe session revoked",
+          "Zero JS pageErrors ()"
+        ],
+        "pageErrors": []
+      }
+    ]
+  },
+  "source_files": [
+    {
+      "path": "services/api/tests/ai/test_launcher_env.py",
+      "sha256": "79d6b25149b56e103deaed0d2efc0bb9810e868b64dbd2630411f80d45b8da8c"
+    },
+    {
+      "path": "apps/web/src/components/auth/login-view.tsx",
+      "sha256": "efb8ac5c8f66ebcdec475f1b918020f13013d7575e48f858b1ba930802f5d096"
+    },
+    {
+      "path": "apps/web/src/components/auth/change-password-view.tsx",
+      "sha256": "b9fd9af9f25e0b2f2cee7d8fc5b6fdf75850f41e9ec11ab31d3d73ddfc874e91"
+    },
+    {
+      "path": "apps/web/src/components/layout/app-shell.tsx",
+      "sha256": "4379915e8972a07881ae83635bcbe83b9b844c9f3349076beedc73b7ac098ee1"
+    },
+    {
+      "path": "apps/web/src/lib/use-hydrated.ts",
+      "sha256": "af8f696184c0293f9fe4e33c976bdc298f02659e8570e3e54e7aa6f414def4d2"
+    },
+    {
+      "path": "apps/web/tests/e2e/auth-09-authenticated-flow.playwright.txt",
+      "sha256": "d49b49aab5ae0dcf89e45a40faaafda52043147f13ba7b1c3be96f79661fa5d3"
+    }
+  ],
+  "limitations": [
+    "Local acceptance only; no production deployment or user approval claimed.",
+    "Full RBAC, Sales management and Settings remain separate work.",
+    "Analytical source provenance unchanged; no enterprise real-data claim.",
+    "Google Gemini internet call not performed."
+  ],
+  "git": {
+    "branch": "main",
+    "head": "UNBORN",
+    "committed": false,
+    "pushed": false
+  }
+}

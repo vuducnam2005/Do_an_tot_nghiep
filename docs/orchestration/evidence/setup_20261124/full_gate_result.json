@@ -1,0 +1,7 @@
+{
+  "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+  "exit_code": 0,
+  "completed_local": "2026-11-24T01:25:08",
+  "after_final_provider_change": true,
+  "log": "docs/orchestration/evidence/setup_20261124/full_gate_output.txt"
+}

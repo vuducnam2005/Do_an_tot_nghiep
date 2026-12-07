@@ -1,0 +1,91 @@
+{
+  "status": "PASSED",
+  "total_checks": 14,
+  "passed_checks": 14,
+  "console_errors": [],
+  "http_4xx": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01_mobile_login_390.png",
+    "02_mobile_dashboard_390.png",
+    "03_mobile_reports_390.png",
+    "04_mobile_forecast_390.png",
+    "05_mobile_decisions_390.png",
+    "06_mobile_security_push_390.png",
+    "07_mobile_dashboard_tablet_768.png",
+    "08_mobile_viewer_rbac_390.png"
+  ],
+  "checks": [
+    {
+      "name": "mobile_login_compatibility_handshake",
+      "passed": true,
+      "detail": "Compatibility v1 badge rendered cleanly with zero banned copy"
+    },
+    {
+      "name": "no_token_in_insecure_storage",
+      "passed": true,
+      "detail": "localStorage=0, sessionStorage=0"
+    },
+    {
+      "name": "mobile_dashboard_matches_canonical_kpi_and_svg_chart",
+      "passed": true,
+      "detail": "hasRevenue=true, hasOrders=true, hasSvgChart=true"
+    },
+    {
+      "name": "mobile_reports_preview_live",
+      "passed": true,
+      "detail": "Reports preview loaded live from shared /api/v1/reports/preview"
+    },
+    {
+      "name": "mobile_forecast_band_chart_live",
+      "passed": true,
+      "detail": "hasForecastSvg=true"
+    },
+    {
+      "name": "mobile_zero_passive_llm_calls",
+      "passed": true,
+      "detail": "passiveAiCalls=0"
+    },
+    {
+      "name": "mobile_push_honest_unconfigured_blocked",
+      "passed": true,
+      "detail": "Push check truthfully blocked without fake sent claim"
+    },
+    {
+      "name": "mobile_offline_read_first_cache_renders_kpi",
+      "passed": true,
+      "detail": "Offline banner and cached canonical revenue rendered cleanly"
+    },
+    {
+      "name": "mobile_overflow_360x800",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "mobile_overflow_390x844",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "mobile_overflow_768x1024",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "mobile_logout_wipes_state",
+      "passed": true,
+      "detail": "Returned cleanly to login screen after logout"
+    },
+    {
+      "name": "mobile_viewer_rbac_hides_assistant_tab",
+      "passed": true,
+      "detail": "viewerHasAssistantTab=false"
+    },
+    {
+      "name": "mobile_zero_console_4xx_5xx_page_errors",
+      "passed": true,
+      "detail": "console=0, 4xx=0, pageErr=0, 5xx=0"
+    }
+  ]
+}

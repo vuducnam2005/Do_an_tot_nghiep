@@ -1,0 +1,3 @@
+product_id,product_name,category,unit,currency,selling_price,cost_price,initial_stock,reorder_point,is_active
+SP-CF-001,Cà phê rang xay 500g,Đồ uống,gói,VND,145000,98000,40,10,true
+SP-TR-002,Trà xanh túi lọc hộp 25 gói,Đồ uống,hộp,VND,65000,42000,25,8,true

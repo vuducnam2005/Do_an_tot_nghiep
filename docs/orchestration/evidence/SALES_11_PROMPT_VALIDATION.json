@@ -1,0 +1,37 @@
+{
+  "task": "SALES-11",
+  "stage": "PROMPT_VALIDATION",
+  "status": "READY_FOR_HANDOFF",
+  "checks": {
+    "A_to_N_sections": true,
+    "M0_to_M6_milestones": true,
+    "canonical_port": true,
+    "postgres_separate_from_analytics": true,
+    "real_auth_evidence_reference": true,
+    "durable_worker": true,
+    "atomic_snapshot": true,
+    "duplicate_partial_order_guard": true,
+    "test_isolation": true,
+    "admin_password_preservation": true,
+    "ui_neutral_copy": true,
+    "baseline_exists": true
+  },
+  "source_file_count": 174,
+  "protected_data_files": 26,
+  "previous_auth_source_hashes_match": true,
+  "application_tests": "NOT_RUN_DOCS_ONLY",
+  "graph": {
+    "nodes": 325,
+    "coverage": "STALE_PHASE_01_INDEX_DIRECT_SOURCE_CHECKED",
+    "expanded_terms": [
+      "sales",
+      "csv",
+      "order",
+      "product",
+      "revenue"
+    ],
+    "external_model_token_cost": 0
+  },
+  "implementation_started": false,
+  "assigned": false
+}

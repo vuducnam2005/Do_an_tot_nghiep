@@ -1,0 +1,72 @@
+{
+  "task_code": "IMPORT-43",
+  "title": "Nhập Excel/CSV và mapping cột",
+  "wave": "B",
+  "order": 7,
+  "date": "2026-11-24",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "git": {
+    "branch": "main",
+    "head_state": "UNBORN",
+    "committed": false,
+    "pushed": false
+  },
+  "checks": {
+    "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 237,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 54,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 19
+  },
+  "browser_qa": {
+    "mode": "isolated_pg_schema_and_temp_ports",
+    "checks_passed": 19,
+    "checks_total": 19,
+    "viewports_zero_overflow_x": [
+      "1920x1080",
+      "1440x900",
+      "1280x800",
+      "768x1024",
+      "375x812"
+    ],
+    "features_verified": {
+      "xlsx_formula_reject_alert": true,
+      "xlsx_sheet_select_and_mapping_profile_save": true,
+      "xlsx_preview_commit_worker_published": true,
+      "dashboard_synced_after_xlsx_import": true,
+      "errors_csv_download_sanitized": true,
+      "multi_file_batch_commit_published": true,
+      "has_banned_text": false
+    },
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "server_errors_5xx": 0,
+    "screenshots_dir": "docs/orchestration/evidence/import_43",
+    "screenshots_count": 5
+  },
+  "live_gemini_ai_suggest_mapping": {
+    "status": "NOT_RUN_LIVE",
+    "note": "Deterministic alias fallback tested end-to-end; Gemini header-only guardrail & whitelist validation tested via _MockAiProvider in test_xlsx_parser_unit.py."
+  },
+  "canonical_runtime": {
+    "api_health_status": 200,
+    "web_login_status": 200,
+    "data_classification": "DEMO_SYNTHETIC_DATA"
+  },
+  "baseline_preservation": {
+    "alembic_version": "20261124_0009",
+    "auth_users_count": 1,
+    "sales_orders_count": 42936,
+    "products_count": 240,
+    "sales_import_mapping_profiles_count": 0,
+    "active_model_sha256": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "default_gold_manifest_sha256": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "student_v2_1_gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e"
+  }
+}

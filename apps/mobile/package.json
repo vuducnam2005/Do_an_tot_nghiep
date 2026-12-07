@@ -1,0 +1,35 @@
+{
+  "name": "retail-decision-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web --port 19081",
+    "export:web": "expo export --platform web --output-dir dist/web",
+    "export:android": "expo export --platform android --output-dir dist/android",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --test tests/mobile-contract.test.mjs tests/mobile-security-offline.test.mjs tests/plain-language.test.mjs"
+  },
+  "dependencies": {
+    "@expo/metro-runtime": "~6.1.2",
+    "@types/react": "~19.1.10",
+    "expo": "54.0.38",
+    "expo-linking": "~8.0.12",
+    "expo-local-authentication": "~17.0.9",
+    "expo-secure-store": "~15.0.8",
+    "expo-status-bar": "~3.0.9",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "react-native": "0.81.5",
+    "react-native-safe-area-context": "~5.6.0",
+    "react-native-svg": "15.12.1",
+    "react-native-web": "^0.21.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.2"
+  }
+}

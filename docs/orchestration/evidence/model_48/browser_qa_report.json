@@ -1,0 +1,98 @@
+{
+  "passed": 15,
+  "total": 15,
+  "screenshots": [
+    "01_registry_active_and_candidate_1920.png",
+    "02_registry_after_human_promotion_1920.png",
+    "03_registry_after_atomic_rollback_1920.png",
+    "04_monitoring_live_and_dq_sensitivity_1920.png",
+    "05_schedules_and_policy_1920.png",
+    "06_dashboard_d05_d12_d17_1920.png",
+    "07_monitoring_tablet_768.png",
+    "08_monitoring_mobile_375.png",
+    "09_registry_mobile_375.png",
+    "10_schedules_zoom200_720.png",
+    "11_scoped_branch_monitoring_1440.png"
+  ],
+  "consoleErrors": [],
+  "expectedNegativeLogsCount": 3,
+  "pageErrors": [],
+  "http5xx": [],
+  "checks": [
+    {
+      "name": "registry_shows_active_champion_and_pending_candidate",
+      "passed": true,
+      "detail": "Active champion and pending candidate rendered cleanly"
+    },
+    {
+      "name": "human_promotion_switches_active_suite_and_logs_audit",
+      "passed": true,
+      "detail": "Đã phê duyệt và kích hoạt nguyên tử Phiên 25/11-4dc915 làm bản chính thức."
+    },
+    {
+      "name": "atomic_rollback_preserves_history_and_records_audit_trail",
+      "passed": true,
+      "detail": "Audit trail verified for both promotion and rollback"
+    },
+    {
+      "name": "monitoring_renders_post_cutoff_actuals_drift_dq_sensitivity_and_ledger",
+      "passed": true,
+      "detail": "7 realized post-cutoff days + 4 DQ perturbation scenarios + historical ledger rendered"
+    },
+    {
+      "name": "schedules_and_monitoring_policy_saved_with_mandatory_review_guard",
+      "passed": true,
+      "detail": "Scheduled retrain locked to candidate review"
+    },
+    {
+      "name": "dashboard_d05_d12_d17_connected_to_monitoring_and_schedules",
+      "passed": true,
+      "detail": "D05, D12, and D17 reflect live monitoring, cutoff freshness, and schedule count"
+    },
+    {
+      "name": "zero_horizontal_overflow_1440x900",
+      "passed": true,
+      "detail": "overflow=0px on /forecasting?view=registry"
+    },
+    {
+      "name": "zero_horizontal_overflow_1280x800",
+      "passed": true,
+      "detail": "overflow=0px on /forecasting?view=monitoring"
+    },
+    {
+      "name": "zero_horizontal_overflow_768x1024",
+      "passed": true,
+      "detail": "overflow=0px on /forecasting?view=monitoring"
+    },
+    {
+      "name": "zero_horizontal_overflow_375x812",
+      "passed": true,
+      "detail": "overflow=0px on /forecasting?view=monitoring"
+    },
+    {
+      "name": "zero_horizontal_overflow_375x812_registry",
+      "passed": true,
+      "detail": "overflow=0px on /forecasting?view=registry"
+    },
+    {
+      "name": "zero_horizontal_overflow_720x450_zoom200",
+      "passed": true,
+      "detail": "overflow=0px on /forecasting?view=schedules"
+    },
+    {
+      "name": "viewer_read_only_ui_and_403_on_governance_write",
+      "passed": true,
+      "detail": "promoteBtns=0, rollbackBtns=0, postStatus=403"
+    },
+    {
+      "name": "scoped_branch_manager_isolated_to_assigned_location_monitoring",
+      "passed": true,
+      "detail": "{\"reg\":403,\"otherLoc\":403}"
+    },
+    {
+      "name": "zero_unexpected_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "console=0, page=0, 5xx=0"
+    }
+  ]
+}

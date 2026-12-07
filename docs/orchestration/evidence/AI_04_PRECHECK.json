@@ -1,0 +1,39 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "AI-04 prompt preparation",
+  "branch": "main",
+  "head": "UNBORN",
+  "check_ps1": {
+    "exit_code": 0,
+    "pytest_passed": 69,
+    "pytest_warnings": 2,
+    "web_unit_passed": 8,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "static_pages": 11
+  },
+  "independent_readonly_probes": {
+    "quantile": {
+      "expected": 12,
+      "actual": 12.0,
+      "status": "IntervalStatus.CALIBRATED",
+      "pass": true
+    },
+    "snapshot": {
+      "files": 120,
+      "mismatches": [
+        "docs/orchestration/progress/ML-QA-03.md"
+      ]
+    },
+    "gbp_rejected": true,
+    "gbp_reason": "Pipeline dự báo ML hiện chỉ hỗ trợ VND, không hỗ trợ ngoại tệ GBP.",
+    "external_classification_preserved": true,
+    "unknown_policy_rejected": true,
+    "policy_reason": "Chính sách missing_day_policy không hợp lệ: 'TYPO'. Chỉ chấp nhận ['explicit_zero_fill', 'reject']."
+  },
+  "browser": "NOT_RERUN_BY_CODEX_THIS_TURN; see ML-QA-03 agent evidence",
+  "gemini_network": "NOT_CALLED",
+  "application_source_changes_by_codex": false
+}

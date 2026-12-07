@@ -1,0 +1,152 @@
+{
+  "task_code": "REPLENISH-34",
+  "plan_version": "v4",
+  "step_order": 30,
+  "wave": "G",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T14:08:00+07:00",
+  "feature_ids": [
+    "F6-07",
+    "F6-08",
+    "F19-05"
+  ],
+  "dashboard_blocks_connected": [
+    "priority_recommendations"
+  ],
+  "alembic_revision": "20261126_0030",
+  "openapi_surface": {
+    "paths": 276,
+    "operations": 313,
+    "replenishment_paths": 11,
+    "replenishment_operations": 12,
+    "new_endpoints": [
+      "GET /api/v1/replenishment/workspace",
+      "GET /api/v1/replenishment/overview-summary",
+      "POST /api/v1/replenishment/preview",
+      "GET /api/v1/replenishment/plans",
+      "POST /api/v1/replenishment/plans",
+      "GET /api/v1/replenishment/plans/{plan_id}",
+      "POST /api/v1/replenishment/plans/{plan_id}/adjust",
+      "POST /api/v1/replenishment/plans/{plan_id}/submit",
+      "POST /api/v1/replenishment/plans/{plan_id}/approve",
+      "POST /api/v1/replenishment/plans/{plan_id}/reject",
+      "POST /api/v1/replenishment/plans/{plan_id}/create-drafts",
+      "POST /api/v1/replenishment/plans/{plan_id}/evaluate-outcome"
+    ]
+  },
+  "invariants": {
+    "valid_dashboard_widget_ids_count": 14,
+    "allowlisted_ai_tools_count": 7,
+    "formula_version": "replenish-policy-v1.0",
+    "revenue_forecast_divided_to_sku": false,
+    "missing_inputs_suggest_quantity": false,
+    "open_po_double_counted": false,
+    "in_transit_double_counted": false,
+    "donor_outbound_in_transit_subtracted_twice": false,
+    "donor_surplus_double_allocated_across_stores": false,
+    "auto_order_execution_enabled": false,
+    "is_probability_of_success": false,
+    "immutable_plan_versions_enforced": true,
+    "stale_snapshot_approval_error_code": "REPLENISHMENT_EVIDENCE_STALE",
+    "duplicate_draft_generation_error_code": "REPLENISHMENT_DRAFTS_ALREADY_CREATED",
+    "outcome_attribution_type": "OBSERVATIONAL_BEFORE_AFTER_ONLY"
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 323,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 3,
+    "backend_pytest_duration_seconds": 619.36,
+    "web_unit_tests_passed": 102,
+    "web_unit_tests_failed": 0,
+    "web_unit_tests_skipped": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 30,
+    "playwright_browser_checks_passed": 15,
+    "playwright_browser_checks_total": 15,
+    "passive_llm_calls_on_dashboard_load": 0,
+    "equation_all_balanced_in_qa": true,
+    "playwright_screenshots_count": 6,
+    "playwright_evidence_dir": "docs/orchestration/evidence/replenish_34",
+    "playwright_screenshot_files": [
+      "01_replenishment_simulator_and_inventory_position.png",
+      "02_replenishment_budget_cap_constraint.png",
+      "03_replenishment_plan_adjustment_v2_and_approval.png",
+      "04_replenishment_idempotent_drafts_and_outcome.png",
+      "05_dashboard_d10_and_decisions_integration.png",
+      "06_mobile_responsive_and_rbac_guards.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "zoom_200_horizontal_overflow_px": 0,
+    "horizontal_overflow_px_all_viewports": {
+      "1920x1080": 0,
+      "1440x900": 0,
+      "1280x800": 0,
+      "768x1024": 0,
+      "720x1024": 0,
+      "375x812": 0
+    }
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "web_replenishment_http": 200,
+    "web_dashboard_http": 200,
+    "web_decisions_http": 200,
+    "web_purchasing_http": 200,
+    "web_inventory_http": 200,
+    "web_finance_http": 200,
+    "nine_router_port_20128_open": true,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_cutover_status": "APPLIED",
+    "canonical_reconcile_status": "RECONCILED_OK",
+    "canonical_stock_balances_count": 360,
+    "canonical_stock_balances_sum": 4039,
+    "canonical_inventory_items_sum": 4039,
+    "canonical_equation_mismatches": 0,
+    "canonical_sales_orders": 41136,
+    "canonical_operational_sale_orders": 0,
+    "canonical_customer_returns": 0,
+    "canonical_replenishment_plans": 0,
+    "default_retail_stock_balances_count": 360,
+    "default_retail_stock_balances_sum": 8537,
+    "default_retail_inventory_items_sum": 8537,
+    "active_admin_users": 1,
+    "replenishment_tables": [
+      "replenishment_plan_events",
+      "replenishment_plan_lines",
+      "replenishment_plan_versions",
+      "replenishment_plans"
+    ],
+    "leaked_namespaces_count": 0,
+    "leftover_app_test_schemas": 0,
+    "leftover_test_db_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256_all_match": true,
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "deferred_capabilities": [
+      "automatic_supplier_edi_or_auto_po_dispatch (NO_AUTO_ORDER_DRAFTS_ONLY)",
+      "causal_counterfactual_replenishment_uplift (OBSERVATIONAL_BEFORE_AFTER_ONLY -> CAUSAL-64)",
+      "monte_carlo_stochastic_multi_objective_optimization (DEFERRED_TO_SIMULATION_66)"
+    ],
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 31,
+    "code": "CUSTOMER-38",
+    "title": "Khách hàng, RFM và cohort"
+  }
+}

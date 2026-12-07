@@ -1,0 +1,4 @@
+# Optional Generative AI dependency for Google Gemini insight generation.
+# Verified on 2026-11-22 against PyPI metadata for compatibility with requirements.txt
+# (pydantic==2.10.3, httpx==0.28.1, anyio>=4.8.0) via `pip install --dry-run`.
+google-genai==2.8.0

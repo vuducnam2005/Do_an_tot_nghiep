@@ -1,0 +1,149 @@
+[
+  {
+    "path": "/health",
+    "status_code": 200,
+    "summary": {
+      "data_mode": "DEMO_SYNTHETIC_DATA",
+      "status": "ok",
+      "auth_status": "NOT_IMPLEMENTED"
+    }
+  },
+  {
+    "path": "/api/v1/dashboard/summary",
+    "status_code": 200,
+    "summary": {
+      "total_revenue": 19126000,
+      "total_orders": 24,
+      "total_units_sold": 177,
+      "total_records": 38,
+      "source_layer": "gold_parquet",
+      "currency": "VND",
+      "data_mode": "DEMO_SYNTHETIC_DATA"
+    }
+  },
+  {
+    "path": "/api/v1/dashboard/revenue-trend?days=7",
+    "status_code": 200,
+    "summary": {
+      "source_layer": "gold_parquet",
+      "currency": "VND",
+      "data_mode": "DEMO_SYNTHETIC_DATA",
+      "points_count": 7
+    }
+  },
+  {
+    "path": "/api/v1/analytics/overview",
+    "status_code": 200,
+    "summary": {
+      "total_revenue": 19126000,
+      "total_orders": 24,
+      "total_units_sold": 177,
+      "total_records": 38,
+      "average_order_value": 796917,
+      "source_layer": "gold_parquet",
+      "currency": "VND",
+      "data_mode": "DEMO_SYNTHETIC_DATA",
+      "daily_trend_count": 14,
+      "category_breakdown_count": 6,
+      "product_breakdown_count": 10
+    }
+  },
+  {
+    "path": "/api/v1/lakehouse/status",
+    "status_code": 200,
+    "summary": {
+      "gold_ready": true,
+      "bronze_batch_count": 1
+    }
+  },
+  {
+    "path": "/api/v1/lakehouse/gold/daily-revenue",
+    "status_code": 200,
+    "summary": {
+      "length": 14
+    }
+  },
+  {
+    "path": "/api/v1/lakehouse/gold/products",
+    "status_code": 200,
+    "summary": {
+      "length": 10
+    }
+  },
+  {
+    "path": "/api/v1/lakehouse/quality/latest",
+    "status_code": 200,
+    "summary": {
+      "data_classification": "DEMO_SYNTHETIC_DATA"
+    }
+  },
+  {
+    "path": "/api/v1/ai/status",
+    "status_code": 200,
+    "summary": {
+      "status": "NOT_CONFIGURED"
+    }
+  },
+  {
+    "path": "/api/v1/forecast/status",
+    "status_code": 200,
+    "summary": {
+      "status": "READY",
+      "model_status": "RELEASED",
+      "data_readiness": "READY",
+      "data_classification": "DEMO_SYNTHETIC_DATA"
+    }
+  },
+  {
+    "path": "/api/v1/forecast/latest",
+    "status_code": 200,
+    "summary": {
+      "currency": "VND",
+      "data_classification": "DEMO_SYNTHETIC_DATA",
+      "predictions_count": 7
+    }
+  },
+  {
+    "path": "/api/v1/forecast/models",
+    "status_code": 200,
+    "summary": {
+      "length": 5
+    }
+  },
+  {
+    "path": "/api/v1/forecast/evaluation",
+    "status_code": 200,
+    "summary": {}
+  },
+  {
+    "path": "/api/v1/dashboard/summary?top_limit=0",
+    "status_code": 422,
+    "summary": {
+      "error_code": "VALIDATION_ERROR"
+    }
+  },
+  {
+    "path": "/api/v1/analytics/overview?start_date=2026-11-10&end_date=2026-11-01",
+    "status_code": 422,
+    "summary": {
+      "error_code": "HTTP_ERROR"
+    }
+  },
+  {
+    "path": "/api/v1/analytics/overview?start_date=2026-12-01&end_date=2026-12-10",
+    "status_code": 200,
+    "summary": {
+      "total_revenue": 0,
+      "total_orders": 0,
+      "total_units_sold": 0,
+      "total_records": 0,
+      "average_order_value": 0,
+      "source_layer": "gold_parquet",
+      "currency": "VND",
+      "data_mode": "DEMO_SYNTHETIC_DATA",
+      "daily_trend_count": 0,
+      "category_breakdown_count": 0,
+      "product_breakdown_count": 0
+    }
+  }
+]

@@ -1,0 +1,121 @@
+﻿Hạng,Mã sản phẩm,Tên sản phẩm,Danh mục,Số lượng bán,Doanh thu (VND),Số đơn có sản phẩm
+1,DA22-P-0052,Gạo thơm túi 5kg,Gạo và ngũ cốc đóng gói,1976,285627400,1392
+2,DA22-P-0025,Bánh quy bơ 120g,Bánh kẹo,8625,223141400,5989
+3,DA22-P-0087,Sữa tắm chai 250ml,Chăm sóc cá nhân,2550,199465000,1775
+4,DA22-P-0050,Gạo trắng túi 5kg,Gạo và ngũ cốc đóng gói,2399,195039300,1684
+5,DA22-P-0085,Dầu gội chai 180ml,Chăm sóc cá nhân,3391,193562400,2370
+6,DA22-P-0097,Nước rửa bát chai 750ml,Vệ sinh gia đình,6684,189119600,4658
+7,DA22-P-0086,Dầu xả chai 180ml,Chăm sóc cá nhân,3643,169465800,2578
+8,DA22-P-0014,Sữa tươi hộp 1l,Sữa và sản phẩm sữa,3584,132522800,2453
+9,DA22-P-0098,Bột giặt túi 800g,Vệ sinh gia đình,2682,120717600,1866
+10,DA22-P-0099,Nước giặt túi 1l,Vệ sinh gia đình,2040,117978000,1435
+11,DA22-P-0049,Gạo trắng túi 1kg,Gạo và ngũ cốc đóng gói,6221,111802100,4315
+12,DA22-P-0100,Nước lau sàn chai 1l,Vệ sinh gia đình,2451,109530100,1720
+13,DA22-P-0061,Nước mắm chai 500ml,Gia vị,3289,107732500,2283
+14,DA22-P-0074,Thịt hộp 150g,Đồ hộp,3471,104597400,2387
+15,DA22-P-0026,Bánh quy yến mạch 160g,Bánh kẹo,3133,84091900,2221
+16,DA22-P-0063,Dầu ăn chai 1l,Gia vị,1487,78480600,1039
+17,DA22-P-0073,Cá hộp 155g,Đồ hộp,3779,72411800,2622
+18,DA22-P-0075,Đậu hộp 400g,Đồ hộp,2470,68637000,1689
+19,DA22-P-0055,Ngũ cốc ăn sáng hộp 300g,Gạo và ngũ cốc đóng gói,907,63879700,621
+20,DA22-P-0016,Sữa không đường 1l,Sữa và sản phẩm sữa,1546,57326600,1108
+21,DA22-P-0102,Nước xả vải túi 800ml,Vệ sinh gia đình,1062,56792900,748
+22,DA22-P-0056,Bột ngũ cốc hộp 400g,Gạo và ngũ cốc đóng gói,870,55178200,636
+23,DA22-P-0021,Sữa hạt hộp 1l,Sữa và sản phẩm sữa,1119,52320100,792
+24,DA22-P-0003,Trà xanh đóng chai 450ml,Đồ uống,4540,49883200,3130
+25,DA22-P-0051,Gạo thơm túi 1kg,Gạo và ngũ cốc đóng gói,1454,47434400,993
+26,DA22-P-0027,Bánh gạo 150g,Bánh kẹo,2345,46215800,1641
+27,DA22-P-0076,Ngô ngọt hộp 400g,Đồ hộp,1957,43689300,1370
+28,DA22-P-0002,Nước tinh khiết 1.5l,Đồ uống,3746,43116700,2594
+29,DA22-P-0079,Cá ngừ hộp 185g,Đồ hộp,1111,42181300,754
+30,DA22-P-0028,Kẹo mềm vị trái cây 100g,Bánh kẹo,2219,40833900,1594
+31,DA22-P-0013,Sữa tươi hộp 180ml,Sữa và sản phẩm sữa,5105,40001900,3563
+32,DA22-P-0062,Nước tương chai 500ml,Gia vị,1881,39995000,1323
+33,DA22-P-0103,Khăn lau đa năng gói 3 chiếc,Vệ sinh gia đình,1285,37606900,898
+34,DA22-P-0037,Mì ăn liền gói 75g,Mì và thực phẩm ăn liền,8138,37465500,5586
+35,DA22-P-0018,Sữa chua lốc 4 hộp,Sữa và sản phẩm sữa,1249,37325000,839
+36,DA22-P-0038,Mì vị bò gói 80g,Mì và thực phẩm ăn liền,5924,35363400,4076
+37,DA22-P-0040,Mì ly 65g,Mì và thực phẩm ăn liền,3078,35060400,2127
+38,DA22-P-0019,Sữa đặc hộp 380g,Sữa và sản phẩm sữa,1424,33645900,963
+39,DA22-P-0054,Yến mạch gói 500g,Gạo và ngũ cốc đóng gói,597,33457500,408
+40,DA22-P-0094,Nước súc miệng chai 250ml,Chăm sóc cá nhân,631,33413900,454
+41,DA22-P-0031,Bánh xốp 150g,Bánh kẹo,1431,33013200,1031
+42,DA22-P-0023,Sữa bột hộp 400g,Sữa và sản phẩm sữa,234,32745500,167
+43,DA22-P-0093,Bông tẩy trang gói 100 miếng,Chăm sóc cá nhân,1039,32594300,725
+44,DA22-P-0060,Hạt dinh dưỡng gói 250g,Gạo và ngũ cốc đóng gói,381,32461800,260
+45,DA22-P-0015,Sữa ít đường 180ml,Sữa và sản phẩm sữa,3575,30512200,2479
+46,DA22-P-0001,Nước tinh khiết 500ml,Đồ uống,5617,29926600,3869
+47,DA22-P-0080,Súp đóng hộp 300g,Đồ hộp,954,28920200,675
+48,DA22-P-0082,Trái cây hộp 425g,Đồ hộp,695,28000000,507
+49,DA22-P-0092,Dao cạo râu gói 2 chiếc,Chăm sóc cá nhân,970,24853600,687
+50,DA22-P-0066,Hạt nêm gói 400g,Gia vị,731,24811000,502
+51,DA22-P-0081,Dưa chuột muối hộp 250g,Đồ hộp,707,24572700,504
+52,DA22-P-0106,Giấy vệ sinh lốc 6 cuộn,Vệ sinh gia đình,624,23759200,426
+53,DA22-P-0036,Bánh quy hộp 350g,Bánh kẹo,382,23608000,272
+54,DA22-P-0030,Sô cô la thanh 45g,Bánh kẹo,1091,23576400,725
+55,DA22-P-0088,Xà phòng bánh 90g,Chăm sóc cá nhân,1369,23232600,956
+56,DA22-P-0090,Bàn chải đánh răng chiếc,Chăm sóc cá nhân,1194,22004400,811
+57,DA22-P-0022,Phô mai hộp 8 miếng,Sữa và sản phẩm sữa,673,21942800,468
+58,DA22-P-0077,Nấm hộp 200g,Đồ hộp,655,21936900,471
+59,DA22-P-0105,Túi rác cuộn 20 chiếc,Vệ sinh gia đình,1046,21350800,754
+60,DA22-P-0067,Bột ngọt gói 400g,Gia vị,620,20790600,448
+61,DA22-P-0029,Kẹo cứng bạc hà 90g,Bánh kẹo,1228,19303800,849
+62,DA22-P-0004,Trà chanh đóng chai 450ml,Đồ uống,1808,18927000,1251
+63,DA22-P-0065,Đường trắng túi 1kg,Gia vị,738,18802100,507
+64,DA22-P-0104,Miếng rửa bát gói 3 chiếc,Vệ sinh gia đình,1163,18346500,807
+65,DA22-P-0078,Pate hộp 170g,Đồ hộp,730,17928500,525
+66,DA22-P-0095,Lăn khử mùi chai 50ml,Chăm sóc cá nhân,302,17409000,207
+67,DA22-P-0006,Nước táo đóng hộp 250ml,Đồ uống,1461,17359200,1014
+68,DA22-P-0101,Nước tẩy bồn cầu chai 600ml,Vệ sinh gia đình,583,17156700,414
+69,DA22-P-0024,Sữa uống lên men lốc 4 chai,Sữa và sản phẩm sữa,624,16471000,427
+70,DA22-P-0053,Gạo lứt túi 1kg,Gạo và ngũ cốc đóng gói,461,16105800,315
+71,DA22-P-0034,Snack rong biển 35g,Bánh kẹo,1132,15711900,768
+72,DA22-P-0033,Snack khoai tây 60g,Bánh kẹo,1355,15306800,975
+73,DA22-P-0058,Đậu xanh túi 500g,Gạo và ngũ cốc đóng gói,520,15130100,351
+74,DA22-P-0091,Khăn giấy ướt gói 20 tờ,Chăm sóc cá nhân,1113,15023400,763
+75,DA22-P-0010,Cà phê lon 240ml,Đồ uống,1180,14786600,801
+76,DA22-P-0057,Gạo nếp túi 1kg,Gạo và ngũ cốc đóng gói,460,14030500,346
+77,DA22-P-0008,Nước ngọt vị chanh 330ml,Đồ uống,1543,13885300,1088
+78,DA22-P-0089,Kem đánh răng tuýp 100g,Chăm sóc cá nhân,528,13592100,360
+79,DA22-P-0039,Mì vị gà gói 75g,Mì và thực phẩm ăn liền,2592,13417000,1811
+80,DA22-P-0108,Găng tay vệ sinh đôi,Vệ sinh gia đình,456,12754400,290
+81,DA22-P-0009,Nước khoáng có ga 500ml,Đồ uống,1016,11809500,724
+82,DA22-P-0032,Bánh bông lan gói 60g,Bánh kẹo,1373,11691900,946
+83,DA22-P-0046,Mì tô 90g,Mì và thực phẩm ăn liền,858,11431800,598
+84,DA22-P-0005,Nước cam đóng hộp 250ml,Đồ uống,1026,11182500,702
+85,DA22-P-0096,Tăm bông hộp 200 que,Chăm sóc cá nhân,569,11143700,391
+86,DA22-P-0068,Tương ớt chai 250g,Gia vị,682,10639400,485
+87,DA22-P-0069,Tương cà chai 250g,Gia vị,721,10602100,515
+88,DA22-P-0064,Muối iốt gói 500g,Gia vị,1529,10322400,1062
+89,DA22-P-0042,Bún ăn liền gói 70g,Mì và thực phẩm ăn liền,1609,10255800,1109
+90,DA22-P-0045,Mì xào khô gói 85g,Mì và thực phẩm ăn liền,1315,9851000,892
+91,DA22-P-0070,Giấm chai 500ml,Gia vị,616,9688400,437
+92,DA22-P-0047,Mì lốc 5 gói,Mì và thực phẩm ăn liền,444,9354100,312
+93,DA22-P-0007,Nước ngọt có ga 330ml,Đồ uống,901,8768400,638
+94,DA22-P-0012,Trà thảo mộc 350ml,Đồ uống,719,8721800,518
+95,DA22-P-0084,Cháo đóng hộp 300g,Đồ hộp,423,8600500,288
+96,DA22-P-0043,Cháo ăn liền gói 50g,Mì và thực phẩm ăn liền,1471,8124800,1016
+97,DA22-P-0048,Cháo ly 65g,Mì và thực phẩm ăn liền,604,7563200,409
+98,DA22-P-0109,Pin tiểu AA vỉ 2 viên,Đồ gia dụng nhỏ,327,6932400,232
+99,DA22-P-0107,Giấy ăn hộp 180 tờ,Vệ sinh gia đình,277,6762600,180
+100,DA22-P-0041,Phở ăn liền gói 70g,Mì và thực phẩm ăn liền,896,6368000,648
+101,DA22-P-0020,Sữa đậu nành hộp 200ml,Sữa và sản phẩm sữa,998,6305400,687
+102,DA22-P-0083,Đậu Hà Lan hộp 400g,Đồ hộp,208,6213800,146
+103,DA22-P-0017,Sữa chua uống 180ml,Sữa và sản phẩm sữa,700,6058200,489
+104,DA22-P-0071,Tiêu xay lọ 50g,Gia vị,226,6018300,150
+105,DA22-P-0044,Miến ăn liền gói 60g,Mì và thực phẩm ăn liền,626,5616000,429
+106,DA22-P-0059,Đậu đỏ túi 500g,Gạo và ngũ cốc đóng gói,169,4708600,118
+107,DA22-P-0110,Pin tiểu AAA vỉ 2 viên,Đồ gia dụng nhỏ,197,3762700,134
+108,DA22-P-0035,Kẹo dẻo gói 80g,Bánh kẹo,264,3701900,195
+109,DA22-P-0111,Bóng đèn LED chiếc,Đồ gia dụng nhỏ,93,3255000,69
+110,DA22-P-0011,Nước điện giải 500ml,Đồ uống,266,3034700,203
+111,DA22-P-0072,Bột canh gói 200g,Gia vị,280,2048600,208
+112,DA22-P-0116,Khăn bếp gói 2 chiếc,Đồ gia dụng nhỏ,57,1532100,38
+113,DA22-P-0115,Bật lửa chiếc,Đồ gia dụng nhỏ,95,902500,70
+114,DA22-P-0118,Túi đựng thực phẩm cuộn,Đồ gia dụng nhỏ,31,864900,29
+115,DA22-P-0117,Bút bi gói 3 chiếc,Đồ gia dụng nhỏ,58,823600,40
+116,DA22-P-0112,Băng keo cuộn 20m,Đồ gia dụng nhỏ,43,769700,27
+117,DA22-P-0119,Hộp đựng đồ nhỏ chiếc,Đồ gia dụng nhỏ,11,460900,8
+118,DA22-P-0113,Kẹp quần áo gói 10 chiếc,Đồ gia dụng nhỏ,15,330000,11
+119,DA22-P-0120,Dây buộc đồ cuộn,Đồ gia dụng nhỏ,10,219000,8
+120,DA22-P-0114,Móc áo gói 5 chiếc,Đồ gia dụng nhỏ,5,145500,4

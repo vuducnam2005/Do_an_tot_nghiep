@@ -1,0 +1,105 @@
+{
+  "status": "PASS",
+  "checks_total": 16,
+  "checks_passed": 16,
+  "passive_paid_ai_calls": 0,
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01-dashboard-admin-audit-health-1440.png",
+    "02-audit-events-immutable-1440.png",
+    "03-audit-privacy-access-reviews-1440.png",
+    "04-audit-backups-isolated-restore-passed-1440.png",
+    "05-audit-threat-matrix-1440.png",
+    "06-audit-1920.png",
+    "07-audit-1024.png",
+    "08-audit-390.png",
+    "09-audit-1280-zoom200.png",
+    "10-audit-scoped-manager-no-backups-1440.png",
+    "11-dashboard-viewer-no-admin-health-leak-1440.png",
+    "12-audit-viewer-rbac-403-1440.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_admin_audit_health_rendered",
+      "passed": true,
+      "detail": "Admin audit card rendered on /dashboard with passive AI calls=0"
+    },
+    {
+      "name": "audit_append_only_chain_verified",
+      "passed": true,
+      "detail": "Append-only log contains LOGIN_SUCCEEDED and verified chain integrity"
+    },
+    {
+      "name": "privacy_policy_and_access_review_approved",
+      "passed": true,
+      "detail": "Updated retention=540d and approved access review arev_86e56631ee84a3a1c4bc"
+    },
+    {
+      "name": "consistent_backup_and_isolated_restore_passed",
+      "passed": true,
+      "detail": "Backup bkup_4b5cd80115f7ab652276 passed real isolated restore (163 tables, 211 rows)"
+    },
+    {
+      "name": "per_module_threat_matrix_rendered",
+      "passed": true,
+      "detail": "Per-module threat review matrix rendered cleanly"
+    },
+    {
+      "name": "responsive_zero_overflow_1920x1080",
+      "passed": true,
+      "detail": "Horizontal overflow at 1920x1080 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1440x900",
+      "passed": true,
+      "detail": "Horizontal overflow at 1440x900 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1280x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1024x768",
+      "passed": true,
+      "detail": "Horizontal overflow at 1024x768 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_768x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 768x1024 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_390x844",
+      "passed": true,
+      "detail": "Horizontal overflow at 390x844 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_360x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 360x800 = 0px"
+    },
+    {
+      "name": "responsive_zoom_200_pct",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 zoom 200% = 0px"
+    },
+    {
+      "name": "org45_scoped_manager_audit_isolation",
+      "passed": true,
+      "detail": "Scoped manager isolated cleanly: backupTab=0, crossScopeStatus=403, backupPostStatus=403"
+    },
+    {
+      "name": "rbac_viewer_zero_audit_or_security_exposure",
+      "passed": true,
+      "detail": "Viewer saw 0 admin health box, 0 /audit nav item, and HTTP 403 on overview-summary"
+    },
+    {
+      "name": "zero_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0 [], pageErrors=0, http5xx=0 []"
+    }
+  ]
+}

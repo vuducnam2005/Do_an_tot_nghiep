@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "AI-QA-05",
+  "status": "READY_FOR_REVIEW",
+  "branch": "main",
+  "head": "UNBORN",
+  "offline_tested": true,
+  "real_gemini_network": "NOT_RUN / NOT_VERIFIED / PENDING_USER_ACTION",
+  "check_ps1": {
+    "cwd": "D:/luufilecode/DoAnTotNghiep",
+    "command": ".\\scripts\\check.ps1",
+    "exit_code": 0,
+    "pytest_passed": 95,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_warnings": 2,
+    "web_unit_passed": 12,
+    "web_unit_failed": 0,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "build": "PASS",
+    "static_pages": 12
+  },
+  "sdk_offline_verification": {
+    "venv": "tmp/ai-qa-05/.venv",
+    "command": "tmp\\ai-qa-05\\.venv\\Scripts\\python.exe scripts\\verify-gemini-sdk-offline.py",
+    "exit_code": 0,
+    "evidence_file": "docs/orchestration/evidence/AI_QA_05_SDK_OFFLINE_EVIDENCE.json",
+    "scenarios_passed": 5,
+    "total_transport_requests": 5
+  },
+  "r1_r2_probes_after": {
+    "r1_launcher_env_loaded": true,
+    "r1_parent_env_precedence": true,
+    "r2_constructor_raises": { "http_status": 502, "error_code": "AI_PROVIDER_ERROR" },
+    "r2_timeout_and_close_raises": { "http_status": 504, "error_code": "AI_PROVIDER_TIMEOUT" },
+    "r2_response_text_raises": { "http_status": 502, "error_code": "AI_INVALID_RESPONSE" },
+    "r2_close_only_raises_after_valid_text": { "http_status": 502, "error_code": "AI_PROVIDER_ERROR" }
+  },
+  "browser": {
+    "evidence_file": "docs/orchestration/evidence/AI_QA_05_BROWSER_EVIDENCE.json",
+    "checks_passed": 33,
+    "mock_label": "MOCK_FOR_TEST_ONLY",
+    "actual_page_errors": []
+  },
+  "protected_data_and_models": {
+    "total": 26,
+    "unchanged": 26,
+    "diffs": [],
+    "start_snapshot": "docs/orchestration/evidence/AI_QA_05_START_SNAPSHOT.json",
+    "final_snapshot": "docs/orchestration/evidence/AI_QA_05_SOURCE_SNAPSHOT.json"
+  }
+}

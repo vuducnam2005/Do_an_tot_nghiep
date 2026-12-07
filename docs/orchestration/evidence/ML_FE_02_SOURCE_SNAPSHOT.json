@@ -1,0 +1,141 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "branch": "main",
+  "head": "UNBORN",
+  "task_id": "ML-FE-02",
+  "files": [
+    {
+      "path": "services/api/app/ml/schemas.py",
+      "sha256": "474c37b61c54bd00b8e4b543670b98c32a6634dbec68a03cf7db160765cd7671"
+    },
+    {
+      "path": "services/api/app/ml/dataset.py",
+      "sha256": "a074a92f6f08f2cba911ba7712b44e3bc15e4e71c1b74cb00992f6016cabe622"
+    },
+    {
+      "path": "services/api/app/ml/features.py",
+      "sha256": "5b8ae930251a171f0edd6b9603b7a0d96e06390c3e3caa8a07cf0316c998d27e"
+    },
+    {
+      "path": "services/api/app/ml/split.py",
+      "sha256": "7c46dd0be1ea0f95642374e23594a2e72a7e1bb9ed892c860ab548ff5e2f91e1"
+    },
+    {
+      "path": "services/api/app/ml/baselines.py",
+      "sha256": "94207270df9b7fb8ce05f499d28166597d292436a8197b60459ed9950ad7a731"
+    },
+    {
+      "path": "services/api/app/ml/evaluation.py",
+      "sha256": "2646e14bbba5c825db49f013dd2a266106785851b94d2ece0736c1fea9e8aa73"
+    },
+    {
+      "path": "services/api/app/ml/forecast.py",
+      "sha256": "55a04a85adab720e5407acec9ef785ced23331f84e4641c36ed88b339d91d55f"
+    },
+    {
+      "path": "services/api/app/ml/training.py",
+      "sha256": "0f4e36ab00a62b1832005857ba7e601a58af012fec8f99eb50871baeb10f1e46"
+    },
+    {
+      "path": "services/api/app/ml/artifacts.py",
+      "sha256": "2408d7cc8b0338ea2e4b95fb9f5edaf490647ce00145a7c1435ed968110a342d"
+    },
+    {
+      "path": "services/api/app/ml/repository.py",
+      "sha256": "45a088aaaa0f03634d8f96576e6b1c4b098c7bc3a43c26e085ca319139fd5215"
+    },
+    {
+      "path": "services/api/app/ml/cli.py",
+      "sha256": "9405197c0a5d1650ef8921c63d155c348946576779a30eef418cea9ab076736b"
+    },
+    {
+      "path": "services/api/tests/conftest.py",
+      "sha256": "4a40f1a641ddb9b6d4bd630b501c3a6fc8fdf59b6210f38d2a16cd4c10960393"
+    },
+    {
+      "path": "services/api/tests/test_phase04_forecasting.py",
+      "sha256": "6e3f39c446043f67dd29ccdd6c7367e382a191cead480f124c4c16d666be687d"
+    },
+    {
+      "path": "services/api/tests/test_forecast_repository.py",
+      "sha256": "1e9a49c6715b01f5a4c6518e8bda5a9000539e1bdf2844448397904ce6805e22"
+    },
+    {
+      "path": "services/api/tests/test_ml_methodology.py",
+      "sha256": "4f456f1b6c48e334d21b52410428d7da88f56af8ec5191654c3315e2f16bf420"
+    },
+    {
+      "path": "apps/web/src/types/forecasting.ts",
+      "sha256": "13dc96a374fbaf6b78182a60e54bc02f6aff021fd32f906ea044aced17bf6639"
+    },
+    {
+      "path": "apps/web/src/components/forecasting/forecast-helpers.ts",
+      "sha256": "0c55e0433e78a78b4991bbeca6c65c47d8c409dcd372573b1fe9db62e84f7aec"
+    },
+    {
+      "path": "apps/web/src/components/forecasting/forecasting-view.tsx",
+      "sha256": "af3d2814e34d14914537919d1c171654123378cc2bf9fd835efe3674e068b73b"
+    },
+    {
+      "path": "apps/web/tests/forecast-helpers.test.mjs",
+      "sha256": "851a8dc562e19a8204540d63ba3a14edf7a430800494b405fda62380ea1a465b"
+    },
+    {
+      "path": "apps/web/tests/forecasting-ui.playwright.txt",
+      "sha256": "6f915320de6ac5431dfe13537a604a344a68d46f99856f78446ca83ff1655700"
+    },
+    {
+      "path": "docs/ML_ARCHITECTURE.md",
+      "sha256": "7dc6c22ff23820f87b8cf7a03618056a68ff949a5239c469778437eae373d0e2"
+    },
+    {
+      "path": "docs/FORECASTING_METHODOLOGY.md",
+      "sha256": "13c88cab32f7fd4003db987109cdd9754c131a7001d41516e74fa46adb31f7ce"
+    },
+    {
+      "path": "docs/FEATURE_ENGINEERING.md",
+      "sha256": "d63380e5e56ac72a30e6b3a8cc738e3546dabb24e92b3197ea93f940ff5f9087"
+    },
+    {
+      "path": "docs/MODEL_EVALUATION.md",
+      "sha256": "377251888c1f8a9e66a71c5a7136cbc66202a2babaf82b06b19aec51715f0986"
+    },
+    {
+      "path": "docs/ML_EXPERIMENTS.md",
+      "sha256": "1d0998d9017d07617759f448ee9613e537a613b2409ed16305e6e5af4a1acce8"
+    },
+    {
+      "path": "docs/PHASE04_RESULTS.md",
+      "sha256": "9f76718f0ef070bc0c2548ba4880c47d7abee07e299a07e92f447a8454d828c5"
+    },
+    {
+      "path": ".ai/workflows/ml-experiment.md",
+      "sha256": "d499ddab92f26059783e1c334ce2111381b8263e9c4c1d965081138defd86bc3"
+    },
+    {
+      "path": ".ai/workflows/model-training.md",
+      "sha256": "87138e4e8de9e9c2900b9091a6dc5aa98ece397f6012ff7013793264daeff0f4"
+    },
+    {
+      "path": ".ai/workflows/model-evaluation.md",
+      "sha256": "073d3023b44e8d9c990317a3441365cbaa934927a092fc910a6a50acb725e2ac"
+    },
+    {
+      "path": ".ai/workflows/model-release-check.md",
+      "sha256": "406c13f1242f040bf2f42f173aa8826a6a40556032f478b184e18112417222dd"
+    },
+    {
+      "path": ".agents/skills/retail-ml-engineering/SKILL.md",
+      "sha256": "0b241b35f931c4b9fbf193968b6d052eb75a8f74f68e09ac01ca7cb9c740080a"
+    },
+    {
+      "path": ".agents/skills/retail-forecast-validation/SKILL.md",
+      "sha256": "705e679fe18b7c8fe644a08c34337f595f17928d66b332673cad6807a8d9ed99"
+    },
+    {
+      "path": ".agents/skills/retail-ml-evaluation/SKILL.md",
+      "sha256": "73047d08c37f4c93ece440070828377cb871f8e594164e236a468d324e8906c0"
+    }
+  ]
+}

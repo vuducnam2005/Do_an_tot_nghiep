@@ -1,0 +1,870 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  Building2,
+  ChevronDown,
+  KeyRound,
+  Loader2,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { BrandLogo } from "@/components/brand/brand-logo";
+import {
+  getAiStatusHeaderBadge,
+  getUserInitials,
+} from "@/components/dashboard/dashboard-helpers";
+import {
+  API_STATUS_REFRESH_EVENT,
+  ApiStatusBadge,
+} from "@/components/layout/api-status-badge";
+import { NotificationBellMenu } from "@/components/layout/notification-bell-menu";
+import {
+  canUserAccessNavItem,
+  getDefaultExpandedNavSections,
+  getNavItemByPath,
+  NAV_ITEMS,
+  NAV_SECTIONS,
+  type NavSectionKey,
+} from "@/components/layout/nav-items";
+import {
+  getRoleLabel,
+  userHasPermission,
+} from "@/components/settings/user-role-helpers";
+import { Button } from "@/components/ui/button";
+import {
+  ApiClientError,
+  AUTH_REDIRECT_EVENT,
+  fetchAiOperationalSummary,
+  fetchAiStatus,
+  fetchTenantContext,
+  postAuthLogout,
+  switchTenantContext,
+  TENANT_CONTEXT_CHANGED_EVENT,
+} from "@/lib/api/client";
+import type { TenantContextResponse } from "@/types/tenant";
+import { formatUserFacingError } from "@/lib/plain-language";
+import { cn } from "@/lib/utils";
+import type {
+  AiOperationalSummaryResponse,
+  AiProviderStatus,
+} from "@/types/ai";
+import type { AuthUserPublic } from "@/types/auth";
+
+const SIDEBAR_SECTIONS_STORAGE_KEY = "rda.sidebar.expanded-sections.v3";
+
+function isValidNavSectionKey(value: unknown): value is NavSectionKey {
+  return (
+    typeof value === "string" &&
+    NAV_SECTIONS.some((section) => section.key === value)
+  );
+}
+
+function writeStoredExpandedSections(sections: readonly NavSectionKey[]) {
+  try {
+    window.localStorage.setItem(
+      SIDEBAR_SECTIONS_STORAGE_KEY,
+      JSON.stringify(sections),
+    );
+  } catch {
+    // Ignore storage write failures in private mode or restricted sandboxes.
+  }
+}
+
+interface SidebarContentProps {
+  pathname: string;
+  user: AuthUserPublic;
+  collapsed?: boolean;
+  isMobileDrawer?: boolean;
+  expandedSections: readonly NavSectionKey[];
+  onToggleSection: (sectionKey: NavSectionKey) => void;
+  onToggleCollapse?: () => void;
+  isLoggingOut: boolean;
+  logoutError: string;
+  onLogout: () => void;
+  onNavigate?: () => void;
+}
+
+function SidebarContent({
+  pathname,
+  user,
+  collapsed = false,
+  isMobileDrawer = false,
+  expandedSections,
+  onToggleSection,
+  onToggleCollapse,
+  isLoggingOut,
+  logoutError,
+  onLogout,
+  onNavigate,
+}: SidebarContentProps) {
+  const userInitials = getUserInitials(user.display_name, user.username);
+  const roleLabel = getRoleLabel(user.role);
+
+  return (
+    <div className="flex h-full flex-col bg-navy-900 text-on-navy">
+      <div
+        className={cn(
+          "flex h-14 shrink-0 items-center border-b border-white/10",
+          collapsed
+            ? "justify-center px-2"
+            : isMobileDrawer
+              ? "justify-between px-4 pr-14"
+              : "justify-between px-3",
+        )}
+      >
+        <Link
+          href="/dashboard"
+          onClick={onNavigate}
+          title={collapsed ? "Bán Lẻ Thông Minh" : undefined}
+          className="min-w-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900"
+        >
+          <BrandLogo
+            variant="dark"
+            size={collapsed ? "sm" : "md"}
+            showWordmark={!collapsed}
+            className="gap-2.5"
+          />
+        </Link>
+
+        {onToggleCollapse && !collapsed ? (
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Thu gọn thanh điều hướng"
+            aria-expanded={true}
+            title="Thu gọn thanh điều hướng"
+            className="hidden h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#94A3B8] transition-colors duration-150 hover:bg-navy-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] lg:inline-flex"
+          >
+            <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+
+      {onToggleCollapse && collapsed ? (
+        <div className="hidden justify-center border-b border-white/10 py-1.5 lg:flex">
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-label="Mở rộng thanh điều hướng"
+            aria-expanded={false}
+            title="Mở rộng thanh điều hướng"
+            className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[#94A3B8] transition-colors duration-150 hover:bg-navy-800 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
+          >
+            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      <nav
+        aria-label="Điều hướng chính"
+        className={cn(
+          "sidebar-scroll flex-1 space-y-2 overflow-y-auto py-2.5 pb-4",
+          collapsed ? "px-2" : "px-2.5",
+        )}
+      >
+        {NAV_SECTIONS.map((section, sectionIndex) => {
+          const items = NAV_ITEMS.filter(
+            (item) =>
+              item.section === section.key &&
+              canUserAccessNavItem(user.permissions, item),
+          );
+          if (items.length === 0) {
+            return null;
+          }
+          const hasActiveItem = items.some(
+            (item) =>
+              pathname === item.href || pathname.startsWith(`${item.href}/`),
+          );
+          const isExpanded =
+            collapsed || expandedSections.includes(section.key);
+          const buttonId = `sidebar-section-btn-${section.key}`;
+          const panelId = `sidebar-section-panel-${section.key}`;
+
+          return (
+            <div key={section.key} className="space-y-0.5">
+              {collapsed ? (
+                sectionIndex > 0 ? (
+                  <div
+                    aria-hidden="true"
+                    className="mx-1.5 my-1.5 border-t border-white/10"
+                  />
+                ) : null
+              ) : (
+                <button
+                  type="button"
+                  id={buttonId}
+                  aria-expanded={isExpanded}
+                  aria-controls={panelId}
+                  onClick={() => onToggleSection(section.key)}
+                  className={cn(
+                    "flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-md px-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                    isMobileDrawer ? "py-2" : "py-1.5",
+                    isExpanded || hasActiveItem
+                      ? "text-white/90 hover:bg-navy-800/60"
+                      : "text-[#94A3B8] hover:bg-navy-800/60 hover:text-white",
+                  )}
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {!isExpanded && hasActiveItem ? (
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#60A5FA]"
+                      />
+                    ) : null}
+                    <span className="truncate text-[11.5px] leading-4 font-semibold">
+                      {section.label}
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition-transform duration-150",
+                      isExpanded ? "rotate-0" : "-rotate-90",
+                    )}
+                    aria-hidden="true"
+                  />
+                </button>
+              )}
+              {isExpanded ? (
+                <div
+                  id={collapsed ? undefined : panelId}
+                  role={collapsed ? undefined : "region"}
+                  aria-labelledby={collapsed ? undefined : buttonId}
+                  className="space-y-0.5"
+                >
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive =
+                      pathname === item.href ||
+                      pathname.startsWith(`${item.href}/`);
+
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={onNavigate}
+                        title={collapsed ? item.label : undefined}
+                        aria-label={collapsed ? item.label : undefined}
+                        aria-current={isActive ? "page" : undefined}
+                        className={cn(
+                          "group relative flex items-center rounded-lg text-[13px] leading-5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                          collapsed
+                            ? "h-9 justify-center px-2"
+                            : isMobileDrawer
+                              ? "min-h-[42px] gap-3 px-3 py-2.5"
+                              : "gap-2.5 px-2.5 py-1.5",
+                          isActive
+                            ? "bg-navy-800 text-white shadow-xs"
+                            : "text-on-navy-muted hover:bg-navy-700/70 hover:text-white",
+                        )}
+                      >
+                        {isActive ? (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-[#60A5FA]"
+                          />
+                        ) : null}
+                        <Icon
+                          className={cn(
+                            "h-4 w-4 shrink-0 transition-colors duration-150",
+                            isActive
+                              ? "text-[#60A5FA]"
+                              : "text-[#94A3B8] group-hover:text-white",
+                          )}
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        {!collapsed ? (
+                          <span className="min-w-0 truncate">{item.label}</span>
+                        ) : null}
+                      </Link>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </nav>
+
+      <div
+        className={cn(
+          "shrink-0 border-t border-white/10",
+          collapsed ? "space-y-1.5 p-2" : "space-y-2 px-2.5 py-2.5",
+        )}
+      >
+        {collapsed ? (
+          <div
+            title={`${user.display_name} (${roleLabel})`}
+            className="mx-auto flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-navy-800 text-[11px] font-semibold text-[#93C5FD]"
+          >
+            <span aria-hidden="true">{userInitials}</span>
+            <span className="sr-only">
+              {user.display_name} ({roleLabel})
+            </span>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-2">
+            <div className="flex items-center gap-2">
+              <span
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[11px] font-semibold text-[#93C5FD]"
+                aria-hidden="true"
+              >
+                {userInitials}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  title={user.display_name}
+                  className="truncate text-xs leading-4 font-semibold text-white"
+                >
+                  {user.display_name}
+                </p>
+                <p className="mt-0.5 truncate text-[10.5px] leading-4 text-[#94A3B8]">
+                  <span className="font-medium text-[#93C5FD]">{roleLabel}</span>
+                  <span aria-hidden="true" className="mx-1 text-white/25">
+                    ·
+                  </span>
+                  <span className="font-mono text-[#CBD5E1]">
+                    @{user.username}
+                  </span>
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {logoutError ? (
+          collapsed ? (
+            <div
+              role="alert"
+              title={logoutError}
+              aria-label={logoutError}
+              className="flex items-center justify-center rounded-lg border border-red-400/40 bg-red-950/70 p-1.5 text-red-100"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="sr-only">{logoutError}</span>
+            </div>
+          ) : (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-lg border border-red-400/40 bg-red-950/70 px-2.5 py-1.5 text-[11px] leading-snug text-red-100"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{logoutError}</span>
+            </div>
+          )
+        ) : null}
+
+        <div
+          className={cn(
+            collapsed ? "flex flex-col gap-1.5" : "grid grid-cols-2 gap-1.5",
+          )}
+        >
+          <Link
+            href="/change-password"
+            onClick={onNavigate}
+            title={collapsed ? "Đổi mật khẩu" : undefined}
+            aria-label={collapsed ? "Đổi mật khẩu" : undefined}
+            className={cn(
+              "inline-flex items-center justify-center gap-1 rounded-lg border border-white/12 bg-white/[0.04] px-2 text-[11.5px] leading-4 font-medium text-on-navy-muted transition-colors duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+              collapsed ? "h-8" : isMobileDrawer ? "min-h-[38px] py-2" : "py-1.5",
+            )}
+          >
+            <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {!collapsed ? <span>Đổi mật khẩu</span> : null}
+          </Link>
+
+          <button
+            type="button"
+            disabled={isLoggingOut}
+            onClick={onLogout}
+            title={collapsed ? "Đăng xuất" : undefined}
+            aria-label={collapsed ? "Đăng xuất" : undefined}
+            className={cn(
+              "inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/12 bg-white/[0.04] px-2 text-[11.5px] leading-4 font-medium text-on-navy-muted transition-colors duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900 disabled:cursor-not-allowed disabled:opacity-60",
+              collapsed ? "h-8" : isMobileDrawer ? "min-h-[38px] py-2" : "py-1.5",
+            )}
+          >
+            {isLoggingOut ? (
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            ) : (
+              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            )}
+            {!collapsed ? (
+              <span>{isLoggingOut ? "Đang thoát" : "Đăng xuất"}</span>
+            ) : null}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function AppShell({
+  user,
+  children,
+}: {
+  user: AuthUserPublic;
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [expandedSections, setExpandedSections] = useState<NavSectionKey[]>(
+    () => getDefaultExpandedNavSections(pathname),
+  );
+  const [trackedPathname, setTrackedPathname] = useState(pathname);
+  if (trackedPathname !== pathname) {
+    setTrackedPathname(pathname);
+    const activeSection = getNavItemByPath(pathname).section;
+    setExpandedSections((prev) =>
+      prev.includes(activeSection) ? prev : [...prev, activeSection],
+    );
+  }
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const [aiStatus, setAiStatus] = useState<AiProviderStatus | null>(null);
+  const [aiOpSummary, setAiOpSummary] =
+    useState<AiOperationalSummaryResponse | null>(null);
+  const [tenantCtx, setTenantCtx] = useState<TenantContextResponse | null>(null);
+  const [switchingTenant, setSwitchingTenant] = useState(false);
+
+  const currentNav = getNavItemByPath(pathname);
+  const CurrentNavIcon = currentNav.icon;
+  const canUseAi = userHasPermission(user, "assistant:use");
+  const canViewAlerts = userHasPermission(user, "alerts:view");
+
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+  const hasRestoredSectionsRef = useRef(false);
+
+  const handleToggleSection = (sectionKey: NavSectionKey) => {
+    setExpandedSections((prev) => {
+      const next = prev.includes(sectionKey)
+        ? prev.filter((item) => item !== sectionKey)
+        : [...prev, sectionKey];
+      writeStoredExpandedSections(next);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    if (hasRestoredSectionsRef.current) {
+      return;
+    }
+    hasRestoredSectionsRef.current = true;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) {
+        return;
+      }
+      try {
+        const raw = window.localStorage.getItem(SIDEBAR_SECTIONS_STORAGE_KEY);
+        if (!raw) {
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) {
+          return;
+        }
+        const valid = parsed.filter(isValidNavSectionKey);
+        const activeSection = getNavItemByPath(pathname).section;
+        const next = valid.includes(activeSection)
+          ? valid
+          : [...valid, activeSection];
+        setExpandedSections(next);
+      } catch {
+        // Ignore corrupted storage entries and preserve default groups.
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
+
+  useEffect(() => {
+    const handleAuthRedirect = (event: Event) => {
+      const target = (event as CustomEvent<{ target?: string }>).detail?.target;
+      if (target) {
+        router.replace(target);
+        router.refresh();
+      }
+    };
+    window.addEventListener(AUTH_REDIRECT_EVENT, handleAuthRedirect);
+    return () => {
+      window.removeEventListener(AUTH_REDIRECT_EVENT, handleAuthRedirect);
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (!canUseAi) {
+      return;
+    }
+    let active = true;
+    const controller = new AbortController();
+
+    const loadAiStatus = async () => {
+      if (!canUseAi) {
+        return;
+      }
+      try {
+        const [res, op] = await Promise.all([
+          fetchAiStatus(controller.signal),
+          fetchAiOperationalSummary(controller.signal).catch(() => null),
+        ]);
+        if (active) {
+          setAiStatus(res);
+          if (op) {
+            setAiOpSummary(op);
+          }
+        }
+      } catch {
+        // Keep header non-blocking if AI readiness probe fails.
+      }
+    };
+
+    void loadAiStatus();
+    const handleRefresh = () => {
+      void loadAiStatus();
+    };
+    window.addEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
+    return () => {
+      active = false;
+      controller.abort();
+      window.removeEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
+    };
+  }, [canUseAi]);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const loadTenant = async () => {
+      try {
+        const ctx = await fetchTenantContext(controller.signal);
+        if (active) {
+          setTenantCtx(ctx);
+        }
+      } catch {
+        // Keep header non-blocking if tenant probe fails temporarily.
+      }
+    };
+    void loadTenant();
+    const onTenantChanged = (event: Event) => {
+      const next = (
+        event as CustomEvent<{ context?: TenantContextResponse }>
+      ).detail?.context;
+      if (next) {
+        setTenantCtx(next);
+      } else {
+        void loadTenant();
+      }
+    };
+    window.addEventListener(TENANT_CONTEXT_CHANGED_EVENT, onTenantChanged);
+    return () => {
+      active = false;
+      controller.abort();
+      window.removeEventListener(TENANT_CONTEXT_CHANGED_EVENT, onTenantChanged);
+    };
+  }, []);
+
+  const handleHeaderSwitchTenant = async (nextTenantId: string) => {
+    if (!nextTenantId || switchingTenant) {
+      return;
+    }
+    setSwitchingTenant(true);
+    try {
+      const updated = await switchTenantContext({ tenant_id: nextTenantId });
+      setTenantCtx(updated);
+      router.refresh();
+    } catch {
+      // Ignore header transient errors cleanly without crashing shell.
+    } finally {
+      setSwitchingTenant(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (isLoggingOut) {
+      return;
+    }
+    setIsLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      await postAuthLogout();
+      window.location.replace("/login");
+    } catch (error) {
+      if (error instanceof ApiClientError && error.status === 401) {
+        window.location.replace("/login");
+        return;
+      }
+      setLogoutError(
+        formatUserFacingError(
+          error,
+          "Không thể đăng xuất lúc này. Vui lòng thử lại.",
+        ),
+      );
+      setIsLoggingOut(false);
+    }
+  };
+
+  useEffect(() => {
+    if (mobileMenuOpen) {
+      wasOpenRef.current = true;
+      closeButtonRef.current?.focus();
+
+      const handleKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setMobileMenuOpen(false);
+          return;
+        }
+        if (event.key !== "Tab" || !drawerRef.current) {
+          return;
+        }
+        const focusables = drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusables.length === 0) {
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      };
+
+      window.addEventListener("keydown", handleKeyDown);
+      return () => window.removeEventListener("keydown", handleKeyDown);
+    }
+
+    if (wasOpenRef.current) {
+      wasOpenRef.current = false;
+      menuTriggerRef.current?.focus();
+    }
+  }, [mobileMenuOpen]);
+
+  const aiBadge = canUseAi
+    ? getAiStatusHeaderBadge(aiStatus, aiOpSummary)
+    : null;
+  const userInitials = getUserInitials(user.display_name, user.username);
+
+  return (
+    <div className="min-h-screen bg-neutral text-on-surface">
+      {/* Desktop Sidebar */}
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-30 hidden border-r border-navy-800 bg-navy-900 transition-[width] duration-150 motion-reduce:transition-none lg:block print:hidden",
+          sidebarCollapsed ? "w-[68px]" : "w-[240px]",
+        )}
+      >
+        <SidebarContent
+          pathname={pathname}
+          user={user}
+          collapsed={sidebarCollapsed}
+          expandedSections={expandedSections}
+          onToggleSection={handleToggleSection}
+          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          isLoggingOut={isLoggingOut}
+          logoutError={logoutError}
+          onLogout={() => void handleLogout()}
+        />
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen ? (
+        <div
+          id="mobile-nav-drawer"
+          className="fixed inset-0 z-50 lg:hidden print:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Thanh điều hướng"
+        >
+          <div
+            className="fixed inset-0 bg-navy-900/50 backdrop-blur-[1px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside
+            ref={drawerRef}
+            className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-navy-800 bg-navy-900 shadow-2xl"
+          >
+            <div className="absolute top-2 right-2.5 z-20">
+              <Button
+                ref={closeButtonRef}
+                variant="ghost"
+                size="icon"
+                className="h-10 w-10 text-white hover:bg-white/10 hover:text-white focus-visible:ring-[#60A5FA] focus-visible:ring-offset-navy-900"
+                aria-label="Đóng thanh điều hướng"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </Button>
+            </div>
+            <SidebarContent
+              pathname={pathname}
+              user={user}
+              isMobileDrawer={true}
+              expandedSections={expandedSections}
+              onToggleSection={handleToggleSection}
+              isLoggingOut={isLoggingOut}
+              logoutError={logoutError}
+              onLogout={() => void handleLogout()}
+              onNavigate={() => setMobileMenuOpen(false)}
+            />
+          </aside>
+        </div>
+      ) : null}
+
+      <div
+        className={cn(
+          "min-w-0 transition-[padding-left] duration-150 motion-reduce:transition-none print:pl-0",
+          sidebarCollapsed ? "lg:pl-[68px]" : "lg:pl-[240px]",
+        )}
+      >
+        <header className="sticky top-0 z-20 flex h-14 flex-nowrap items-center justify-between gap-2 border-b border-border bg-surface/95 px-3.5 backdrop-blur-xs sm:gap-3 sm:px-5 xl:px-7 print:hidden">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+            <Button
+              ref={menuTriggerRef}
+              variant="outline"
+              size="icon"
+              className="h-9 w-9 shrink-0 lg:hidden"
+              aria-label="Mở thanh điều hướng"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </Button>
+
+            <div
+              className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary sm:flex"
+              aria-hidden="true"
+            >
+              <CurrentNavIcon className="h-4 w-4" strokeWidth={1.85} />
+            </div>
+
+            <div
+              className="flex min-w-0 flex-1 items-baseline gap-2.5"
+              title={currentNav.description}
+            >
+              <h1 className="truncate text-[15px] leading-6 font-semibold tracking-tight text-on-surface sm:text-[17px] 2xl:shrink-0">
+                {currentNav.pageTitle}
+              </h1>
+              <span
+                aria-hidden="true"
+                className="hidden text-border-strong 2xl:inline"
+              >
+                ·
+              </span>
+              <p className="hidden min-w-0 flex-1 truncate text-xs text-text-muted 2xl:block">
+                {currentNav.description}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
+            {tenantCtx && tenantCtx.accessible_tenants.length > 1 ? (
+              <div
+                data-testid="header-tenant-switcher"
+                title={`${tenantCtx.active_tenant.tenant_name} · ${tenantCtx.active_workspace.workspace_name}`}
+                className="hidden h-8 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-subtle/70 px-2.5 text-xs md:inline-flex"
+              >
+                <Building2
+                  className="h-3.5 w-3.5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <select
+                  aria-label="Chọn đơn vị tổ chức đang làm việc"
+                  data-testid="header-tenant-select"
+                  value={tenantCtx.active_tenant.tenant_id}
+                  disabled={switchingTenant}
+                  onChange={(e) => void handleHeaderSwitchTenant(e.target.value)}
+                  className="max-w-[155px] truncate bg-transparent text-xs font-medium text-on-surface focus-visible:outline-none xl:max-w-[185px] 2xl:max-w-[215px]"
+                >
+                  {tenantCtx.accessible_tenants.map((t) => (
+                    <option key={t.tenant_id} value={t.tenant_id}>
+                      {t.tenant_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : null}
+
+            {canUseAi ? (
+              <Link
+                href="/assistant"
+                data-testid="header-ai-shortcut"
+                aria-label={aiBadge ? aiBadge.ariaLabel : "Mở Trợ lý phân tích"}
+                title={aiBadge ? aiBadge.ariaLabel : "Mở Trợ lý phân tích"}
+                className={cn(
+                  "hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:inline-flex",
+                  pathname === "/assistant"
+                    ? "border-primary/35 bg-primary-soft text-primary"
+                    : "border-border bg-surface text-on-surface hover:border-primary/35 hover:bg-primary-soft/50 hover:text-primary",
+                )}
+              >
+                <Sparkles
+                  className="h-3.5 w-3.5 shrink-0 text-primary"
+                  aria-hidden="true"
+                />
+                <span>Trợ lý AI</span>
+                {aiBadge ? (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "h-1.5 w-1.5 shrink-0 rounded-full",
+                      aiBadge.variant === "success"
+                        ? "bg-[#10B981]"
+                        : aiBadge.variant === "warning"
+                          ? "bg-tertiary"
+                          : "bg-[#94A3B8]",
+                    )}
+                  />
+                ) : null}
+              </Link>
+            ) : null}
+
+            <ApiStatusBadge />
+
+            <NotificationBellMenu canViewAlerts={canViewAlerts} />
+
+            <Link
+              href="/settings"
+              aria-label={`Tài khoản ${user.display_name} (${getRoleLabel(user.role)})`}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-neutral/60 px-2 text-xs transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8"
+            >
+              <span
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy-900 text-[11px] font-semibold text-white"
+                aria-hidden="true"
+              >
+                {userInitials}
+              </span>
+              <span className="hidden max-w-[110px] truncate font-medium text-on-surface xl:inline 2xl:max-w-[140px]">
+                {user.display_name}
+              </span>
+            </Link>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full min-w-0 max-w-[1560px] overflow-x-clip px-3.5 py-4 sm:px-5 sm:py-5 xl:px-7 print:max-w-none print:p-0">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

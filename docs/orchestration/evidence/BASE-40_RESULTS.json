@@ -1,0 +1,132 @@
+{
+  "task_code": "BASE-40",
+  "title": "Sửa lệch hiện trạng và chốt hợp đồng phát triển",
+  "wave": "A",
+  "order": 1,
+  "date": "2026-11-24",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "git": {
+    "branch": "main",
+    "head_state": "UNBORN",
+    "committed": false,
+    "pushed": false
+  },
+  "runtime_read_only": {
+    "api_health": {
+      "url": "http://127.0.0.1:8000/health",
+      "status_code": 200,
+      "auth_status": "IMPLEMENTED",
+      "data_mode": "DEMO_SYNTHETIC_DATA"
+    },
+    "openapi": {
+      "url": "http://127.0.0.1:8000/openapi.json",
+      "status_code": 200,
+      "paths_count": 46,
+      "operations_count": 49,
+      "lakehouse_operational_db_enum": [
+        "READY",
+        "NOT_CONFIGURED",
+        "SCHEMA_NOT_READY",
+        "UNAVAILABLE"
+      ]
+    },
+    "web_login": {
+      "url": "http://127.0.0.1:3000/login",
+      "status_code": 200,
+      "playwright_console_errors": 0
+    }
+  },
+  "baseline_preservation": {
+    "alembic_version": "20261123_0006",
+    "auth_users_count": 1,
+    "auth_users_roles": {
+      "admin": 1
+    },
+    "active_env_namespace": "student_retail_v2_1",
+    "active_env_classification": "DEMO_SYNTHETIC_DATA",
+    "active_env_analytics_mode": "gold",
+    "namespaces": {
+      "student_retail_v2_1": {
+        "orders_count": 41136,
+        "period": "2024-11-24..2026-11-23",
+        "total_revenue_vnd": "4618756400",
+        "products_total": 120,
+        "products_active": 114,
+        "inventory_locations": 3,
+        "inventory_location_rows": 360,
+        "inventory_total_on_hand": 4039,
+        "inventory_snapshot_date": "2026-11-23",
+        "gold_run_id": "gold_20261123T203819603477Z_43ea0e64",
+        "snapshot_id": "snap_ace19adddebb442dca41",
+        "snapshot_version": 27,
+        "gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+        "active_model_id": "model_ridge_20261123_203921_168508_afaa92",
+        "active_model_sha256": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+      },
+      "default_retail": {
+        "orders_count": 1800,
+        "period": "2025-01-01..2026-11-22",
+        "total_revenue_vnd": "667340000",
+        "products_total": 120,
+        "products_active": 115,
+        "inventory_locations": 3,
+        "inventory_location_rows": 360,
+        "inventory_total_on_hand": 8537,
+        "inventory_snapshot_date": "2026-11-22",
+        "gold_run_id": "gold_20261123T071524846185Z_e6b47519",
+        "snapshot_id": "snap_22a77a49e9631574ab88",
+        "snapshot_version": 2,
+        "gold_manifest_sha256": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+        "active_model_id": "model_moving_average_20261123_144931_910677_b2fe70",
+        "active_model_sha256": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af"
+      }
+    },
+    "release_zips": {
+      "retail_decision_ai_source_zip_sha256": "5d21225794ab1f0f28a473f4e02b0c42ae50fee5c1173573761ecb342f30d938",
+      "retail_student_data_v2_1_zip_sha256": "01122ef89ca0839b21c9c1e3564dcd94e4a1c675cb9bc819d700ed3a8ebceb6c"
+    },
+    "preserved_m0_vs_m5": true
+  },
+  "audit_v3_reconciliation": {
+    "A01_postgresql_status_and_metadata": "FIXED_AND_TESTED",
+    "A02_ai_answer_verification_boundary": "DOCUMENTED_WITH_METRIC_REFERENCES_CONTRACT",
+    "A03_calibration_vs_holdout_test_wording": "FIXED_IN_INTERPRETATION_DOCS_ARTIFACT_VERIFIED",
+    "A04_inventory_snapshot_vs_item": "SCOPED_TO_STOCK_28",
+    "A05_sales_channel_vs_store_id": "SCOPED_TO_ORG_45_D09_GATED",
+    "A06_ci_remote_status": "DOCUMENTED_NOT_LIVE_VERIFIED"
+  },
+  "ml_artifact_verification": {
+    "model_id": "model_ridge_20261123_203921_168508_afaa92",
+    "calibration_origins": 14,
+    "calibration_window": "2026-10-13..2026-10-26",
+    "test_origins": 14,
+    "test_window": "2026-11-03..2026-11-16",
+    "test_target_cells": 98,
+    "nominal_level": 0.8,
+    "empirical_coverage_on_holdout_test": 0.8571
+  },
+  "dashboard_readiness_d01_d20": {
+    "READY_NOW": ["D01", "D03", "D04_REVENUE_ORDERS_UNITS_AOV", "D05", "D06_ACTUAL_AND_H7_OVERALL", "D07", "D08", "D10", "D11", "D12", "D16"],
+    "PARTIAL_GATED": ["D02", "D04_GROWTH", "D14"],
+    "NOT_READY": ["D09", "D13", "D15", "D17", "D18", "D19", "D20"]
+  },
+  "checks": {
+    "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 211,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_duration_seconds": 106.66,
+    "web_unit_passed": 44,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typecheck_errors": 0,
+    "next_build_routes": 18
+  },
+  "not_run": [
+    "remote_github_actions_ci_live_run",
+    "authenticated_live_browser_e2e_on_data_quality",
+    "live_gemini_generation_call"
+  ]
+}

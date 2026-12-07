@@ -1,0 +1,135 @@
+{
+  "task_code": "RECOMMEND-63",
+  "order": 33,
+  "wave": "H",
+  "title": "Mua kèm và gợi ý sản phẩm",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26",
+  "feature_ids": [
+    "F7-05",
+    "F7-06",
+    "F13-03",
+    "F23-01",
+    "F23-02",
+    "F23-03",
+    "F23-04"
+  ],
+  "alembic_revision": "20261126_0033",
+  "down_revision": "20261126_0032",
+  "new_tables": [
+    "recommender_policies",
+    "recommender_merchandising_rules",
+    "recommender_feedback_events",
+    "recommender_eval_runs"
+  ],
+  "rbac_permissions_added": {
+    "recommender:view": [
+      "admin",
+      "manager",
+      "analyst"
+    ],
+    "recommender:manage": [
+      "admin",
+      "manager"
+    ]
+  },
+  "api_surface": {
+    "prefix": "/api/v1/product-recommender",
+    "product_recommender_paths": 10,
+    "product_recommender_operations": 10,
+    "total_openapi_paths": 304,
+    "total_openapi_operations": 344,
+    "dashboard_valid_widget_ids_count": 17,
+    "assistant_allowlisted_read_tools_count": 10
+  },
+  "domain_guarantees": {
+    "basket_requires_customer_id": false,
+    "personalized_requires_valid_consenting_customer_id": true,
+    "missing_customer_id_blocked_http_422": true,
+    "opted_out_or_anonymized_blocked_http_409": true,
+    "pii_exposed_to_ranker_or_llm": false,
+    "evaluation_protocol": "TEMPORAL_CHRONOLOGICAL_SPLIT_V1",
+    "zero_future_leakage_verified": true,
+    "online_ctr_status": "NOT_TRACKED_NO_STOREFRONT_TELEMETRY",
+    "online_conversion_lift_status": "NOT_CLAIMED_OFFLINE_EVAL_ONLY",
+    "is_causal_lift": false,
+    "execution_mode": "SUGGESTION_ONLY_NO_AUTO_TRANSACTION",
+    "ds06_business_alert_recommendations_preserved": true,
+    "protected_canonical_namespaces_guarded": true
+  },
+  "verification": {
+    "check_ps1_exit_code": 0,
+    "pytest_passed": 334,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_duration_seconds": 686.11,
+    "web_unit_tests_passed": 115,
+    "web_unit_tests_failed": 0,
+    "web_eslint_errors": 0,
+    "web_eslint_warnings": 0,
+    "web_typecheck_errors": 0,
+    "next_build_routes": 33,
+    "playwright_isolated_qa": {
+      "status": "PASSED",
+      "passed_checks": 22,
+      "total_checks": 22,
+      "passive_paid_ai_calls": 0,
+      "http_5xx_count": 0,
+      "console_errors_count": 0,
+      "page_errors_count": 0,
+      "viewports_zero_overflow_px": [
+        "1920x1080",
+        "1440x900",
+        "1280x800",
+        "1024x768",
+        "768x1024",
+        "390x844",
+        "360x800",
+        "1280x800@zoom200%"
+      ],
+      "evidence_dir": "docs/orchestration/evidence/recommend_63",
+      "screenshots_count": 12
+    }
+  },
+  "canonical_baseline_integrity": {
+    "database": "retail_decision_ai",
+    "alembic_version": "20261126_0033",
+    "public_tables_count": 143,
+    "leftover_test_schemas": 0,
+    "auth_users_count": 1,
+    "student_retail_v2_1": {
+      "sales_orders": 41136,
+      "operational_sale_orders": 0,
+      "customer_profiles": 0,
+      "marketing_campaigns": 0,
+      "recommender_merchandising_rules": 0,
+      "stock_balances_count": 360,
+      "stock_balances_sum": 4039,
+      "inventory_items_sum": 4039
+    },
+    "default_retail": {
+      "marketing_campaigns": 0,
+      "recommender_merchandising_rules": 0,
+      "stock_balances_count": 360,
+      "stock_balances_sum": 8537,
+      "inventory_items_sum": 8537
+    },
+    "active_scoped_suite": "suite_20261125_015345_081834_325dda",
+    "sha256_invariants": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "canonical_ports_live": {
+      "web_3000": true,
+      "api_8000": true,
+      "router9_20128_preserved": true
+    }
+  },
+  "next_recommended_prompt": {
+    "order": 34,
+    "code": "CAUSAL-64",
+    "path": "docs/orchestration/prompts/v4/34-CAUSAL-64-experiments-and-impact.md"
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "task_code": "LLMOPS-60",
+  "plan_version": "v4",
+  "step_order": 21,
+  "wave": "E",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25T18:32:00+07:00",
+  "feature_ids": [
+    "F21-06",
+    "F21-08",
+    "F22-05",
+    "F25-03",
+    "F27-05",
+    "F27-06",
+    "F27-07",
+    "F27-08",
+    "F31-04"
+  ],
+  "dashboard_blocks_connected": [
+    "D01",
+    "D19"
+  ],
+  "alembic_revision": "20261125_0021",
+  "openapi_surface": {
+    "paths": 180,
+    "operations": 202,
+    "new_endpoints": [
+      "GET /api/v1/ai/operational-summary",
+      "POST /api/v1/ai/messages/{message_id}/feedback",
+      "GET /api/v1/ai/llmops/workspace",
+      "POST /api/v1/ai/llmops/prompts",
+      "POST /api/v1/ai/llmops/prompts/{version_id}/activate",
+      "POST /api/v1/ai/llmops/pricing",
+      "PUT /api/v1/ai/llmops/policy",
+      "POST /api/v1/ai/llmops/cache/purge",
+      "POST /api/v1/ai/llmops/feedback/{feedback_id}/review",
+      "POST /api/v1/ai/llmops/eval-runs",
+      "GET /api/v1/ai/llmops/eval-runs/{eval_run_id}",
+      "POST /api/v1/ai/llmops/eval-cases/{case_result_id}/review"
+    ]
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 295,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "web_unit_tests_passed": 79,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 24,
+    "playwright_browser_checks_passed": 9,
+    "playwright_browser_checks_total": 9,
+    "live_gemini_turns_executed": 5,
+    "offline_eval_cases_passed": 12,
+    "live_eval_cases_passed": 12,
+    "eval_cases_total": 12,
+    "playwright_screenshots_count": 8,
+    "playwright_evidence_dir": "docs/orchestration/evidence/llmops_60",
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": 0
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "web_login_http": 200,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_sales_orders": 41136,
+    "active_admin_users": 1,
+    "llmops_tables_count": 9,
+    "leftover_test_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  }
+}

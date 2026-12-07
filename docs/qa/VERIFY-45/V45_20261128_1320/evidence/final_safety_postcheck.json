@@ -1,0 +1,55 @@
+{
+  "verified_at": "2026-11-28T08:46:54.554469+00:00",
+  "app_code_sha256_before": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "app_code_sha256_after": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "app_code_unchanged": true,
+  "non_docs_code_files_count": 763,
+  "services": {
+    "router_20128": {
+      "reachable": true,
+      "status": 200
+    },
+    "api_8000_health": {
+      "reachable": true,
+      "status": 200
+    },
+    "api_8000_ready": {
+      "reachable": true,
+      "status": 200
+    },
+    "web_3000_login": {
+      "reachable": true,
+      "status": 200
+    },
+    "web_3000_dashboard": {
+      "reachable": true,
+      "status": 200
+    }
+  },
+  "canonical_db": {
+    "schemas": [
+      "public"
+    ],
+    "public_tables_count": 208,
+    "alembic_version": "20261128_0044",
+    "active_admins": [
+      "admin"
+    ],
+    "sales_orders_by_namespace": {
+      "student_retail_v2_1": 41136,
+      "default_retail": 1800
+    },
+    "stock_balances_by_namespace": {
+      "student_retail_v2_1": {
+        "rows": 360,
+        "sum_on_hand": 4039
+      },
+      "default_retail": {
+        "rows": 360,
+        "sum_on_hand": 8537
+      }
+    }
+  },
+  "test_db_leftover_temp_schemas": [],
+  "qa46_latest_run_created": false
+}

@@ -1,0 +1,140 @@
+{
+  "status": "PASSED",
+  "total_checks": 22,
+  "passed_checks": 22,
+  "passive_paid_ai_calls": 0,
+  "http_5xx_count": 0,
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "screenshots": [
+    "01-dashboard-recommender-card-1440.png",
+    "02-recommender-pairs-1440.png",
+    "03-recommender-basket-cross-upsell-1440.png",
+    "04-recommender-personalized-1440.png",
+    "05-recommender-temporal-eval-1440.png",
+    "06-recommender-1920.png",
+    "07-recommender-1280.png",
+    "08-recommender-1024.png",
+    "09-recommender-768.png",
+    "10-recommender-390.png",
+    "11-recommender-360.png",
+    "12-recommender-1280-zoom200.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_recommender_card_populated_zero_passive_ai",
+      "passed": true,
+      "detail": "Active rules=\"39\", passive AI calls=0"
+    },
+    {
+      "name": "tab1_association_rules_and_merchandising_rule_created",
+      "passed": true,
+      "detail": "Association rules table rendered & BOOST_PAIR merchandising rule saved"
+    },
+    {
+      "name": "tab2_anonymous_basket_cross_sell_upsell_and_oos_exclusion",
+      "passed": true,
+      "detail": "Cross-sell REC-CF-03=1, Out-of-stock REC-HD-02=0, Upsell count=2"
+    },
+    {
+      "name": "tab2_cold_start_product_fallback",
+      "passed": true,
+      "detail": "Cold-start product REC-NEW-99 produced diversified fallback suggestions cleanly"
+    },
+    {
+      "name": "tab3_personalized_blocks_missing_customer_id",
+      "passed": true,
+      "detail": "Missing customer message: \"Gợi ý cá nhân hóa bắt buộc phải có mã hồ sơ khách hàng hợp lệ. Với khách lẻ không định danh, vui lòng sử dụng gợi ý mua kèm theo giỏ hàng.\""
+    },
+    {
+      "name": "tab3_personalized_blocks_opted_out_customer",
+      "passed": true,
+      "detail": "Opted-out customer message: \"Hồ sơ khách hàng 'KH-QA-016' đã từ chối phân tích cá nhân hóa hoặc đã ẩn danh; chỉ cho phép gợi ý mua kèm chung theo giỏ hàng.\""
+    },
+    {
+      "name": "tab3_personalized_renders_for_consenting_customer_zero_pii",
+      "passed": true,
+      "detail": "Consenting customer received personalized hybrid suggestions with 0 PII leaked"
+    },
+    {
+      "name": "tab4_temporal_eval_chart_and_persisted_run",
+      "passed": true,
+      "detail": "Temporal split Recharts chart rendered and persisted evaluation run saved"
+    },
+    {
+      "name": "sales_pos_composer_basket_suggestion_deep_link",
+      "passed": true,
+      "detail": "POS basket link href=\"/product-recommendations?tab=basket&location_id=loc_63qa000000000001&cart=REC-BK-02\""
+    },
+    {
+      "name": "ds06_business_alert_recommendations_intact",
+      "passed": true,
+      "detail": "DS-06 status=200, version=ds-06-v1"
+    },
+    {
+      "name": "responsive_zero_overflow_1920x1080",
+      "passed": true,
+      "detail": "Horizontal overflow at 1920x1080 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1440x900",
+      "passed": true,
+      "detail": "Horizontal overflow at 1440x900 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1280x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1024x768",
+      "passed": true,
+      "detail": "Horizontal overflow at 1024x768 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_768x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 768x1024 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_390x844",
+      "passed": true,
+      "detail": "Horizontal overflow at 390x844 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_360x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 360x800 = 0px"
+    },
+    {
+      "name": "responsive_zoom_200_pct",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 zoom 200% = 0px"
+    },
+    {
+      "name": "org45_branch_isolation_mgr_q1",
+      "passed": true,
+      "detail": "mgr_q1_qa cross-branch workspace=403, Q7 customer=403"
+    },
+    {
+      "name": "rbac_analyst_no_manage_controls",
+      "passed": true,
+      "detail": "Analyst merchandising rule form count=0"
+    },
+    {
+      "name": "rbac_viewer_blocked_cleanly",
+      "passed": true,
+      "detail": "Viewer sidebar link count=0, permission-denied card rendered"
+    },
+    {
+      "name": "zero_runtime_5xx_and_page_errors",
+      "passed": true,
+      "detail": "http5xx=0, pageErrors=0, consoleErrors=0"
+    }
+  ],
+  "db_invariants": {
+    "merchandising_rules_count": 1,
+    "feedback_events_count": 0,
+    "saved_eval_runs_count": 2
+  }
+}

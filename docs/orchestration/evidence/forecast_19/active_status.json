@@ -1,0 +1,19 @@
+{
+  "status": "READY",
+  "model_status": "RELEASED",
+  "data_readiness": "READY",
+  "active_model_id": "model_moving_average_20261123_144931_910677_b2fe70",
+  "active_model_type": "moving_average",
+  "active_model_name": "Moving Average (Trung bình 7 ngày)",
+  "protocol_version": "target-aware-h7-v1",
+  "last_trained_at": "2026-11-23T14:49:31.910677Z",
+  "training_data_days": 691,
+  "observed_data_days": 628,
+  "missing_days_count": 63,
+  "calendar_policy": "explicit_zero_fill",
+  "forecast_horizon": 7,
+  "active_mae": 575084.55,
+  "active_wape": 0.6396,
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "message": "Mô hình Moving Average (Trung bình 7 ngày) đã được kích hoạt; nguồn dữ liệu hiện cấu hình sẵn sàng (691 ngày)."
+}

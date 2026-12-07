@@ -1,0 +1,120 @@
+{
+  "task_id": "DASH-47",
+  "executed_at": "2026-11-24T22:54:31.168Z",
+  "all_passed": true,
+  "total_checks": 17,
+  "passed_checks": 17,
+  "overflow_px_by_viewport": {
+    "desktop-1920": 0,
+    "desktop-1440": 0,
+    "laptop-1280": 0,
+    "tablet-768": 0,
+    "mobile-375": 0,
+    "zoom200-equiv-640": 0,
+    "zoom200-equiv-720": 0
+  },
+  "screenshots": [
+    "01-dashboard-default-executive-1440.png",
+    "02-dashboard-inline-customize-1440.png",
+    "03-dashboard-builder-drawer-layouts-v2-1440.png",
+    "04-dashboard-snapshot-modal-admin-1440.png",
+    "05-dashboard-viewer-q1-scoped-snapshot-1440.png",
+    "06-dashboard-tablet-768.png",
+    "07-dashboard-mobile-375.png",
+    "08-dashboard-zoom200-640.png"
+  ],
+  "console_errors": [],
+  "expected_negative_path_logs": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 403 (Forbidden)"
+  ],
+  "page_errors": [],
+  "http_5xx": [],
+  "checks": [
+    {
+      "name": "default_executive_dashboard_11_widgets_not_blank",
+      "passed": true,
+      "detail": "preset=preset_executive_default, count=11, revenue=69.355.000 ₫"
+    },
+    {
+      "name": "inline_customize_button_keyboard_resize_hide_and_zero_data_loss",
+      "passed": true,
+      "detail": "trendSize=full, secondWidget=branch_performance, visibleCount=10, revenuePreserved=69.355.000 ₫"
+    },
+    {
+      "name": "drawer_drag_drop_and_saved_layout_versioning_v1_to_v2",
+      "passed": true,
+      "detail": "layoutId=dlay_7817bbeb6d1cb2d0ebc8"
+    },
+    {
+      "name": "role_preset_switch_and_one_click_reset_to_default",
+      "passed": true,
+      "detail": "storeOpsSecond=branch_performance, restoredCount=11"
+    },
+    {
+      "name": "snapshot_capture_modal_no_secrets_and_private_cache_headers",
+      "passed": true,
+      "detail": "snapshotId=dsnp_82a9761ef7ee26ca143b, cacheControl=no-store"
+    },
+    {
+      "name": "unauthenticated_snapshot_blocked_401_never_public",
+      "passed": true,
+      "detail": "anonStatus=401"
+    },
+    {
+      "name": "scoped_viewer_q1_sees_shared_snapshot_with_unauthorized_widgets_stripped",
+      "passed": true,
+      "detail": "viewerWidgets=9, qualityBlockCount=0"
+    },
+    {
+      "name": "out_of_scope_viewer_q7_blocked_403_on_q1_snapshot",
+      "passed": true,
+      "detail": "cardCount=0, directStatus=403"
+    },
+    {
+      "name": "live_role_downgrade_strips_unauthorized_widgets_and_rotates_cache_key",
+      "passed": true,
+      "detail": "beforeKey=dck_000fa06b29a733c2dfc6e189, afterKey=dck_ec7fc475eeedbf6bedf924b7, widgets=9, firedPrivEndpoint=false"
+    },
+    {
+      "name": "responsive_zero_overflow_desktop-1920",
+      "passed": true,
+      "detail": "1920x1080 overflowPx=0"
+    },
+    {
+      "name": "responsive_zero_overflow_desktop-1440",
+      "passed": true,
+      "detail": "1440x900 overflowPx=0"
+    },
+    {
+      "name": "responsive_zero_overflow_laptop-1280",
+      "passed": true,
+      "detail": "1280x800 overflowPx=0"
+    },
+    {
+      "name": "responsive_zero_overflow_tablet-768",
+      "passed": true,
+      "detail": "768x1024 overflowPx=0"
+    },
+    {
+      "name": "responsive_zero_overflow_mobile-375",
+      "passed": true,
+      "detail": "375x812 overflowPx=0"
+    },
+    {
+      "name": "responsive_zero_overflow_zoom200-equiv-640",
+      "passed": true,
+      "detail": "640x800 overflowPx=0"
+    },
+    {
+      "name": "responsive_zero_overflow_zoom200-equiv-720",
+      "passed": true,
+      "detail": "720x900 overflowPx=0"
+    },
+    {
+      "name": "zero_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0 [], pageErrors=0, http5xx=0"
+    }
+  ]
+}

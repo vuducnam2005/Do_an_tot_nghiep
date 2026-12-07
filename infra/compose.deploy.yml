@@ -1,0 +1,104 @@
+# Production-ready isolated Docker Compose stack for Retail Decision AI + Cloudflare Tunnel
+# Uses isolated host ports (5440, 18100, 13100) so canonical dev ports (3000, 8000, 5433, 20128)
+# and existing host services remain untouched.
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: retail_ai_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DEPLOY_PG_USER:-retail_app}
+      POSTGRES_PASSWORD: ${DEPLOY_PG_PASSWORD:?Set DEPLOY_PG_PASSWORD in .env.deploy.local}
+      POSTGRES_DB: ${DEPLOY_PG_DB:-retail_decision_ai}
+    ports:
+      - "127.0.0.1:5440:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DEPLOY_PG_USER:-retail_app} -d ${DEPLOY_PG_DB:-retail_decision_ai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - retail_deploy_pg_data:/var/lib/postgresql/data
+    networks:
+      - retail_net
+
+  api:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    container_name: retail_ai_api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - python -m alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+    environment:
+      API_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+      APP_REPO_ROOT: /app
+      DATABASE_URL: ${DEPLOY_DATABASE_URL:?Set DEPLOY_DATABASE_URL in .env.deploy.local}
+      SOURCE_SECRET_KEY: ${DEPLOY_SOURCE_SECRET_KEY:?Set DEPLOY_SOURCE_SECRET_KEY in .env.deploy.local}
+      SALES_DEFAULT_NAMESPACE: ${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
+      SALES_DEFAULT_CLASSIFICATION: DEMO_SYNTHETIC_DATA
+      ANALYTICS_SOURCE_MODE: ${DEPLOY_ANALYTICS_SOURCE_MODE:-gold}
+      CORS_ORIGINS: ${DEPLOY_CORS_ORIGINS:-http://127.0.0.1:13100,http://localhost:13100}
+      GEMINI_GENERATION_ENABLED: ${DEPLOY_GEMINI_ENABLED:-false}
+      GEMINI_API_KEY: ${DEPLOY_GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${DEPLOY_GEMINI_MODEL:-gemini-2.5-flash}
+      GEMINI_BASE_URL: ${DEPLOY_GEMINI_BASE_URL:-}
+      REPORT_EMAIL_DELIVERY_ENABLED: "false"
+      LAKEHOUSE_DIR: /app/data/lake/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
+      METADATA_DIR: /app/data/metadata/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
+      QUALITY_DIR: /app/data/quality/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
+      FORECAST_MODELS_DIR: /app/data/models/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
+    ports:
+      - "127.0.0.1:18100:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - retail_deploy_data:/app/data
+    networks:
+      - retail_net
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_BASE_URL: http://api:8000
+    container_name: retail_ai_web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_BASE_URL: http://api:8000
+      APP_ORIGIN: ${DEPLOY_APP_ORIGIN:-http://127.0.0.1:13100,http://localhost:13100}
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:13100:3000"
+    networks:
+      - retail_net
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: retail_ai_cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --protocol ${DEPLOY_TUNNEL_PROTOCOL:-http2} --url http://web:3000
+    networks:
+      - retail_net
+
+volumes:
+  retail_deploy_pg_data:
+  retail_deploy_data:
+
+networks:
+  retail_net:
+    driver: bridge

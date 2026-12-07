@@ -1,0 +1,22 @@
+{
+  "capturedAt": "2026-12-04T13:49:45.170Z",
+  "sidebarMetrics": {
+    "navFontSize": "13px",
+    "navLineHeight": "20px",
+    "groupHeaders": [
+      "Tổng quan & Bán hàng",
+      "Sản phẩm & Kho vận",
+      "Khách hàng & Tiếp thị",
+      "Dự báo & Quyết định",
+      "Dữ liệu & Quản trị"
+    ]
+  },
+  "zoomAndReducedMotion": {
+    "zoom200_720x450_overflowX": 0,
+    "reducedMotionActive": true
+  },
+  "viewerRbac": {
+    "http403Count": 0,
+    "unassignedNoticeRenderedCleanly": true
+  }
+}

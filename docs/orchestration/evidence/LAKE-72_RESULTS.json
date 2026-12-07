@@ -1,0 +1,155 @@
+{
+  "task_code": "LAKE-72",
+  "prompt_order": 43,
+  "wave": "I",
+  "wave_completed": true,
+  "title": "Lakehouse nâng cao và quản trị vòng đời",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-28",
+  "feature_ids": [
+    "F9-04",
+    "F9-05",
+    "F9-06",
+    "F9-07",
+    "F10-06"
+  ],
+  "migration_revision": "20261128_0043",
+  "previous_migration_revision": "20261127_0042",
+  "public_tables_count": 205,
+  "new_tables": [
+    "lakehouse_storage_targets",
+    "lakehouse_source_semantics",
+    "lakehouse_schema_evolutions",
+    "lakehouse_compaction_runs",
+    "lakehouse_migration_runs"
+  ],
+  "contracts": {
+    "openapi_paths": 412,
+    "openapi_operations": 454,
+    "lakehouse_paths": 22,
+    "new_lakehouse_paths": 9,
+    "nextjs_routes_count": 36,
+    "lakehouse_tabs_count": 5,
+    "active_storage_mode": "LOCAL_DUCKDB_PARQUET",
+    "iceberg_enabled": false,
+    "spark_streaming_deployed": false,
+    "honest_unprovisioned_503": true,
+    "non_destructive_compaction": true,
+    "canonical_bronze_gold_untouched": true,
+    "isolated_compose_blueprint": "infra/compose.lakehouse-iceberg.yml",
+    "upgrade_runbook": "docs/LAKEHOUSE_UPGRADE_MIGRATION_RUNBOOK.md",
+    "auto_git_push": false
+  },
+  "runtime_tool_compatibility": {
+    "duckdb_version": "1.1.3",
+    "pyarrow_version": "18.1.0",
+    "pandas_version": "2.2.3",
+    "sqlalchemy_version": "2.0.36",
+    "psycopg_version": "3.2.3",
+    "duckdb_parquet_installed": true,
+    "duckdb_json_installed": true,
+    "duckdb_iceberg_installed": false,
+    "duckdb_httpfs_installed": false,
+    "pyiceberg_installed": false,
+    "deltalake_installed": false,
+    "s3fs_installed": false,
+    "boto3_installed": false,
+    "minio_installed": false
+  },
+  "verification_gates": {
+    "check_ps1_passed": true,
+    "backend_pytest_passed": 367,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 24,
+    "backend_pytest_duration_seconds": 845.33,
+    "web_unit_tests_passed": 135,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 36,
+    "ops_security_scan": {
+      "status": "PASSED",
+      "files_scanned": 764,
+      "python_ast_files_scanned": 279,
+      "secret_findings_count": 0,
+      "ast_findings_count": 0,
+      "dependency_pins_ok": true,
+      "staging_isolation_ok": true,
+      "duration_ms": 16746
+    },
+    "playwright_isolated_qa": {
+      "status": "PASSED",
+      "passed_checks": 17,
+      "total_checks": 17,
+      "admin_console_errors_count": 0,
+      "admin_http_4xx_count": 0,
+      "page_errors_count": 0,
+      "http_5xx_count": 0,
+      "responsive_max_horizontal_overflow_px": 0,
+      "zoom_200_horizontal_overflow_px": 0,
+      "screenshots_dir": "docs/orchestration/evidence/lake_72",
+      "screenshots_count": 7,
+      "report_path": "docs/orchestration/evidence/lake_72/qa_report.json"
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261128_0043",
+    "public_tables": 205,
+    "active_admins": 1,
+    "leftover_test_schemas_main": 0,
+    "leftover_test_schemas_test": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [
+      360,
+      4039,
+      4039
+    ],
+    "default_retail_stock_balances": [
+      360,
+      8537,
+      8537
+    ],
+    "lake72_table_rows": {
+      "lakehouse_storage_targets": 0,
+      "lakehouse_source_semantics": 0,
+      "lakehouse_schema_evolutions": 0,
+      "lakehouse_compaction_runs": 0,
+      "lakehouse_migration_runs": 0
+    },
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http": {
+      "api_health": 200,
+      "api_health_readiness_status": "READY",
+      "api_health_ready": 200,
+      "ready_checks": {
+        "operational_db": "HEALTHY",
+        "schema_alignment": "HEALTHY",
+        "analytics_store": "HEALTHY",
+        "background_workers": "HEALTHY"
+      },
+      "openapi_status": 200,
+      "openapi_paths": 412,
+      "openapi_operations": 454,
+      "lakehouse_paths": 22,
+      "web_login": 200,
+      "web_lakehouse": 200,
+      "web_dashboard": 200,
+      "web_data_quality": 200,
+      "router9_20128": 200
+    }
+  },
+  "next_eligible_prompt": {
+    "order": 44,
+    "code": "MOBILE-54",
+    "wave": "J",
+    "title": "Ứng dụng Mobile dùng chung Backend",
+    "prompt_path": "docs/orchestration/prompts/v4/44-MOBILE-54-mobile-shared-api.md"
+  }
+}

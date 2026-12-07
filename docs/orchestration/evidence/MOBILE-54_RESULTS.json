@@ -1,0 +1,161 @@
+{
+  "task_code": "MOBILE-54",
+  "prompt_order": 44,
+  "wave": "J",
+  "wave_completed": false,
+  "title": "Ứng dụng Mobile dùng chung Backend",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-28",
+  "feature_ids": [
+    "F30-01",
+    "F30-02",
+    "F30-03",
+    "F30-04"
+  ],
+  "migration_revision": "20261128_0044",
+  "previous_migration_revision": "20261128_0043",
+  "public_tables_count": 208,
+  "new_tables": [
+    "mobile_devices",
+    "mobile_push_subscriptions",
+    "mobile_push_dispatch_logs"
+  ],
+  "contracts": {
+    "single_shared_backend": true,
+    "second_backend_created": false,
+    "canonical_web_url": "http://127.0.0.1:3000",
+    "canonical_api_url": "http://127.0.0.1:8000",
+    "openapi_paths": 420,
+    "openapi_operations": 462,
+    "mobile_paths": 8,
+    "mobile_contract_version": "v1",
+    "expo_sdk_version": "54.0.38",
+    "mobile_app_root": "apps/mobile",
+    "mobile_screens_count": 7,
+    "push_provider_status": "UNCONFIGURED",
+    "honest_unconfigured_push_503": true,
+    "db_check_constraint_no_fake_push_sent": true,
+    "secure_token_storage_native": "expo-secure-store:AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY",
+    "secure_token_storage_web_preview": "VOLATILE_RAM_ONLY_ZERO_LOCALSTORAGE",
+    "biometric_requires_live_server_session_check": true,
+    "offline_mode": "READ_FIRST_SCOPED_CACHE_NO_OFFLINE_WRITES",
+    "deep_link_scheme": "retaildecision",
+    "physical_ios_android_hardware_test": "NOT_RUN_PHYSICAL_DEVICE",
+    "physical_device_limitation_reason": "Local Windows workstation has no adb/Android Emulator or macOS Xcode Simulator; verified real Android Hermes Metro bundle export (728 modules / 2.12 MB .hbc), mobile unit/typecheck, and isolated Playwright Chrome QA on Expo Web build.",
+    "auto_git_push": false
+  },
+  "verification_gates": {
+    "check_ps1_passed": true,
+    "backend_pytest_passed": 371,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 24,
+    "backend_pytest_duration_seconds": 1147.8,
+    "web_unit_tests_passed": 135,
+    "web_unit_tests_failed": 0,
+    "web_eslint_errors": 0,
+    "web_typescript_errors": 0,
+    "next_build_routes": 36,
+    "mobile_verification": {
+      "unit_tests_passed": 8,
+      "unit_tests_failed": 0,
+      "unit_tests_duration_ms": 136,
+      "typescript_errors": 0,
+      "expo_web_export_status": "PASSED",
+      "expo_web_bundle_modules": 241,
+      "expo_android_export_status": "PASSED",
+      "expo_android_hermes_modules": 728,
+      "expo_android_hermes_bundle_size_mb": 2.12,
+      "physical_ios_android_hardware_test": "NOT_RUN_PHYSICAL_DEVICE"
+    },
+    "ops_security_scan": {
+      "status": "PASSED",
+      "files_scanned": 803,
+      "python_ast_files_scanned": 284,
+      "secret_findings_count": 0,
+      "ast_findings_count": 0,
+      "dependency_pins_ok": true,
+      "staging_isolation_ok": true,
+      "duration_ms": 20063
+    },
+    "playwright_isolated_mobile_web_qa": {
+      "status": "PASSED",
+      "passed_checks": 14,
+      "total_checks": 14,
+      "console_errors_count": 0,
+      "http_4xx_count": 0,
+      "page_errors_count": 0,
+      "http_5xx_count": 0,
+      "local_storage_keys": 0,
+      "session_storage_keys": 0,
+      "passive_ai_calls": 0,
+      "responsive_max_horizontal_overflow_px": 0,
+      "viewports_verified": [
+        "360x800",
+        "390x844",
+        "768x1024"
+      ],
+      "screenshots_dir": "docs/orchestration/evidence/mobile_54",
+      "screenshots_count": 8,
+      "report_path": "docs/orchestration/evidence/mobile_54/qa_report.json"
+    }
+  },
+  "canonical_invariants": {
+    "alembic_version": "20261128_0044",
+    "public_tables": 208,
+    "active_admins": 1,
+    "leftover_test_schemas_main": 0,
+    "leftover_test_schemas_test": 0,
+    "student_retail_v2_1_sales_orders": 41136,
+    "student_retail_v2_1_stock_balances": [
+      360,
+      4039,
+      4039
+    ],
+    "default_retail_stock_balances": [
+      360,
+      8537,
+      8537
+    ],
+    "mobile54_table_rows": {
+      "mobile_devices": 0,
+      "mobile_push_subscriptions": 0,
+      "mobile_push_dispatch_logs": 0
+    },
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "live_http": {
+      "api_health": 200,
+      "api_health_readiness_status": "READY",
+      "api_health_ready": 200,
+      "ready_checks": {
+        "operational_db": "HEALTHY",
+        "schema_alignment": "HEALTHY",
+        "analytics_store": "HEALTHY",
+        "background_workers": "HEALTHY"
+      },
+      "mobile_compatibility": 200,
+      "mobile_contract_version": "v1",
+      "mobile_push_provider_status": "UNCONFIGURED",
+      "openapi_status": 200,
+      "openapi_paths": 420,
+      "openapi_operations": 462,
+      "mobile_paths": 8,
+      "web_login": 200,
+      "web_dashboard": 200,
+      "router9_20128": 200
+    }
+  },
+  "next_eligible_prompt": {
+    "order": 45,
+    "code": "OVERVIEW-73",
+    "wave": "J",
+    "title": "Dashboard điều hành đầy đủ và nghiệm thu tích hợp",
+    "prompt_path": "docs/orchestration/prompts/v4/45-OVERVIEW-73-final-integration.md"
+  }
+}

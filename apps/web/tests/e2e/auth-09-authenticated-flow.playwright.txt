@@ -1,0 +1,204 @@
+// Run with: playwright-cli open http://127.0.0.1:13100/login && playwright-cli run-code --filename=apps/web/tests/e2e/auth-09-authenticated-flow.playwright.txt
+// MOCK_FOR_TEST_ONLY when executed against the ephemeral isolated auth E2E harness (real Next.js BFF + SSR + real FastAPI business endpoints + in-memory test auth state).
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:13100";
+
+  const INITIAL_TEST_PW = "TempInit#E2E!2026";
+  const ROTATED_TEST_PW = "RotatedPass#E2E!2026";
+
+  const results = [];
+  const pageErrors = [];
+  page.on("pageerror", err => pageErrors.push(err.message));
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${webBase}/login`, { waitUntil: "networkidle" });
+
+  const unhydratedContext = await page.context().browser().newContext({ javaScriptEnabled: false });
+  try {
+    const unhydratedPage = await unhydratedContext.newPage();
+    await unhydratedPage.goto(`${webBase}/login`);
+    check(await unhydratedPage.locator("form").evaluateAll(forms => forms.length > 0 && forms.every(form => form.method === "post")), "Credential form cannot fall back to a native GET");
+    check(await unhydratedPage.locator('input[name="username"]').evaluateAll(inputs => inputs.length > 0 && inputs.every(input => input.disabled)), "Credential inputs stay disabled until hydration");
+    check(await unhydratedPage.locator('button[type="submit"]').evaluateAll(buttons => buttons.length > 0 && buttons.every(button => button.disabled)), "Login cannot submit before hydration");
+  } finally {
+    await unhydratedContext.close();
+  }
+
+  // 1. Wrong password yields 401 Vietnamese alert cleanly
+  await page.getByLabel("Tên đăng nhập").fill("admin");
+  await page.getByLabel("Mật khẩu").fill("wrong-password-probe");
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await page
+    .getByRole("alert")
+    .getByText("Tên đăng nhập hoặc mật khẩu không đúng.", { exact: false })
+    .waitFor({ timeout: 5000 });
+  results.push("Invalid login renders 401 alert");
+
+  // 2. First login with must_change_password=true -> HttpOnly cookie set, no access_token leaked, redirects to /change-password
+  await page.getByLabel("Mật khẩu").fill(INITIAL_TEST_PW);
+  const loginResPromise = page.waitForResponse(
+    res => res.url().endsWith("/api/v1/auth/login") && res.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  const loginRes = await loginResPromise;
+  check(loginRes.status() === 200, "First login returns 200 through Next BFF");
+  await page.waitForURL("**/change-password");
+  await page
+    .getByRole("heading", { name: "Đổi mật khẩu lần đầu" })
+    .waitFor({ timeout: 5000 });
+
+  // Re-enter the login form without a manual reload: cached pending state must not lock it.
+  await page.getByRole("button", { name: "Đăng xuất" }).first().click();
+  await page.waitForURL("**/login");
+  check(
+    await page.getByLabel("Mật khẩu").inputValue() === "",
+    "Logout returns to a fresh login form without retained password",
+  );
+  await page.getByLabel("Tên đăng nhập").fill("admin");
+  await page.getByLabel("Mật khẩu").fill(INITIAL_TEST_PW);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await page.waitForURL("**/change-password");
+  results.push("Login remains usable after first-change logout without manual reload");
+
+  const storageAfterLogin = await page.evaluate(() => ({
+    cookie: document.cookie,
+    ls: window.localStorage.length,
+    ss: window.sessionStorage.length,
+  }));
+  check(
+    storageAfterLogin.cookie === "" &&
+      storageAfterLogin.ls === 0 &&
+      storageAfterLogin.ss === 0,
+    "Session token stays exclusively in HttpOnly cookie (invisible to JS storage/cookie)",
+  );
+
+  // Capture /change-password screenshot
+  await page.screenshot({
+    path: "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/auth_09/auth-09-change-password.png",
+  });
+
+  // 3. Attempting to bypass /change-password directly to /dashboard redirects right back to /change-password
+  await page.goto(`${webBase}/dashboard`, { waitUntil: "networkidle" });
+  check(
+    new URL(page.url()).pathname === "/change-password",
+    "must_change_password=true blocks /dashboard navigation and redirects back to /change-password",
+  );
+
+  // 4. Short password validation stays on /change-password
+  await page.getByLabel("Mật khẩu hiện tại").fill(INITIAL_TEST_PW);
+  await page.getByLabel("Mật khẩu mới (tối thiểu 12 ký tự)").fill("short");
+  await page.getByLabel("Xác nhận mật khẩu mới").fill("short");
+  await page.getByRole("button", { name: "Cập nhật mật khẩu và tiếp tục" }).click();
+  await page
+    .getByRole("alert")
+    .getByText("từ 12 đến 128 ký tự", { exact: false })
+    .waitFor({ timeout: 5000 });
+  results.push("/change-password validates minimum 12 characters before submitting");
+
+  // 5. Valid password change updates cookie, clears must_change_password, opens /dashboard with live KPI & AppShell user
+  await page.getByLabel("Mật khẩu mới (tối thiểu 12 ký tự)").fill(ROTATED_TEST_PW);
+  await page.getByLabel("Xác nhận mật khẩu mới").fill(ROTATED_TEST_PW);
+  const cpResPromise = page.waitForResponse(
+    res =>
+      res.url().endsWith("/api/v1/auth/change-password") && res.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Cập nhật mật khẩu và tiếp tục" }).click();
+  const cpRes = await cpResPromise;
+  check(cpRes.status() === 200, "POST /api/v1/auth/change-password returns 200");
+
+  await page.waitForURL("**/dashboard");
+  await page.getByText("19.126.000", { exact: false }).waitFor({ timeout: 10000 });
+  const dashBody = await page.locator("body").innerText();
+  check(dashBody.includes("@admin"), "AppShell sidebar displays authenticated username @admin");
+  check(dashBody.includes("Quản trị viên"), "AppShell sidebar displays Quản trị viên badge");
+  check(
+    !/\bdemo\b|giả lập|dữ liệu mẫu|synthetic|mock_for_test_only/i.test(dashBody),
+    "Authenticated /dashboard contains zero banned demo/synthetic copy",
+  );
+
+  await page.screenshot({
+    path: "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/auth_09/auth-09-authenticated-dashboard.png",
+  });
+
+  // 6. Navigate across protected pages and reload /dashboard -> session stays valid
+  for (const r of [
+    "/analytics",
+    "/data-quality",
+    "/forecasting",
+    "/assistant",
+    "/decisions",
+    "/sales",
+    "/settings",
+  ]) {
+    await page.goto(`${webBase}${r}`, { waitUntil: "networkidle" });
+    check(
+      new URL(page.url()).pathname === r,
+      `Authenticated user accesses protected route ${r}`,
+    );
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    check(!overflow, `No horizontal overflow on ${r} at 1440x900`);
+  }
+
+  await page.goto(`${webBase}/dashboard`, { waitUntil: "networkidle" });
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("19.126.000", { exact: false }).waitFor({ timeout: 10000 });
+  results.push("Session persists across protected route navigation and full page reload");
+
+  // 7. Logout revokes session cookie, returns to /login, and blocks re-entering /dashboard
+  const logoutResPromise = page.waitForResponse(
+    res => res.url().endsWith("/api/v1/auth/logout") && res.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Đăng xuất" }).first().click();
+  const logoutRes = await logoutResPromise;
+  check(logoutRes.status() === 200, "POST /api/v1/auth/logout returns 200");
+  await page.waitForURL("**/login");
+
+  await page.goto(`${webBase}/dashboard`, { waitUntil: "networkidle" });
+  check(
+    new URL(page.url()).pathname === "/login",
+    "Logged-out user visiting /dashboard redirects cleanly to /login",
+  );
+
+  // Read actual BFF response bodies outside document navigation, which discards them.
+  const api = page.context().request;
+  const headers = { Origin: webBase, "Content-Type": "application/json" };
+  const loginProbe = await api.post(`${webBase}/api/v1/auth/login`, {
+    headers,
+    data: { username: "admin", password: ROTATED_TEST_PW },
+  });
+  check(loginProbe.status() === 200, "Rotated password authenticates through real BFF");
+  check(!("access_token" in await loginProbe.json()), "BFF login response strips access_token before reaching browser JSON");
+  const changeProbe = await api.post(`${webBase}/api/v1/auth/change-password`, {
+    headers,
+    data: { current_password: ROTATED_TEST_PW, new_password: INITIAL_TEST_PW },
+  });
+  check(changeProbe.status() === 200, "BFF password-change body probe succeeds");
+  check(!("access_token" in await changeProbe.json()), "BFF change-password response strips access_token");
+  const restoreProbe = await api.post(`${webBase}/api/v1/auth/change-password`, {
+    headers,
+    data: { current_password: INITIAL_TEST_PW, new_password: ROTATED_TEST_PW },
+  });
+  check(restoreProbe.status() === 200, "Disposable test user's rotated password restored");
+  check((await api.post(`${webBase}/api/v1/auth/logout`, { headers })).status() === 200, "BFF probe session revoked");
+
+  check(pageErrors.length === 0, `Zero JS pageErrors (${pageErrors.join("; ")})`);
+  return {
+    mode: "MOCK_FOR_TEST_ONLY_EPHEMERAL_SSR_BFF_HARNESS",
+    passedCount: results.length,
+    checks: results,
+    pageErrors,
+  };
+}

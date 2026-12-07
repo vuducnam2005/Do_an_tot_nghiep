@@ -1,0 +1,234 @@
+// Run against isolated PRODUCTS-17 harness on http://127.0.0.1:13017 (API :18017, isolated auth_test_* schema).
+// Uses disposable test credentials ONLY against the ephemeral isolated test schema (never retail_decision_ai).
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:13017";
+
+  const EVIDENCE_DIR = "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/products_17";
+  const results = [];
+  const unexpectedConsoleErrors = [];
+  const pageErrors = [];
+  const serverErrors = [];
+  let allowExpectedErrorConsole = false;
+
+  const attachListeners = p => {
+    p.on("console", msg => {
+      if (msg.type() === "error") {
+        const text = msg.text();
+        if (allowExpectedErrorConsole && /status of (40[139]|503)/i.test(text)) {
+          return;
+        }
+        unexpectedConsoleErrors.push(text);
+      }
+    });
+    p.on("pageerror", err => pageErrors.push(err.message));
+    p.on("response", res => {
+      if (res.status() >= 500 && !allowExpectedErrorConsole) {
+        serverErrors.push(`${res.status()} ${res.url()}`);
+      }
+    });
+  };
+  attachListeners(page);
+
+  const BANNED_UI_RE =
+    /\bBackend\b|FastAPI|PostgreSQL|\bParquet\b|\bchecksum\b|\bnamespace\b|\bmigration\b|\bAPI\b|\bSKU\b|\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b|PRODUCTS-17/i;
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  const assertCleanBodyAndViewport = async (targetPage, label) => {
+    const info = await targetPage.evaluate(() => ({
+      text: document.body.innerText,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    const match = info.text.match(BANNED_UI_RE);
+    check(
+      !match,
+      `Clean plain Vietnamese without banned term${match ? ` (${match[0]})` : ""} on ${label}`,
+    );
+    check(
+      info.scrollWidth <= info.innerWidth,
+      `No horizontal overflow (${info.scrollWidth} <= ${info.innerWidth}) on ${label}`,
+    );
+  };
+
+  const loginAs = async (targetPage, username, password, nextPath = "/products") => {
+    await targetPage.goto(`${webBase}/login?next=${encodeURIComponent(nextPath)}`, {
+      waitUntil: "networkidle",
+    });
+    await targetPage.getByLabel("Tên đăng nhập").fill(username);
+    await targetPage.getByLabel("Mật khẩu").fill(password);
+    const loginRes = targetPage.waitForResponse(
+      r => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST",
+    );
+    await targetPage.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    check((await loginRes).status() === 200, `Login succeeded for ${username}`);
+    await targetPage.waitForURL(`**${nextPath}`);
+  };
+
+  // 1. Admin at 1440x900 -> empty catalog -> create product -> CSV import -> stock adjustment -> edit -> reload
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAs(page, "prod17_e2e_admin", "Prod17Admin#2026!", "/products");
+  await page.getByText("Chưa có sản phẩm").waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/products empty state 1440x900");
+  await page.screenshot({ path: `${EVIDENCE_DIR}/01_empty_1440.png`, fullPage: true });
+
+  // Create product manually
+  await page.getByRole("button", { name: "Thêm sản phẩm", exact: true }).click();
+  await page.getByLabel("Mã sản phẩm *").fill("SP-E2E-001");
+  await page.getByLabel("Danh mục *").fill("Đồ uống");
+  await page.getByLabel("Tên sản phẩm *").fill("Cà phê Robusta Đắk Lắk");
+  await page.getByLabel("Giá bán (VND)").fill("120000");
+  await page.getByLabel("Tồn kho ban đầu").fill("10");
+  const createRes = page.waitForResponse(
+    r => r.url().endsWith("/api/v1/products") && r.request().method() === "POST",
+  );
+  await page.locator("form").getByRole("button", { name: "Thêm sản phẩm", exact: true }).click();
+  check((await createRes).status() === 201, "Admin created product SP-E2E-001");
+  await page.getByText("Đã thêm sản phẩm \"Cà phê Robusta Đắk Lắk\".").waitFor({ timeout: 10000 });
+
+  // Detail drawer automatically opens -> verify stock & initial audit + test negative rejection + valid restock
+  await page.getByText("Nhập tồn ban đầu").waitFor({ timeout: 10000 });
+  allowExpectedErrorConsole = true;
+  await page.getByLabel("Số lượng thay đổi *").fill("-50");
+  await page.getByLabel("Lý do điều chỉnh *").fill("Kiểm tra vượt tồn");
+  await page.getByRole("button", { name: "Lưu điều chỉnh tồn kho" }).click();
+  await page.getByText("Số lượng tồn kho sau điều chỉnh không thể nhỏ hơn 0.").waitFor({
+    timeout: 10000,
+  });
+  allowExpectedErrorConsole = false;
+  results.push("Client/Server validation rejects negative resulting stock");
+
+  await page.getByLabel("Số lượng thay đổi *").fill("15");
+  await page.getByLabel("Lý do điều chỉnh *").fill("Nhập bổ sung sáng 23/11");
+  const adjRes = page.waitForResponse(
+    r => r.url().endsWith("/api/v1/inventory/adjustments") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Lưu điều chỉnh tồn kho" }).click();
+  check((await adjRes).status() === 200, "Admin stock adjustment +15 committed");
+  await page.getByText("Đã cập nhật tồn kho thành 25 đơn vị.").waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/products drawer 1440x900");
+  await page.screenshot({ path: `${EVIDENCE_DIR}/03_detail_drawer_1440.png`, fullPage: true });
+  await page.getByLabel("Đóng chi tiết sản phẩm").click();
+
+  // CSV preview (invalid -> blocked, valid -> committed)
+  await page.getByRole("button", { name: "Nhập từ tệp CSV" }).click();
+  await page.locator("#product-import-source-confirmed").check();
+  await page.locator("#product-import-file-input").setInputFiles({
+    name: "invalid_catalog.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("ma_san_pham,ten_san_pham,gia_ban\nSP-BAD,Tên lỗi,-500\n", "utf8"),
+  });
+  await page.getByText("Danh sách dòng cần sửa trước khi nhập").waitFor({ timeout: 10000 });
+  check(
+    await page.getByRole("button", { name: "Xác nhận nhập danh mục" }).isDisabled(),
+    "Invalid catalog CSV disables commit button",
+  );
+
+  await page.getByRole("button", { name: "Chọn tệp khác" }).click();
+  await page.locator("#product-import-source-confirmed").check();
+  await page.locator("#product-import-file-input").setInputFiles({
+    name: "valid_catalog.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "ma_san_pham,ten_san_pham,danh_muc,gia_ban,gia_von,ton_kho,muc_toi_thieu\n" +
+        "SP-E2E-002,Trà Ô Long túi lọc,Đồ uống,85000,52000,18,5\n" +
+        "SP-E2E-003,Bánh mì bơ tỏi,Bánh ngọt,35000,20000,0,5\n",
+      "utf8",
+    ),
+  });
+  await page.getByText("Trà Ô Long túi lọc").waitFor({ timeout: 10000 });
+  const commitRes = page.waitForResponse(
+    r => /\/api\/v1\/products\/preview\/pip_[^/]+\/commit$/.test(r.url()) && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Xác nhận nhập danh mục" }).click();
+  check((await commitRes).status() === 200, "Valid catalog CSV commit succeeded");
+  await page.getByText("Đã nhập danh mục sản phẩm thành công").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Xem danh mục sản phẩm" }).click();
+
+  // Reload to confirm persistence
+  await page.reload({ waitUntil: "networkidle" });
+  await page.locator("text=Trà Ô Long túi lọc >> visible=true").first().waitFor({ timeout: 10000 });
+  await page.locator("text=Bánh mì bơ tỏi >> visible=true").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(page, "/products populated 1440x900");
+  await page.screenshot({ path: `${EVIDENCE_DIR}/02_catalog_1440.png`, fullPage: true });
+
+  // 2. Manager at 768x1024 -> inventory tab & filtering
+  const managerCtx = await page.context().browser().newContext({
+    viewport: { width: 768, height: 1024 },
+  });
+  const managerPage = await managerCtx.newPage();
+  attachListeners(managerPage);
+  await loginAs(managerPage, "prod17_e2e_manager", "Prod17Manager#2026!", "/products");
+  await managerPage.getByRole("button", { name: "Thêm sản phẩm" }).waitFor({ timeout: 10000 });
+  await managerPage.getByRole("tab", { name: "Tồn kho hiện tại" }).click();
+  await managerPage.getByLabel("Lọc theo mức tồn kho").selectOption("OUT_OF_STOCK");
+  await managerPage.locator("text=Bánh mì bơ tỏi >> visible=true").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(managerPage, "/products inventory 768x1024");
+  await managerPage.screenshot({ path: `${EVIDENCE_DIR}/04_inventory_768.png`, fullPage: true });
+  await managerCtx.close();
+
+  // 3. Viewer at 375x812 mobile -> read-only enforced + error/retry recovery
+  const viewerCtx = await page.context().browser().newContext({
+    viewport: { width: 375, height: 812 },
+  });
+  const viewerPage = await viewerCtx.newPage();
+  attachListeners(viewerPage);
+  await loginAs(viewerPage, "prod17_e2e_viewer", "Prod17Viewer#2026!", "/products");
+  await viewerPage.getByText("Chế độ chỉ xem").waitFor({ timeout: 10000 });
+  check(
+    (await viewerPage.getByRole("button", { name: "Thêm sản phẩm" }).count()) === 0,
+    "Viewer does not see Thêm sản phẩm button",
+  );
+  await viewerPage.locator("text=Cà phê Robusta Đắk Lắk >> visible=true").first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(viewerPage, "/products viewer mobile 375x812");
+  await viewerPage.screenshot({ path: `${EVIDENCE_DIR}/05_viewer_mobile_375.png`, fullPage: true });
+
+  await viewerPage.locator("text=Cà phê Robusta Đắk Lắk >> visible=true").first().click();
+  await viewerPage.getByText("Lịch sử điều chỉnh tồn kho").waitFor({ timeout: 10000 });
+  check(
+    (await viewerPage.getByRole("button", { name: "Lưu điều chỉnh tồn kho" }).count()) === 0,
+    "Viewer drawer hides stock adjustment form",
+  );
+  await assertCleanBodyAndViewport(viewerPage, "/products viewer drawer 375x812");
+  await viewerPage.screenshot({ path: `${EVIDENCE_DIR}/06_viewer_drawer_375.png`, fullPage: true });
+  await viewerPage.getByLabel("Đóng chi tiết sản phẩm").click();
+
+  // Simulate upstream 503 -> verify plain-language error & retry recovery
+  allowExpectedErrorConsole = true;
+  await viewerPage.route("**/api/v1/products**", route =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({ error_code: "DATABASE_UNAVAILABLE", message: "PostgreSQL unavailable" }),
+    }),
+  );
+  await viewerPage.getByLabel("Tìm sản phẩm").fill("Robusta");
+  await viewerPage.getByRole("button", { name: "Thử lại" }).waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport(viewerPage, "/products error retry 375x812");
+  await viewerPage.screenshot({ path: `${EVIDENCE_DIR}/07_error_retry_375.png`, fullPage: true });
+
+  await viewerPage.unroute("**/api/v1/products**");
+  allowExpectedErrorConsole = false;
+  await viewerPage.getByRole("button", { name: "Thử lại" }).click();
+  await viewerPage.locator("text=Cà phê Robusta Đắk Lắk >> visible=true").first().waitFor({ timeout: 10000 });
+  results.push("Retry recovered /products after simulated 503");
+  await viewerCtx.close();
+
+  check(
+    unexpectedConsoleErrors.length === 0,
+    `Zero unexpected console errors (${unexpectedConsoleErrors.length})`,
+  );
+  check(pageErrors.length === 0, `Zero page errors (${pageErrors.length})`);
+  check(serverErrors.length === 0, `Zero 5xx server errors (${serverErrors.length})`);
+
+  return { passed: results.length, checks: results };
+}

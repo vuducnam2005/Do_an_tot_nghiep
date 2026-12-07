@@ -1,0 +1,188 @@
+{
+  "task": "BRAND-UI-07",
+  "status": "READY_FOR_REVIEW",
+  "generated_at": "2026-11-22T17:32:32.838874+07:00",
+  "branch": "main",
+  "head": "UNBORN",
+  "ds_06_preserved": true,
+  "revision_2_neutral_ui_compliance": true,
+  "out_of_scope_status": {
+    "auth_backend": "NOT_IMPLEMENTED",
+    "postgresql": "NOT_IMPLEMENTED",
+    "gemini_network_calls": "NOT_RUN",
+    "data_models_active_artifact": "model_ridge_20261121_183627 (legacy kept untouched)"
+  },
+  "designmd_lint": {
+    "errors": 0,
+    "warnings": 5,
+    "infos": 1
+  },
+  "contrast_check": {
+    "all_required_aa_pairs_pass": true,
+    "pairs_checked": 19
+  },
+  "check_ps1": {
+    "exit_code": 0,
+    "pytest": {
+      "passed": 103,
+      "failed": 0,
+      "skipped": 0,
+      "warnings": 2
+    },
+    "web_unit": {
+      "passed": 17,
+      "failed": 0
+    },
+    "eslint_exit": 0,
+    "typecheck_exit": 0,
+    "next_build_static_routes": 14,
+    "post_restore_typecheck_exit": 0
+  },
+  "playwright_e2e": {
+    "brand_ui_07": {
+      "exit_code": 0,
+      "passed": 88,
+      "page_errors": 0
+    },
+    "dashboard_currency": {
+      "exit_code": 0,
+      "passed": 15,
+      "page_errors": 0
+    },
+    "decision_support": {
+      "exit_code": 0,
+      "passed": 32,
+      "page_errors": 0
+    },
+    "ai_assistant": {
+      "exit_code": 0,
+      "passed": 33,
+      "page_errors": 0
+    },
+    "forecasting_ui": {
+      "exit_code": 0,
+      "passed": 26,
+      "page_errors": 0,
+      "mode": "MOCK_FOR_TEST_ONLY compatible with frozen legacy data/models/"
+    }
+  },
+  "screenshots": {
+    "brand_sheet": "docs/orchestration/evidence/brand_ui_07/brand-sheet-preview.png",
+    "before": [
+      "docs/orchestration/evidence/brand_ui_07/before/dashboard-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/before/dashboard-1920.png",
+      "docs/orchestration/evidence/brand_ui_07/before/dashboard-375.png",
+      "docs/orchestration/evidence/brand_ui_07/before/dashboard-768.png"
+    ],
+    "round1": [
+      "docs/orchestration/evidence/brand_ui_07/round1/analytics-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/assistant-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/dashboard-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/dashboard-1920.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/dashboard-375.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/dashboard-768.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/data-quality-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/decisions-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/forecasting-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/login-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/login-1920.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/login-375.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/login-768.png",
+      "docs/orchestration/evidence/brand_ui_07/round1/sales-1440.png"
+    ],
+    "after": [
+      "docs/orchestration/evidence/brand_ui_07/after/analytics-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/after/assistant-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/after/dashboard-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/after/dashboard-1920.png",
+      "docs/orchestration/evidence/brand_ui_07/after/dashboard-375.png",
+      "docs/orchestration/evidence/brand_ui_07/after/dashboard-768.png",
+      "docs/orchestration/evidence/brand_ui_07/after/data-quality-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/after/decisions-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/after/forecasting-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/after/login-1440.png",
+      "docs/orchestration/evidence/brand_ui_07/after/login-1920.png",
+      "docs/orchestration/evidence/brand_ui_07/after/login-375.png",
+      "docs/orchestration/evidence/brand_ui_07/after/login-768.png",
+      "docs/orchestration/evidence/brand_ui_07/after/sales-1440.png"
+    ]
+  },
+  "protected_data_integrity": {
+    "checked_count": 26,
+    "diffs_count": 0,
+    "diffs": []
+  },
+  "workspace_hygiene": {
+    "playwright_cli_dir_present": false,
+    "tsconfig_clean_without_preview_dir": true
+  },
+  "live_http_verification": {
+    "preview_api_health": {
+      "url": "http://127.0.0.1:8001/health",
+      "status": 200,
+      "location": null
+    },
+    "preview_web_root": {
+      "url": "http://127.0.0.1:3001/",
+      "status": 307,
+      "location": "/login"
+    },
+    "preview_web_routes": [
+      {
+        "url": "http://127.0.0.1:3001/login",
+        "status": 200,
+        "location": null
+      },
+      {
+        "url": "http://127.0.0.1:3001/dashboard",
+        "status": 200,
+        "location": null
+      },
+      {
+        "url": "http://127.0.0.1:3001/analytics",
+        "status": 200,
+        "location": null
+      },
+      {
+        "url": "http://127.0.0.1:3001/data-quality",
+        "status": 200,
+        "location": null
+      },
+      {
+        "url": "http://127.0.0.1:3001/forecasting",
+        "status": 200,
+        "location": null
+      },
+      {
+        "url": "http://127.0.0.1:3001/assistant",
+        "status": 200,
+        "location": null
+      },
+      {
+        "url": "http://127.0.0.1:3001/decisions",
+        "status": 200,
+        "location": null
+      },
+      {
+        "url": "http://127.0.0.1:3001/sales",
+        "status": 200,
+        "location": null
+      },
+      {
+        "url": "http://127.0.0.1:3001/settings",
+        "status": 200,
+        "location": null
+      }
+    ],
+    "existing_api_health": {
+      "url": "http://127.0.0.1:8000/health",
+      "status": 200,
+      "location": null
+    },
+    "existing_web_dashboard": {
+      "url": "http://127.0.0.1:3000/dashboard",
+      "status": 200,
+      "location": null
+    }
+  }
+}

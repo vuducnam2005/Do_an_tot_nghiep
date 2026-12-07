@@ -1,0 +1,169 @@
+{
+  "status": "PASSED",
+  "base_url": "http://127.0.0.1:13067",
+  "screenshots": [
+    "01_suppliers_and_terms.png",
+    "02_dashboard_d18_purchasing_sync.png",
+    "03_po_drawer_partial_receipt.png",
+    "04_purchasing_costs_history.png",
+    "05_inventory_drawer_purchase_link.png",
+    "06_purchasing_mobile_375.png"
+  ],
+  "checks": [
+    {
+      "name": "po_approved_untracked_no_ap",
+      "passed": true,
+      "detail": "Approved PO shows pending=24 and honest UNTRACKED_NO_AP settlement label"
+    },
+    {
+      "name": "escape_closes_drawer",
+      "passed": true,
+      "detail": "Escape key closes PO detail drawer cleanly"
+    },
+    {
+      "name": "po_approval_no_stock_increment",
+      "passed": true,
+      "detail": "Pre-GRN sellable=Tồn khả dụng tại quầy 14 Tồn vật lý tại chỗ: 14 · 2 mặt hàng, badge=Chờ mua: +24"
+    },
+    {
+      "name": "dashboard_d18_and_d10_purchase_sync",
+      "passed": true,
+      "detail": "D18 pending=30, latePO visible, D10 shows Chờ nhập mua: 24, paidAI=0"
+    },
+    {
+      "name": "decisions_pending_po_and_supplier",
+      "passed": true,
+      "detail": "Decisions badge=Chờ nhập mua: 24"
+    },
+    {
+      "name": "alerts_overdue_po_unlocked",
+      "passed": true,
+      "detail": "Alerts unlocked PURCHASE_ORDER_OVERDUE rule to AVAILABLE and scanned live PO overdue signal"
+    },
+    {
+      "name": "over_receipt_blocked_in_ui_and_bff",
+      "passed": true,
+      "detail": "max=24, status=409, code=PO_OVER_RECEIPT_BLOCKED, url=http://127.0.0.1:13067/purchasing"
+    },
+    {
+      "name": "receipts_and_returns_listed",
+      "passed": true,
+      "detail": "Receipt (264k) and Vendor Return (44k) visible"
+    },
+    {
+      "name": "cost_snapshots_verified",
+      "passed": true,
+      "detail": "Cost snapshot shows 22.000 đ"
+    },
+    {
+      "name": "inventory_drawer_shows_verified_purchase_cost",
+      "passed": true,
+      "detail": "Inventory balance drawer reflects purchase receipt, vendor return, and verified unit cost"
+    },
+    {
+      "name": "viewport_1920x1080",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_1440x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_1280x800",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_768x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_720x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_375x812",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zoom_200_no_horizontal_break",
+      "passed": true,
+      "detail": "zoom 200% overflow=0px"
+    },
+    {
+      "name": "viewer_readonly_and_403",
+      "passed": true,
+      "detail": "viewerButtons=0, viewerPostStatus=403"
+    },
+    {
+      "name": "scoped_q1_blocks_q7_po",
+      "passed": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "zero_console_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_page_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true,
+      "detail": "[]"
+    }
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "width": 720,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "width": 375,
+      "height": 812,
+      "overflowPx": 0
+    }
+  ],
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "http_5xx_count": 0,
+  "paid_ai_calls_during_passive_dashboard_load": 0,
+  "db_invariants": {
+    "equation_all_balanced": true,
+    "stock_balances_sum": 24,
+    "inventory_items_sum": 24,
+    "single_source_match": true,
+    "cost_snapshots_count": 2,
+    "purchasing_ledger_entries_count": 2,
+    "all_pos_untracked_no_ap": true
+  }
+}

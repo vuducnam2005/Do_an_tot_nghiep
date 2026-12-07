@@ -1,0 +1,39 @@
+order_id,order_date,product_id,product_name,category,quantity,unit_price,channel
+ORD-1001,2026-11-01,SKU-001,Cà phê rang xay Phin Truyền Thống 500g,Đồ uống,4,135000,Cửa hàng Q1
+ORD-1001,2026-11-01,SKU-004,Sữa tươi tiệt trùng Ít Đường (Lốc 4x180ml),Sữa & Chế phẩm,6,34000,Cửa hàng Q1
+ORD-1002,2026-11-01,SKU-002,Gạo ST25 Túi 5kg,Lương thực,2,185000,Cửa hàng Q1
+ORD-1003,2026-11-02,SKU-003,Dầu ăn thực vật Tinh Luyện 2L,Gia vị & Dầu ăn,3,118000,Cửa hàng Q3
+ORD-1003,2026-11-02,SKU-005,Nước mắm Phú Quốc 40 Độ Đạm 500ml,Gia vị & Dầu ăn,4,78000,Cửa hàng Q3
+ORD-1004,2026-11-02,SKU-001,Cà phê rang xay Phin Truyền Thống 500g,Đồ uống,3,135000,Trực tuyến
+ORD-1005,2026-11-03,SKU-006,Trà Ô Long Lá Nguyên Chất 200g,Đồ uống,5,96000,Cửa hàng Q1
+ORD-1005,2026-11-03,SKU-008,Bánh quy Bơ Sữa Hộp Thiếc 400g,Bánh kẹo,2,145000,Cửa hàng Q1
+ORD-1006,2026-11-03,SKU-002,Gạo ST25 Túi 5kg,Lương thực,4,185000,Trực tuyến
+ORD-1007,2026-11-04,SKU-004,Sữa tươi tiệt trùng Ít Đường (Lốc 4x180ml),Sữa & Chế phẩm,8,34000,Cửa hàng Q3
+ORD-1007,2026-11-04,SKU-007,Nước giặt Sinh Học Hương Hoa 3.2kg,Chăm sóc gia đình,2,169000,Cửa hàng Q3
+ORD-1008,2026-11-05,SKU-001,Cà phê rang xay Phin Truyền Thống 500g,Đồ uống,5,135000,Trực tuyến
+ORD-1008,2026-11-05,SKU-003,Dầu ăn thực vật Tinh Luyện 2L,Gia vị & Dầu ăn,2,118000,Trực tuyến
+ORD-1009,2026-11-05,SKU-009,Mì Ý Spaghetti Cao Cấp 500g,Lương thực,7,48000,Cửa hàng Q1
+ORD-1010,2026-11-06,SKU-002,Gạo ST25 Túi 5kg,Lương thực,5,185000,Cửa hàng Q1
+ORD-1010,2026-11-06,SKU-005,Nước mắm Phú Quốc 40 Độ Đạm 500ml,Gia vị & Dầu ăn,3,78000,Cửa hàng Q1
+ORD-1011,2026-11-06,SKU-007,Nước giặt Sinh Học Hương Hoa 3.2kg,Chăm sóc gia đình,3,169000,Trực tuyến
+ORD-1012,2026-11-07,SKU-001,Cà phê rang xay Phin Truyền Thống 500g,Đồ uống,6,135000,Cửa hàng Q3
+ORD-1012,2026-11-07,SKU-008,Bánh quy Bơ Sữa Hộp Thiếc 400g,Bánh kẹo,4,145000,Cửa hàng Q3
+ORD-1013,2026-11-07,SKU-004,Sữa tươi tiệt trùng Ít Đường (Lốc 4x180ml),Sữa & Chế phẩm,10,34000,Trực tuyến
+ORD-1014,2026-11-08,SKU-002,Gạo ST25 Túi 5kg,Lương thực,6,185000,Cửa hàng Q1
+ORD-1014,2026-11-08,SKU-006,Trà Ô Long Lá Nguyên Chất 200g,Đồ uống,4,96000,Cửa hàng Q1
+ORD-1015,2026-11-08,SKU-010,Mật ong Rừng Nguyên Chất 500ml,Gia vị & Dầu ăn,2,210000,Trực tuyến
+ORD-1016,2026-11-09,SKU-003,Dầu ăn thực vật Tinh Luyện 2L,Gia vị & Dầu ăn,4,118000,Cửa hàng Q3
+ORD-1016,2026-11-09,SKU-009,Mì Ý Spaghetti Cao Cấp 500g,Lương thực,5,48000,Cửa hàng Q3
+ORD-1017,2026-11-10,SKU-001,Cà phê rang xay Phin Truyền Thống 500g,Đồ uống,4,135000,Cửa hàng Q1
+ORD-1017,2026-11-10,SKU-007,Nước giặt Sinh Học Hương Hoa 3.2kg,Chăm sóc gia đình,3,169000,Cửa hàng Q1
+ORD-1018,2026-11-11,SKU-002,Gạo ST25 Túi 5kg,Lương thực,4,185000,Trực tuyến
+ORD-1018,2026-11-11,SKU-005,Nước mắm Phú Quốc 40 Độ Đạm 500ml,Gia vị & Dầu ăn,5,78000,Trực tuyến
+ORD-1019,2026-11-11,SKU-004,Sữa tươi tiệt trùng Ít Đường (Lốc 4x180ml),Sữa & Chế phẩm,12,34000,Cửa hàng Q1
+ORD-1020,2026-11-12,SKU-008,Bánh quy Bơ Sữa Hộp Thiếc 400g,Bánh kẹo,5,145000,Cửa hàng Q3
+ORD-1020,2026-11-12,SKU-006,Trà Ô Long Lá Nguyên Chất 200g,Đồ uống,3,96000,Cửa hàng Q3
+ORD-1021,2026-11-13,SKU-001,Cà phê rang xay Phin Truyền Thống 500g,Đồ uống,7,135000,Trực tuyến
+ORD-1021,2026-11-13,SKU-010,Mật ong Rừng Nguyên Chất 500ml,Gia vị & Dầu ăn,3,210000,Trực tuyến
+ORD-1022,2026-11-13,SKU-003,Dầu ăn thực vật Tinh Luyện 2L,Gia vị & Dầu ăn,4,118000,Cửa hàng Q1
+ORD-1023,2026-11-14,SKU-002,Gạo ST25 Túi 5kg,Lương thực,5,185000,Cửa hàng Q1
+ORD-1023,2026-11-14,SKU-007,Nước giặt Sinh Học Hương Hoa 3.2kg,Chăm sóc gia đình,4,169000,Cửa hàng Q1
+ORD-1024,2026-11-14,SKU-004,Sữa tươi tiệt trùng Ít Đường (Lốc 4x180ml),Sữa & Chế phẩm,9,34000,Trực tuyến

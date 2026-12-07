@@ -1,0 +1,73 @@
+{
+  "status": "ALL_PASSED",
+  "checks_count": 9,
+  "checks": [
+    {
+      "name": "dashboard_d19_zero_llm_calls_knowledge_refs_and_workflows_link",
+      "passed": true,
+      "detail": "paidAiMutationsDuringPassiveLoad=0"
+    },
+    {
+      "name": "knowledge_search_secret_scanner_and_eval_8_of_8",
+      "passed": true,
+      "detail": "passed"
+    },
+    {
+      "name": "assistant_chat_live_gemini_metric_plus_doc_citations",
+      "passed": true,
+      "detail": "docCitCount=1"
+    },
+    {
+      "name": "workflow_live_run_pauses_at_awaiting_approval",
+      "passed": true,
+      "detail": "status=Chờ phê duyệt tác vụ"
+    },
+    {
+      "name": "approved_workflow_action_creates_real_operational_task",
+      "passed": true,
+      "detail": "createdTaskCount=1, msg=Đã phê duyệt và thực thi thành công tác vụ đã chọn."
+    },
+    {
+      "name": "responsive_zero_horizontal_overflow",
+      "passed": true,
+      "detail": "overflow768=0, overflow375=0, knowOverflow375=0"
+    },
+    {
+      "name": "scoped_analyst_cross_branch_blocked_with_audited_access_denied",
+      "passed": true,
+      "detail": "disabledTpl=true, status=ABSTAINED"
+    },
+    {
+      "name": "viewer_rbac_cannot_access_workflows",
+      "passed": true,
+      "detail": "viewerWorkflowTabs=0, viewerWsStatus=403"
+    },
+    {
+      "name": "zero_runtime_errors_console_page_5xx",
+      "passed": true,
+      "detail": "consoleErrors=[], pageErrors=[], http5xx=[]"
+    }
+  ],
+  "screenshots": {
+    "knowledge_51": [
+      "01_dashboard_d19_knowledge_refs.png",
+      "02_knowledge_library_search.png",
+      "03_knowledge_eval_8of8.png",
+      "04_assistant_chat_rag_and_metric_citations.png",
+      "05_knowledge_mobile_375.png"
+    ],
+    "agent_61": [
+      "01_dashboard_d19_workflows_link.png",
+      "02_workflow_awaiting_approval_desktop.png",
+      "03_workflow_approved_action_executed.png",
+      "04_alerts_created_operational_task.png",
+      "05_workflow_cancelled.png",
+      "06_workflow_unsupported_blocked.png",
+      "07_workflow_tablet_768.png",
+      "08_workflow_mobile_375.png"
+    ]
+  },
+  "unexpected_console_errors": [],
+  "unexpected_page_errors": [],
+  "unexpected_http_5xx": []
+}

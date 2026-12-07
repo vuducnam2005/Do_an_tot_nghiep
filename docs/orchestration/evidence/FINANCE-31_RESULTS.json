@@ -1,0 +1,147 @@
+{
+  "task_code": "FINANCE-31",
+  "plan_version": "v4",
+  "step_order": 29,
+  "wave": "G",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T12:08:30+07:00",
+  "feature_ids": [
+    "F5-08"
+  ],
+  "dashboard_blocks_connected": [
+    "inventory_operations"
+  ],
+  "alembic_revision": "20261126_0029",
+  "openapi_surface": {
+    "paths": 265,
+    "operations": 301,
+    "finance_paths": 7,
+    "finance_operations": 8,
+    "new_endpoints": [
+      "GET /api/v1/finance/profitability",
+      "GET /api/v1/finance/cost-coverage",
+      "GET /api/v1/finance/returnable-sales",
+      "POST /api/v1/finance/returns/quote",
+      "GET /api/v1/finance/returns",
+      "POST /api/v1/finance/returns",
+      "GET /api/v1/finance/returns/{return_id}",
+      "PATCH /api/v1/finance/returns/{return_id}/refund"
+    ]
+  },
+  "invariants": {
+    "valid_dashboard_widget_ids_count": 14,
+    "allowlisted_ai_tools_count": 7,
+    "valuation_method": "WEIGHTED_AVERAGE_AT_ISSUE",
+    "opening_valuation_status": "UNVERIFIED_OPENING_COST_UNKNOWN",
+    "profit_metric_basis": "GROSS_PROFIT_PRE_OPERATING_EXPENSE_UNAPPROVED",
+    "is_net_profit": false,
+    "is_enterprise_approved_accounting_standard": false,
+    "current_cost_rewrites_past_profit": false,
+    "missing_cost_treated_as_zero": false,
+    "over_return_error_code": "RETURN_EXCEEDS_SOLD_QUANTITY",
+    "over_refund_error_code": "OVER_REFUND_BLOCKED",
+    "repeat_refund_settlement_error_code": "REFUND_ALREADY_SETTLED",
+    "idempotent_retry_prevents_double_restock_and_double_refund": true,
+    "restockable_return_reverses_original_cost_at_issue": true,
+    "damaged_return_writes_off_without_inflating_stock": true,
+    "refund_execution_mode": "MANUAL_RECORD_ONLY_NO_LIVE_BANK",
+    "rounding_policy": "VND_INTEGER_HALF_UP",
+    "alerts_36_return_spike_rule_unlocked_dynamically": true
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 320,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 3,
+    "backend_pytest_duration_seconds": 498.71,
+    "web_unit_tests_passed": 98,
+    "web_unit_tests_failed": 0,
+    "web_unit_tests_skipped": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 29,
+    "playwright_browser_checks_passed": 23,
+    "playwright_browser_checks_total": 23,
+    "passive_llm_calls_on_dashboard_load": 0,
+    "equation_all_balanced_in_qa": true,
+    "single_source_match_in_qa": true,
+    "playwright_screenshots_count": 6,
+    "playwright_evidence_dir": "docs/orchestration/evidence/finance_31",
+    "playwright_screenshot_files": [
+      "01_finance_profitability_and_coverage.png",
+      "02_customer_return_composer_quote.png",
+      "03_customer_return_drawer_and_manual_refund.png",
+      "04_finance_valuation_opening_unknown.png",
+      "05_inventory_customer_return_ledger.png",
+      "06_dashboard_d18_profit_and_coverage.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "zoom_200_horizontal_overflow_px": 0,
+    "horizontal_overflow_px_all_viewports": {
+      "1920x1080": 0,
+      "1440x900": 0,
+      "1280x800": 0,
+      "768x1024": 0,
+      "720x1024": 0,
+      "375x812": 0
+    }
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "web_finance_http": 200,
+    "web_sales_http": 200,
+    "web_inventory_http": 200,
+    "web_purchasing_http": 200,
+    "web_dashboard_http": 200,
+    "nine_router_port_20128_open": true,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_cutover_status": "APPLIED",
+    "canonical_reconcile_status": "RECONCILED_OK",
+    "canonical_stock_balances_count": 360,
+    "canonical_stock_balances_sum": 4039,
+    "canonical_inventory_items_sum": 4039,
+    "canonical_equation_mismatches": 0,
+    "canonical_sales_orders": 41136,
+    "canonical_operational_sale_orders": 0,
+    "canonical_customer_returns": 0,
+    "default_retail_stock_balances_count": 360,
+    "default_retail_stock_balances_sum": 8537,
+    "default_retail_inventory_items_sum": 8537,
+    "active_admin_users": 1,
+    "finance_tables": [
+      "sale_line_cost_snapshots",
+      "sales_customer_returns",
+      "sales_customer_return_lines"
+    ],
+    "leaked_namespaces_count": 0,
+    "leftover_app_test_schemas": 0,
+    "leftover_test_db_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256_all_match": true,
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "deferred_capabilities": [
+      "live_bank_or_payment_gateway_refund_execution (MANUAL_RECORD_ONLY_NO_LIVE_BANK)",
+      "operating_expense_ledger_and_net_profit_accounting (GROSS_PROFIT_PRE_OPERATING_EXPENSE_UNAPPROVED)",
+      "automated_replenishment_and_transfer_vs_buy_plans (DEFERRED_TO_REPLENISH_34 -> REPLENISH-34)"
+    ],
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 30,
+    "code": "REPLENISH-34",
+    "title": "Đề xuất bổ sung và phân bổ hàng"
+  }
+}

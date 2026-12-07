@@ -1,0 +1,87 @@
+{
+  "task_code": "LAKE-59",
+  "title": "Kho dữ liệu, snapshot và từ điển",
+  "wave": "B",
+  "order": 10,
+  "date": "2026-11-25",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "git": {
+    "branch": "main",
+    "head_state": "UNBORN",
+    "committed": false,
+    "pushed": false
+  },
+  "checks": {
+    "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 252,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 56,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 22,
+    "openapi_paths": 101,
+    "openapi_operations": 113
+  },
+  "browser_qa": {
+    "mode": "isolated_pg_schema_temp_lakehouse_and_temp_forecast_models",
+    "checks_passed": 21,
+    "checks_total": 21,
+    "viewports_zero_overflow_x": [
+      "1920x900",
+      "1440x900",
+      "1280x900",
+      "768x900",
+      "375x900",
+      "720x900"
+    ],
+    "features_verified": {
+      "dashboard_d03_d11_links_and_v3_revenue": true,
+      "lineage_two_way_flow_and_honest_architecture": true,
+      "catalog_dictionary_and_semantic_metric_links": true,
+      "catalog_search_filters_datasets": true,
+      "snapshot_as_of_consistent_read_and_delta": true,
+      "atomic_rollback_updates_active_and_flags_stale_forecast": true,
+      "dashboard_reflects_rolled_back_snapshot_and_stale_forecast": true,
+      "retention_protects_active_and_forecast_referenced_snapshots": true,
+      "retention_dry_run_preserves_files": true,
+      "retention_apply_removes_only_unreferenced_and_keeps_raw_immutable": true,
+      "promote_back_to_v3_restores_forecast_alignment": true,
+      "data_quality_links_to_lakehouse": true,
+      "analyst_read_only_lakehouse": true,
+      "viewer_hides_lakehouse_nav_and_blocks_direct_visit": true,
+      "has_banned_text": false
+    },
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "server_errors_5xx": 0,
+    "screenshots_dir": "docs/orchestration/evidence/lake_59",
+    "screenshots_count": 6
+  },
+  "canonical_runtime": {
+    "api_health_status": 200,
+    "web_login_status": 200,
+    "web_lakehouse_status": 200,
+    "architecture_mode": "LIGHTWEIGHT_LOCAL_LAKEHOUSE",
+    "iceberg_enabled": false,
+    "upgrade_target_code": "LAKE-72",
+    "data_classification": "DEMO_SYNTHETIC_DATA"
+  },
+  "baseline_preservation": {
+    "alembic_version": "20261124_0012",
+    "auth_users_count": 1,
+    "sales_orders_count": 42936,
+    "products_count": 240,
+    "lakehouse_retention_policies_count": 0,
+    "lakehouse_governance_events_count": 0,
+    "leftover_test_schemas_app_db": 0,
+    "leftover_test_schemas_test_db": 0,
+    "default_active_model_sha256": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "student_v2_1_active_model_sha256": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af",
+    "default_gold_manifest_sha256": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "student_v2_1_gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e"
+  }
+}

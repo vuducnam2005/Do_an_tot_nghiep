@@ -1,0 +1,23 @@
+$ npx.cmd expo export --platform android --output-dir C:\Users\vuduc\.gemini\antigravity\brain\a98188e4-d519-4242-807c-e8fc75870e4a\scratch\v45_mobile_export_android
+[cwd=D:/luufilecode/DoAnTotNghiep/apps/mobile]
+
+--- STDOUT ---
+Starting Metro Bundler
+Android .\index.ts ▓░░░░░░░░░░░░░░░  8.7% ( 16/134)
+Android .\index.ts ▓▓▓▓▓▓▓▓▓▓▓░░░░░ 74.6% (419/485)
+Android .\index.ts ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░ 99.9% (728/728)
+Android Bundled 11892ms index.ts (728 modules)
+
+› android bundles (1):
+_expo/static/js/android/index-2e6d3e0b0a3b83bf940748c0b66189e1.hbc (2.12 MB)
+
+› Files (1):
+metadata.json (150 B)
+
+Exported: C:\Users\vuduc\.gemini\antigravity\brain\a98188e4-d519-4242-807c-e8fc75870e4a\scratch\v45_mobile_export_android
+
+
+--- STDERR ---
+npm notice run retail-decision-mobile@1.0.0 npx
+npm notice run expo export --platform android --output-dir C:\Users\vuduc\.gemini\antigravity\brain\a98188e4-d519-4242-807c-e8fc75870e4a\scratch\v45_mobile_export_android
+

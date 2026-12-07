@@ -1,0 +1,306 @@
+// Run with playwright-cli run-code --filename=apps/web/tests/e2e/ai-assistant.playwright.txt.
+// MOCK_FOR_TEST_ONLY: exercises AI Assistant UI fault/XSS/offline states in this browser session and removes all route mocks on exit.
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:3000";
+  const assistantUrl = `${webBase}/assistant`;
+  const realAnalytics = await (await page.request.get(`${webBase}/api/v1/analytics/overview`)).json();
+
+  const results = [];
+  const pageErrors = [];
+  const intentionalNetworkFaults = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+
+  const BANNED_UI_COPY_RE =
+    /Grounded\s*AI|\bBackend\b|FastAPI|Python|DuckDB|Parquet|\bGold\b|\bBronze\b|\bSilver\b|Analytics\s*API|\bSDK\b|\bGateway\b|\bJSON\b|\bschema\b|\bendpoint\b|API\s*key|khóa\s*API|công\s*tắc|GET\s*\/api|POST\s*\/api|\/api\/v1|GEMINI_API_KEY|GEMINI_MODEL|GEMINI_GENERATION_ENABLED|google-genai|Google\s*Gemini|\bGemini\b|\bAPI\b|\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b|UNVERIFIED_LLM_OUTPUT|READY_WITH_API_KEY|AI_CONTEXT_EMPTY|AI_PROVIDER_ERROR|SOURCE_MISMATCH|20\s*\+\s*67/i;
+
+  const check = (condition, label) => {
+    if (!condition) throw new Error(`FAILED: ${label}`);
+    results.push(label);
+  };
+
+  let statusMode = "ready";
+  let insightMode = "success";
+  let analyticsMode = "normal";
+  let insightPostCount = 0;
+  let releaseInsight = () => {};
+  let insightGate = Promise.resolve();
+
+  await page.route("**/api/v1/**", async route => {
+    const req = route.request();
+    const url = req.url();
+
+    if (url.includes("/api/v1/ai/status")) {
+      if (statusMode === "outage") {
+        intentionalNetworkFaults.push("status_abort");
+        return route.abort();
+      }
+      if (statusMode === "disabled") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            provider: "google_gemini",
+            configured: true,
+            sdk_installed: true,
+            model_configured: true,
+            generation_enabled: false,
+            can_generate: false,
+            status: "DISABLED",
+            capabilities_enabled_in_phase: "GROUNDED_ANALYTICS_INSIGHTS",
+            message: "Disabled in Backend",
+          }),
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          provider: "google_gemini",
+          configured: true,
+          sdk_installed: true,
+          model_configured: true,
+          generation_enabled: true,
+          can_generate: true,
+          status: "READY_WITH_API_KEY",
+          capabilities_enabled_in_phase: "GROUNDED_ANALYTICS_INSIGHTS",
+          message: "Ready in Backend",
+        }),
+      });
+    }
+
+    if (url.includes("/api/v1/analytics/overview")) {
+      if (analyticsMode === "outage") {
+        intentionalNetworkFaults.push("analytics_abort");
+        return route.abort();
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(realAnalytics),
+      });
+    }
+
+    if (url.includes("/api/v1/ai/insights") && req.method() === "POST") {
+      insightPostCount += 1;
+      await insightGate;
+
+      if (insightMode === "outage") {
+        intentionalNetworkFaults.push("insight_abort");
+        return route.abort();
+      }
+      if (insightMode === "empty422") {
+        return route.fulfill({
+          status: 422,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error_code: "AI_CONTEXT_EMPTY",
+            message: "Không có dữ liệu giao dịch hợp lệ trong bộ lọc đã chọn.",
+            details: null,
+          }),
+        });
+      }
+      if (insightMode === "rate429") {
+        return route.fulfill({
+          status: 429,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error_code: "AI_RATE_LIMITED",
+            message: "Đã vượt quá hạn mức gọi AI cục bộ.",
+            details: null,
+          }),
+        });
+      }
+      if (insightMode === "timeout504") {
+        return route.fulfill({
+          status: 504,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error_code: "AI_PROVIDER_TIMEOUT",
+            message: "Yêu cầu tới Google Gemini vượt quá thời gian chờ.",
+            details: null,
+          }),
+        });
+      }
+      if (insightMode === "upstream502") {
+        return route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error_code: "AI_PROVIDER_ERROR",
+            message: "Dịch vụ Google Gemini tạm thời không thể xử lý yêu cầu.",
+            details: null,
+          }),
+        });
+      }
+
+      const payload = req.postDataJSON();
+      const answerText =
+        insightMode === "xss"
+          ? "<script>window.__xssProbe=1</script><img src=x onerror=\"window.__xssProbe=2\"> Tổng doanh thu đạt 19.126.000 ₫."
+          : "Doanh thu trong kỳ phân tích đạt 19.126.000 ₫ từ 24 đơn hàng.";
+
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          provider: "google_gemini",
+          model: "gemini-2.5-flash",
+          is_ai_generated: true,
+          answer_verification_status: "UNVERIFIED_LLM_OUTPUT",
+          data_classification: realAnalytics.data_mode,
+          disclaimer: "Kết quả AI mang tính tham khảo.",
+          answer_text: answerText,
+          grounded_metrics: {
+            data_classification: realAnalytics.data_mode,
+            is_demo: realAnalytics.is_demo,
+            source_label: realAnalytics.source_label,
+            source_layer: realAnalytics.source_layer,
+            currency: realAnalytics.currency,
+            period_start: realAnalytics.available_date_range?.start_date ?? null,
+            period_end: realAnalytics.available_date_range?.end_date ?? null,
+            applied_filters: {
+              start_date: payload?.start_date ?? null,
+              end_date: payload?.end_date ?? null,
+              category: payload?.category ?? null,
+            },
+            context_built_at: "2026-11-23T07:30:00Z",
+            total_revenue: realAnalytics.total_revenue,
+            total_orders: realAnalytics.total_orders,
+            total_units_sold: realAnalytics.total_units_sold,
+            total_records: realAnalytics.total_records,
+            average_order_value: realAnalytics.average_order_value,
+            daily_points_count: realAnalytics.daily_trend.length,
+            top_products: [],
+            top_categories: [],
+          },
+        }),
+      });
+    }
+
+    return route.continue();
+  });
+
+  try {
+    // Disabled status state shows clean copy without technical terms
+    statusMode = "disabled";
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(assistantUrl);
+    await page.getByTestId("assistant-status-chip").getByText("Tạm thời chưa sẵn sàng").waitFor();
+    check(await page.getByRole("button", { name: "Gửi câu hỏi" }).isDisabled(), "Submit disabled when unavailable");
+    const disabledBody = await page.locator("body").innerText();
+    check(!BANNED_UI_COPY_RE.test(disabledBody), "Disabled UI contains zero banned technical words");
+
+    // Ready state + empty initial textarea
+    statusMode = "ready";
+    await page.reload();
+    await page.getByTestId("assistant-status-chip").getByText("Sẵn sàng").waitFor();
+    const textarea = page.locator("#assistant-question");
+    check((await textarea.inputValue()) === "", "Textarea is empty on initial mount");
+
+    // Suggestion fills textarea WITHOUT posting
+    const suggestionBtn = page.getByRole("button", {
+      name: "Những sản phẩm nào đóng góp doanh thu nhiều nhất trong kỳ này?",
+    });
+    await suggestionBtn.click();
+    check((await textarea.inputValue()).includes("Những sản phẩm nào"), "Suggestion fills textarea");
+    check(insightPostCount === 0, "Clicking suggestion does not auto-submit");
+
+    // Client validation
+    await textarea.fill("ab");
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await page.getByText("Câu hỏi phân tích phải có độ dài từ 3 đến 500 ký tự.").waitFor();
+    check(insightPostCount === 0, "Short question blocked before POST");
+
+    await textarea.fill("Những sản phẩm nào đóng góp doanh thu nhiều nhất?");
+    await page.getByLabel("Từ ngày").fill("2026-11-10");
+    await page.getByLabel("Đến ngày").fill("2026-11-01");
+    await page.getByText("Ngày bắt đầu không được lớn hơn ngày kết thúc.").waitFor();
+    await page.getByRole("button", { name: "Đặt lại" }).click();
+
+    // Loading state + double-submit guard
+    insightGate = new Promise(resolve => { releaseInsight = resolve; });
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await page.getByText("Đang xử lý câu hỏi và tổng hợp số liệu...").waitFor();
+    const pendingBtn = page.getByRole("button", { name: "Đang xử lý..." });
+    check(await pendingBtn.isDisabled(), "Submit button disabled while request pending");
+    await pendingBtn.click({ force: true });
+    check(insightPostCount === 1, "Double submit sends only 1 POST");
+    releaseInsight();
+    insightGate = Promise.resolve();
+
+    // Success + clean result card
+    await page.getByRole("heading", { name: "Kết quả phân tích" }).waitFor();
+    await page.getByText("Kết quả AI mang tính tham khảo.").waitFor();
+    check((await page.getByTestId("ai-answer-text").innerText()).includes("19.126.000"), "Success answer displayed");
+
+    // Plain-text XSS safety check
+    insightMode = "xss";
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await page.getByTestId("ai-answer-text").waitFor();
+    const renderedRaw = await page.getByTestId("ai-answer-text").textContent();
+    check(renderedRaw !== null && renderedRaw.includes("<script>window.__xssProbe=1</script>"), "HTML/script tags rendered literally as text");
+    check(await page.evaluate(() => window.__xssProbe === undefined), "No script execution from answer_text");
+
+    // Changing filter clears old answer immediately and ignores stale in-flight response
+    insightMode = "success";
+    insightGate = new Promise(resolve => { releaseInsight = resolve; });
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await page.getByText("Đang xử lý câu hỏi và tổng hợp số liệu...").waitFor();
+    if (realAnalytics.available_categories.length > 0) {
+      await page.getByLabel("Danh mục").selectOption(realAnalytics.available_categories[0]);
+    }
+    releaseInsight();
+    insightGate = Promise.resolve();
+    await page.waitForTimeout(100);
+    check(await page.getByTestId("ai-answer-text").count() === 0, "Filter change discards stale AI answer");
+
+    // Empty 422, Rate 429, Timeout 504, Upstream 502 + Retry (NO raw error codes rendered!)
+    await page.getByRole("button", { name: "Đặt lại" }).click();
+    insightMode = "empty422";
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await page.getByText("Chưa có dữ liệu phù hợp trong kỳ đã chọn").waitFor();
+    check(!BANNED_UI_COPY_RE.test(await page.locator("body").innerText()), "Empty 422 UI clean of raw error codes");
+
+    insightMode = "rate429";
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await page.getByText("Hệ thống đang bận").waitFor();
+    check(!BANNED_UI_COPY_RE.test(await page.locator("body").innerText()), "Rate 429 UI clean of raw error codes");
+
+    insightMode = "timeout504";
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await page.getByText("Phản hồi quá thời gian chờ").waitFor();
+    check(!BANNED_UI_COPY_RE.test(await page.locator("body").innerText()), "Timeout 504 UI clean of raw error codes");
+
+    insightMode = "upstream502";
+    await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+    await page.getByText("Không thể tạo câu trả lời lúc này").waitFor();
+    check(!BANNED_UI_COPY_RE.test(await page.locator("body").innerText()), "Upstream 502 UI clean of raw error codes");
+
+    insightMode = "success";
+    await page.getByRole("button", { name: "Thử lại" }).click();
+    await page.getByTestId("ai-answer-text").waitFor();
+    results.push("Upstream 502 and manual retry verified");
+
+    // Backend outage simulation (clean copy)
+    statusMode = "outage";
+    analyticsMode = "outage";
+    await page.reload();
+    await page.getByText("Không thể tải phạm vi phân tích").waitFor();
+    check(!BANNED_UI_COPY_RE.test(await page.locator("body").innerText()), "Outage UI clean of banned technical words");
+
+    check(pageErrors.length === 0, `Zero unexpected JS pageErrors (${pageErrors.join(", ")})`);
+
+    return {
+      results,
+      pageErrors,
+      intentionalNetworkFaults,
+      mockLabel: "MOCK_FOR_TEST_ONLY",
+    };
+  } finally {
+    releaseInsight();
+    await page.unroute("**/api/v1/**");
+  }
+}

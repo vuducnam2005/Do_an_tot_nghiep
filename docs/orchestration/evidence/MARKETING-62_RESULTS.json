@@ -1,0 +1,133 @@
+{
+  "task_code": "MARKETING-62",
+  "order": 32,
+  "wave": "H",
+  "title": "Khuyến mãi, chiến dịch và phân tích",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26",
+  "feature_ids": [
+    "F15-01",
+    "F15-02",
+    "F15-03",
+    "F15-04",
+    "F15-05"
+  ],
+  "alembic_revision": "20261126_0032",
+  "down_revision": "20261126_0031",
+  "new_tables": [
+    "marketing_campaigns",
+    "marketing_campaign_locations",
+    "marketing_campaign_targets",
+    "marketing_coupons",
+    "marketing_order_attributions",
+    "marketing_campaign_events"
+  ],
+  "rbac_permissions_added": {
+    "marketing:view": [
+      "admin",
+      "manager",
+      "analyst"
+    ],
+    "marketing:manage": [
+      "admin",
+      "manager"
+    ]
+  },
+  "api_surface": {
+    "prefix": "/api/v1/marketing",
+    "marketing_paths": 10,
+    "marketing_operations": 11,
+    "total_openapi_paths": 294,
+    "total_openapi_operations": 334,
+    "dashboard_valid_widget_ids_count": 16,
+    "assistant_allowlisted_read_tools_count": 9
+  },
+  "domain_guarantees": {
+    "rounding_policy": "VND_INTEGER_HALF_UP",
+    "non_negative_order_and_line_floor": true,
+    "conflict_policies": [
+      "EXCLUSIVE_NO_STACK",
+      "BEST_DISCOUNT_WINS",
+      "STACKABLE_CAPPED"
+    ],
+    "confirmed_sale_snapshot_immutable_on_campaign_mutation": true,
+    "attribution_mode": "OBSERVATIONAL_BEFORE_DURING_AFTER_ONLY",
+    "is_causal_uplift": false,
+    "delivery_execution_mode": "NO_AUTO_CUSTOMER_DELIVERY",
+    "outbound_messaging_blocked_http_409": true,
+    "legacy_namespace_backfill_blocked_http_409": true,
+    "missing_cost_never_treated_as_zero": true,
+    "research_facts_zero_future_price_leakage": true
+  },
+  "verification": {
+    "check_ps1_exit_code": 0,
+    "pytest_passed": 331,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_duration_seconds": 616.29,
+    "web_unit_tests_passed": 112,
+    "web_unit_tests_failed": 0,
+    "web_eslint_errors": 0,
+    "web_eslint_warnings": 0,
+    "web_typecheck_errors": 0,
+    "next_build_routes": 32,
+    "playwright_isolated_qa": {
+      "status": "PASSED",
+      "passed_checks": 24,
+      "total_checks": 24,
+      "passive_paid_ai_calls": 0,
+      "http_5xx_count": 0,
+      "console_errors_count": 0,
+      "page_errors_count": 0,
+      "viewports_zero_overflow_px": [
+        "1920x1080",
+        "1440x900",
+        "1280x800",
+        "768x1024",
+        "720x1024",
+        "375x812",
+        "1280x800@zoom200%"
+      ],
+      "evidence_dir": "docs/orchestration/evidence/marketing_62",
+      "screenshots_count": 10
+    }
+  },
+  "canonical_baseline_integrity": {
+    "database": "retail_decision_ai",
+    "alembic_version": "20261126_0032",
+    "leftover_test_schemas": 0,
+    "auth_users_count": 1,
+    "student_retail_v2_1": {
+      "sales_orders": 41136,
+      "operational_sale_orders": 0,
+      "customer_profiles": 0,
+      "marketing_campaigns": 0,
+      "stock_balances_count": 360,
+      "stock_balances_sum": 4039,
+      "inventory_items_sum": 4039
+    },
+    "default_retail": {
+      "marketing_campaigns": 0,
+      "stock_balances_count": 360,
+      "stock_balances_sum": 8537,
+      "inventory_items_sum": 8537
+    },
+    "active_scoped_suite": "suite_20261125_015345_081834_325dda",
+    "sha256_invariants": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    },
+    "canonical_ports_live": {
+      "web_3000": true,
+      "api_8000": true,
+      "router9_20128_preserved": true
+    }
+  },
+  "next_recommended_prompt": {
+    "order": 33,
+    "code": "RECOMMEND-63",
+    "path": "docs/orchestration/prompts/v4/33-RECOMMEND-63-basket-and-personalization.md"
+  }
+}

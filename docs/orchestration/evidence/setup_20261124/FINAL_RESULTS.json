@@ -1,0 +1,55 @@
+{
+  "task": "LOCAL-SETUP-20261124",
+  "status": "READY_FOR_REVIEW",
+  "completed_local": "2026-11-24T01:29:20",
+  "configuration": {
+    "gemini_model": "gemini/gemini-3.5-flash-lite",
+    "gateway_output_tokens": 600,
+    "gateway_timeout_seconds": 25,
+    "keys_and_passwords_preserved": true
+  },
+  "tests": {
+    "full_gate_exit_code": 0,
+    "pytest_passed": 196,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "pytest_warnings": 2,
+    "web_unit_passed": 43,
+    "web_unit_failed": 0,
+    "lint": "PASS",
+    "typecheck": "PASS",
+    "build_routes": 17,
+    "browser_status": "PASS",
+    "browser_checks": 119,
+    "final_browser_live_ai_calls": 1,
+    "previous_live_probe_failures_retained": true
+  },
+  "runtime": {
+    "http://127.0.0.1:3000/login": 200,
+    "http://127.0.0.1:3000/health": 200,
+    "http://127.0.0.1:8000/health": 200
+  },
+  "database": {
+    "sales_orders": 1800,
+    "products": 120,
+    "inventory_total": 8537,
+    "auth_users": 1
+  },
+  "preservation": {
+    "files": 72,
+    "changed_files": [],
+    "missing_files": [],
+    "remaining_owned_test_schemas": 0,
+    "real_data_imported": false,
+    "data_classification": "DEMO_SYNTHETIC_DATA",
+    "admin_password_reset": false
+  },
+  "secret_scan": {
+    "text_files_scanned": 15,
+    "files_with_known_secret_values": []
+  },
+  "enterprise_data_task": "DATA-20: PENDING_USER_ACTION for original enterprise files only",
+  "committed": false,
+  "pushed": false,
+  "deployed": false
+}

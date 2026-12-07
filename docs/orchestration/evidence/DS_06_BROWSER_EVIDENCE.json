@@ -1,0 +1,29 @@
+{
+  "date": "2026-11-22",
+  "timezone": "Asia/Saigon",
+  "task": "DS-06",
+  "runner": "playwright-cli 0.1.23",
+  "isolated_servers": {
+    "api": "http://127.0.0.1:8001 (cleaned after test; untouched user PID 15336 on :8000)",
+    "web": "http://127.0.0.1:3001 using NEXT_DIST_DIR=.next-ds06-verify (cleaned after test; untouched user PID 22064 on :3000)"
+  },
+  "script": "apps/web/tests/e2e/decision-support.playwright.txt",
+  "mock_label": "MOCK_FOR_TEST_ONLY",
+  "checks_passed": 32,
+  "actual_page_errors": [],
+  "intentional_fault_injection_console_errors": [
+    "HTTP 503 /api/v1/recommendations/overview (DECISION_CONTEXT_INVALID fixture for error banner & retry recovery)"
+  ],
+  "live_unmocked_verified": [
+    "/decisions default 7-day window renders Dữ liệu giả lập, Quy tắc thống kê tham khảo, R1 NOT_TRIGGERED at 1440/768/375px with 0 horizontal overflow",
+    "Sidebar link Hỗ trợ quyết định visible & keyboard focus reaches /decisions",
+    "Window filter (14 ngày) & Category filter (marks R3 Không áp dụng) + Reset work against live FastAPI backend",
+    "Live smoke across /dashboard, /analytics, /data-quality, /forecasting, /assistant returns 0 HTTP >= 400 errors"
+  ],
+  "mock_for_test_only_verified": [
+    "503 DECISION_CONTEXT_INVALID displays safe error banner & recovers on retry",
+    "Triggered R1+R2 with foreign currency GBP renders GBP & exact scale percentages (-12,50%, 45,00%)",
+    "EMPTY scope renders empty state banner cleanly",
+    "Out-of-order 14-day delayed response does not overwrite newer 30-day selection"
+  ]
+}

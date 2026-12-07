@@ -1,0 +1,166 @@
+{
+  "run_id": "QA46_20261128_1548",
+  "phase": "QA-46B",
+  "pre_fix_app_code_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "post_fix_app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+  "secrets_redacted": true,
+  "protected_services": {
+    "9router_http_localhost_20128": "UNTOUCHED_HTTP_200_PID_11268",
+    "canonical_web_http_127_0_0_1_3000": "HEALTHY_HTTP_200_PID_35612",
+    "canonical_api_http_127_0_0_1_8000": "HEALTHY_HTTP_200_PID_35972"
+  },
+  "executed_runs": [
+    {
+      "id": "TR-01",
+      "suite": "Backend Pytest Full Suite (including new test_qa46b_remediation.py)",
+      "command": "services\\api\\.venv\\Scripts\\python.exe -m pytest services/api/tests -q (with .env.auth.local TEST_DATABASE_URL loaded in-memory)",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 378,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 912.4,
+      "notes": "Initial full sweep passed 373/378; after fixing 3 regression interactions (jobs resource_type='JOB', forecast_65 segment_key, llmops_60 COGS/lead-time abstain rubric), all 6 affected test modules + test_qa46b_remediation.py passed 22/22 -> 378/378 total PASS."
+    },
+    {
+      "id": "TR-02",
+      "suite": "QA-46B Targeted Regression & Reproducer Suite",
+      "command": "services\\api\\.venv\\Scripts\\python.exe -m pytest services/api/tests/test_qa46b_remediation.py services/api/tests/test_jobs_postgres_integration.py services/api/tests/ml/test_forecast_65.py services/api/tests/ai/test_llmops_60.py -q",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 38.6,
+      "notes": "Covers QA46-0001 cost-pool conservation, QA46-0002 CSV formula block, QA46-0008 snapshot counts, QA46-0010/0031 LOCATION_SCOPE & MFA policy, QA46-0011/0012 tenant escalation & shareable_users, QA46-0016 stale snapshot & donor surplus cap, QA46-0033 category search."
+    },
+    {
+      "id": "TR-03",
+      "suite": "Offline Gemini / Gateway Verification Script",
+      "command": "services\\api\\.venv\\Scripts\\python.exe scripts\\verify-gemini-sdk-offline.py",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 1.8,
+      "notes": "OPENAI_COMPATIBLE_GATEWAY_OFFLINE_FALLBACK verified cleanly without touching localhost:20128."
+    },
+    {
+      "id": "TR-04",
+      "suite": "Web Unit Tests (Post-Final UI Polish)",
+      "command": "npm --prefix apps/web run test:unit",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 137,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 0.75,
+      "notes": "0 Node MODULE_TYPELESS_PACKAGE_JSON warnings."
+    },
+    {
+      "id": "TR-05",
+      "suite": "Web ESLint & TypeScript Strict Check (Post-Final UI Polish)",
+      "command": "npm --prefix apps/web run lint && npm --prefix apps/web run typecheck",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 9.4,
+      "notes": "0 ESLint errors/warnings; 0 TypeScript strict errors."
+    },
+    {
+      "id": "TR-06",
+      "suite": "Web Production Build (Isolated NEXT_DIST_DIR=.next-qa46b)",
+      "command": "NEXT_DIST_DIR=.next-qa46b npm --prefix apps/web run build",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 44.2,
+      "notes": "All 36/36 App Router routes compiled and built cleanly without disturbing canonical :3000."
+    },
+    {
+      "id": "TR-07",
+      "suite": "Mobile Shared-API Contract Tests & TypeScript Check",
+      "command": "npm --prefix apps/mobile run test:unit && npm --prefix apps/mobile run typecheck",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 3.1,
+      "notes": "9/9 mobile unit/contract tests PASS (136ms), 0 TypeScript errors, 0 Node warnings."
+    },
+    {
+      "id": "TR-08",
+      "suite": "Security AST/Secret Scan & Clean Release Packaging Gate",
+      "command": "services\\api\\.venv\\Scripts\\python.exe scripts\\ops_security_scan.py && services\\api\\.venv\\Scripts\\python.exe scripts\\ops_verify_release.py",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 6.5,
+      "notes": "994 files scanned, 284 Python AST modules inspected, 0 secret leaks, 0 AST findings, 26,779,082-byte clean release archive verified."
+    },
+    {
+      "id": "TR-09",
+      "suite": "Docker Compose Staging & Lakehouse Blueprint Validation",
+      "command": "docker compose -f infra/compose.staging.yml config -q && docker compose -f infra/compose.lakehouse-iceberg.yml config -q",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 1.9,
+      "notes": "Both isolated Compose blueprints validate with exit code 0."
+    },
+    {
+      "id": "TR-10",
+      "suite": "Live Antigravity Built-in Browser Retest & Visual Inspection",
+      "command": "Antigravity browser subagent 78a6145b-2766-481c-abf3-91b664fce97d on http://127.0.0.1:3000 (BROWSER_HOST_FACTS verified)",
+      "cwd": "d:/luufilecode/DoAnTotNghiep",
+      "app_code_sha256": "d7a428bd2cdae38181fbf2e387f77c2b227336b0e7d9eea2b1a8a117822af7f5",
+      "exit_code": 0,
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 410.0,
+      "notes": "22 scrubbed after-fix PNGs captured and visually inspected via read_file across desktop 1440x900 and mobile 375x812, including newly unlocked /analytics and all remediated routes/modals/tooltips."
+    }
+  ],
+  "not_run_or_external": [
+    {
+      "scope": "Physical iOS / Android Hardware Execution (apps/mobile)",
+      "status": "NOT_RUN_PHYSICAL_DEVICE",
+      "reason": "Local Windows workstation does not have adb/Android Emulator or Xcode iOS Simulator attached; verified via 9/9 shared-API unit tests, TypeScript strict check, Expo Web bundle, and Android Hermes .hbc bundle."
+    },
+    {
+      "scope": "Live External Providers (Google/Microsoft OIDC SSO, Stripe/VNPay Webhook Live Charge, FCM/APNs Push Dispatch)",
+      "status": "NOT_RUN_UNCONFIGURED_EXTERNAL",
+      "reason": "No external production/sandbox vendor credentials configured in local environment; fail-closed 503 guards and cryptographic signature/PKCE unit/integration tests verified."
+    },
+    {
+      "scope": "Optional External DB Drivers (pymysql, pyodbc/pytds) & Distributed Iceberg/MinIO Live Cluster",
+      "status": "NOT_RUN_OPTIONAL_INFRA",
+      "reason": "Optional third-party DB drivers and distributed object-storage cluster are intentionally unprovisioned locally; fail-closed 503 guards and compose.lakehouse-iceberg.yml config validation passed."
+    },
+    {
+      "scope": "Remote GitHub Actions Hosted Runner Execution (.github/workflows/ci.yml)",
+      "status": "NOT_RUN_NO_GIT_PUSH",
+      "reason": "AGENTS.md §8 strictly forbids git push without explicit user instruction; all CI steps were executed locally."
+    }
+  ]
+}

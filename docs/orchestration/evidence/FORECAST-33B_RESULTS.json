@@ -1,0 +1,205 @@
+{
+  "task_code": "FORECAST-33B",
+  "step": "16/45",
+  "wave": "D",
+  "title": "Dự báo sản phẩm/cửa hàng và 30 ngày",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25T09:38:35+07:00",
+  "feature_ids": [
+    "F5-10",
+    "F6-07",
+    "F17-02",
+    "F17-07"
+  ],
+  "dashboard_blocks_updated": [
+    "D05",
+    "D06",
+    "D12"
+  ],
+  "protocols": [
+    "target-aware-h7-multifold-v2",
+    "target-aware-h14-multifold-v2",
+    "target-aware-h30-multifold-v2"
+  ],
+  "supported_dimensions": {
+    "scopes": [
+      "overall",
+      "category",
+      "product",
+      "location"
+    ],
+    "target_metrics": [
+      "revenue",
+      "quantity",
+      "order_count"
+    ],
+    "horizons": [
+      7,
+      14,
+      30
+    ],
+    "minimum_days_by_horizon": {
+      "7": 93,
+      "14": 125,
+      "30": 231
+    }
+  },
+  "canonical_scoped_suite": {
+    "source_namespace": "student_retail_v2_1",
+    "snapshot_id": "snap_ace19adddebb442dca41",
+    "data_fingerprint": "2e9c05e9840295041c1868b92bebc8534c4729d6fbdcd7d4169f7d36ee0cd486",
+    "suite_run_id": "suite_20261125_015345_081834_325dda",
+    "suite_manifest_sha256": "5b6240525457137a02d2a5a085b74a21d7782ae0ef5e257634822f3e143cb587",
+    "ready_slots": 1062,
+    "insufficient_slots": 144,
+    "policy_distribution": {
+      "full_competition": 396,
+      "intermittent_and_ml_competition": 585,
+      "baseline_only_sparse": 81,
+      "abstain_cold_start": 117,
+      "abstain_unmapped": 27
+    },
+    "champion_distribution_across_ready": {
+      "croston_sba": 493,
+      "ridge": 266,
+      "hist_gradient_boosting": 180,
+      "moving_average": 75,
+      "naive": 26,
+      "seasonal_naive": 22
+    },
+    "ml_champion_slots": 446,
+    "baseline_champion_slots": 616,
+    "sample_slots": {
+      "overall_revenue_h30": {
+        "champion": "hist_gradient_boosting",
+        "champion_is_ml": true,
+        "total_predicted_value": 193513346,
+        "cv_mean_wape": 0.149475,
+        "holdout_wape": 0.1297,
+        "empirical_coverage": 0.8133
+      },
+      "overall_quantity_h30": {
+        "champion": "hist_gradient_boosting",
+        "champion_is_ml": true,
+        "total_predicted_value": 7477,
+        "cv_mean_wape": 0.141425,
+        "holdout_wape": 0.1334,
+        "empirical_coverage": 0.8067
+      },
+      "overall_orders_h7": {
+        "champion": "ridge",
+        "champion_is_ml": true,
+        "total_predicted_value": 417,
+        "cv_mean_wape": 0.12555,
+        "holdout_wape": 0.091,
+        "empirical_coverage": 0.9082
+      },
+      "overall_orders_h14": {
+        "champion": "moving_average",
+        "champion_is_ml": false,
+        "total_predicted_value": 910,
+        "cv_mean_wape": 0.1156,
+        "holdout_wape": 0.094,
+        "empirical_coverage": 0.9949
+      },
+      "overall_orders_h30": {
+        "champion": "hist_gradient_boosting",
+        "champion_is_ml": true,
+        "total_predicted_value": 1776,
+        "cv_mean_wape": 0.118875,
+        "holdout_wape": 0.119,
+        "empirical_coverage": 0.8583
+      },
+      "sku_smooth_DA22_P_0001_revenue_h30": {
+        "champion": "ridge",
+        "champion_is_ml": true,
+        "demand_regime": "smooth",
+        "policy_mode": "full_competition",
+        "total_predicted_value": 1209241,
+        "cv_mean_wape": 0.416075,
+        "holdout_wape": 0.36,
+        "empirical_coverage": 0.9233
+      },
+      "sku_sparse_DA22_P_0059_quantity_h30": {
+        "champion": "naive",
+        "champion_is_ml": false,
+        "demand_regime": "low_count_sparse",
+        "policy_mode": "baseline_only_sparse",
+        "total_predicted_value": 30,
+        "cv_mean_wape": 1.77625,
+        "holdout_wape": 1.5075,
+        "empirical_coverage": 0.9517
+      },
+      "sku_cold_start_DA22_P_0115_revenue_h7": {
+        "status": "INSUFFICIENT_DATA",
+        "demand_regime": "cold_start",
+        "policy_mode": "abstain_cold_start",
+        "observed_days": 88,
+        "pre_introduction_days_excluded": 642,
+        "minimum_required_days": 93
+      }
+    }
+  },
+  "automated_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 280,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_duration_seconds": 312.19,
+    "web_unit_tests_passed": 65,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "eslint_warnings": 0,
+    "typecheck_errors": 0,
+    "next_build_routes": 22
+  },
+  "browser_qa": {
+    "report_path": "docs/orchestration/evidence/forecast_33b/browser_qa_report.json",
+    "total_checks": 16,
+    "passed_checks": 16,
+    "failed_checks": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "http_5xx": 0,
+    "viewports_verified": [
+      "1920x1080",
+      "1440x900",
+      "1280x800",
+      "768x1024",
+      "375x812",
+      "720x450_zoom200"
+    ],
+    "screenshots": [
+      "01_forecasting_overall_orders_h30_desktop.png",
+      "02_forecasting_product_smooth_h30_desktop.png",
+      "03_forecasting_product_sparse_baseline_only_desktop.png",
+      "04_forecasting_product_cold_start_guard_desktop.png",
+      "05_forecasting_location_verified_h30_desktop.png",
+      "06_forecasting_location_unmapped_guard_desktop.png",
+      "07_dashboard_product_h30_forecast_overlay_desktop.png",
+      "08_forecasting_product_h30_tablet_768.png",
+      "09_forecasting_product_h30_mobile_375.png",
+      "10_forecasting_scoped_branch_manager_q1.png"
+    ]
+  },
+  "canonical_runtime_verification": {
+    "api_health_http_200": true,
+    "web_login_http_200": true,
+    "openapi_paths": 134,
+    "openapi_operations": 151,
+    "alembic_version": "20261125_0016",
+    "student_retail_v2_1_orders": 41136,
+    "leftover_test_schemas": 0,
+    "protected_baseline_sha256_preserved": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "out_of_scope_preserved": {
+    "model_registry_promote_rollback_drift": "NOT_IMPLEMENTED (owned by 17 MODEL-48)",
+    "real_enterprise_data": "PENDING_USER_ACTION (DATA-20)",
+    "ci_remote_live": "NOT_RUN"
+  }
+}

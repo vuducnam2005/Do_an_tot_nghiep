@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Retail Decision AI — Brand Identity Sheet (Retail Signal)</title>
+  <style>
+    :root {
+      --navy: #102A43;
+      --navy-mid: #1B3A5C;
+      --primary: #2457D6;
+      --secondary: #0F766E;
+      --amber: #F59E0B;
+      --canvas: #F4F7FB;
+      --surface: #FFFFFF;
+      --border: #DCE5EF;
+      --text: #132238;
+      --muted: #526177;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--canvas);
+      color: var(--text);
+      line-height: 1.55;
+      padding: 32px 24px 64px;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; display: grid; gap: 24px; }
+    .hero {
+      background: var(--navy);
+      color: #FFFFFF;
+      border-radius: 16px;
+      padding: 32px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .hero h1 { margin: 8px 0 6px; font-size: 28px; letter-spacing: -0.02em; }
+    .hero p { margin: 0; color: #CBD5E1; font-size: 14px; max-width: 620px; }
+    .tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(96, 165, 250, 0.16);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      color: #DBEAFE;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 18px; color: var(--navy); }
+    .subtitle { margin: 0 0 18px; font-size: 13px; color: var(--muted); }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    .sketch {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      background: #FAFBFD;
+    }
+    .sketch.selected { border-color: var(--primary); background: #F4F8FF; }
+    .sketch-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-size: 13px; font-weight: 600; }
+    .pill-selected { background: var(--primary); color: #FFF; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+    .pill-alt { background: #E2E8F0; color: #334155; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
+    .surface-light { background: #FFFFFF; border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .surface-canvas { background: var(--canvas); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+    .surface-dark { background: var(--navy); color: #FFFFFF; border-radius: 12px; padding: 20px; }
+    .size-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 24px; margin-top: 12px; }
+    .size-item { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .clearspace-box {
+      display: inline-flex;
+      padding: 24px;
+      border: 1px dashed var(--primary);
+      background: repeating-linear-gradient(0deg, transparent, transparent 23px, rgba(36, 87, 214, 0.06) 24px),
+                  repeating-linear-gradient(90deg, transparent, transparent 23px, rgba(36, 87, 214, 0.06) 24px);
+      border-radius: 10px;
+      position: relative;
+    }
+    .swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 12px; }
+    .swatch { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #FFF; }
+    .swatch-color { height: 56px; }
+    .swatch-body { padding: 10px 12px; font-size: 12px; }
+    .swatch-body strong { display: block; color: var(--text); }
+    .swatch-body code { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--muted); }
+    .dont-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .dont-box { border: 1px solid #FECACA; background: #FEF2F2; border-radius: 10px; padding: 14px; font-size: 12px; color: #991B1B; }
+    .type-row { display: grid; gap: 10px; }
+    .type-item { padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; }
+    .mono { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); }
+    .note-box { background: #F8FAFC; border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; font-size: 12.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <div>
+        <span class="tag">Retail Signal · Brand Sheet (BRAND-UI-07)</span>
+        <h1>Retail Decision AI</h1>
+        <p>Slogan chính thức: <strong>“Hiểu dữ liệu. Vững quyết định.”</strong> — Bộ nhận diện vector nguyên gốc thiết kế cho nền tảng phân tích kinh doanh bán lẻ chuyên nghiệp.</p>
+      </div>
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="76" height="76" fill="none" role="img" aria-label="Retail Decision AI Dark Mark">
+        <rect x="6" y="8" width="8.5" height="32" rx="2.75" fill="#F8FAFC"/>
+        <path d="M20 8H24C29.1086 8 33.25 12.1414 33.25 17.25C33.25 22.3586 29.1086 26.5 24 26.5H20C18.8954 26.5 18 25.6046 18 24.5V22C18 20.8954 18.8954 20 20 20H24C25.5188 20 26.75 18.7688 26.75 17.25C26.75 15.7312 25.5188 14.5 24 14.5H20C18.8954 14.5 18 13.6046 18 12.5V10C18 8.89543 18.8954 8 20 8Z" fill="#60A5FA"/>
+        <path d="M19.95 31.55Q18.00 29.80 20.62 29.80L27.22 29.80Q27.60 29.80 27.88 30.05L37.05 38.25Q39.00 40.00 36.38 40.00L29.78 40.00Q29.40 40.00 29.12 39.75Z" fill="#2DD4BF"/>
+        <circle cx="39" cy="10" r="3.5" fill="#FBBF24"/>
+      </svg>
+    </header>
+
+    <section class="card">
+      <h2>1. Khám Phá Phác Thảo &amp; Phương Án Được Chọn</h2>
+      <p class="subtitle">3 phác thảo hình học nguyên gốc; chọn phương án A vì tách nét rõ nhất ở kích thước 16px–24px và truyền đạt trực tiếp monogram chữ R + tín hiệu quyết định.</p>
+      <div class="grid-3">
+        <div class="sketch selected">
+          <div class="sketch-head">
+            <span>A. Signal R Monogram</span>
+            <span class="pill-selected">Đã chọn</span>
+          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="56" height="56" fill="none" aria-label="Concept A">
+            <rect x="6" y="8" width="8.5" height="32" rx="2.75" fill="#102A43"/>
+            <path d="M20 8H24C29.1086 8 33.25 12.1414 33.25 17.25C33.25 22.3586 29.1086 26.5 24 26.5H20C18.8954 26.5 18 25.6046 18 24.5V22C18 20.8954 18.8954 20 20 20H24C25.5188 20 26.75 18.7688 26.75 17.25C26.75 15.7312 25.5188 14.5 24 14.5H20C18.8954 14.5 18 13.6046 18 12.5V10C18 8.89543 18.8954 8 20 8Z" fill="#2457D6"/>
+            <path d="M19.95 31.55Q18.00 29.80 20.62 29.80L27.22 29.80Q27.60 29.80 27.88 30.05L37.05 38.25Q39.00 40.00 36.38 40.00L29.78 40.00Q29.40 40.00 29.12 39.75Z" fill="#0F766E"/>
+            <circle cx="39" cy="10" r="3.5" fill="#F59E0B"/>
+          </svg>
+          <p style="font-size:12.5px; color:var(--muted); margin:10px 0 0;">Trụ dọc biểu trưng sổ dữ liệu bán lẻ, vòng cung Cobalt và chân Teal tạo chữ R định hướng tiến tới, điểm Amber đánh dấu tín hiệu quyết định.</p>
+        </div>
+
+        <div class="sketch">
+          <div class="sketch-head">
+            <span>B. Shelf Matrix Grid</span>
+            <span class="pill-alt">Phác thảo</span>
+          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="56" height="56" fill="none" aria-label="Concept B">
+            <rect x="7" y="8" width="14" height="14" rx="3" fill="#102A43"/>
+            <rect x="25" y="8" width="16" height="14" rx="3" fill="#2457D6"/>
+            <rect x="7" y="26" width="20" height="14" rx="3" fill="#0F766E"/>
+            <circle cx="35" cy="33" r="6" fill="#F59E0B"/>
+          </svg>
+          <p style="font-size:12.5px; color:var(--muted); margin:10px 0 0;">Lưới 4 khối gợi kệ hàng &amp; danh mục; ít tính chữ cái thương hiệu và dễ nhầm với icon dashboard chung.</p>
+        </div>
+
+        <div class="sketch">
+          <div class="sketch-head">
+            <span>C. Pulse Ledger</span>
+            <span class="pill-alt">Phác thảo</span>
+          </div>
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="56" height="56" fill="none" aria-label="Concept C">
+            <rect x="8" y="24" width="6" height="15" rx="2" fill="#102A43"/>
+            <rect x="18" y="17" width="6" height="22" rx="2" fill="#2457D6"/>
+            <rect x="28" y="11" width="6" height="28" rx="2" fill="#0F766E"/>
+            <path d="M8 18L19 13L30 8L40 12" stroke="#F59E0B" stroke-width="3.2" stroke-linecap="round"/>
+          </svg>
+          <p style="font-size:12.5px; color:var(--muted); margin:10px 0 0;">Cột + đường xu hướng; nét mảnh 3.2 dễ mờ khi thu xuống 16px favicon và quá gần biểu tượng chart sẵn có.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Biến Thể Logo &amp; Kiểm Chứng Kích Thước (16px – 128px)</h2>
+      <p class="subtitle">Toàn bộ SVG sử dụng nền trong suốt, một định nghĩa hình học thống nhất giữa file xuất và React component.</p>
+      <div class="grid-2">
+        <div class="surface-light">
+          <strong style="font-size:13px;">Bản màu trên nền sáng (#FFFFFF)</strong>
+          <div class="size-row">
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark.svg" width="16" height="16" alt="16px" /><span>16px</span></div>
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark.svg" width="24" height="24" alt="24px" /><span>24px</span></div>
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark.svg" width="32" height="32" alt="32px" /><span>32px</span></div>
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark.svg" width="64" height="64" alt="64px" /><span>64px</span></div>
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark.svg" width="128" height="128" alt="128px" /><span>128px</span></div>
+          </div>
+        </div>
+
+        <div class="surface-dark">
+          <strong style="font-size:13px;">Bản trên nền tối (#102A43 Navy)</strong>
+          <div class="size-row">
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark-dark.svg" width="16" height="16" alt="16px dark" /><span>16px</span></div>
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark-dark.svg" width="24" height="24" alt="24px dark" /><span>24px</span></div>
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark-dark.svg" width="32" height="32" alt="32px dark" /><span>32px</span></div>
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark-dark.svg" width="64" height="64" alt="64px dark" /><span>64px</span></div>
+            <div class="size-item"><img src="../../apps/web/public/brand/logo-mark-dark.svg" width="128" height="128" alt="128px dark" /><span>128px</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:16px;">
+        <div class="surface-canvas">
+          <strong style="font-size:13px; display:block; margin-bottom:12px;">Lockup ngang đầy đủ + Slogan</strong>
+          <img src="../../apps/web/public/brand/logo-lockup.svg" alt="Lockup" style="max-width:100%; height:64px;" />
+        </div>
+        <div class="surface-light">
+          <strong style="font-size:13px; display:block; margin-bottom:12px;">Bản đơn sắc (Monochrome)</strong>
+          <img src="../../apps/web/public/brand/logo-mark-mono.svg" width="56" height="56" alt="Mono mark" />
+        </div>
+        <div class="surface-light">
+          <strong style="font-size:13px; display:block; margin-bottom:12px;">Khoảng an toàn (Clear Space)</strong>
+          <div class="clearspace-box">
+            <img src="../../apps/web/public/brand/logo-mark.svg" width="48" height="48" alt="Clear space mark" />
+          </div>
+          <p style="font-size:12px; color:var(--muted); margin:8px 0 0;">Tối thiểu 0.25× chiều rộng biểu tượng (12px với mark 48px). Kích thước nhỏ nhất: 20px (mark), 120px (lockup).</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. Bảng Màu Chuẩn (Retail Signal Palette)</h2>
+      <p class="subtitle">Đồng bộ trực tiếp với root DESIGN.md và Tailwind CSS v4 tokens.</p>
+      <div class="swatch-grid">
+        <div class="swatch"><div class="swatch-color" style="background:#102A43;"></div><div class="swatch-body"><strong>Navy Signal</strong><code>#102A43 · Sidebar/Hero</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#2457D6;"></div><div class="swatch-body"><strong>Cobalt Action</strong><code>#2457D6 · Primary CTA</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#0F766E;"></div><div class="swatch-body"><strong>Retail Teal</strong><code>#0F766E · Secondary Data</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#F59E0B;"></div><div class="swatch-body"><strong>Signal Amber</strong><code>#F59E0B · Accent Beacon</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#92400E;"></div><div class="swatch-body"><strong>Amber Text (AA)</strong><code>#92400E on #FFFBEB</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#F4F7FB; border-bottom:1px solid #DCE5EF;"></div><div class="swatch-body"><strong>Canvas Light</strong><code>#F4F7FB · App Backdrop</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#FFFFFF; border-bottom:1px solid #DCE5EF;"></div><div class="swatch-body"><strong>Surface Card</strong><code>#FFFFFF · Card Fill</code></div></div>
+        <div class="swatch"><div class="swatch-color" style="background:#132238;"></div><div class="swatch-body"><strong>Ink Primary</strong><code>#132238 · Headings/KPI</code></div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>4. Typography Tiếng Việt &amp; Quy Tắc Không Vi Phạm</h2>
+      <div class="type-row" style="margin-bottom:18px;">
+        <div class="type-item"><span style="font-size:28px; font-weight:700; letter-spacing:-0.02em;">Tổng quan kinh doanh · 19.126.000 ₫</span><span class="mono">Be Vietnam Pro 700 · 28–30px · tabular-nums</span></div>
+        <div class="type-item"><span style="font-size:16px; font-weight:600;">Xu hướng doanh thu theo ngày &amp; Phân tích danh mục</span><span class="mono">Be Vietnam Pro 600 · 16px</span></div>
+        <div class="type-item"><span style="font-size:14px;">Hệ thống hỗ trợ phân tích dữ liệu và ra quyết định trong kinh doanh bán lẻ.</span><span class="mono">Be Vietnam Pro 400 · 14px / 1.55</span></div>
+        <div class="type-item"><span class="mono" style="font-size:13px; color:#132238;">SKU-002 · /api/v1/dashboard/summary</span><span class="mono">JetBrains Mono · Technical IDs only</span></div>
+      </div>
+
+      <div class="dont-grid">
+        <div class="dont-box"><strong>Không kéo méo tỷ lệ:</strong> Giữ nguyên viewBox 1:1 cho mark, không co giãn chiều ngang/dọc.</div>
+        <div class="dont-box"><strong>Không nhồi slogan vào kích thước nhỏ:</strong> Favicon và header nhỏ chỉ dùng mark hoặc mark + wordmark.</div>
+        <div class="dont-box"><strong>Không đặt mark tối trên nền tối:</strong> Luôn dùng biến thể <code>logo-mark-dark.svg</code> trên nền Navy #102A43.</div>
+        <div class="dont-box"><strong>Không gắn nhãn giả lập/demo:</strong> Giữ ngữ điệu chuyên nghiệp, trung tính trên toàn giao diện.</div>
+      </div>
+
+      <div class="note-box" style="margin-top:16px;">
+        <strong>Lưu ý nguồn gốc thiết kế:</strong> Bộ nhận diện đồ họa vector này được tạo mới nguyên gốc trong phạm vi đồ án (BRAND-UI-07); chưa thực hiện đăng ký nhãn hiệu hay tra cứu sở hữu trí tuệ thương mại chính thức.
+      </div>
+    </section>
+  </main>
+</body>
+</html>

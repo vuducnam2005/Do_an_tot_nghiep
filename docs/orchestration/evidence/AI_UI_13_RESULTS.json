@@ -1,0 +1,91 @@
+{
+  "task": "AI-UI-13",
+  "title": "Assistant Redesign and Complete Removal of Technical Annotations from UI",
+  "date": "2026-11-23",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "branch": "main",
+  "head": "UNBORN",
+  "prompt_path": "docs/orchestration/prompts/AI-UI-13-assistant-redesign-no-annotations.md",
+  "canonical_runtime": {
+    "web_url": "http://127.0.0.1:3000",
+    "assistant_route": "http://127.0.0.1:3000/assistant",
+    "internal_api_url": "http://127.0.0.1:8000"
+  },
+  "full_gate": {
+    "command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "cwd": "D:/luufilecode/DoAnTotNghiep",
+    "exit_code": 0,
+    "backend_pytest": {
+      "total": 157,
+      "passed": 157,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 47.79
+    },
+    "frontend_unit": {
+      "total": 31,
+      "passed": 31,
+      "failed": 0,
+      "skipped": 0
+    },
+    "frontend_lint": {
+      "exit_code": 0,
+      "errors": 0
+    },
+    "frontend_typecheck": {
+      "exit_code": 0,
+      "errors": 0
+    },
+    "frontend_build": {
+      "exit_code": 0,
+      "next_version": "16.4.6",
+      "routes_built": 16
+    }
+  },
+  "live_browser_e2e": {
+    "script_path": "apps/web/tests/e2e/ai-ui-13-live.playwright.txt",
+    "uses_route_mocks": false,
+    "checks_passed": 71,
+    "live_post_calls": 1,
+    "call_latencies_ms": [21487],
+    "console_errors": 0,
+    "page_errors": 0,
+    "server_5xx_unexpected": 0,
+    "viewports_verified": ["1440x900", "768x1024", "375x812"],
+    "routes_audited": [
+      "/login",
+      "/assistant",
+      "/dashboard",
+      "/analytics",
+      "/data-quality",
+      "/forecasting",
+      "/decisions",
+      "/sales",
+      "/settings"
+    ],
+    "screenshots": [
+      "docs/orchestration/evidence/ai_ui_13/01_assistant_ready_1440.png",
+      "docs/orchestration/evidence/ai_ui_13/02_assistant_tablet_768.png",
+      "docs/orchestration/evidence/ai_ui_13/03_assistant_mobile_375.png",
+      "docs/orchestration/evidence/ai_ui_13/04_assistant_result_1440.png",
+      "docs/orchestration/evidence/ai_ui_13/05_assistant_result_mobile_375.png"
+    ]
+  },
+  "accessibility_tree_audit": {
+    "snapshot_path": "docs/orchestration/evidence/ai_ui_13/assistant_aria_snapshot.txt",
+    "chars": 2655,
+    "banned_matches": 0
+  },
+  "fault_xss_regression_e2e": {
+    "script_path": "apps/web/tests/e2e/ai-assistant.playwright.txt",
+    "mock_label": "MOCK_FOR_TEST_ONLY",
+    "checks_passed": 19,
+    "page_errors": 0
+  },
+  "integrity_and_cleanup": {
+    "protected_analytical_files_matched": "26/26",
+    "remaining_auth_users": ["admin"],
+    "sales_orders_count": 0
+  }
+}

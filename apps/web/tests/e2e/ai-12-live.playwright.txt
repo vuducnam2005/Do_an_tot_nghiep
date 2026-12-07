@@ -1,0 +1,192 @@
+// Run against real running Web (:3000), FastAPI (:8000), PostgreSQL (:5433), and live Gemini gateway via:
+// playwright-cli open <ephemeral-loopback-bootstrap-url> && playwright-cli --raw run-code --filename=apps/web/tests/e2e/ai-12-live.playwright.txt
+// Expects disposable E2E config JSON inside <script id="ai12-cfg" type="application/json"> (never admin, never GEMINI_API_KEY, never stored on disk).
+async page => {
+  const cfgNode = page.locator("#ai12-cfg");
+  if ((await cfgNode.count()) === 0) {
+    throw new Error("Missing ephemeral #ai12-cfg bootstrap element on initial page.");
+  }
+  const cfg = JSON.parse((await cfgNode.textContent()) || "{}");
+  const webBase = cfg.webBase || "http://127.0.0.1:3000";
+  const evidenceDir = cfg.evidenceDir || "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/ai_12";
+
+  const results = [];
+  const consoleErrors = [];
+  const pageErrors = [];
+  const serverErrors = [];
+  const callLatenciesMs = [];
+  let livePostCount = 0;
+
+  page.on("console", msg => {
+    if (msg.type() === "error") {
+      consoleErrors.push(msg.text());
+    }
+  });
+  page.on("pageerror", err => pageErrors.push(err.message));
+  page.on("response", res => {
+    if (res.status() >= 500) {
+      serverErrors.push(`${res.status()} ${res.url()}`);
+    }
+  });
+  page.on("request", req => {
+    if (req.url().includes("/api/v1/ai/insights") && req.method() === "POST") {
+      livePostCount += 1;
+    }
+  });
+
+  const BANNED_UI_RE = /\b(demo|synthetic|mock)\b|giả lập|dữ liệu mẫu|AI-12|SALES-11|127\.0\.0\.1:20128/i;
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  const assertCleanViewport = async label => {
+    const info = await page.evaluate(() => ({
+      text: document.body.innerText,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    check(!BANNED_UI_RE.test(info.text), `No banned copy or gateway URL on ${label}`);
+    check(
+      info.scrollWidth <= info.innerWidth,
+      `No horizontal overflow (${info.scrollWidth} <= ${info.innerWidth}) on ${label}`,
+    );
+  };
+
+  // 1. Login via real Next.js BFF to /assistant
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${webBase}/login?next=%2Fassistant`, { waitUntil: "networkidle" });
+
+  await page.getByLabel("Tên đăng nhập").fill(cfg.username);
+  await page.getByLabel("Mật khẩu").fill(cfg.password);
+  const loginResPromise = page.waitForResponse(
+    res => res.url().endsWith("/api/v1/auth/login") && res.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  check((await loginResPromise).status() === 200, "E2E login returns 200 via real BFF");
+
+  await page.waitForURL("**/assistant");
+  await page.getByText("Trạng thái dịch vụ Google Gemini").waitFor({ timeout: 10000 });
+  await page.getByText("Sẵn sàng", { exact: true }).first().waitFor({ timeout: 10000 });
+  await page.getByText("Kết nối SDK / Gateway").waitFor({ timeout: 5000 });
+  await page.getByText("19.126.000", { exact: false }).first().waitFor({ timeout: 10000 });
+  check(livePostCount === 0, "Initial /assistant mount triggers 0 POST /api/v1/ai/insights");
+
+  // Responsive checks across 1440, 768, and 375 + screenshots
+  await assertCleanViewport("/assistant ready 1440x900");
+  await page.screenshot({ path: `${evidenceDir}/01_assistant_ready_1440.png`, fullPage: true });
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.waitForTimeout(150);
+  await assertCleanViewport("/assistant tablet 768x1024");
+  await page.screenshot({ path: `${evidenceDir}/05_assistant_tablet_768.png`, fullPage: true });
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.waitForTimeout(150);
+  await assertCleanViewport("/assistant mobile 375x812");
+  await page.screenshot({ path: `${evidenceDir}/06_assistant_mobile_375.png`, fullPage: true });
+
+  // Return to Desktop 1440x900 + verify keyboard focus on prompt textarea
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const textarea = page.getByLabel("Câu hỏi của bạn (3–500 ký tự)");
+  await textarea.focus();
+  check(
+    await page.evaluate(() => document.activeElement?.id === "assistant-question"),
+    "Keyboard focus reaches question textarea",
+  );
+
+  // 2. Empty filter guard disables submission without sending POST, then reset restores preview
+  const startInput = page.getByLabel("Từ ngày");
+  const endInput = page.getByLabel("Đến ngày");
+  await startInput.fill("2026-12-01");
+  await endInput.fill("2026-12-10");
+  await page.getByText("Không có dữ liệu trong phạm vi lọc hiện tại").waitFor({ timeout: 10000 });
+  const submitBtn = page.getByRole("button", { name: "Gửi câu hỏi" });
+  check(await submitBtn.isDisabled(), "Submit button stays disabled when analytics scope is empty");
+  check(livePostCount === 0, "Empty scope emits 0 POST /api/v1/ai/insights");
+  await page.screenshot({ path: `${evidenceDir}/02_empty_filter_blocked.png`, fullPage: true });
+
+  await page.getByRole("button", { name: "Đặt lại bộ lọc" }).first().click();
+  await page.getByText("19.126.000", { exact: false }).first().waitFor({ timeout: 10000 });
+  check(!(await submitBtn.isDisabled()), "Resetting filter re-enables submit button");
+
+  // 3. Live Gemini Call 1 (full period)
+  await textarea.fill("Những sản phẩm và danh mục nào đóng góp doanh thu nhiều nhất trong kỳ?");
+  const t1 = Date.now();
+  const res1Promise = page.waitForResponse(
+    res => res.url().includes("/api/v1/ai/insights") && res.request().method() === "POST",
+    { timeout: 35000 },
+  );
+  await submitBtn.click();
+  await page.getByText("Đang gửi câu hỏi và chờ Google Gemini diễn giải").waitFor({ timeout: 5000 });
+  const pendingBtn = page.getByRole("button", { name: "Đang chờ Gemini diễn giải..." });
+  check(await pendingBtn.isDisabled(), "Submit button disabled while live request pending");
+  const res1 = await res1Promise;
+  callLatenciesMs.push(Date.now() - t1);
+  check(res1.status() === 200, `Live Gemini call 1 returned HTTP ${res1.status()}`);
+  await page.getByTestId("ai-answer-text").waitFor({ timeout: 10000 });
+  const answer1Text = (await page.getByTestId("ai-answer-text").innerText()).trim();
+  check(answer1Text.length > 0, "Live call 1 rendered non-empty answer text");
+  await page.getByText("UNVERIFIED_LLM_OUTPUT", { exact: false }).waitFor({ timeout: 5000 });
+  await page.getByText("Căn cứ số liệu từ Backend").waitFor({ timeout: 5000 });
+  await assertCleanViewport("/assistant live insight full period");
+  await page.screenshot({ path: `${evidenceDir}/03_live_insight_full_period.png`, fullPage: true });
+
+  // 4. Filter change discards old answer immediately, then Live Gemini Call 2 (filtered category)
+  const catSelect = page.getByLabel("Danh mục sản phẩm");
+  await catSelect.selectOption("Đồ uống");
+  check(
+    (await page.getByTestId("ai-answer-text").count()) === 0,
+    "Changing category filter immediately discards previous AI answer",
+  );
+  await page.getByText("5.067.000", { exact: false }).first().waitFor({ timeout: 10000 });
+
+  await textarea.fill("Tóm tắt nhanh doanh thu và sản phẩm nổi bật của danh mục này?");
+  const t2 = Date.now();
+  const res2Promise = page.waitForResponse(
+    res => res.url().includes("/api/v1/ai/insights") && res.request().method() === "POST",
+    { timeout: 35000 },
+  );
+  await page.getByRole("button", { name: "Gửi câu hỏi" }).click();
+  const res2 = await res2Promise;
+  callLatenciesMs.push(Date.now() - t2);
+  check(res2.status() === 200, `Live Gemini call 2 returned HTTP ${res2.status()}`);
+  await page.getByTestId("ai-answer-text").waitFor({ timeout: 10000 });
+  const answer2Text = (await page.getByTestId("ai-answer-text").innerText()).trim();
+  check(answer2Text.length > 0, "Live call 2 rendered non-empty answer text");
+  await page.getByText("Danh mục: Đồ uống", { exact: false }).waitFor({ timeout: 5000 });
+  await assertCleanViewport("/assistant live insight filtered category");
+  await page.screenshot({ path: `${evidenceDir}/04_live_insight_filtered_category.png`, fullPage: true });
+
+  // 5. Storage, cookie, call cap, and logout boundary checks
+  const storageCheck = await page.evaluate(() => ({
+    lsLen: window.localStorage.length,
+    cookieStr: document.cookie,
+  }));
+  check(storageCheck.lsLen === 0, "No assistant Q&A persisted to localStorage");
+  check(storageCheck.cookieStr === "", "Session cookie remains HttpOnly (inaccessible to JS)");
+  check(livePostCount === 2, `Total live Gemini POST calls stayed within cap (${livePostCount}/3)`);
+
+  await page.getByRole("button", { name: "Đăng xuất" }).first().click();
+  await page.waitForURL("**/login", { timeout: 10000 });
+  await page.goto(`${webBase}/assistant`, { waitUntil: "networkidle" });
+  await page.waitForURL("**/login*", { timeout: 10000 });
+  results.push("Logout redirects /assistant back to /login");
+
+  check(consoleErrors.length === 0, `Zero console errors (${consoleErrors.join("; ")})`);
+  check(pageErrors.length === 0, `Zero page errors (${pageErrors.join("; ")})`);
+  check(serverErrors.length === 0, `Zero unexpected HTTP 5xx responses (${serverErrors.join("; ")})`);
+
+  return {
+    results,
+    livePostCount,
+    callLatenciesMs,
+    consoleErrors,
+    pageErrors,
+    serverErrors,
+  };
+}

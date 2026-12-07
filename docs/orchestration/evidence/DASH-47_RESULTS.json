@@ -1,0 +1,92 @@
+{
+  "task_id": "DASH-47",
+  "step_order_v4": 14,
+  "wave": "C",
+  "title": "Dashboard cá nhân, widget và chia sẻ",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25",
+  "feature_ids": [
+    "F12-04",
+    "F12-05"
+  ],
+  "dashboard_blocks_updated": [
+    "D15"
+  ],
+  "database_migration": {
+    "revision": "20261125_0016",
+    "down_revision": "20261125_0015",
+    "tables_created": [
+      "dashboard_layouts",
+      "dashboard_layout_versions",
+      "user_dashboard_preferences",
+      "dashboard_snapshots"
+    ],
+    "canonical_db_head_verified": true,
+    "canonical_test_rows_remaining": 0,
+    "leftover_test_schemas": 0
+  },
+  "api_surface": {
+    "openapi_paths_total": 130,
+    "openapi_operations_total": 147,
+    "new_endpoints": [
+      "GET /api/v1/dashboard/workspace",
+      "PUT /api/v1/dashboard/preferences",
+      "POST /api/v1/dashboard/preferences/reset",
+      "GET /api/v1/dashboard/layouts",
+      "POST /api/v1/dashboard/layouts",
+      "PATCH /api/v1/dashboard/layouts/{layout_id}",
+      "DELETE /api/v1/dashboard/layouts/{layout_id}",
+      "GET /api/v1/dashboard/snapshots",
+      "POST /api/v1/dashboard/snapshots",
+      "GET /api/v1/dashboard/snapshots/{snapshot_id}",
+      "PATCH /api/v1/dashboard/snapshots/{snapshot_id}/acl",
+      "DELETE /api/v1/dashboard/snapshots/{snapshot_id}"
+    ]
+  },
+  "automated_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest": {
+      "passed": 270,
+      "failed": 0,
+      "skipped": 0
+    },
+    "web_unit_tests": {
+      "passed": 62,
+      "failed": 0
+    },
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 22
+  },
+  "browser_qa": {
+    "report_path": "docs/orchestration/evidence/dash_47/browser_qa_report.json",
+    "total_checks": 17,
+    "passed_checks": 17,
+    "screenshots_count": 8,
+    "overflow_px_by_viewport": {
+      "desktop-1920": 0,
+      "desktop-1440": 0,
+      "laptop-1280": 0,
+      "tablet-768": 0,
+      "mobile-375": 0,
+      "zoom200-equiv-640": 0,
+      "zoom200-equiv-720": 0
+    },
+    "console_errors": 0,
+    "page_errors": 0,
+    "http_5xx": 0
+  },
+  "canonical_runtime_and_baseline": {
+    "api_health_http_200": true,
+    "web_login_http_200": true,
+    "web_dashboard_http_200": true,
+    "admin_active": true,
+    "student_retail_v2_1_orders": 41136,
+    "protected_hashes_matched": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  }
+}

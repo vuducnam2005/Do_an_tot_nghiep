@@ -1,0 +1,173 @@
+{
+  "status": "PASSED",
+  "base_url": "http://127.0.0.1:13068",
+  "screenshots": [
+    "01_operational_sale_composer_quote.png",
+    "02_draft_drawer_checkout.png",
+    "03_printable_retail_receipt.png",
+    "04_sales_orders_origin_separation.png",
+    "05_inventory_sale_issue_ledger.png",
+    "06_dashboard_overview_synced.png"
+  ],
+  "checks": [
+    {
+      "name": "server_quote_pricelist_discount_vat_and_change",
+      "passed": true,
+      "detail": "Server quote resolved 450k location price list, 5% line + 7k order discount, 8% GTGT -> 1.077.840 ₫ & 22.160 ₫ change"
+    },
+    {
+      "name": "draft_saved_without_stock_deduction_feedback",
+      "passed": true,
+      "detail": "Đã lưu đơn nháp HDB-20261126-41B499 (chưa trừ tồn kho)."
+    },
+    {
+      "name": "draft_does_not_deduct_inventory_balance",
+      "passed": true,
+      "detail": "Sellable during DRAFT=Tồn khả dụng tại quầy 69 Tồn vật lý tại chỗ: 69 · 3 mặt hàng"
+    },
+    {
+      "name": "escape_closes_operational_drawer",
+      "passed": true,
+      "detail": "Escape key closes operational sale drawer"
+    },
+    {
+      "name": "confirmed_sale_strictly_immutable",
+      "passed": true,
+      "detail": "{\"patchStatus\":409,\"cancelStatus\":409,\"dupConfirmStatus\":409,\"dupCode\":\"OPERATIONAL_SALE_IMMUTABLE\"}"
+    },
+    {
+      "name": "printable_receipt_official_content",
+      "passed": true,
+      "detail": "Printable Vietnamese retail receipt displays official header, totals, stock issue summary, and manual payment disclaimer"
+    },
+    {
+      "name": "insufficient_stock_blocked_in_ui_and_bff",
+      "passed": true,
+      "detail": "confirmNowDisabled=true, api={\"status\":409,\"code\":\"INSUFFICIENT_STOCK\"}"
+    },
+    {
+      "name": "historical_csv_separated_and_never_deducts_stock",
+      "passed": true,
+      "detail": "{\"preOnHand\":54,\"postOnHand\":54,\"importsTotal\":2}"
+    },
+    {
+      "name": "inventory_drawer_shows_sale_issue_and_verified_cost",
+      "passed": true,
+      "detail": "Inventory balance drawer shows SALE_ISSUE, verified cost 30k, equation balanced, and invoice deep link"
+    },
+    {
+      "name": "dashboard_overview_and_scoped_growth_synced",
+      "passed": true,
+      "detail": "Overview synced to 2.038.000 ₫ with paidAI=0"
+    },
+    {
+      "name": "viewport_1920x1080",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_1440x900",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_1280x800",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_768x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_720x1024",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewport_375x812",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "zoom_200_no_horizontal_break",
+      "passed": true,
+      "detail": "zoom 200% overflow=0px"
+    },
+    {
+      "name": "analyst_readonly_and_403_on_write",
+      "passed": true,
+      "detail": "analystBtns=0, postStatus=403"
+    },
+    {
+      "name": "viewer_blocked_403_on_sales",
+      "passed": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "scoped_q1_blocks_q7_operational_sale",
+      "passed": true,
+      "detail": "status=403"
+    },
+    {
+      "name": "zero_console_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_page_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true,
+      "detail": "[]"
+    }
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "overflowPx": 0
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "overflowPx": 0
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "overflowPx": 0
+    },
+    {
+      "width": 768,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "width": 720,
+      "height": 1024,
+      "overflowPx": 0
+    },
+    {
+      "width": 375,
+      "height": 812,
+      "overflowPx": 0
+    }
+  ],
+  "console_errors_count": 0,
+  "page_errors_count": 0,
+  "http_5xx_count": 0,
+  "paid_ai_calls_during_passive_dashboard_load": 0,
+  "db_invariants": {
+    "equation_all_balanced": true,
+    "stock_balances_sum": 54,
+    "inventory_items_sum": 54,
+    "single_source_match": true,
+    "sale_issue_ledger_entries_count": 2,
+    "confirmed_operational_sales_count": 1
+  }
+}

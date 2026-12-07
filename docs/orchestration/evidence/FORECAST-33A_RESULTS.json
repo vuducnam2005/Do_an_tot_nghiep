@@ -1,0 +1,133 @@
+{
+  "task_code": "FORECAST-33A",
+  "step": "15/45",
+  "wave": "D",
+  "title": "Backtest nhiều cửa sổ và dự báo danh mục",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25T07:36:31+07:00",
+  "feature_ids": [
+    "F17-01",
+    "F17-03",
+    "F17-04",
+    "F17-05",
+    "F17-08",
+    "F17-10"
+  ],
+  "dashboard_blocks_updated": [
+    "D05",
+    "D06",
+    "D12"
+  ],
+  "protocols": [
+    "target-aware-h7-multifold-v2",
+    "target-aware-h14-multifold-v2"
+  ],
+  "canonical_scoped_suite": {
+    "source_namespace": "student_retail_v2_1",
+    "snapshot_id": "snap_ace19adddebb442dca41",
+    "data_fingerprint": "2e9c05e9840295041c1868b92bebc8534c4729d6fbdcd7d4169f7d36ee0cd486",
+    "suite_run_id": "suite_20261124_233409_938036_e35a21",
+    "ready_slots": 40,
+    "insufficient_slots": 4,
+    "sparse_category_blocked": {
+      "category": "Đồ gia dụng nhỏ",
+      "observed_in_life_days": 88,
+      "pre_introduction_days_excluded": 642,
+      "minimum_days_h7": 93,
+      "minimum_days_h14": 125
+    },
+    "overall_summary": {
+      "revenue_h7": {
+        "champion": "ridge",
+        "champion_is_ml": true,
+        "total_predicted_value": 45388931,
+        "cv_mean_wape": 0.143075,
+        "holdout_wape": 0.1183,
+        "empirical_coverage": 0.8571
+      },
+      "quantity_h7": {
+        "champion": "ridge",
+        "champion_is_ml": true,
+        "total_predicted_value": 1816,
+        "cv_mean_wape": 0.128425,
+        "holdout_wape": 0.1001,
+        "empirical_coverage": 0.8878
+      },
+      "revenue_h14": {
+        "champion": "ridge",
+        "champion_is_ml": true,
+        "total_predicted_value": 91419130,
+        "cv_mean_wape": 0.14215,
+        "holdout_wape": 0.1129,
+        "empirical_coverage": 0.6837
+      },
+      "quantity_h14": {
+        "champion": "moving_average",
+        "champion_is_ml": false,
+        "total_predicted_value": 3906,
+        "cv_mean_wape": 0.128475,
+        "holdout_wape": 0.0965,
+        "empirical_coverage": 0.9745
+      }
+    }
+  },
+  "automated_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 276,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "web_unit_tests_passed": 63,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typecheck_errors": 0,
+    "next_build_routes": 22
+  },
+  "browser_qa": {
+    "report_path": "docs/orchestration/evidence/forecast_33a/browser_qa_report.json",
+    "total_checks": 13,
+    "passed_checks": 13,
+    "failed_checks": 0,
+    "console_errors": 0,
+    "page_errors": 0,
+    "http_5xx": 0,
+    "viewports_verified": [
+      "1440x900",
+      "1280x800",
+      "768x1024",
+      "375x812",
+      "720x450_zoom200"
+    ],
+    "screenshots": [
+      "01_forecasting_overall_revenue_h7_desktop.png",
+      "02_forecasting_overall_revenue_h14_rolling.png",
+      "03_forecasting_overall_quantity_h14.png",
+      "04_forecasting_category_ready_desktop.png",
+      "05_forecasting_category_insufficient_desktop.png",
+      "06_dashboard_category_forecast_overlay_desktop.png",
+      "07_forecasting_tablet_768.png",
+      "08_forecasting_mobile_375.png"
+    ]
+  },
+  "canonical_runtime_verification": {
+    "api_health_http_200": true,
+    "web_login_http_200": true,
+    "openapi_paths": 134,
+    "openapi_operations": 151,
+    "alembic_version": "20261125_0016",
+    "student_retail_v2_1_orders": 41136,
+    "leftover_test_schemas": 0,
+    "protected_baseline_sha256_preserved": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "out_of_scope_preserved": {
+    "horizon_30": "NOT_IMPLEMENTED (owned by 16 FORECAST-33B)",
+    "sku_forecast": "NOT_IMPLEMENTED (owned by 16 FORECAST-33B)",
+    "store_location_forecast": "NOT_IMPLEMENTED (owned by 16 FORECAST-33B)",
+    "real_enterprise_data": "PENDING_USER_ACTION (DATA-20)",
+    "ci_remote_live": "NOT_RUN"
+  }
+}

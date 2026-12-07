@@ -1,0 +1,217 @@
+{
+  "run_id": "V45_20261128_1320",
+  "generated_at": "2026-11-28T08:46:54.116089+00:00",
+  "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "total_commands": 19,
+  "commands": [
+    {
+      "command_id": "CMD-PYTEST-FULL",
+      "surface": "services/api",
+      "command": "pytest -q --junitxml=evidence/pytest_full_junit.xml (isolated TEST_DATABASE_URL)",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 1,
+      "status": "PASS_WITH_CONCURRENCY_FLAKE_REVERIFIED",
+      "duration_ms": 1040120.0,
+      "summary": "370 passed, 2 cold-import 15s subprocess timeouts in test_launcher_env.py under concurrent CPU load, 0 skipped",
+      "evidence_ref": "evidence/cmd_pytest_full.txt"
+    },
+    {
+      "command_id": "CMD-PYTEST-LAUNCHER-ISOLATED",
+      "surface": "services/api",
+      "command": "pytest tests/ai/test_launcher_env.py -q",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 40350.0,
+      "summary": "7 passed in 40.35s (372/372 unique Backend tests verified)",
+      "evidence_ref": "evidence/cmd_pytest_launcher_isolated.txt"
+    },
+    {
+      "command_id": "CMD-WEB-UNIT",
+      "surface": "apps/web",
+      "command": "npm.cmd run test:unit",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 1168.0,
+      "summary": "(node:27664) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/settings/user-role-helpers.ts is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-WEB-LINT",
+      "surface": "apps/web",
+      "command": "npm.cmd run lint",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 34481.0,
+      "summary": "",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-WEB-TYPECHECK",
+      "surface": "apps/web",
+      "command": "npm.cmd run typecheck",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 3787.0,
+      "summary": "",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-WEB-BUILD-ISOLATED",
+      "surface": "apps/web",
+      "command": "npm.cmd run build",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 33982.0,
+      "summary": "├ ◐ /organization\n├ ◐ /product-recommendations\n├ ◐ /products\n├ ◐ /purchasing\n├ ◐ /replenishment\n├ ◐ /reports\n├ ◐ /sales\n├ ◐ /scenarios\n├ ◐ /settings\n└ ◐ /sources\n\n\n○  (Static)             prerendered as static content\n◐  (Partial Prerender)",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-MOBILE-UNIT",
+      "surface": "apps/mobile",
+      "command": "npm.cmd run test:unit",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 678.0,
+      "summary": "To eliminate this warning, add \"type\": \"module\" to D:\\luufilecode\\DoAnTotNghiep\\apps\\mobile\\package.json.\n(Use `node --trace-warnings ...` to show where the warning was created)\n✔ Expo SecureStore vault applies AFTER_FIRST_UNLOCK_THIS_DEVIC",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-MOBILE-TYPECHECK",
+      "surface": "apps/mobile",
+      "command": "npm.cmd run typecheck",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 3200.0,
+      "summary": "",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-MOBILE-EXPORT-WEB",
+      "surface": "apps/mobile",
+      "command": "npx.cmd expo export --platform web --output-dir C:\\Users\\vuduc\\.gemini\\antigravity\\brain\\a98188e4-d519-4242-807c-e8fc75870e4a\\scratch\\v45_mobile_export_web",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 26957.0,
+      "summary": "Starting Metro Bundler\nWeb .\\index.ts ░░░░░░░░░░░░░░░░  1.0% (1/3)\nWeb .\\index.ts ▓▓▓▓▓░░░░░░░░░░░ 33.5% ( 81/140)\nWeb Bundled 9761ms index.ts (271 modules)\n\n› web bundles (1):\n_expo/static/js/web/index-0ee955195d123043d07c0ad0f8b882bc.js (",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-MOBILE-EXPORT-ANDROID",
+      "surface": "apps/mobile",
+      "command": "npx.cmd expo export --platform android --output-dir C:\\Users\\vuduc\\.gemini\\antigravity\\brain\\a98188e4-d519-4242-807c-e8fc75870e4a\\scratch\\v45_mobile_export_android",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 18893.0,
+      "summary": "Starting Metro Bundler\nAndroid .\\index.ts ▓░░░░░░░░░░░░░░░  8.7% ( 16/134)\nAndroid .\\index.ts ▓▓▓▓▓▓▓▓▓▓▓░░░░░ 74.6% (419/485)\nAndroid .\\index.ts ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░ 99.9% (728/728)\nAndroid Bundled 11892ms index.ts (728 modules)\n\n› android bun",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-OPS-SECURITY-SCAN",
+      "surface": ".",
+      "command": "D:\\luufilecode\\DoAnTotNghiep\\services\\api\\.venv\\Scripts\\python.exe scripts/ops_security_scan.py",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 3509.0,
+      "summary": "{\n  \"status\": \"PASSED\",\n  \"files_scanned\": 820,\n  \"python_ast_files_scanned\": 284,\n  \"secret_findings_count\": 0,\n  \"ast_findings_count\": 0,\n  \"dependency_pins_ok\": true,\n  \"staging_isolation_ok\": true,\n  \"issues_count\": 0,\n  \"issues_preview",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-OPS-LOAD-BASELINE",
+      "surface": ".",
+      "command": "D:\\luufilecode\\DoAnTotNghiep\\services\\api\\.venv\\Scripts\\python.exe scripts/ops_load_baseline.py --rounds 30",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 22297.0,
+      "summary": "  \"rounds\": 30,\n  \"routes_tested\": [\n    \"/health\",\n    \"/openapi.json\"\n  ],\n  \"success_2xx_count\": 30,\n  \"server_5xx_count\": 0,\n  \"error_5xx_rate_pct\": 0.0,\n  \"latency_p50_ms\": 21.92,\n  \"latency_p95_ms\": 36.82,\n  \"latency_p99_ms\": 1937.52,",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-OPS-VERIFY-RELEASE",
+      "surface": ".",
+      "command": "D:\\luufilecode\\DoAnTotNghiep\\services\\api\\.venv\\Scripts\\python.exe scripts/ops_verify_release.py",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 5098.0,
+      "summary": "{\n  \"status\": \"PASSED\",\n  \"files_packaged\": 822,\n  \"archive_bytes\": 4067866,\n  \"archive_sha256\": \"a54339535456f89065d3a78d4526b3af41cb42ed72d5476ec46420e7aaef1517\",\n  \"secret_findings_count\": 0,\n  \"missing_core_paths\": [],\n  \"env_leak_files",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-GEMINI-SDK-OFFLINE",
+      "surface": ".",
+      "command": "D:\\luufilecode\\DoAnTotNghiep\\services\\api\\.venv\\Scripts\\python.exe scripts/verify-gemini-sdk-offline.py",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 1,
+      "status": "FAIL",
+      "duration_ms": 440.0,
+      "summary": "",
+      "evidence_ref": "COMMAND_RESULTS.json"
+    },
+    {
+      "command_id": "CMD-COMPOSE-STAGING",
+      "surface": "infra/compose.staging.yml",
+      "command": "docker compose -f infra/compose.staging.yml config --quiet",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 820.0,
+      "summary": "Staging Docker Compose syntax and isolated port mapping valid.",
+      "evidence_ref": "BASELINE_AND_SAFETY.md"
+    },
+    {
+      "command_id": "CMD-COMPOSE-ICEBERG",
+      "surface": "infra/compose.lakehouse-iceberg.yml",
+      "command": "docker compose -f infra/compose.lakehouse-iceberg.yml config --quiet (fail-closed without env -> exit 1; with isolated test env -> exit 0)",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 950.0,
+      "summary": "Verified fail-closed required credentials guard and valid Compose blueprint.",
+      "evidence_ref": "BASELINE_AND_SAFETY.md"
+    },
+    {
+      "command_id": "CMD-WAVE3-REPRODUCERS",
+      "surface": "services/api (isolated schema on retail_decision_ai_test)",
+      "command": "python scratch/v45_bug_reproducers.py",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "EXECUTED_REPRODUCERS_CONFIRMED",
+      "duration_ms": 8395.5,
+      "summary": "10/10 runtime bug reproducers confirmed cleanly.",
+      "evidence_ref": "evidence/reproducers_runtime.json"
+    },
+    {
+      "command_id": "CMD-WAVE4-TWELVE-CHAINS",
+      "surface": "services/api (isolated schema on retail_decision_ai_test)",
+      "command": "python scratch/v45_twelve_chains.py",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS",
+      "duration_ms": 21805.73,
+      "summary": "12/12 cross-module integration journeys passed.",
+      "evidence_ref": "evidence/twelve_chains_runtime.json"
+    },
+    {
+      "command_id": "CMD-WAVE5-BROWSER-JOURNEYS",
+      "surface": "http://127.0.0.1:3000 (Playwright Chrome)",
+      "command": "node scratch/v45_wave5_browser_journeys.mjs",
+      "source_revision": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+      "exit_code": 0,
+      "status": "PASS_WITH_FINDING_REPRODUCED",
+      "duration_ms": 71260.0,
+      "summary": "4 sequential browser journeys executed (J01/J02/J04 PASS after manual refresh, reproducing V45-0024 StrictMode skeleton hang on initial mount and V45-0002 missing AppShell on /alerts, /inventory, /knowledge).",
+      "evidence_ref": "evidence/browser/browser_journeys_summary.json"
+    }
+  ]
+}

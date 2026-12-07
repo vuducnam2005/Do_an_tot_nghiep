@@ -1,0 +1,83 @@
+{
+  "task_code": "SOURCE-44",
+  "title": "Quản lý nguồn và connector đầu tiên",
+  "wave": "B",
+  "order": 8,
+  "date": "2026-11-24",
+  "timezone": "Asia/Saigon",
+  "status": "READY_FOR_REVIEW",
+  "git": {
+    "branch": "main",
+    "head_state": "UNBORN",
+    "committed": false,
+    "pushed": false
+  },
+  "checks": {
+    "full_gate_command": ".\\scripts\\check.ps1 -EnvFile .env.auth.local",
+    "exit_code": 0,
+    "pytest_passed": 244,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 54,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 20
+  },
+  "browser_qa": {
+    "mode": "isolated_pg_schema_temp_ports_and_local_loopback_mock_upstream",
+    "checks_passed": 22,
+    "checks_total": 22,
+    "viewports_zero_overflow_x": [
+      "1920x900",
+      "1440x900",
+      "1280x900",
+      "768x900",
+      "375x900",
+      "720x900"
+    ],
+    "features_verified": {
+      "sources_initial_empty_view": true,
+      "ssrf_private_url_blocked_in_ui": true,
+      "source_created_secret_masked_not_leaked": true,
+      "edit_form_secret_never_prefilled": true,
+      "test_connection_probe_ui": true,
+      "rest_sync_cursor_and_history_rendered": true,
+      "api_key_shown_once_with_prefix": true,
+      "api_key_revoked_in_ui": true,
+      "catalog_honest_erp_planned": true,
+      "dashboard_d03_d17_connected": true,
+      "analyst_read_only_sources": true,
+      "viewer_hides_sources_nav_and_d17": true,
+      "has_banned_text": false
+    },
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "server_errors_5xx": 0,
+    "screenshots_dir": "docs/orchestration/evidence/source_44",
+    "screenshots_count": 5
+  },
+  "external_live_saas_partner": {
+    "status": "NOT_CONFIGURED_OUTSIDE_SCOPE",
+    "note": "Tested offline via httpx.MockTransport in pytest and a local stdlib 127.0.0.1 HTTP partner in isolated QA harness with SOURCE_ALLOW_LOOPBACK_HTTP=true; SSRF blocking against 169.254.169.254 verified live."
+  },
+  "canonical_runtime": {
+    "api_health_status": 200,
+    "web_login_status": 200,
+    "web_sources_status": 200,
+    "data_classification": "DEMO_SYNTHETIC_DATA"
+  },
+  "baseline_preservation": {
+    "alembic_version": "20261124_0010",
+    "auth_users_count": 1,
+    "sales_orders_count": 42936,
+    "products_count": 240,
+    "data_sources_count": 0,
+    "source_sync_runs_count": 0,
+    "integration_api_keys_count": 0,
+    "default_active_model_sha256": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+    "student_v2_1_active_model_sha256": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af",
+    "default_gold_manifest_sha256": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+    "student_v2_1_gold_manifest_sha256": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e"
+  }
+}

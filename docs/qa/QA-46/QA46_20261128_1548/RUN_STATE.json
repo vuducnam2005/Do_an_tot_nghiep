@@ -1,0 +1,68 @@
+{
+  "run_id": "QA46_20261128_1548",
+  "task_code": "QA-46A",
+  "phase": "PHASE_1_FULL_SYSTEM_AND_UI_AUDIT_NO_APP_PATCH",
+  "phase1_verdict": "AUDIT_COMPLETE_WITH_FINDINGS",
+  "phase2_status": "NOT_STARTED_AWAITING_USER_QA46B_PROMPT",
+  "status": "COMPLETED",
+  "started_at": "2026-11-28T15:48:30+07:00",
+  "updated_at": "2026-11-29T00:13:00+07:00",
+  "completed_at": "2026-11-29T00:13:00+07:00",
+  "inherited_verify45": {
+    "run_id": "V45_20261128_1320",
+    "handoff_path": "docs/qa/VERIFY-45/V45_20261128_1320/QA46_HANDOFF.md",
+    "origin_findings_count": 24,
+    "linked_in_qa46_findings": "24/24"
+  },
+  "source_revision": {
+    "git_state": "UNBORN_MAIN_NO_COMMITS",
+    "app_code_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+    "app_code_modified": false,
+    "non_docs_code_files_count": 763,
+    "alembic_version": "20261128_0044"
+  },
+  "protected_services": {
+    "router_20128": "http://localhost:20128/ (HTTP 200 — UNTOUCHED)",
+    "canonical_web_3000": "http://127.0.0.1:3000 (HTTP 200)",
+    "canonical_api_8000": "http://127.0.0.1:8000 (HTTP 200)"
+  },
+  "browser_execution": {
+    "browser_provider": "antigravity_builtin_webview",
+    "host_facts_verified": true,
+    "single_browser_captain": true,
+    "subagent_ids": [
+      "739372fa-f583-44ae-a814-051ee3e0c759",
+      "5fc4a770-2ff9-42a1-8e73-687b7e2b3c63"
+    ],
+    "routes_discovered": 31,
+    "routes_opened_in_antigravity_browser": 31,
+    "routes_ui_blocked_by_app_bug": ["/analytics (QA46-0003 StrictMode skeleton hang)"],
+    "scrubbed_screenshots_reviewed": 85
+  },
+  "findings_summary": {
+    "total": 39,
+    "P0": 1,
+    "P1": 16,
+    "P2": 18,
+    "P3": 4
+  },
+  "qa_data_cleanup": {
+    "status": "CLEANED_AND_VERIFIED",
+    "active_admins": ["admin"],
+    "canonical_orders_student_retail_v2_1": 41136,
+    "canonical_stock_sum_student_retail_v2_1": 4039,
+    "ledger_rows": 17
+  },
+  "completed_batches": [
+    "BATCH_0_DESIGN_INGEST_AND_BROWSER_ATTACH",
+    "BATCH_1_LOGIN_AUTH_DASHBOARD_D01_D20_AND_BI_REPORTS",
+    "BATCH_2_SALES_PRODUCTS_INVENTORY_PURCHASING_FINANCE",
+    "BATCH_3_FORECASTING_AI_KNOWLEDGE_SCENARIOS_DECISIONS_REPLENISHMENT",
+    "BATCH_4_CUSTOMERS_MARKETING_RECOMMENDER_EXPERIMENTS_DATA_PLATFORM",
+    "BATCH_5_ORG_TENANT_RBAC_AUDIT_OPS_SETTINGS_CROSS_MODULE_FLOWS",
+    "BATCH_6_VISUAL_CHART_MOTION_CONSOLIDATION_AND_PHASE2_BRIEF"
+  ],
+  "active_batch": "NONE_PHASE1_COMPLETE",
+  "next_batches": [],
+  "blockers": []
+}

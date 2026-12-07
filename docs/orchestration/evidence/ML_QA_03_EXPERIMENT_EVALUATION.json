@@ -1,0 +1,218 @@
+{
+  "model_id": "model_hist_gradient_boosting_20261122_065058",
+  "model_type": "hist_gradient_boosting",
+  "display_name": "HistGradientBoosting (Cây quyết định tăng cường)",
+  "comparison_table": [
+    {
+      "model_type": "seasonal_naive",
+      "display_name": "Seasonal Naive (Cùng ngày tuần trước)",
+      "mae": 777479.59,
+      "rmse": 940686.7,
+      "wape": 0.2155,
+      "mae_improvement_pct": 42.46,
+      "is_champion": false,
+      "model_family": "baseline",
+      "selection_role": "baseline"
+    },
+    {
+      "model_type": "moving_average",
+      "display_name": "Moving Average (Trung bình 7 ngày)",
+      "mae": 976397.96,
+      "rmse": 1179628.92,
+      "wape": 0.2706,
+      "mae_improvement_pct": 27.74,
+      "is_champion": false,
+      "model_family": "baseline",
+      "selection_role": "baseline"
+    },
+    {
+      "model_type": "ridge",
+      "display_name": "Ridge Regression (Tuyến tính chính quy hóa)",
+      "mae": 1007345.65,
+      "rmse": 1205362.77,
+      "wape": 0.2792,
+      "mae_improvement_pct": 25.45,
+      "is_champion": false,
+      "model_family": "ml",
+      "selection_role": "candidate"
+    },
+    {
+      "model_type": "hist_gradient_boosting",
+      "display_name": "HistGradientBoosting (Cây quyết định tăng cường)",
+      "mae": 1013460.54,
+      "rmse": 1219388.06,
+      "wape": 0.2809,
+      "mae_improvement_pct": 25.0,
+      "is_champion": true,
+      "model_family": "ml",
+      "selection_role": "validation_champion"
+    },
+    {
+      "model_type": "naive",
+      "display_name": "Naive (Quan sát gần nhất)",
+      "mae": 1351265.31,
+      "rmse": 1641120.68,
+      "wape": 0.3745,
+      "mae_improvement_pct": null,
+      "is_champion": false,
+      "model_family": "baseline",
+      "selection_role": "baseline"
+    }
+  ],
+  "step_metrics": [
+    {
+      "step": 1,
+      "mae": 790741.0133345259,
+      "rmse": 1056297.8004112393,
+      "wape": 0.2173
+    },
+    {
+      "step": 2,
+      "mae": 1128121.1737921939,
+      "rmse": 1426008.579684789,
+      "wape": 0.3118
+    },
+    {
+      "step": 3,
+      "mae": 1003888.476772978,
+      "rmse": 1222794.6771686408,
+      "wape": 0.2675
+    },
+    {
+      "step": 4,
+      "mae": 964737.3422494096,
+      "rmse": 1140781.3790134995,
+      "wape": 0.2615
+    },
+    {
+      "step": 5,
+      "mae": 989978.2838859559,
+      "rmse": 1120552.6170389634,
+      "wape": 0.2734
+    },
+    {
+      "step": 6,
+      "mae": 1048633.0155520549,
+      "rmse": 1189098.9060922328,
+      "wape": 0.3012
+    },
+    {
+      "step": 7,
+      "mae": 1168124.4395081613,
+      "rmse": 1338985.371731117,
+      "wape": 0.3379
+    }
+  ],
+  "evaluation_window": {
+    "start": "2026-11-08",
+    "end": "2026-11-21",
+    "points": 14,
+    "train_points": 37,
+    "val_points": 14,
+    "cal_points": 14,
+    "selection_mode": "validation_champion",
+    "validation_champion_id": "hist_gradient_boosting",
+    "protocol_version": "target-aware-h7-v1",
+    "seed": 42,
+    "horizon": 7,
+    "warmup_days": 14,
+    "embargo_days": 7,
+    "dropped_boundary_origins": 21,
+    "train_origins": 37,
+    "val_origins": 14,
+    "cal_origins": 14,
+    "test_origins": 14,
+    "test_target_cells": 98,
+    "train_origin_start": "2026-08-14",
+    "train_origin_end": "2026-09-19",
+    "train_target_start": "2026-08-15",
+    "train_target_end": "2026-09-26",
+    "val_origin_start": "2026-09-27",
+    "val_origin_end": "2026-10-10",
+    "val_target_start": "2026-09-28",
+    "val_target_end": "2026-10-17",
+    "cal_origin_start": "2026-10-18",
+    "cal_origin_end": "2026-10-31",
+    "cal_target_start": "2026-10-19",
+    "cal_target_end": "2026-11-07",
+    "test_origin_start": "2026-11-08",
+    "test_origin_end": "2026-11-21",
+    "test_target_start": "2026-11-09",
+    "test_target_end": "2026-11-28"
+  },
+  "residual_analysis": {
+    "mean_residual": -5819.97,
+    "residuals_definition": "actual - prediction",
+    "method": "Direct multi-step forecasting (mô hình riêng cho từng bước h=1..H) hoặc baseline đối chứng",
+    "leakage_guard": "Target-aware chronological split với embargo theo horizon (max target trước < min origin sau) và đặc trưng chỉ dùng quan sát <= cutoff T",
+    "selection_mode": "validation_champion",
+    "validation_champion_id": "hist_gradient_boosting"
+  },
+  "interval_calibration": {
+    "status": "CALIBRATED",
+    "method": "split_conformal_abs_residual_per_step",
+    "nominal_level": 0.8,
+    "calibration_sample_count": 14,
+    "test_sample_count": 98,
+    "empirical_coverage": 0.8367,
+    "step_coverage": [
+      {
+        "step": 1,
+        "sample_count": 14,
+        "covered_count": 13,
+        "empirical_coverage": 0.9286,
+        "half_width": 1670749.51
+      },
+      {
+        "step": 2,
+        "sample_count": 14,
+        "covered_count": 9,
+        "empirical_coverage": 0.6429,
+        "half_width": 1494078.62
+      },
+      {
+        "step": 3,
+        "sample_count": 14,
+        "covered_count": 9,
+        "empirical_coverage": 0.6429,
+        "half_width": 1109690.86
+      },
+      {
+        "step": 4,
+        "sample_count": 14,
+        "covered_count": 11,
+        "empirical_coverage": 0.7857,
+        "half_width": 1589421.3
+      },
+      {
+        "step": 5,
+        "sample_count": 14,
+        "covered_count": 14,
+        "empirical_coverage": 1.0,
+        "half_width": 1781296.69
+      },
+      {
+        "step": 6,
+        "sample_count": 14,
+        "covered_count": 14,
+        "empirical_coverage": 1.0,
+        "half_width": 2061351.35
+      },
+      {
+        "step": 7,
+        "sample_count": 14,
+        "covered_count": 12,
+        "empirical_coverage": 0.8571,
+        "half_width": 1929376.25
+      }
+    ],
+    "notes": "Hiệu chuẩn bằng split conformal trên 14 calibration origins (phân vị bậc mẫu hữu hạn ceil((n+1)*0.80)/n trên sai số tuyệt đối từng bước). Độ phủ thực nghiệm đo trên 14 test origins (98 ô origin x bước). Lưu ý: chuỗi thời gian có tự tương quan và cỡ mẫu calibration nhỏ nên không bảo đảm độ phủ tương lai đạt đúng mức danh nghĩa."
+  },
+  "limitations": [
+    "Chưa tích hợp biến số khuyến mãi, giá vốn, tồn kho hoặc lead time nhà cung cấp nên chưa dùng để tính trực tiếp lượng nhập hàng.",
+    "Đánh giá rolling-origin trên các cửa sổ 7 ngày liên tiếp có target chồng lấp trong từng tập; cỡ mẫu nhỏ và tự tương quan chuỗi thời gian làm giới hạn độ ổn định của sai số và độ phủ khoảng dự báo.",
+    "Nguồn dữ liệu (DEMO_SYNTHETIC_DATA, csv): bản ghi loại bỏ Silver = 0, ngày thiếu quan sát = 0 (chính sách: reject).",
+    "Dữ liệu benchmark là giả lập (DEMO_SYNTHETIC_DATA), không chứng minh hiệu năng trên dữ liệu doanh nghiệp thực tế."
+  ],
+  "disclaimer": "Mô hình HistGradientBoosting (Cây quyết định tăng cường) được chọn trên validation và đánh giá trên holdout test (120 ngày, DEMO_SYNTHETIC_DATA). Kết quả chỉ dùng tham khảo kỹ thuật, không phải doanh thu cam kết thực tế."
+}

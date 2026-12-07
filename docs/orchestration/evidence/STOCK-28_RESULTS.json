@@ -1,0 +1,157 @@
+{
+  "task_code": "STOCK-28",
+  "plan_version": "v4",
+  "step_order": 26,
+  "wave": "G",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T07:03:00+07:00",
+  "feature_ids": [
+    "F6-01",
+    "F6-02",
+    "F6-03",
+    "F6-04",
+    "F6-05"
+  ],
+  "dashboard_blocks_connected": [
+    "inventory_operations",
+    "priority_recommendations"
+  ],
+  "alembic_revision": "20261126_0026",
+  "openapi_surface": {
+    "paths": 233,
+    "operations": 262,
+    "inventory_total_operations": 27,
+    "new_endpoints": [
+      "GET /api/v1/inventory/workspace",
+      "GET /api/v1/inventory/overview-summary",
+      "GET /api/v1/inventory/balances",
+      "GET /api/v1/inventory/balances/{location_id}/{product_id}",
+      "GET /api/v1/inventory/movements",
+      "GET /api/v1/inventory/cutover",
+      "POST /api/v1/inventory/cutover/stage",
+      "POST /api/v1/inventory/cutover/{cutover_id}/apply",
+      "GET /api/v1/inventory/reconcile",
+      "GET /api/v1/inventory/stocktakes",
+      "POST /api/v1/inventory/stocktakes",
+      "GET /api/v1/inventory/stocktakes/{stocktake_id}",
+      "POST /api/v1/inventory/stocktakes/{stocktake_id}/post",
+      "GET /api/v1/inventory/transfers",
+      "POST /api/v1/inventory/transfers",
+      "GET /api/v1/inventory/transfers/{transfer_id}",
+      "POST /api/v1/inventory/transfers/{transfer_id}/dispatch",
+      "POST /api/v1/inventory/transfers/{transfer_id}/receive",
+      "GET /api/v1/inventory/documents",
+      "POST /api/v1/inventory/documents",
+      "POST /api/v1/inventory/documents/{doc_id}/reverse"
+    ]
+  },
+  "invariants": {
+    "valid_dashboard_widget_ids_count": 14,
+    "allowlisted_ai_tools_count": 7,
+    "historical_sales_deducted": false,
+    "opening_cost_status": "UNVERIFIED_OPENING_COST",
+    "unmapped_location_bucket": "UNKNOWN",
+    "in_transit_excluded_from_sellable": true,
+    "total_owned_formula": "total_on_hand + total_in_transit",
+    "stocktake_book_drift_guard_error_code": "STOCKTAKE_BOOK_CHANGED",
+    "duplicate_reversal_guard_error_code": "STOCK_DOC_ALREADY_REVERSED"
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 312,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 3,
+    "backend_pytest_duration_seconds": 421.89,
+    "targeted_m2_pytest_passed": 43,
+    "web_unit_tests_passed": 90,
+    "web_unit_tests_failed": 0,
+    "web_unit_tests_skipped": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 27,
+    "playwright_browser_checks_passed": 18,
+    "playwright_browser_checks_total": 18,
+    "passive_llm_calls_on_dashboard_load": 0,
+    "single_source_match_in_qa": true,
+    "playwright_screenshots_count": 6,
+    "playwright_evidence_dir": "docs/orchestration/evidence/stock_28",
+    "playwright_screenshot_files": [
+      "01_cutover_applied.png",
+      "02_balances_and_drawer.png",
+      "03_transfer_in_transit.png",
+      "04_dashboard_d18_and_d10.png",
+      "05_ledger_movements.png",
+      "06_mobile_375.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": {
+      "1920x1080": 0,
+      "1440x900": 0,
+      "1280x720": 0,
+      "768x1024": 0,
+      "720x900": 0,
+      "375x812": 0
+    }
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "web_inventory_http": 200,
+    "web_dashboard_http": 200,
+    "nine_router_port_20128_open": true,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_cutover_status": "APPLIED",
+    "canonical_reconcile_status": "RECONCILED_OK",
+    "canonical_stock_balances_count": 360,
+    "canonical_stock_balances_sum": 4039,
+    "canonical_inventory_items_sum": 4039,
+    "canonical_equation_mismatches": 0,
+    "canonical_sales_orders": 41136,
+    "default_retail_stock_balances_count": 360,
+    "default_retail_stock_balances_sum": 8537,
+    "default_retail_inventory_items_sum": 8537,
+    "active_admin_users": 1,
+    "inventory_tables": [
+      "stock_cutover_runs",
+      "stock_cutover_lines",
+      "stock_balances",
+      "stock_ledger_entries",
+      "stocktake_sessions",
+      "stocktake_lines",
+      "stock_transfers",
+      "stock_transfer_lines",
+      "stock_transfer_receipts",
+      "stock_transfer_receipt_lines",
+      "stock_adjustment_docs",
+      "stock_adjustment_doc_lines"
+    ],
+    "leaked_namespaces_count": 0,
+    "leftover_app_test_schemas": 0,
+    "leftover_test_db_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256_all_match": true,
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "deferred_capabilities": [
+      "inventory_turnover_cogs (AWAITING_VERIFIED_COST_AND_SALES_LEDGER -> FINANCE-31)",
+      "supplier_purchase_orders_and_receipts (DEFERRED_TO_PURCHASE_29 -> PURCHASE-29)"
+    ],
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 27,
+    "code": "PURCHASE-29",
+    "title": "Nhà cung cấp, mua và nhận hàng"
+  }
+}

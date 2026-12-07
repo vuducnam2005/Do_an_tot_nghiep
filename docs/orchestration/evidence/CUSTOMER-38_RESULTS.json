@@ -1,0 +1,154 @@
+{
+  "task_code": "CUSTOMER-38",
+  "plan_version": "v4",
+  "step_order": 31,
+  "wave": "H",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T16:10:00+07:00",
+  "feature_ids": [
+    "F7-01",
+    "F7-02",
+    "F7-03",
+    "F7-04",
+    "F13-03"
+  ],
+  "dashboard_blocks_connected": [
+    "customer_analytics"
+  ],
+  "alembic_revision": "20261126_0031",
+  "openapi_surface": {
+    "paths": 284,
+    "operations": 323,
+    "customers_paths": 8,
+    "customers_operations": 10,
+    "new_endpoints": [
+      "GET /api/v1/customers/workspace",
+      "GET /api/v1/customers/overview-summary",
+      "GET /api/v1/customers",
+      "POST /api/v1/customers",
+      "GET /api/v1/customers/{customer_id}",
+      "PATCH /api/v1/customers/{customer_id}",
+      "POST /api/v1/customers/{customer_id}/privacy-actions",
+      "PUT /api/v1/customers/privacy-policy",
+      "POST /api/v1/customers/privacy-policy/run-retention",
+      "POST /api/v1/customers/imports/links"
+    ]
+  },
+  "invariants": {
+    "valid_dashboard_widget_ids_count": 15,
+    "allowlisted_ai_tools_count": 8,
+    "rfm_formula_version": "rfm-midpoint-quintile-v1.0",
+    "kmeans_algorithm_version": "kmeans-log-rfm-v1.0",
+    "repurchase_protocol_version": "repurchase-logreg-temporal-v1.0",
+    "identity_inferred_from_customer_names": false,
+    "fake_customers_injected_into_canonical_namespaces": false,
+    "legacy_namespace_backfill_error_code": "LEGACY_NAMESPACE_BACKFILL_FORBIDDEN",
+    "anonymous_sales_fully_supported": true,
+    "pii_isolated_in_separate_3nf_table": true,
+    "pii_sent_to_llm": false,
+    "is_predictive_clv": false,
+    "unobserved_future_cohort_months_rendered_as_null_em_dash": true,
+    "historical_tables_column_mutated": false
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 327,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 23,
+    "backend_pytest_duration_seconds": 589.94,
+    "web_unit_tests_passed": 107,
+    "web_unit_tests_failed": 0,
+    "web_unit_tests_skipped": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 31,
+    "playwright_browser_checks_passed": 17,
+    "playwright_browser_checks_total": 17,
+    "passive_llm_calls_on_dashboard_load": 0,
+    "equation_all_balanced_in_qa": true,
+    "anonymized_profiles_with_remaining_pii_in_qa": 0,
+    "playwright_screenshots_count": 6,
+    "playwright_evidence_dir": "docs/orchestration/evidence/customer_38",
+    "playwright_screenshot_files": [
+      "01_customers_segments_clustering_and_repurchase_backtest.png",
+      "02_customers_cohort_retention_matrix.png",
+      "03_customer_detail_drawer_net_spend_and_audited_reveal.png",
+      "04_customers_privacy_policy_and_retention_purge.png",
+      "05_dashboard_customer_overview_card.png",
+      "06_customers_mobile_375_and_rbac_guards.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "zoom_200_horizontal_overflow_px": 0,
+    "horizontal_overflow_px_all_viewports": {
+      "1920x1080": 0,
+      "1440x900": 0,
+      "1280x800": 0,
+      "768x1024": 0,
+      "720x1024": 0,
+      "375x812": 0
+    }
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "web_customers_http": 200,
+    "web_dashboard_http": 200,
+    "web_sales_http": 200,
+    "web_finance_http": 200,
+    "nine_router_port_20128_open": true,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_cutover_status": "APPLIED",
+    "canonical_reconcile_status": "RECONCILED_OK",
+    "canonical_stock_balances_count": 360,
+    "canonical_stock_balances_sum": 4039,
+    "canonical_inventory_items_sum": 4039,
+    "canonical_equation_mismatches": 0,
+    "canonical_sales_orders": 41136,
+    "canonical_operational_sale_orders": 0,
+    "canonical_customer_returns": 0,
+    "canonical_customer_profiles": 0,
+    "canonical_customer_order_links": 0,
+    "default_retail_customer_profiles": 0,
+    "default_retail_stock_balances_count": 360,
+    "default_retail_stock_balances_sum": 8537,
+    "default_retail_inventory_items_sum": 8537,
+    "active_admin_users": 1,
+    "customer_tables": [
+      "customer_order_links",
+      "customer_pii_identities",
+      "customer_privacy_events",
+      "customer_privacy_policies",
+      "customer_profiles"
+    ],
+    "leaked_namespaces_count": 0,
+    "leftover_app_test_schemas": 0,
+    "leftover_test_db_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256_all_match": true,
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "deferred_capabilities": [
+      "discounted_cashflow_predictive_clv_modeling (REALIZED_HISTORICAL_NET_SPEND_ONLY)",
+      "outbound_customer_messaging_email_sms_campaigns (NO_LIVE_CUSTOMER_MESSAGING -> MARKETING-62)",
+      "personalized_product_recommender_and_market_basket_rules (DEFERRED_TO_RECOMMEND_63)",
+      "causal_uplift_and_experimentation_on_segments (DEFERRED_TO_CAUSAL_64)"
+    ],
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 32,
+    "code": "MARKETING-62",
+    "title": "Khuyến mãi, chiến dịch và phân tích"
+  }
+}

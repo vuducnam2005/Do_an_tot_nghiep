@@ -1,0 +1,71 @@
+{
+  "task_id": "DATA-15",
+  "status": "READY_FOR_REVIEW",
+  "real_enterprise_data_status": "PENDING_USER_ACTION",
+  "real_data_blocker": "Khong co tep CSV ban hang that cua doanh nghiep trong repo hoac thu muc data/. Giu fail-closed SALES_DEFAULT_CLASSIFICATION=DEMO_SYNTHETIC_DATA va khong tu tao du lieu gia gan REAL_DATA.",
+  "date": "2026-11-23",
+  "full_gate_command": ".\\services\\api\\.venv\\Scripts\\python.exe / .\\scripts\\check.ps1 -EnvFile .env.auth.local",
+  "test_counts": {
+    "pytest_passed": 158,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 34,
+    "web_unit_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 16
+  },
+  "isolated_playwright_e2e": {
+    "target_web": "http://127.0.0.1:13015",
+    "target_api": "http://127.0.0.1:18015",
+    "pg_schema": "sales_test_1f85e2571da10c9e",
+    "passed": true,
+    "checks_passed": 49,
+    "console_errors": 0,
+    "page_errors": 0,
+    "server_5xx_errors": 0,
+    "viewports": ["1440x900", "768x1024", "375x812"],
+    "sync_snapshot_check": {
+      "sales_total_orders": 3,
+      "sales_total_quantity": 8,
+      "sales_total_revenue": "335000",
+      "dashboard_total_orders": 3,
+      "dashboard_total_revenue": 335000,
+      "analytics_total_orders": 3,
+      "analytics_total_revenue": 335000,
+      "manifest_version": 2,
+      "gold_run_id": "gold_20261123T051056349302Z_5d58cc3a",
+      "snapshot_id": "snap_65c2bf3bee57389e4128",
+      "data_classification": "DEMO_SYNTHETIC_DATA"
+    },
+    "live_gemini_after_import": {
+      "calls": 1,
+      "status": 200,
+      "latency_ms": 7515,
+      "model_configured": "gemini/gemini-3.6-flash",
+      "grounded_total_revenue": 335000,
+      "grounded_total_orders": 3,
+      "leaks_detected": []
+    },
+    "screenshots": [
+      "docs/orchestration/evidence/data_15/01_sales_preview_errors_1440.png",
+      "docs/orchestration/evidence/data_15/02_sales_tracking_published_1440.png",
+      "docs/orchestration/evidence/data_15/03_sales_orders_after_import_1440.png",
+      "docs/orchestration/evidence/data_15/04_dashboard_synced_1440.png",
+      "docs/orchestration/evidence/data_15/05_analytics_synced_1440.png",
+      "docs/orchestration/evidence/data_15/06_data_quality_synced_1440.png",
+      "docs/orchestration/evidence/data_15/07_assistant_live_gemini_1440.png",
+      "docs/orchestration/evidence/data_15/08_sales_tablet_768.png",
+      "docs/orchestration/evidence/data_15/09_sales_mobile_375.png",
+      "docs/orchestration/evidence/data_15/10_assistant_mobile_375.png"
+    ]
+  },
+  "data_and_db_integrity": {
+    "protected_data_files_expected": 26,
+    "protected_data_files_matched": 26,
+    "app_db_auth_users": 1,
+    "app_db_admin_username": "admin",
+    "app_db_sales_orders": 0,
+    "app_db_sales_import_batches": 0
+  }
+}

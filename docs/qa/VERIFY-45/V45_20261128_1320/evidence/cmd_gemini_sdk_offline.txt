@@ -1,0 +1,13 @@
+$ D:\luufilecode\DoAnTotNghiep\services\api\.venv\Scripts\python.exe scripts/verify-gemini-sdk-offline.py
+[cwd=D:/luufilecode/DoAnTotNghiep]
+
+--- STDOUT ---
+
+
+--- STDERR ---
+Traceback (most recent call last):
+  File "D:\luufilecode\DoAnTotNghiep\scripts\verify-gemini-sdk-offline.py", line 19, in <module>
+    from google import genai  # noqa: E402
+    ^^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'google'
+

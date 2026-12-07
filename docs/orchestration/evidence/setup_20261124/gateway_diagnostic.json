@@ -1,0 +1,5 @@
+{
+  "test": "minimal gateway diagnostic",
+  "elapsed_ms": 55188,
+  "error_type": "ReadTimeout"
+}

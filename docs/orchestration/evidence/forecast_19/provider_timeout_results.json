@@ -1,0 +1,49 @@
+{
+  "task": "FORECAST-19",
+  "schema": "auth_test_d2308cf94f535727",
+  "results": [
+    "real login: admin",
+    "seven dated predictions in VND",
+    "calibrated bounds valid",
+    "no overflow: forecasting 1440x900",
+    "plain Vietnamese: forecasting 1440x900",
+    "no overflow: decisions 1440x900",
+    "plain Vietnamese: decisions 1440x900",
+    "no overflow: assistant 1440x900",
+    "plain Vietnamese: assistant 1440x900",
+    "no overflow: forecasting 768x1024",
+    "plain Vietnamese: forecasting 768x1024",
+    "no overflow: decisions 768x1024",
+    "plain Vietnamese: decisions 768x1024",
+    "no overflow: assistant 768x1024",
+    "plain Vietnamese: assistant 768x1024",
+    "no overflow: forecasting 375x812",
+    "plain Vietnamese: forecasting 375x812",
+    "no overflow: decisions 375x812",
+    "plain Vietnamese: decisions 375x812",
+    "no overflow: assistant 375x812",
+    "plain Vietnamese: assistant 375x812",
+    "decisions matches forecast run total",
+    "category filter suppresses overall forecast",
+    "no overflow: decisions filtered",
+    "plain Vietnamese: decisions filtered"
+  ],
+  "consoleErrors": [
+    {
+      "phase": "normal",
+      "text": "Failed to load resource: the server responded with a status of 504 (Gateway Timeout)"
+    }
+  ],
+  "pageErrors": [],
+  "serverErrors": [
+    {
+      "phase": "normal",
+      "status": 504,
+      "url": "http://127.0.0.1:13019/api/v1/ai/insights"
+    }
+  ],
+  "status": "FAIL",
+  "failure": "live Gemini succeeds",
+  "checks_passed": 25,
+  "live_ai_calls": 1
+}

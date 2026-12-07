@@ -1,0 +1,2108 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Retail Decision AI API",
+    "description": "Backend API hợp nhất (Modular Monolith) phục vụ Web App và Mobile App cho hệ thống phân tích dữ liệu bán lẻ Retail Decision AI.",
+    "version": "0.2.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Kiểm tra trạng thái hoạt động của API",
+        "operationId": "health_check_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "tags": [
+          "Dashboard Analytics"
+        ],
+        "summary": "Tổng quan KPI và Top sản phẩm bán chạy",
+        "description": "Return KPI overview and top products from Gold Parquet (when published) or demo CSV.",
+        "operationId": "get_dashboard_summary_api_v1_dashboard_summary_get",
+        "parameters": [
+          {
+            "name": "top_limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "description": "Số lượng sản phẩm bán chạy tối đa cần trả về",
+              "default": 5,
+              "title": "Top Limit"
+            },
+            "description": "Số lượng sản phẩm bán chạy tối đa cần trả về"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummaryResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dashboard/revenue-trend": {
+      "get": {
+        "tags": [
+          "Dashboard Analytics"
+        ],
+        "summary": "Chuỗi doanh thu theo ngày",
+        "description": "Return daily aggregated revenue trend from Gold Parquet (when published) or demo CSV.",
+        "operationId": "get_revenue_trend_api_v1_dashboard_revenue_trend_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 365,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Giới hạn N ngày gần nhất trong dữ liệu",
+              "title": "Days"
+            },
+            "description": "Giới hạn N ngày gần nhất trong dữ liệu"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevenueTrendResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "tags": [
+          "Business Analytics"
+        ],
+        "summary": "Phân tích kinh doanh theo khoảng thời gian và danh mục",
+        "description": "Return filtered KPIs, daily trend, category breakdown, and products.",
+        "operationId": "get_business_analytics_overview_api_v1_analytics_overview_get",
+        "parameters": [
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ngày bắt đầu lọc (YYYY-MM-DD)",
+              "title": "Start Date"
+            },
+            "description": "Ngày bắt đầu lọc (YYYY-MM-DD)"
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ngày kết thúc lọc (YYYY-MM-DD)",
+              "title": "End Date"
+            },
+            "description": "Ngày kết thúc lọc (YYYY-MM-DD)"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tên danh mục sản phẩm cần lọc",
+              "title": "Category"
+            },
+            "description": "Tên danh mục sản phẩm cần lọc"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessAnalyticsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lakehouse/status": {
+      "get": {
+        "tags": [
+          "Lakehouse Analytics"
+        ],
+        "summary": "Kiểm tra trạng thái Medallion Lakehouse và báo cáo chất lượng dữ liệu",
+        "description": "Return read-only manifest, lineage, and quality report status without running pipeline.",
+        "operationId": "get_lakehouse_status_api_v1_lakehouse_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LakehouseStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lakehouse/gold/daily-revenue": {
+      "get": {
+        "tags": [
+          "Lakehouse Analytics"
+        ],
+        "summary": "Truy vấn trực tiếp dataset Gold daily_revenue.parquet qua DuckDB",
+        "description": "Query published Gold daily_revenue.parquet via DuckDB.",
+        "operationId": "get_gold_daily_revenue_api_v1_lakehouse_gold_daily_revenue_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 365,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Giới hạn N ngày gần nhất",
+              "title": "Days"
+            },
+            "description": "Giới hạn N ngày gần nhất"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RevenueTrendPoint"
+                  },
+                  "title": "Response Get Gold Daily Revenue Api V1 Lakehouse Gold Daily Revenue Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lakehouse/gold/products": {
+      "get": {
+        "tags": [
+          "Lakehouse Analytics"
+        ],
+        "summary": "Truy vấn trực tiếp dataset Gold product_performance.parquet qua DuckDB",
+        "description": "Query published Gold product_performance.parquet via DuckDB.",
+        "operationId": "get_gold_products_api_v1_lakehouse_gold_products_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Số sản phẩm tối đa cần trả về",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "Số sản phẩm tối đa cần trả về"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TopProductItem"
+                  },
+                  "title": "Response Get Gold Products Api V1 Lakehouse Gold Products Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lakehouse/quality/latest": {
+      "get": {
+        "tags": [
+          "Lakehouse Analytics"
+        ],
+        "summary": "Đọc báo cáo chất lượng dữ liệu Silver gần nhất",
+        "description": "Return latest Silver data quality report or 503 if not yet generated.",
+        "operationId": "get_latest_quality_report_api_v1_lakehouse_quality_latest_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataQualityReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/ai/status": {
+      "get": {
+        "tags": [
+          "AI Readiness & Integration"
+        ],
+        "summary": "Kiểm tra trạng thái cấu hình Gemini AI (Read-only)",
+        "description": "Report whether GEMINI_API_KEY and GEMINI_MODEL are configured without exposing secrets.",
+        "operationId": "get_ai_provider_status_api_v1_ai_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/status": {
+      "get": {
+        "tags": [
+          "AI Forecasting"
+        ],
+        "summary": "Kiểm tra trạng thái mô hình dự báo AI và mức độ sẵn sàng dữ liệu",
+        "description": "Return status of active forecasting model, evaluation metrics, and data readiness.",
+        "operationId": "get_forecast_status_api_v1_forecast_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastStatusResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/latest": {
+      "get": {
+        "tags": [
+          "AI Forecasting"
+        ],
+        "summary": "Lấy kết quả dự báo 7 ngày mới nhất kèm khoảng tin cậy",
+        "description": "Return 7-step forecast predictions, prediction intervals, and historical context.",
+        "operationId": "get_latest_forecast_api_v1_forecast_latest_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/models": {
+      "get": {
+        "tags": [
+          "AI Forecasting"
+        ],
+        "summary": "Bảng so sánh hiệu năng các mô hình ML và Baselines (MAE, RMSE, WAPE)",
+        "description": "Return benchmark comparison table between Naive, Seasonal Naive, Moving Average, and ML models.",
+        "operationId": "get_models_comparison_api_v1_forecast_models_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BaselineComparison"
+                  },
+                  "type": "array",
+                  "title": "Response Get Models Comparison Api V1 Forecast Models Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecast/evaluation": {
+      "get": {
+        "tags": [
+          "AI Forecasting"
+        ],
+        "summary": "Chi tiết đánh giá mô hình, sai số theo từng bước horizon và phân tích giới hạn",
+        "description": "Return detailed step-by-step evaluation metrics, backtesting window, and model limitations.",
+        "operationId": "get_evaluation_detail_api_v1_forecast_evaluation_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationDetailResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AiProviderStatus": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured"
+          },
+          "sdk_installed": {
+            "type": "boolean",
+            "title": "Sdk Installed"
+          },
+          "model_configured": {
+            "type": "boolean",
+            "title": "Model Configured"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "READY_WITH_API_KEY",
+              "NOT_CONFIGURED"
+            ],
+            "title": "Status"
+          },
+          "capabilities_enabled_in_phase": {
+            "type": "string",
+            "const": "PREPARATION_ONLY",
+            "title": "Capabilities Enabled In Phase",
+            "default": "PREPARATION_ONLY"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "configured",
+          "sdk_installed",
+          "model_configured",
+          "status",
+          "message"
+        ],
+        "title": "AiProviderStatus",
+        "description": "Safe, secret-free readiness status for the configured AI provider."
+      },
+      "AnalyticsFilterState": {
+        "properties": {
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Date"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          }
+        },
+        "type": "object",
+        "title": "AnalyticsFilterState",
+        "description": "Echoed query filters applied to business analytics query."
+      },
+      "BaselineComparison": {
+        "properties": {
+          "model_type": {
+            "type": "string",
+            "title": "Model Type",
+            "description": "Model type identifier"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name",
+            "description": "Friendly display name in Vietnamese"
+          },
+          "mae": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Mae",
+            "description": "Mean Absolute Error in VND"
+          },
+          "rmse": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Rmse",
+            "description": "Root Mean Squared Error in VND"
+          },
+          "wape": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Wape",
+            "description": "Weighted Absolute Percentage Error"
+          },
+          "mae_improvement_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mae Improvement Pct",
+            "description": "Percentage improvement of MAE compared to Naive baseline (> 0 is better)"
+          },
+          "is_champion": {
+            "type": "boolean",
+            "title": "Is Champion",
+            "description": "Whether this model is currently the best performer",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_type",
+          "display_name",
+          "mae",
+          "rmse",
+          "wape"
+        ],
+        "title": "BaselineComparison"
+      },
+      "BronzeBatchMetadata": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "source_format": {
+            "type": "string",
+            "const": "csv",
+            "title": "Source Format",
+            "default": "csv"
+          },
+          "data_classification": {
+            "type": "string",
+            "enum": [
+              "REAL_DATA",
+              "DEMO_SYNTHETIC_DATA",
+              "EXTERNAL_RESEARCH_DATA"
+            ],
+            "title": "Data Classification"
+          },
+          "source_checksum_sha256": {
+            "type": "string",
+            "title": "Source Checksum Sha256"
+          },
+          "input_row_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Input Row Count"
+          },
+          "ingested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ingested At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "INGESTED",
+              "REUSED_EXISTING_BATCH"
+            ],
+            "title": "Status"
+          },
+          "raw_file_relpath": {
+            "type": "string",
+            "title": "Raw File Relpath"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "source_name",
+          "data_classification",
+          "source_checksum_sha256",
+          "input_row_count",
+          "ingested_at",
+          "status",
+          "raw_file_relpath"
+        ],
+        "title": "BronzeBatchMetadata",
+        "description": "Immutable metadata describing a Bronze raw ingestion batch."
+      },
+      "BusinessAnalyticsResponse": {
+        "properties": {
+          "data_mode": {
+            "type": "string",
+            "enum": [
+              "REAL_DATA",
+              "DEMO_SYNTHETIC_DATA",
+              "EXTERNAL_RESEARCH_DATA"
+            ],
+            "title": "Data Mode",
+            "default": "DEMO_SYNTHETIC_DATA"
+          },
+          "is_demo": {
+            "type": "boolean",
+            "title": "Is Demo",
+            "default": true
+          },
+          "source_label": {
+            "type": "string",
+            "title": "Source Label",
+            "default": "Dữ liệu giả lập"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name",
+            "default": "data/demo_sales.csv"
+          },
+          "source_layer": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "gold_parquet"
+            ],
+            "title": "Source Layer",
+            "default": "csv"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "VND"
+          },
+          "available_date_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "available_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Available Categories"
+          },
+          "applied_filters": {
+            "$ref": "#/components/schemas/AnalyticsFilterState"
+          },
+          "total_revenue": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Revenue"
+          },
+          "total_orders": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Orders"
+          },
+          "total_units_sold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Units Sold"
+          },
+          "total_records": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Records"
+          },
+          "average_order_value": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Average Order Value"
+          },
+          "daily_trend": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueTrendPoint"
+            },
+            "type": "array",
+            "title": "Daily Trend"
+          },
+          "category_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryBreakdownItem"
+            },
+            "type": "array",
+            "title": "Category Breakdown"
+          },
+          "product_breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/TopProductItem"
+            },
+            "type": "array",
+            "title": "Product Breakdown"
+          }
+        },
+        "type": "object",
+        "required": [
+          "available_categories",
+          "applied_filters",
+          "total_revenue",
+          "total_orders",
+          "total_units_sold",
+          "total_records",
+          "average_order_value",
+          "daily_trend",
+          "category_breakdown",
+          "product_breakdown"
+        ],
+        "title": "BusinessAnalyticsResponse",
+        "description": "Filtered business analytics payload for Business Analytics MVP view."
+      },
+      "CategoryBreakdownItem": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "revenue": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revenue"
+          },
+          "units_sold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Units Sold"
+          },
+          "orders_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Orders Count"
+          },
+          "product_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Product Count"
+          },
+          "share_percent": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Share Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "revenue",
+          "units_sold",
+          "orders_count",
+          "product_count",
+          "share_percent"
+        ],
+        "title": "CategoryBreakdownItem",
+        "description": "Aggregated revenue and volume breakdown by product category."
+      },
+      "DashboardSummaryResponse": {
+        "properties": {
+          "data_mode": {
+            "type": "string",
+            "enum": [
+              "REAL_DATA",
+              "DEMO_SYNTHETIC_DATA",
+              "EXTERNAL_RESEARCH_DATA"
+            ],
+            "title": "Data Mode",
+            "default": "DEMO_SYNTHETIC_DATA"
+          },
+          "is_demo": {
+            "type": "boolean",
+            "title": "Is Demo",
+            "default": true
+          },
+          "source_label": {
+            "type": "string",
+            "title": "Source Label",
+            "default": "Dữ liệu giả lập"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name",
+            "default": "data/demo_sales.csv"
+          },
+          "source_layer": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "gold_parquet"
+            ],
+            "title": "Source Layer",
+            "default": "csv"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "currency": {
+            "type": "string",
+            "const": "VND",
+            "title": "Currency",
+            "default": "VND"
+          },
+          "date_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_revenue": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Revenue",
+            "description": "Sum of quantity * unit_price in VND"
+          },
+          "total_orders": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Orders",
+            "description": "Count of unique order_id values"
+          },
+          "total_units_sold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Units Sold",
+            "description": "Sum of quantity across all line items"
+          },
+          "total_records": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Records",
+            "description": "Number of valid line-item records"
+          },
+          "top_products": {
+            "items": {
+              "$ref": "#/components/schemas/TopProductItem"
+            },
+            "type": "array",
+            "title": "Top Products"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_revenue",
+          "total_orders",
+          "total_units_sold",
+          "total_records",
+          "top_products"
+        ],
+        "title": "DashboardSummaryResponse",
+        "description": "Summary KPI and top products computed dynamically from sales data or Gold Parquet."
+      },
+      "DataQualityReport": {
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "title": "Batch Id"
+          },
+          "silver_run_id": {
+            "type": "string",
+            "title": "Silver Run Id"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "source_checksum_sha256": {
+            "type": "string",
+            "title": "Source Checksum Sha256"
+          },
+          "data_classification": {
+            "type": "string",
+            "enum": [
+              "REAL_DATA",
+              "DEMO_SYNTHETIC_DATA",
+              "EXTERNAL_RESEARCH_DATA"
+            ],
+            "title": "Data Classification"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "input_row_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Input Row Count"
+          },
+          "valid_row_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Valid Row Count"
+          },
+          "rejected_row_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Rejected Row Count"
+          },
+          "rejection_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Rejection Rate"
+          },
+          "warning_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Warning Count"
+          },
+          "error_breakdown": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Error Breakdown"
+          },
+          "warning_breakdown": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Warning Breakdown"
+          },
+          "currencies_detected": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Currencies Detected"
+          },
+          "excluded_cancelled_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Excluded Cancelled Count",
+            "default": 0
+          },
+          "assumptions_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Assumptions Applied"
+          },
+          "quality_gate_passed": {
+            "type": "boolean",
+            "title": "Quality Gate Passed"
+          },
+          "failure_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "batch_id",
+          "silver_run_id",
+          "source_name",
+          "source_checksum_sha256",
+          "data_classification",
+          "checked_at",
+          "input_row_count",
+          "valid_row_count",
+          "rejected_row_count",
+          "rejection_rate",
+          "warning_count",
+          "error_breakdown",
+          "warning_breakdown",
+          "assumptions_applied",
+          "quality_gate_passed"
+        ],
+        "title": "DataQualityReport",
+        "description": "Data quality metrics and audit summary produced during Silver validation."
+      },
+      "DataReadinessStatus": {
+        "type": "string",
+        "enum": [
+          "NOT_READY",
+          "INSUFFICIENT_DATA",
+          "READY"
+        ],
+        "title": "DataReadinessStatus"
+      },
+      "DateRange": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date"
+        ],
+        "title": "DateRange",
+        "description": "Inclusive date span covered by the loaded dataset."
+      },
+      "EvaluationDetailResponse": {
+        "properties": {
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "model_type": {
+            "type": "string",
+            "title": "Model Type"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "comparison_table": {
+            "items": {
+              "$ref": "#/components/schemas/BaselineComparison"
+            },
+            "type": "array",
+            "title": "Comparison Table"
+          },
+          "step_metrics": {
+            "items": {
+              "$ref": "#/components/schemas/StepMetric"
+            },
+            "type": "array",
+            "title": "Step Metrics"
+          },
+          "evaluation_window": {
+            "type": "object",
+            "title": "Evaluation Window"
+          },
+          "residual_analysis": {
+            "type": "object",
+            "title": "Residual Analysis"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model_id",
+          "model_type",
+          "display_name",
+          "comparison_table",
+          "step_metrics",
+          "evaluation_window",
+          "residual_analysis",
+          "limitations",
+          "disclaimer"
+        ],
+        "title": "EvaluationDetailResponse"
+      },
+      "ForecastPoint": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "maximum": 14.0,
+            "minimum": 1.0,
+            "title": "Step",
+            "description": "Step in forecast horizon (1 = tomorrow)"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date",
+            "description": "Forecast date YYYY-MM-DD"
+          },
+          "predicted_revenue": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Predicted Revenue",
+            "description": "Predicted revenue in VND"
+          },
+          "lower_bound": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Lower Bound",
+            "description": "Lower prediction bound (80% confidence)"
+          },
+          "upper_bound": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Upper Bound",
+            "description": "Upper prediction bound (80% confidence)"
+          },
+          "confidence_level": {
+            "type": "number",
+            "title": "Confidence Level",
+            "description": "Nominal confidence interval coverage",
+            "default": 0.8
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "date",
+          "predicted_revenue",
+          "lower_bound",
+          "upper_bound"
+        ],
+        "title": "ForecastPoint"
+      },
+      "ForecastResponse": {
+        "properties": {
+          "forecast_id": {
+            "type": "string",
+            "title": "Forecast Id"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "model_type": {
+            "type": "string",
+            "title": "Model Type"
+          },
+          "model_display_name": {
+            "type": "string",
+            "title": "Model Display Name"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "cutoff_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Cutoff Date"
+          },
+          "forecast_start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Forecast Start Date"
+          },
+          "forecast_end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Forecast End Date"
+          },
+          "forecast_horizon": {
+            "type": "integer",
+            "title": "Forecast Horizon",
+            "default": 7
+          },
+          "total_forecast_revenue": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Forecast Revenue",
+            "description": "Sum of predicted revenue over horizon"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "VND"
+          },
+          "predictions": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastPoint"
+            },
+            "type": "array",
+            "title": "Predictions"
+          },
+          "historical_context": {
+            "items": {
+              "$ref": "#/components/schemas/HistoricalContextPoint"
+            },
+            "type": "array",
+            "title": "Historical Context"
+          },
+          "metrics_summary": {
+            "type": "object",
+            "title": "Metrics Summary"
+          },
+          "data_classification": {
+            "type": "string",
+            "title": "Data Classification",
+            "default": "DEMO_SYNTHETIC_DATA"
+          },
+          "is_demo": {
+            "type": "boolean",
+            "title": "Is Demo",
+            "default": true
+          },
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer",
+            "default": "Dự báo được tính toán từ mô hình Machine Learning trên dữ liệu thử nghiệm. Số liệu chỉ mang tính chất tham khảo cho vận hành, không phải doanh thu cam kết."
+          }
+        },
+        "type": "object",
+        "required": [
+          "forecast_id",
+          "model_id",
+          "model_type",
+          "model_display_name",
+          "generated_at",
+          "cutoff_date",
+          "forecast_start_date",
+          "forecast_end_date",
+          "total_forecast_revenue",
+          "predictions",
+          "historical_context",
+          "metrics_summary"
+        ],
+        "title": "ForecastResponse"
+      },
+      "ForecastStatusResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "model_status": {
+            "$ref": "#/components/schemas/ModelStatus"
+          },
+          "data_readiness": {
+            "$ref": "#/components/schemas/DataReadinessStatus"
+          },
+          "active_model_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Model Id"
+          },
+          "active_model_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Model Type"
+          },
+          "active_model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Model Name"
+          },
+          "last_trained_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Trained At"
+          },
+          "training_data_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Training Data Days"
+          },
+          "forecast_horizon": {
+            "type": "integer",
+            "title": "Forecast Horizon",
+            "default": 7
+          },
+          "active_mae": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Mae"
+          },
+          "active_wape": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Wape"
+          },
+          "data_classification": {
+            "type": "string",
+            "title": "Data Classification",
+            "default": "DEMO_SYNTHETIC_DATA"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "model_status",
+          "data_readiness",
+          "message"
+        ],
+        "title": "ForecastStatusResponse"
+      },
+      "GoldDatasetArtifact": {
+        "properties": {
+          "dataset_name": {
+            "type": "string",
+            "title": "Dataset Name"
+          },
+          "parquet_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parquet Relpath"
+          },
+          "row_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Row Count"
+          },
+          "schema_columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Schema Columns"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PUBLISHED",
+              "SKIPPED_INSUFFICIENT_HISTORY"
+            ],
+            "title": "Status"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_name",
+          "row_count",
+          "schema_columns",
+          "status"
+        ],
+        "title": "GoldDatasetArtifact",
+        "description": "Metadata for a single Gold Parquet dataset."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HealthResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "service": {
+            "type": "string",
+            "title": "Service"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "environment": {
+            "type": "string",
+            "title": "Environment"
+          },
+          "data_mode": {
+            "type": "string",
+            "enum": [
+              "REAL_DATA",
+              "DEMO_SYNTHETIC_DATA",
+              "EXTERNAL_RESEARCH_DATA"
+            ],
+            "title": "Data Mode"
+          },
+          "auth_status": {
+            "type": "string",
+            "const": "NOT_IMPLEMENTED",
+            "title": "Auth Status"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "service",
+          "version",
+          "environment",
+          "data_mode",
+          "auth_status",
+          "timestamp"
+        ],
+        "title": "HealthResponse",
+        "description": "Service health metadata without sensitive runtime details."
+      },
+      "HistoricalContextPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "actual_revenue": {
+            "type": "integer",
+            "title": "Actual Revenue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "actual_revenue"
+        ],
+        "title": "HistoricalContextPoint"
+      },
+      "LakehouseStatusResponse": {
+        "properties": {
+          "lakehouse_mode": {
+            "type": "string",
+            "const": "LIGHTWEIGHT_MEDALLION",
+            "title": "Lakehouse Mode",
+            "default": "LIGHTWEIGHT_MEDALLION"
+          },
+          "storage_engine": {
+            "type": "string",
+            "title": "Storage Engine",
+            "default": "DuckDB + Apache Parquet"
+          },
+          "operational_db_status": {
+            "type": "string",
+            "const": "NOT_IMPLEMENTED",
+            "title": "Operational Db Status",
+            "default": "NOT_IMPLEMENTED"
+          },
+          "gold_ready": {
+            "type": "boolean",
+            "title": "Gold Ready"
+          },
+          "bronze_batch_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Bronze Batch Count",
+            "default": 0
+          },
+          "bronze_batches": {
+            "items": {
+              "$ref": "#/components/schemas/BronzeBatchMetadata"
+            },
+            "type": "array",
+            "title": "Bronze Batches"
+          },
+          "published_manifest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LineageRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "latest_quality_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DataQualityReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejected_records_preview": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedRecord"
+            },
+            "type": "array",
+            "title": "Rejected Records Preview"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gold_ready"
+        ],
+        "title": "LakehouseStatusResponse",
+        "description": "Read-only status of the Lightweight Medallion Lakehouse and quality reports."
+      },
+      "LineageRecord": {
+        "properties": {
+          "gold_run_id": {
+            "type": "string",
+            "title": "Gold Run Id"
+          },
+          "silver_run_id": {
+            "type": "string",
+            "title": "Silver Run Id"
+          },
+          "bronze_batch_id": {
+            "type": "string",
+            "title": "Bronze Batch Id"
+          },
+          "silver_valid_parquet_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silver Valid Parquet Relpath"
+          },
+          "silver_rejected_parquet_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Silver Rejected Parquet Relpath"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "source_checksum_sha256": {
+            "type": "string",
+            "title": "Source Checksum Sha256"
+          },
+          "data_classification": {
+            "type": "string",
+            "enum": [
+              "REAL_DATA",
+              "DEMO_SYNTHETIC_DATA",
+              "EXTERNAL_RESEARCH_DATA"
+            ],
+            "title": "Data Classification"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "VND"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Published At"
+          },
+          "gold_checks_passed": {
+            "type": "boolean",
+            "title": "Gold Checks Passed"
+          },
+          "datasets": {
+            "items": {
+              "$ref": "#/components/schemas/GoldDatasetArtifact"
+            },
+            "type": "array",
+            "title": "Datasets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gold_run_id",
+          "silver_run_id",
+          "bronze_batch_id",
+          "source_name",
+          "source_checksum_sha256",
+          "data_classification",
+          "published_at",
+          "gold_checks_passed",
+          "datasets"
+        ],
+        "title": "LineageRecord",
+        "description": "End-to-end lineage tying Gold outputs back to Silver and Bronze source batch."
+      },
+      "ModelStatus": {
+        "type": "string",
+        "enum": [
+          "NOT_TRAINED",
+          "INSUFFICIENT_DATA",
+          "TRAINED",
+          "VALIDATED",
+          "RELEASED",
+          "FAILED"
+        ],
+        "title": "ModelStatus"
+      },
+      "RejectedRecord": {
+        "properties": {
+          "row_number": {
+            "type": "integer",
+            "minimum": 2.0,
+            "title": "Row Number"
+          },
+          "error_code": {
+            "type": "string",
+            "title": "Error Code"
+          },
+          "error_reason": {
+            "type": "string",
+            "title": "Error Reason"
+          },
+          "raw_order_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Order Id"
+          },
+          "raw_product_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Product Id"
+          },
+          "raw_payload_json": {
+            "type": "string",
+            "title": "Raw Payload Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_number",
+          "error_code",
+          "error_reason",
+          "raw_payload_json"
+        ],
+        "title": "RejectedRecord",
+        "description": "Quarantined source record that failed Silver validation."
+      },
+      "RevenueTrendPoint": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "revenue": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revenue",
+            "description": "Daily revenue in VND"
+          },
+          "orders_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Orders Count"
+          },
+          "units_sold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Units Sold"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "revenue",
+          "orders_count",
+          "units_sold"
+        ],
+        "title": "RevenueTrendPoint",
+        "description": "Daily aggregated sales metrics."
+      },
+      "RevenueTrendResponse": {
+        "properties": {
+          "data_mode": {
+            "type": "string",
+            "enum": [
+              "REAL_DATA",
+              "DEMO_SYNTHETIC_DATA",
+              "EXTERNAL_RESEARCH_DATA"
+            ],
+            "title": "Data Mode",
+            "default": "DEMO_SYNTHETIC_DATA"
+          },
+          "is_demo": {
+            "type": "boolean",
+            "title": "Is Demo",
+            "default": true
+          },
+          "source_label": {
+            "type": "string",
+            "title": "Source Label",
+            "default": "Dữ liệu giả lập"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name",
+            "default": "data/demo_sales.csv"
+          },
+          "source_layer": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "gold_parquet"
+            ],
+            "title": "Source Layer",
+            "default": "csv"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "currency": {
+            "type": "string",
+            "const": "VND",
+            "title": "Currency",
+            "default": "VND"
+          },
+          "date_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueTrendPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "points"
+        ],
+        "title": "RevenueTrendResponse",
+        "description": "Chronological daily revenue series for chart visualization."
+      },
+      "StepMetric": {
+        "properties": {
+          "step": {
+            "type": "integer",
+            "maximum": 14.0,
+            "minimum": 1.0,
+            "title": "Step",
+            "description": "Horizon step (1 to H)"
+          },
+          "mae": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Mae",
+            "description": "Mean Absolute Error at this horizon step"
+          },
+          "rmse": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Rmse",
+            "description": "Root Mean Squared Error at this horizon step"
+          },
+          "wape": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Wape",
+            "description": "Weighted Absolute Percentage Error at this step"
+          }
+        },
+        "type": "object",
+        "required": [
+          "step",
+          "mae",
+          "rmse",
+          "wape"
+        ],
+        "title": "StepMetric"
+      },
+      "TopProductItem": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Rank"
+          },
+          "product_id": {
+            "type": "string",
+            "title": "Product Id"
+          },
+          "product_name": {
+            "type": "string",
+            "title": "Product Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "units_sold": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Units Sold"
+          },
+          "revenue": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revenue",
+            "description": "Total product revenue in VND"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rank",
+          "product_id",
+          "product_name",
+          "category",
+          "units_sold",
+          "revenue"
+        ],
+        "title": "TopProductItem",
+        "description": "Aggregated top-selling product row computed from sales line items."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

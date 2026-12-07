@@ -1,0 +1,51 @@
+{
+  "date": "2026-11-28",
+  "status": "PASS",
+  "scope": "PROMPT_AND_DOCUMENT_VALIDATION_ONLY",
+  "prompt": "VERIFY-45-MASTER-before-QA46.md",
+  "sequence": [
+    "VERIFY-45",
+    "QA-46A",
+    "QA-46B"
+  ],
+  "task_rows": 45,
+  "task_codes_match_v4_manifest": true,
+  "integration_chain_requirements": 12,
+  "coverage_targets": {
+    "task_count": 45,
+    "feature_clusters": 206,
+    "dashboard_blocks": 20
+  },
+  "qa46_standalone_a_matches_master": true,
+  "qa46_standalone_b_matches_master": true,
+  "qa46_verification_handoff_reference_added": true,
+  "missing_links": [],
+  "protected_service": "9router localhost:20128; never stop/kill/restart/reconfigure",
+  "app_tests_browser_db_runtime": "NOT_RUN",
+  "app_code_changes": false,
+  "qa46a_executed": false,
+  "qa46b_executed": false,
+  "new_prompt_executed": false,
+  "subagent_review": "UNAVAILABLE: inherited model unsupported; authored/reviewed by primary agent",
+  "files_created_or_updated": [
+    "docs/orchestration/prompts/VERIFY-45-MASTER-before-QA46.md",
+    "docs/orchestration/VERIFY45_BEFORE_QA46_README.md",
+    "docs/orchestration/QA46_TWO_PHASE_README.md",
+    "docs/orchestration/prompts/QA-46A-antigravity-full-system-audit.md",
+    "docs/orchestration/prompts/QA-46-MASTER-two-phase-browser-and-visual-quality.md",
+    "docs/PROJECT_STATUS.md",
+    "docs/orchestration/TASK_BOARD.md",
+    "docs/orchestration/PROGRESS_SUMMARY.md",
+    "docs/orchestration/PROMPT_CATALOG_V4.md",
+    "docs/orchestration/evidence/verify45_prompt_design/PROMPT_VALIDATION.json"
+  ],
+  "prompt_bytes": 35033,
+  "prompt_sha256": "c426a1aa607e8943ef4f0fe8b2948f78960ec415fae603c44acdddf0839acda9",
+  "commands_run": [
+    "git status --short",
+    "Get-Content instructions/skills/catalog/handover/acceptance/scripts/packages",
+    "rg --files scripts/handovers",
+    "Test-Path QA46 run pointer",
+    "Python task/sequence/structure/link validation"
+  ]
+}

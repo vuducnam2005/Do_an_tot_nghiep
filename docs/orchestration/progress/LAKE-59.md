@@ -1,0 +1,24 @@
+# Progress — LAKE-59 (Kho dữ liệu, snapshot và từ điển)
+
+> **Task:** `LAKE-59` (Prompt 10/45, Đợt B — v4) | **Trạng thái:** **`READY_FOR_REVIEW`** | **Ngày:** `2026-11-25` (Asia/Saigon)
+
+## Nhật ký M0–M6
+
+- **M0 — Khảo sát & Xác minh điều kiện tiên quyết:**
+  - Xác nhận cả hai phụ thuộc bắt buộc `03 METRIC-41` (`services/api/app/modules/metrics/`, `registry_version = "1.0.0"`) và `09 JOBS-58` (`services/api/app/modules/jobs/`, migration `20261124_0011`, `248 pytest` pass) đã sẵn sàng trong source, DB và evidence.
+  - Đối chiếu `gold_manifest.py`, `aggregation/gold.py`, `ml/repository.py` (`_detect_gold_source_mismatch`), `sales/worker.py` (`SalesPublishState`) và cấu trúc thư mục `data/metadata/student_retail_v2_1/lineage/*.json` + `data/lake/gold/versions/`.
+- **M1 — Thiết kế Mô hình, Quyền & Migration `20261124_0012`:**
+  - Bổ sung quyền `lakehouse:view` (`admin`, `manager`, `analyst`) và `lakehouse:manage` (`admin`, `manager`); thêm 4 lớp lỗi chuẩn hóa trong `core/errors.py` (`LakehouseSnapshotNotFoundError`, `LakehouseValidationError`, `LakehouseIntegrityError`, `LakehouseRetentionProtectedError`).
+  - Tạo ORM models `LakehouseRetentionPolicy` (ràng buộc cứng `keep_bronze_immutable IS TRUE`, `min_retain_versions >= 2`, `min_retain_days >= 1`) và `LakehouseGovernanceEvent` (nhật ký bất biến cho kích hoạt/khôi phục phiên chụp và chính sách lưu giữ) cùng migration `20261124_0012_create_lakehouse_governance_and_retention.py`.
+- **M2 — Triển khai Backend (`services/api/app/modules/lakehouse/`):**
+  - Xây dựng từ điển 10 tập dữ liệu chuẩn hóa tiếng Việt (`dictionary.py`) gắn trực tiếp với `METRIC-41` (`v1.0.0`), đối chiếu cột Parquet thực tế phát hiện lệch cấu trúc (`SCHEMA_DRIFT_DETECTED`), và truy vết dòng chảy hai chiều 6 nút × 5 cạnh (`GET /api/v1/lakehouse/{catalog,lineage}`).
+  - Triển khai trình duyệt phiên chụp (`GET /api/v1/lakehouse/snapshots`), tra cứu nhất quán trên một phiên chụp duy nhất kèm đối chiếu chênh lệch (`GET /api/v1/lakehouse/snapshots/{snapshot_ref}/as-of` thực thi `ORG-45` `UserLocationScope`), kích hoạt/khôi phục nguyên tử có kiểm tra SHA-256 + path containment + đối chiếu tổng chéo DuckDB + khóa `pg_advisory_xact_lock` + khôi phục nguyên trạng con trỏ khi lỗi DB + cảnh báo lệch dự báo `SOURCE_MISMATCH` (`POST /api/v1/lakehouse/snapshots/{snapshot_ref}/activate`), và kế hoạch bảo lưu an toàn (`GET /retention-plan`, `PUT /retention-policy`, `POST /retention-plan/apply`, `GET /governance-events`) bảo vệ tuyệt đối các đợt Bronze lịch sử, phiên chụp đang hoạt động và phiên chụp được `active_model.json` / `SalesPublishState` / tác vụ nền tham chiếu.
+- **M3 — Triển khai Frontend `/lakehouse`, Same-Origin BFF & Kết nối Tổng quan / Chất lượng:**
+  - Mở allowlist BFF cùng miền (`apps/web/src/lib/auth/{bff,redirect}.ts`), bổ sung mục điều hướng `Kho dữ liệu & từ điển` (`nav-items.ts`), xây dựng `apps/web/src/types/lakehouse.ts`, `lib/api/client.ts`, `app/lakehouse/{layout,page}.tsx` và `components/lakehouse/lakehouse-view.tsx` (4 phân khu tiếng Việt đời thường, trung thực `Lưu trữ phân tầng cục bộ có kiểm chứng` · `Lộ trình LAKE-72`, không lộ thuật ngữ kỹ thuật cấm), đồng thời nối liên kết từ `/dashboard` (`D03`, `D11`) và `/data-quality`.
+- **M4 — Kiểm thử tự động toàn hệ thống (`check.ps1`):**
+  - Thêm `services/api/tests/lakehouse/{test_lakehouse_unit_and_guards,test_lakehouse_postgres_integration}.py` (`4` test suite kiểm chứng migration `0012` downgrade/upgrade + `ck_lakehouse_retention_bronze_immutable`, chặn path traversal, kiểm chứng SHA-256/namespace/schema drift, `as-of` consistency, `SCOPED` manager isolation, simulated-crash atomic rollback, real rollback -> `SOURCE_MISMATCH` và bảo vệ snapshot đang được dự báo tham chiếu) cùng cập nhật `auth-bff.test.mjs` và `plain-language.test.mjs`.
+  - Lệnh `.\scripts\check.ps1 -EnvFile .env.auth.local` sau sửa cuối đạt **`252` pytest (`0` fail/skip), `56` Web unit (`0` fail), `0` lỗi ESLint, `0` lỗi TypeScript, `next build` `22/22` routes**.
+- **M5 — Nghiệm thu trình duyệt thực Playwright cô lập:**
+  - Chạy `run_lake_59_qa.py` + `run_lake_59_browser.mjs` trên PostgreSQL schema và thư mục kho dữ liệu/mô hình tạm cô lập hoàn toàn, đạt **`21/21` checks PASS** qua 6 kích thước khung nhìn (`1920`, `1440`, `1280`, `768`, `375`, `720`), `0px` tràn ngang, `0` thuật ngữ cấm, `0` `consoleErrors`/`pageErrors`/`http5xx`, lưu `6` ảnh PNG trực quan tại `docs/orchestration/evidence/lake_59/`.
+- **M6 — Khôi phục cổng chính, kiểm chứng bảo toàn & Bàn giao:**
+  - Nâng cấp canonical DB `retail_decision_ai` lên `20261124_0012`, dọn sạch `0` schema tạm trên cả app DB và test DB, xác nhận nguyên vẹn `1` `admin`, `42.936` đơn, `240` sản phẩm, `0` bản ghi quản trị giả và `4/4` SHA-256 manifest/model; máy chủ chuẩn `:8000` & `:3000` (`/health`, `/openapi.json` `101` paths / `113` operations, `/login`, `/lakehouse`) trả `200 OK`. Hoàn tất `handovers/LAKE-59.md` và `evidence/LAKE-59_RESULTS.json`.

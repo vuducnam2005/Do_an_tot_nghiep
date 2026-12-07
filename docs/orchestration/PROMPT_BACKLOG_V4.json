@@ -1,0 +1,3645 @@
+{
+  "plan_id": "PRODUCT-PLAN-V4",
+  "date": "2026-11-24",
+  "status": "PROMPTS_READY_NOT_IMPLEMENTED",
+  "user_target": "Full feature-map system with screenshot-inspired executive dashboard",
+  "reference_image": "evidence/dashboard_reference_20261124/user-dashboard-reference.png",
+  "reference_image_sha256": "ecd55b12cd3012116308ceaae1e7c40b65983512fd01da81973ef12a848996e4",
+  "audit_backlog": "FEATURE_BACKLOG_V3.json",
+  "dashboard_spec": "DASHBOARD_OVERVIEW_SPEC_V4.md",
+  "prompt_rules": "prompts/v4/PROMPT_RULES.md",
+  "prompts": [
+    {
+      "order": 1,
+      "code": "BASE-40",
+      "slug": "baseline-contracts",
+      "title": "Sửa lệch hiện trạng và chốt hợp đồng phát triển",
+      "wave": "A",
+      "depends_on": [],
+      "source_sections": [
+        2,
+        9,
+        17,
+        26,
+        28,
+        31
+      ],
+      "scope": [
+        "Đối chiếu A01–A06 của audit v3, source và evidence gần nhất; sửa status PostgreSQL/metadata cũ có kiểm caller, không sửa evidence gốc",
+        "Chỉnh tài liệu diễn giải Calibration vs Holdout Test và trạng thái CI; giữ các quy tắc AGENTS, chỉ sửa factual context đã chứng minh",
+        "Chốt dashboard API/filter/widget source contracts và mapping readiness với đặc tả ảnh; lập baseline read-only, thống kê namespace/snapshot không chứa secret"
+      ],
+      "acceptance": [
+        "Status API tương thích và đúng nguồn; pytest cho contract thay đổi",
+        "Không thay DB/admin/Gold/model hoặc reset dữ liệu để làm baseline",
+        "Có handover BASE-40 kèm giới hạn và contract để Prompt 02 code được"
+      ],
+      "dashboard_integration": "Chuẩn bị nguồn thật và khả năng từng khối trước khi nâng dashboard; chưa làm layout trong ticket này",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/BASE-40.md",
+      "evidence_path": "evidence/BASE-40_RESULTS.json",
+      "prompt_file": "01-BASE-40-baseline-contracts.md",
+      "prompt_path": "prompts/v4/01-BASE-40-baseline-contracts.md",
+      "feature_ids": []
+    },
+    {
+      "order": 2,
+      "code": "OVERVIEW-55",
+      "slug": "dashboard-wave-a",
+      "title": "Nâng AppShell và Tổng quan theo ảnh — bản đầu",
+      "wave": "A",
+      "depends_on": [
+        1
+      ],
+      "source_sections": [
+        12,
+        13,
+        14,
+        16,
+        17,
+        21
+      ],
+      "scope": [
+        "Thiết kế lại Shell/sidebar/header và /dashboard theo đặc tả D01–D12: Navy/Cobalt/Teal, doanh thu chủ đạo, grid compact dễ đọc; giữ logo/font/tokens",
+        "Nối nguồn đã có cho revenue/orders/units/AOV khi contract đủ, trend/Top/category; summary quality/forecast/decision chỉ khi quyền và scope cho phép",
+        "Nếu cần endpoint overview đọc, tái dùng repository và pin nguồn; widget xử lý độc lập; giữ các route và UI nghiệp vụ hiện có"
+      ],
+      "acceptance": [
+        "Ảnh thật desktop/tablet/mobile/zoom200, không tràn; không menu placeholder, không control giả",
+        "Nút refresh/export/drilldown thực sự hoạt động với những gì đang có; chưa có comparison API thì không dựng growth giả",
+        "Không copy accuracy/confidence/số chi nhánh/tổng sản phẩm từ ảnh; lỗi 1 widget không xóa các KPI còn dùng được"
+      ],
+      "dashboard_integration": "Wave A phải cho người dùng thấy giao diện nâng cấp ngay tại cổng 3000; filter/kết quả nâng cao nối tiếp prompt sau",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/OVERVIEW-55.md",
+      "evidence_path": "evidence/OVERVIEW-55_RESULTS.json",
+      "prompt_file": "02-OVERVIEW-55-dashboard-wave-a.md",
+      "prompt_path": "prompts/v4/02-OVERVIEW-55-dashboard-wave-a.md",
+      "feature_ids": [
+        "F12-01"
+      ]
+    },
+    {
+      "order": 3,
+      "code": "METRIC-41",
+      "slug": "semantic-metrics",
+      "title": "Tầng chỉ số dùng chung và so kỳ có định nghĩa",
+      "wave": "A",
+      "depends_on": [
+        1
+      ],
+      "source_sections": [
+        11,
+        10,
+        12,
+        21
+      ],
+      "scope": [
+        "Xây registry khai báo metric ID/version/unit/currency/grain/null policy và scope; revenue, distinct orders, units, AOV là phạm vi đầu",
+        "Metric Query API typed cho ngày/kỳ/category/product/channel khi nguồn đủ, compare kỳ trước/same-period với chính sách ngày thiếu/zero denominator",
+        "Nối Dashboard/Reports/AI context tới cùng hàm/repository định nghĩa; UI Định nghĩa chỉ số dễ hiểu, không raw DSL"
+      ],
+      "acceptance": [
+        "Contract tests so cùng metric/version/snapshot/filter phải bằng nhau giữa các consumer",
+        "Không eval công thức tùy ý; count distinct không cộng số đơn qua nhóm chồng lấn",
+        "Không đổi business revenue cũ sang net revenue/COGS nếu chưa có nghiệp vụ"
+      ],
+      "dashboard_integration": "Chuẩn hóa D02/D04 và growth/AOV trước khi mở đầy đủ 6 KPI",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/METRIC-41.md",
+      "evidence_path": "evidence/METRIC-41_RESULTS.json",
+      "prompt_file": "03-METRIC-41-semantic-metrics.md",
+      "prompt_path": "prompts/v4/03-METRIC-41-semantic-metrics.md",
+      "feature_ids": [
+        "F11-01",
+        "F11-02",
+        "F11-03",
+        "F11-04",
+        "F11-05",
+        "F11-06"
+      ]
+    },
+    {
+      "order": 4,
+      "code": "OVERVIEW-56",
+      "slug": "filters-and-comparison",
+      "title": "Dashboard bộ lọc chung và biểu đồ so sánh",
+      "wave": "A",
+      "depends_on": [
+        2,
+        3
+      ],
+      "source_sections": [
+        12,
+        13,
+        14
+      ],
+      "scope": [
+        "Date/category/product/channel và compare filters đồng bộ URL, request cancellation, apply/reset/back-forward; branch control chỉ mở sau Prompt 05",
+        "Sáu thẻ chỉ số với dữ liệu thật và fallback trình bày trung thực; vẽ actual/comparison/forecast với ngày và đơn vị đúng",
+        "Drilldown donut/Top/KPI và export chuyển đúng filter/snapshot; mỗi widget có ready/empty/error/not-applicable"
+      ],
+      "acceptance": [
+        "Rapid filter changes không stale overwrite; snapshot đổi trả conflict/reload đúng",
+        "Không ghép forecast tổng vào scope product/store hoặc metric orders/units; không biến H7 thành H30",
+        "Currency VND duy nhất không tạo lựa chọn giả; period compare đúng ngày thiếu, năm nhuận và previous=0"
+      ],
+      "dashboard_integration": "Wave B phần chỉ số/lọc/biểu đồ; branch performance chờ mapping chuẩn ở Prompt 05",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/OVERVIEW-56.md",
+      "evidence_path": "evidence/OVERVIEW-56_RESULTS.json",
+      "prompt_file": "04-OVERVIEW-56-filters-and-comparison.md",
+      "prompt_path": "prompts/v4/04-OVERVIEW-56-filters-and-comparison.md",
+      "feature_ids": [
+        "F12-02"
+      ]
+    },
+    {
+      "order": 5,
+      "code": "ORG-45",
+      "slug": "locations-and-data-access",
+      "title": "Đơn vị, cửa hàng, lịch và quyền dữ liệu",
+      "wave": "B",
+      "depends_on": [
+        3
+      ],
+      "source_sections": [
+        2,
+        3,
+        12,
+        26
+      ],
+      "scope": [
+        "Models/services/UI doanh nghiệp/cửa hàng/kho, trạng thái và business calendar, timezone/currency policy",
+        "Migration mapping legacy location/channel có căn cứ và unknown bucket; membership theo user/role/location, deny by default",
+        "Áp scope Backend cho query/export/AI context/dimension options; lưu lựa chọn cửa hàng và mở dashboard performance chỉ có data hợp lệ"
+      ],
+      "acceptance": [
+        "Cross-location access tests mọi read/write/export/AI; không chỉ ẩn nút",
+        "Không tự coi source_namespace là tenant hay channel là store_id; dữ liệu cũ giữ provenance",
+        "So branch tổng–chi tiết reconcile trên phần dữ liệu có mapping và công bố coverage đúng UI"
+      ],
+      "dashboard_integration": "Nối filter/hiệu suất chi nhánh D09 khi hợp lệ; chưa có Sales location mapping thì giữ khối chưa áp dụng",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/ORG-45.md",
+      "evidence_path": "evidence/ORG-45_RESULTS.json",
+      "prompt_file": "05-ORG-45-locations-and-data-access.md",
+      "prompt_path": "prompts/v4/05-ORG-45-locations-and-data-access.md",
+      "feature_ids": [
+        "F2-07",
+        "F3-01",
+        "F3-02",
+        "F3-03",
+        "F3-04",
+        "F3-05",
+        "F3-06",
+        "F12-07",
+        "F26-02"
+      ]
+    },
+    {
+      "order": 6,
+      "code": "PRODUCT-57",
+      "slug": "catalog-pricing",
+      "title": "Danh mục nâng cao, biến thể và lịch sử giá",
+      "wave": "B",
+      "depends_on": [
+        5
+      ],
+      "source_sections": [
+        4
+      ],
+      "scope": [
+        "Quản trị category tree và product variants khi thực sự cần, stable IDs và đơn vị bán/mua",
+        "Price list theo kênh/địa điểm có effective dates, history, import/export catalog round-trip",
+        "UI product list/detail/form có filters và audit theo quyền, giữ tương thích Sales snapshots"
+      ],
+      "acceptance": [
+        "Không ghi đè giá/tên/đơn hàng lịch sử; chặn category cycles và overlapping price intervals",
+        "Import idempotent, duplicate/invalid unit rõ; dùng Decimal",
+        "Không tính lợi nhuận lịch sử từ giá vốn hiện tại"
+      ],
+      "dashboard_integration": "Cải thiện chiều sản phẩm và link Top sản phẩm; không đổi KPI nguồn cũ ngầm",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "06-PRODUCT-57-catalog-pricing.md",
+      "prompt_path": "prompts/v4/06-PRODUCT-57-catalog-pricing.md",
+      "feature_ids": [
+        "F4-01",
+        "F4-02",
+        "F4-03",
+        "F4-04",
+        "F4-05"
+      ]
+    },
+    {
+      "order": 7,
+      "code": "IMPORT-43",
+      "slug": "xlsx-mapping",
+      "title": "Nhập Excel/CSV và mapping cột",
+      "wave": "B",
+      "depends_on": [
+        3
+      ],
+      "source_sections": [
+        5,
+        8
+      ],
+      "scope": [
+        "Thêm XLSX parser có giới hạn sheet/row/size và preview, giữ luồng commit/validation hiện có",
+        "UI mapping nhận diện aliases, chỉnh/lưu profile theo source; export errors/quarantine đúng quyền",
+        "Multi-file preparation theo khả năng, dữ liệu tổng hợp mới vẫn classification đúng; AI gợi ý mapping chỉ sau tool có kiểm soát và người dùng xác nhận"
+      ],
+      "acceptance": [
+        "File Excel thật, type/date/decimal/formula cells có policy; không execute formula/macros",
+        "Preview/commit/checksum/idempotency/concurrency không nhập hai lần",
+        "Giữ raw input/lineage, tải lỗi không leak secrets/PII vượt quyền"
+      ],
+      "dashboard_integration": "Dữ liệu nhập có progress thật, refresh dashboard sau publish đúng snapshot",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "07-IMPORT-43-xlsx-mapping.md",
+      "prompt_path": "prompts/v4/07-IMPORT-43-xlsx-mapping.md",
+      "feature_ids": [
+        "F5-03",
+        "F8-01",
+        "F8-02",
+        "F8-03",
+        "F8-04",
+        "F8-10"
+      ]
+    },
+    {
+      "order": 8,
+      "code": "SOURCE-44",
+      "slug": "source-connectors",
+      "title": "Quản lý nguồn và connector đầu tiên",
+      "wave": "B",
+      "depends_on": [
+        5,
+        7
+      ],
+      "source_sections": [
+        8,
+        25
+      ],
+      "scope": [
+        "Source registry và UI kết nối có quyền, secret server-side; REST read connector đầu tiên với schema/cursor/time window rõ",
+        "Connection validation/config masking; integration API key scopes và webhook signed intake khi provider contract cụ thể",
+        "Không giả có connector ERP/POS chỉ bằng form lưu URL; tạo contract mở rộng và ticket cho nguồn tiếp theo"
+      ],
+      "acceptance": [
+        "SSRF/redirect/private network policies phù hợp nguồn được phép; timeout/budget/read-only",
+        "Cursor chỉ tiến sau durable commit, retry không mất/trùng; invalid source rollback an toàn",
+        "Không expose secret trong form initial data/log/OpenAPI examples"
+      ],
+      "dashboard_integration": "Nối nguồn và trạng thái sync D03/D17, chỉ báo hoạt động khi có run thật",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/SOURCE-44.md",
+      "evidence_path": "evidence/SOURCE-44_RESULTS.json",
+      "prompt_file": "08-SOURCE-44-source-connectors.md",
+      "prompt_path": "prompts/v4/08-SOURCE-44-source-connectors.md",
+      "feature_ids": [
+        "F5-05",
+        "F8-05",
+        "F25-01",
+        "F25-02",
+        "F25-04",
+        "F25-05"
+      ]
+    },
+    {
+      "order": 9,
+      "code": "JOBS-58",
+      "slug": "schedules-and-recovery",
+      "title": "Lịch xử lý và trung tâm tác vụ",
+      "wave": "B",
+      "depends_on": [
+        8
+      ],
+      "source_sections": [
+        8,
+        16,
+        25,
+        28
+      ],
+      "scope": [
+        "Lịch sync/import/report/training theo capability module đã có, durable jobs với lease/checkpoint/retry/cancel rules",
+        "Multi-file queue và late-arrival watermark/reopen policy; UI progress/history/errors quản trị",
+        "Thể hiện schedule, last success, next run, latency/freshness riêng; jobs cho module chưa triển khai chưa xuất hiện"
+      ],
+      "acceptance": [
+        "Worker crash/retry/concurrent workers không double commit hoặc mất checkpoint",
+        "Không dùng automation chat thay scheduler sản phẩm; không chạy batch nặng trong HTTP request",
+        "Hiển thị 15-phút chỉ khi schedule có thật và rõ source sync khác UI polling"
+      ],
+      "dashboard_integration": "Nguồn cập nhật và tiến trình D03/D16/D17 trở thành quan sát thực tế",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/JOBS-58.md",
+      "evidence_path": "evidence/JOBS-58_RESULTS.json",
+      "prompt_file": "09-JOBS-58-schedules-and-recovery.md",
+      "prompt_path": "prompts/v4/09-JOBS-58-schedules-and-recovery.md",
+      "feature_ids": [
+        "F5-07",
+        "F8-06",
+        "F8-08",
+        "F28-06"
+      ]
+    },
+    {
+      "order": 10,
+      "code": "LAKE-59",
+      "slug": "catalog-and-snapshots",
+      "title": "Kho dữ liệu, snapshot và từ điển",
+      "wave": "B",
+      "depends_on": [
+        3,
+        9
+      ],
+      "source_sections": [
+        9,
+        10
+      ],
+      "scope": [
+        "Dataset/catalog metadata search, dictionary/schema/lineage UI dễ hiểu, source namespace và version rõ",
+        "Snapshot browser/as-of read và promotion/rollback có validation/audit theo quyền; retention plan không xóa reference còn dùng",
+        "Giữ lightweight local lakehouse; không tự chuyển sang Iceberg chỉ để làm màn quản trị"
+      ],
+      "acceptance": [
+        "Path/checksum/schema/source guards, no traversal, atomic publish rollback",
+        "Cùng snapshot cho query liên quan; rollback làm model stale thì guard đúng",
+        "Không sửa Bronze lịch sử hoặc xóa snapshot đang active/model đang tham chiếu"
+      ],
+      "dashboard_integration": "Đi từ nguồn/quality dashboard đến lineage/snapshot được phép",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/LAKE-59.md",
+      "evidence_path": "evidence/LAKE-59_RESULTS.json",
+      "prompt_file": "10-LAKE-59-catalog-and-snapshots.md",
+      "prompt_path": "prompts/v4/10-LAKE-59-catalog-and-snapshots.md",
+      "feature_ids": [
+        "F9-01",
+        "F9-02",
+        "F9-03",
+        "F9-05",
+        "F9-06"
+      ]
+    },
+    {
+      "order": 11,
+      "code": "QUALITY-42",
+      "slug": "profiling-contracts",
+      "title": "Chất lượng, profiling, freshness và hợp đồng dữ liệu",
+      "wave": "B",
+      "depends_on": [
+        3,
+        9,
+        10
+      ],
+      "source_sections": [
+        10,
+        11
+      ],
+      "scope": [
+        "Column profiling/null/range/duplicate distributions, business rules/contract versions và approval sửa schema",
+        "Freshness thresholds/quality dimensions/score có công thức, impact dependencies và DQ dashboard",
+        "AI quality suggestions chỉ là draft có nguồn và duyệt; thực hiện tool mức độ thích hợp sau Prompt 20/23"
+      ],
+      "acceptance": [
+        "Counts/rates đúng denominator cùng batch/snapshot; outlier không tự bị xóa",
+        "Contract drift/quality gate fail giữ Gold active, raw/reject lineage nguyên vẹn",
+        "Ngưỡng SLA và ý nghĩa timestamp chính xác; không tạo quality% cho đẹp"
+      ],
+      "dashboard_integration": "Nối quality/freshness/readiness D03/D11/D17, tránh 99.6% sao chép ảnh",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/QUALITY-42.md",
+      "evidence_path": "evidence/QUALITY-42_RESULTS.json",
+      "prompt_file": "11-QUALITY-42-profiling-contracts.md",
+      "prompt_path": "prompts/v4/11-QUALITY-42-profiling-contracts.md",
+      "feature_ids": [
+        "F8-09",
+        "F10-01",
+        "F10-02",
+        "F10-03",
+        "F10-04",
+        "F10-05",
+        "F10-06",
+        "F10-07",
+        "F10-08"
+      ]
+    },
+    {
+      "order": 12,
+      "code": "ANALYTICS-32",
+      "slug": "advanced-bi",
+      "title": "Phân tích chuyên sâu và drill-down",
+      "wave": "C",
+      "depends_on": [
+        4,
+        5,
+        6,
+        11
+      ],
+      "source_sections": [
+        12,
+        13
+      ],
+      "scope": [
+        "Date grains/period comparisons/store-channel-product drill-down; Pareto/ABC/XYZ và contribution/waterfall/price-volume",
+        "Seasonality/decomposition và benchmark theo căn cứ; business targets theo kỳ/địa điểm",
+        "Lưu bộ lọc/views; charts/bảng phân tích có API query/reconcile và link tới giao dịch"
+      ],
+      "acceptance": [
+        "Same-scope totals và unique orders không đếm trùng; incomplete periods không so như full period",
+        "ABC/XYZ thresholds public và version; sales absence không tự =stockout",
+        "Phân biệt đóng góp số học với nguyên nhân nhân quả"
+      ],
+      "dashboard_integration": "Hoàn chỉnh category/store/Top drilldown, target-progress và phần giải thích biến động của overview",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/ANALYTICS-32.md",
+      "evidence_path": "evidence/ANALYTICS-32_RESULTS.json",
+      "prompt_file": "12-ANALYTICS-32-advanced-bi.md",
+      "prompt_path": "prompts/v4/12-ANALYTICS-32-advanced-bi.md",
+      "feature_ids": [
+        "F4-06",
+        "F4-07",
+        "F5-06",
+        "F12-06",
+        "F13-01",
+        "F13-02",
+        "F13-04",
+        "F13-05"
+      ]
+    },
+    {
+      "order": 13,
+      "code": "REPORT-46",
+      "slug": "reports-and-exports",
+      "title": "Báo cáo Excel/PDF, mẫu và lịch sử",
+      "wave": "C",
+      "depends_on": [
+        9,
+        12
+      ],
+      "source_sections": [
+        14
+      ],
+      "scope": [
+        "Native XLSX, saved templates/version/history và report jobs theo quyền; server PDF nếu cần ngoài browser print đã có",
+        "Báo cáo tuần/tháng/cửa hàng/DQ/forecast/compare theo nguồn, full rows và filter pinning",
+        "Delivery qua email chỉ khi có service/recipient/policy được ủy quyền; UI quản lý và preview không giả gửi"
+      ],
+      "acceptance": [
+        "UTF8/Decimal/formula-injection/row-limit/no-store/snapshot consistency, nội dung đủ trang",
+        "Provider lỗi không đánh dấu delivered; quyền kiểm lại lúc job/export chạy",
+        "Báo cáo giữ nguồn/metric version và lịch sử; formats thật không đổi đuôi file"
+      ],
+      "dashboard_integration": "Xuất báo cáo D14 và mở report từ từng widget đúng ngữ cảnh",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/REPORT-46.md",
+      "evidence_path": "evidence/REPORT-46_RESULTS.json",
+      "prompt_file": "13-REPORT-46-reports-and-exports.md",
+      "prompt_path": "prompts/v4/13-REPORT-46-reports-and-exports.md",
+      "feature_ids": [
+        "F12-03",
+        "F14-01",
+        "F14-02",
+        "F14-03",
+        "F14-04",
+        "F14-05",
+        "F14-06",
+        "F14-07"
+      ]
+    },
+    {
+      "order": 14,
+      "code": "DASH-47",
+      "slug": "dashboard-builder",
+      "title": "Dashboard cá nhân, widget và chia sẻ",
+      "wave": "C",
+      "depends_on": [
+        4,
+        12,
+        13
+      ],
+      "source_sections": [
+        12
+      ],
+      "scope": [
+        "Widget catalog từ capability đã triển khai, chọn/sắp xếp/kéo thả/resize có keyboard alternative",
+        "Save/reset/version layout/filter theo owner/role/location; sharing ACL và snapshot views",
+        "Default executive dashboard theo ảnh vẫn có thể reset; không làm trang trống đòi người dùng tự dựng"
+      ],
+      "acceptance": [
+        "Đổi role/scope không giữ widget/query data trái quyền; cache key đúng",
+        "Responsive layout và zoom200; không mất dữ liệu kinh doanh khi xóa widget",
+        "Chia sẻ snapshot không public tùy tiện hoặc kèm secrets/session"
+      ],
+      "dashboard_integration": "D15 và biến thể theo vai trò của overview; đọc được ở mobile",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/DASH-47.md",
+      "evidence_path": "evidence/DASH-47_RESULTS.json",
+      "prompt_file": "14-DASH-47-dashboard-builder.md",
+      "prompt_path": "prompts/v4/14-DASH-47-dashboard-builder.md",
+      "feature_ids": [
+        "F12-04",
+        "F12-05"
+      ]
+    },
+    {
+      "order": 15,
+      "code": "FORECAST-33A",
+      "slug": "backtest-and-category",
+      "title": "Backtest nhiều cửa sổ và dự báo danh mục",
+      "wave": "D",
+      "depends_on": [
+        3,
+        11,
+        12
+      ],
+      "source_sections": [
+        17,
+        27,
+        31
+      ],
+      "scope": [
+        "Expanding/rolling folds có refit/embargo, target/horizon/version riêng; giữ baseline công bằng",
+        "Category quantity/revenue target theo readiness; H7 đầu, H14 khi đủ evidence, calendar/missing-day policy",
+        "UI forecast/eval theo segment/horizon dễ hiểu, artifact immutable và source fingerprints"
+      ],
+      "acceptance": [
+        "No leakage feature/scaler/selection; không tuning theo holdout",
+        "MAE/RMSE/WAPE/coverage theo horizon và fold, cells gối đầu ghi đúng",
+        "Model kém baseline vẫn báo trung thực; H7 cũ không bị overwrite khi run thử fail"
+      ],
+      "dashboard_integration": "D05/D06/D12 nhận dự báo có scope phù hợp, chưa giả H30",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/FORECAST-33A.md",
+      "evidence_path": "evidence/FORECAST-33A_RESULTS.json",
+      "prompt_file": "15-FORECAST-33A-backtest-and-category.md",
+      "prompt_path": "prompts/v4/15-FORECAST-33A-backtest-and-category.md",
+      "feature_ids": [
+        "F17-01",
+        "F17-03",
+        "F17-04",
+        "F17-05",
+        "F17-08",
+        "F17-10"
+      ]
+    },
+    {
+      "order": 16,
+      "code": "FORECAST-33B",
+      "slug": "sku-store-horizons",
+      "title": "Dự báo sản phẩm/cửa hàng và 30 ngày",
+      "wave": "D",
+      "depends_on": [
+        5,
+        15
+      ],
+      "source_sections": [
+        5,
+        6,
+        17
+      ],
+      "scope": [
+        "SKU/store/order-count series đủ data, horizon14/30 có protocol/readiness/covariate availability riêng",
+        "Cold/low-count series policy baseline/abstain, không mặc định zero cho ngày missing",
+        "UI chọn target/segment/horizon và API capabilities rõ; ghép forecast cùng scope vào overview"
+      ],
+      "acceptance": [
+        "Chronological validation/holdout/calibration đủ mẫu theo mỗi horizon, leakage tests",
+        "Không chia forecast revenue thành quantity hoặc SKU bằng revenue share",
+        "Interval nominal level từ artifact, forecasts date pin cutoff; không chuyển H7 data thành H30 bằng nhãn"
+      ],
+      "dashboard_integration": "WaveC forecast nâng cao, branch/product filters có capability thật",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/FORECAST-33B.md",
+      "evidence_path": "evidence/FORECAST-33B_RESULTS.json",
+      "prompt_file": "16-FORECAST-33B-sku-store-horizons.md",
+      "prompt_path": "prompts/v4/16-FORECAST-33B-sku-store-horizons.md",
+      "feature_ids": [
+        "F5-10",
+        "F6-07",
+        "F17-02",
+        "F17-07"
+      ]
+    },
+    {
+      "order": 17,
+      "code": "MODEL-48",
+      "slug": "registry-monitoring",
+      "title": "Quản lý mô hình, promote/rollback và theo dõi sai số",
+      "wave": "D",
+      "depends_on": [
+        9,
+        15
+      ],
+      "source_sections": [
+        17,
+        27,
+        28,
+        31
+      ],
+      "scope": [
+        "Model/run registry, lineage/metric datasets, status/candidate/champion approvals và historical forecasts",
+        "Actuals join đúng issue-time/cutoff; performance/bias/data-model drift monitoring và schedule retrain có review",
+        "UI lịch sử/so sánh/giám sát; atomic pointer promote/rollback từ run validated"
+      ],
+      "acceptance": [
+        "Không auto-promote model sau nhìn test; compare protocol công bằng",
+        "Monitor phân biệt source change/data freshness/model degradation, windows đủ mẫu",
+        "Rollback kiểm source alignment/checksum, giữ run lịch sử và audit"
+      ],
+      "dashboard_integration": "Trạng thái dự báo/sai số/độ mới trên overview; không dùng accuracy% tùy ý",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "17-MODEL-48-registry-monitoring.md",
+      "prompt_path": "prompts/v4/17-MODEL-48-registry-monitoring.md",
+      "feature_ids": [
+        "F10-09",
+        "F17-06",
+        "F17-09",
+        "F17-13",
+        "F27-01",
+        "F27-02",
+        "F27-03",
+        "F27-04"
+      ]
+    },
+    {
+      "order": 18,
+      "code": "ANOMALY-49",
+      "slug": "anomaly-detection",
+      "title": "Phát hiện bất thường có đánh giá",
+      "wave": "D",
+      "depends_on": [
+        11,
+        12,
+        17
+      ],
+      "source_sections": [
+        16,
+        18
+      ],
+      "scope": [
+        "Robust/seasonal baseline cho revenue/order/product/store; benchmark model khi phù hợp",
+        "Anomaly score/severity/event grouping/impact context; feedback đúng-sai và change-point/multivariate nghiên cứu có protocol",
+        "UI anomaly list/detail và explanation căn cứ; không suy fraud hoặc causal root cause"
+      ],
+      "acceptance": [
+        "Đo precision/false-alert/detection delay theo nhãn/kịch bản phù hợp, threshold validation-only",
+        "Pipeline outage/missing data không bị gọi doanh thu giảm thật",
+        "Score/calibration/source/model versions, no future leakage, reference artifacts"
+      ],
+      "dashboard_integration": "Nối khối bất thường D13 và warning trên trend khi có event thật",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "18-ANOMALY-49-anomaly-detection.md",
+      "prompt_path": "prompts/v4/18-ANOMALY-49-anomaly-detection.md",
+      "feature_ids": [
+        "F4-08",
+        "F5-10",
+        "F18-01",
+        "F18-02",
+        "F18-03",
+        "F18-04",
+        "F18-05"
+      ]
+    },
+    {
+      "order": 19,
+      "code": "ALERTS-36",
+      "slug": "inbox-and-tasks",
+      "title": "Cảnh báo, thông báo và giao việc",
+      "wave": "D",
+      "depends_on": [
+        9,
+        18
+      ],
+      "source_sections": [
+        16,
+        19,
+        28
+      ],
+      "scope": [
+        "Rule configs/severity/dedupe/snooze, notification inbox theo quyền với read/unread count thật",
+        "Task assignee/due/status open-in-progress-resolved, notes/history và alert source link",
+        "Web đầu tiên; email/mobile delivery adapters sau service/device permission, không giả notification sent"
+      ],
+      "acceptance": [
+        "Idempotent jobs/dedupe không spam; ACK khác resolved; role/location scopes đầy đủ",
+        "Keyboard/accessibility/live updates không gây spam screen reader",
+        "Alerts cho modules chưa xây chỉ bật khi source events có"
+      ],
+      "dashboard_integration": "Nối chuông/header D01, D10/D13 và danh sách việc trên overview",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "19-ALERTS-36-inbox-and-tasks.md",
+      "prompt_path": "prompts/v4/19-ALERTS-36-inbox-and-tasks.md",
+      "feature_ids": [
+        "F12-08",
+        "F16-01",
+        "F16-02",
+        "F16-03",
+        "F16-04",
+        "F16-05",
+        "F16-06"
+      ]
+    },
+    {
+      "order": 20,
+      "code": "ASSISTANT-35",
+      "slug": "conversational-bi",
+      "title": "Gemini hội thoại, truy vấn và dẫn chứng",
+      "wave": "E",
+      "depends_on": [
+        3,
+        12
+      ],
+      "source_sections": [
+        11,
+        21,
+        22,
+        26
+      ],
+      "scope": [
+        "Conversation/message persistence theo owner/retention, follow-up và scope summaries",
+        "Allowlisted read tools cho Metric API/reports/forecast/DQ có JSON schema; numeric facts/citations và abstain kiểm bằng evidence",
+        "UI hỏi từ widget/report, xem sources/filters/time, tạo chart/report draft bằng schema kiểm soát"
+      ],
+      "acceptance": [
+        "No raw SQL/code execution từ LLM; per-tool RBAC/location checks mỗi lượt và call budget",
+        "Không đưa raw transactions/PII/secret vào provider; prompt injection/number mismatch tests",
+        "Provider text validation không bị xem là full verification; không bịa fallback khi mạng lỗi"
+      ],
+      "dashboard_integration": "D19: hỏi từ overview giữ ngữ cảnh và dẫn nguồn metric/snapshot",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/ASSISTANT-35.md",
+      "evidence_path": "evidence/ASSISTANT-35_RESULTS.json",
+      "prompt_file": "20-ASSISTANT-35-conversational-bi.md",
+      "prompt_path": "prompts/v4/20-ASSISTANT-35-conversational-bi.md",
+      "feature_ids": [
+        "F8-10",
+        "F21-01",
+        "F21-02",
+        "F21-03",
+        "F21-04",
+        "F21-05",
+        "F21-06",
+        "F21-07",
+        "F27-07"
+      ]
+    },
+    {
+      "order": 21,
+      "code": "LLMOPS-60",
+      "slug": "ai-evaluation-usage",
+      "title": "Đánh giá AI, prompt versions và chi phí",
+      "wave": "E",
+      "depends_on": [
+        20
+      ],
+      "source_sections": [
+        21,
+        26,
+        27,
+        31
+      ],
+      "scope": [
+        "Prompt/template versions và provider config history có access control; eval dataset tiếng Việt đủ case numeric/abstain/injection",
+        "Usage/token/latency/quality feedback/request traces đã scrub, model price effective dates khi provider trả usage",
+        "Quota/budget/caching policy theo owner/scope/version; UI vận hành và eval reports"
+      ],
+      "acceptance": [
+        "Không đoán token/cost từ max_output_tokens; usage thiếu để unknown",
+        "Groundedness/numeric/citation eval có rubric và human review; không quảng cáo 100% correct",
+        "Cache không vượt quyền/retention hoặc dùng source stale"
+      ],
+      "dashboard_integration": "Trạng thái trợ lý/readiness/usage có căn cứ; dashboard không gọi AI đắt tiền mỗi lần refresh",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/LLMOPS-60.md",
+      "evidence_path": "evidence/LLMOPS-60_RESULTS.json",
+      "prompt_file": "21-LLMOPS-60-ai-evaluation-usage.md",
+      "prompt_path": "prompts/v4/21-LLMOPS-60-ai-evaluation-usage.md",
+      "feature_ids": [
+        "F21-06",
+        "F21-08",
+        "F22-05",
+        "F25-03",
+        "F27-05",
+        "F27-06",
+        "F27-07",
+        "F27-08",
+        "F31-04"
+      ]
+    },
+    {
+      "order": 22,
+      "code": "KNOWLEDGE-51",
+      "slug": "rag-knowledge",
+      "title": "RAG tài liệu có quyền và trích dẫn",
+      "wave": "E",
+      "depends_on": [
+        10,
+        20,
+        21
+      ],
+      "source_sections": [
+        10,
+        22
+      ],
+      "scope": [
+        "Document ingest/version/chunk/reference/page, ACL, delete/retention; vector/semantic/hybrid strategy dựa nhu cầu",
+        "Search/retrieval eval và answer citation/cross-reference; trợ lý đọc tài liệu nghiệp vụ/báo cáo được phép",
+        "UI thư viện tài liệu/search/sources, không gửi secrets trong file scan/provider"
+      ],
+      "acceptance": [
+        "ACL trước retrieve/cache và recheck khi trả lời; malicious document chỉ là dữ liệu",
+        "Citation trỏ đúng version/page/chunk, relevance/hallucination tests",
+        "Tài liệu từ chat không auto là citation học thuật có thật"
+      ],
+      "dashboard_integration": "D19 liên kết tài liệu nguồn bên cạnh metric references, không thay số liệu bằng nội dung tìm kiếm không kiểm",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/KNOWLEDGE-51.md",
+      "evidence_path": "evidence/KNOWLEDGE-51_RESULTS.json",
+      "prompt_file": "22-KNOWLEDGE-51-rag-knowledge.md",
+      "prompt_path": "prompts/v4/22-KNOWLEDGE-51-rag-knowledge.md",
+      "feature_ids": [
+        "F10-08",
+        "F22-01",
+        "F22-02"
+      ]
+    },
+    {
+      "order": 23,
+      "code": "AGENT-61",
+      "slug": "product-agent-workflows",
+      "title": "AI Agent có công cụ, phê duyệt và hủy",
+      "wave": "E",
+      "depends_on": [
+        19,
+        20,
+        21,
+        22
+      ],
+      "source_sections": [
+        21,
+        22,
+        25,
+        26
+      ],
+      "scope": [
+        "Product run state/planner/tool allowlist, bounded multi-step/read Analytics/Forecast/DQ/Report/Monitoring tools",
+        "Timeout/cancel/cost budgets/tool permissions/action preview/audit; write tools chỉ bật sau nghiệp vụ tương ứng và user approval",
+        "Workflow UI hiển thị tiến trình/căn cứ/kết quả, phân biệt coding agents với agents trong sản phẩm"
+      ],
+      "acceptance": [
+        "Không gọi tool quá quyền/indirect prompt injection; cancel đúng trạng thái, idempotency",
+        "Handoff giữa product agents có schema/budget, không loop vô hạn hoặc lộ context",
+        "Không tự mua hàng, gửi thông điệp hoặc sửa dữ liệu khi chưa có approve action cụ thể"
+      ],
+      "dashboard_integration": "Nối task/assistant từ overview theo quyền; không biến badge xanh thành hoạt động agent giả",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/AGENT-61.md",
+      "evidence_path": "evidence/AGENT-61_RESULTS.json",
+      "prompt_file": "23-AGENT-61-product-agent-workflows.md",
+      "prompt_path": "prompts/v4/23-AGENT-61-product-agent-workflows.md",
+      "feature_ids": [
+        "F8-10",
+        "F10-08",
+        "F21-09",
+        "F22-03",
+        "F22-04",
+        "F22-05",
+        "F26-05"
+      ]
+    },
+    {
+      "order": 24,
+      "code": "SCENARIO-37",
+      "slug": "what-if-scenarios",
+      "title": "Mô phỏng giá, lượng bán và phương án",
+      "wave": "F",
+      "depends_on": [
+        3,
+        12,
+        20
+      ],
+      "source_sections": [
+        19,
+        20
+      ],
+      "scope": [
+        "Scenario entity baseline snapshot/assumptions/parameter bounds, price-volume/revenue và sensitivity trước",
+        "Best/worst cases, save/compare/share ACL; UI sliders/forms/charts dễ hiểu và AI giải thích giả định",
+        "Promotion/inventory scenarios chỉ mở khi data/contract tương ứng có"
+      ],
+      "acceptance": [
+        "Deterministic calculation kiểm Decimal/zero/bounds; không coi tham số giá/lượng độc lập là learned elasticity",
+        "Không ghi sổ vận hành, không mô phỏng thành forecast actual",
+        "Cùng baseline reproducible; số liệu cũ không tự cập nhật khi snapshot mới đổi"
+      ],
+      "dashboard_integration": "Nối nút thử phương án từ widget/decision, overview hiển thị saved scenario khi người dùng chọn",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "24-SCENARIO-37-what-if-scenarios.md",
+      "prompt_path": "prompts/v4/24-SCENARIO-37-what-if-scenarios.md",
+      "feature_ids": [
+        "F20-01",
+        "F20-02",
+        "F20-05"
+      ]
+    },
+    {
+      "order": 25,
+      "code": "DECISION-50",
+      "slug": "approval-and-outcomes",
+      "title": "Quyết định có duyệt và theo dõi kết quả",
+      "wave": "F",
+      "depends_on": [
+        17,
+        19,
+        20,
+        24
+      ],
+      "source_sections": [
+        19,
+        24,
+        31
+      ],
+      "scope": [
+        "Proposal immutable/version/evidence, risk/priority ranking có công thức và constraints",
+        "Approve/reject/assign/manual action linkage, stale-evidence guards và audit",
+        "Outcome window/KPI before-after, execution adherence/feedback; thiết kế causal effectiveness riêng sau Prompt34"
+      ],
+      "acceptance": [
+        "ACK không bị chuyển thành đã duyệt; replay/conflict/403/snapshot stale tests",
+        "Không hứa causal improvement từ before-after; record external confounders",
+        "Action drafts cho module chưa có không được execute; không tạo quantity mua khi thiếu tham số"
+      ],
+      "dashboard_integration": "D10/D20: đề xuất và việc cần xử lý trên overview có trạng thái/người phụ trách thật",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "25-DECISION-50-approval-and-outcomes.md",
+      "prompt_path": "prompts/v4/25-DECISION-50-approval-and-outcomes.md",
+      "feature_ids": [
+        "F19-01",
+        "F19-03",
+        "F19-04",
+        "F19-06",
+        "F24-04",
+        "F31-04"
+      ]
+    },
+    {
+      "order": 26,
+      "code": "STOCK-28",
+      "slug": "stock-ledger-transfers",
+      "title": "Sổ kho, kiểm kê và chuyển kho",
+      "wave": "G",
+      "depends_on": [
+        5,
+        6,
+        9
+      ],
+      "source_sections": [
+        6
+      ],
+      "scope": [
+        "Opening cutover theo snapshot verified; ledger per-location-product, balances/history/stocktakes",
+        "Transfers dispatch/transit/receive, discrepancies/damage/reversal docs; cập nhật Products/Reports/Decisions một nguồn",
+        "UI Kho có search/filter/detail/receipts linkage, giữ snapshot lịch sử"
+      ],
+      "acceptance": [
+        "Beginning+posted movements=ending; in-transit không bán được/tăng hàng sở hữu",
+        "Concurrent/idempotent/atomic/no-negative-stock theo policy, không trừ sales lịch sử",
+        "Unknown location/opening cost không bịa; migration staging/reconcile được trước áp"
+      ],
+      "dashboard_integration": "Nối D18 tồn/tồn thấp/hàng chuyển, giúp recommendations dựa balance thật",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "26-STOCK-28-stock-ledger-transfers.md",
+      "prompt_path": "prompts/v4/26-STOCK-28-stock-ledger-transfers.md",
+      "feature_ids": [
+        "F6-01",
+        "F6-02",
+        "F6-03",
+        "F6-04",
+        "F6-05"
+      ]
+    },
+    {
+      "order": 27,
+      "code": "PURCHASE-29",
+      "slug": "suppliers-and-receipts",
+      "title": "Nhà cung cấp, mua và nhận hàng",
+      "wave": "G",
+      "depends_on": [
+        26
+      ],
+      "source_sections": [
+        6,
+        19
+      ],
+      "scope": [
+        "Supplier/product terms/unit conversion/lead time/MOQ; PO draft-submit-approve-partial-close-cancel",
+        "Goods receipts multiple partials, shortages/damage/vendor returns và actual unit cost; pending inbound",
+        "UI supplier/PO/receipts có linkage/scope/audit, không fake payment integration"
+      ],
+      "acceptance": [
+        "PO approval chưa tăng tồn; nhận hàng posted mới ghi movement, không nhận lặp/vượt policy",
+        "Receipt+ledger/cost snapshot atomic; cancel remaining không xóa receipt history",
+        "Công nợ/thanh toán nếu chưa scope thì không gán trạng thái paid tùy ý"
+      ],
+      "dashboard_integration": "D18/nhập hàng/late-supplier alerts, chuẩn bị tham số replenish",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "27-PURCHASE-29-suppliers-and-receipts.md",
+      "prompt_path": "prompts/v4/27-PURCHASE-29-suppliers-and-receipts.md",
+      "feature_ids": [
+        "F6-06",
+        "F6-07"
+      ]
+    },
+    {
+      "order": 28,
+      "code": "SALES-30",
+      "slug": "operational-sales",
+      "title": "Đơn bán mới và xuất kho",
+      "wave": "G",
+      "depends_on": [
+        6,
+        26,
+        27
+      ],
+      "source_sections": [
+        5,
+        25
+      ],
+      "scope": [
+        "New operational sales drafts/confirm/cancel với store/product/price snapshot, manual payment methods/status",
+        "Posting sale và stock issue transaction, receipt print, imports historical tách khỏi nghiệp vụ mới",
+        "Chốt discount/tax/money rounding policy; hỗ trợ anonymous sale và chuẩn bị customer/campaign link không tạo module rỗng"
+      ],
+      "acceptance": [
+        "No double stock issue từ retry; insufficient stock/concurrency/rollback tests",
+        "CSV historical import không tự xuất lại tồn; confirmed sale immutable",
+        "Phương thức thanh toán thủ công không bị gọi giao dịch ngân hàng live"
+      ],
+      "dashboard_integration": "Overview sales cập nhật sau publish với source/snapshot mới; tăng trưởng không lệch scope",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/SALES-30.md",
+      "evidence_path": "evidence/SALES-30_RESULTS.json",
+      "prompt_file": "28-SALES-30-operational-sales.md",
+      "prompt_path": "prompts/v4/28-SALES-30-operational-sales.md",
+      "feature_ids": [
+        "F5-01",
+        "F5-02",
+        "F5-04"
+      ]
+    },
+    {
+      "order": 29,
+      "code": "FINANCE-31",
+      "slug": "returns-and-costing",
+      "title": "Trả hàng, giá vốn và lợi nhuận",
+      "wave": "G",
+      "depends_on": [
+        27,
+        28
+      ],
+      "source_sections": [
+        5,
+        6,
+        13,
+        14
+      ],
+      "scope": [
+        "Partial/full returns gắn sale line gốc, refund record manual, condition restockable/damaged",
+        "Weighted average/cost-at-issue proposal chốt theo unit/money; original cost reversal cho returns, opening valuation unknown rõ",
+        "Net revenue/COGS/gross profit/margin and cost coverage report/API/UI"
+      ],
+      "acceptance": [
+        "No over-return/over-refund, repeat request không hoàn hai lần; đảo đúng cost lịch sử",
+        "Current cost không rewrite past profit; thiếu cost không =0",
+        "Gross profit không gọi net profit/chuẩn báo cáo kế toán đã được doanh nghiệp duyệt"
+      ],
+      "dashboard_integration": "D18 có profit cards có data coverage và drilldown thật",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/FINANCE-31.md",
+      "evidence_path": "evidence/FINANCE-31_RESULTS.json",
+      "prompt_file": "29-FINANCE-31-returns-and-costing.md",
+      "prompt_path": "prompts/v4/29-FINANCE-31-returns-and-costing.md",
+      "feature_ids": [
+        "F5-08"
+      ]
+    },
+    {
+      "order": 30,
+      "code": "REPLENISH-34",
+      "slug": "replenishment-plans",
+      "title": "Đề xuất bổ sung và phân bổ hàng",
+      "wave": "G",
+      "depends_on": [
+        16,
+        25,
+        26,
+        27,
+        29
+      ],
+      "source_sections": [
+        6,
+        19
+      ],
+      "scope": [
+        "Inventory position từ available/inbound/reservations nếu có, quantity forecasts same scope và lead time/safety stock/MOQ",
+        "Cost/budget/supplier constraints, explain quantities/rounding/risk; transfer-versus-buy proposals theo đủ data",
+        "Manager review/adjust/approve tạo PO/transfer draft idempotent, outcome linkage"
+      ],
+      "acceptance": [
+        "Thiếu dữ liệu thì không đề nghị quantity; không chia revenue forecast xuống SKU",
+        "Không double-count open POs/in-transit; no auto-order, immutable evidence",
+        "Budget/rounding/service-level assumptions có unit/formula/version và edge-case tests"
+      ],
+      "dashboard_integration": "Khuyến nghị D10 thay các % giả bằng evidence/priority/quantity verified",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/REPLENISH-34.md",
+      "evidence_path": "evidence/REPLENISH-34_RESULTS.json",
+      "prompt_file": "30-REPLENISH-34-replenishment-plans.md",
+      "prompt_path": "prompts/v4/30-REPLENISH-34-replenishment-plans.md",
+      "feature_ids": [
+        "F6-07",
+        "F6-08",
+        "F19-05"
+      ]
+    },
+    {
+      "order": 31,
+      "code": "CUSTOMER-38",
+      "slug": "customer-analytics",
+      "title": "Khách hàng, RFM và cohort",
+      "wave": "H",
+      "depends_on": [
+        5,
+        28,
+        29
+      ],
+      "source_sections": [
+        7
+      ],
+      "scope": [
+        "Customer optional IDs/profiles/purchase history/spend/frequency, privacy scopes/retention/anonymization",
+        "RFM/cohort/returning customers với time/window definitions, dataset profiles",
+        "UI customer/history/segment analytics và data generator research đúng provenance nếu nguồn chưa có ID"
+      ],
+      "acceptance": [
+        "Không suy danh tính từ tên hoặc tạo khách giả trong namespace cũ",
+        "Anonymous sales vẫn dùng được, PII không gửi LLM",
+        "Segment calculations/null/late data tests và opt-out/retention policy"
+      ],
+      "dashboard_integration": "Overview thêm customer widgets theo quyền và độ phủ dữ liệu thực có",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/CUSTOMER-38.md",
+      "evidence_path": "evidence/CUSTOMER-38_RESULTS.json",
+      "prompt_file": "31-CUSTOMER-38-customer-analytics.md",
+      "prompt_path": "prompts/v4/31-CUSTOMER-38-customer-analytics.md",
+      "feature_ids": [
+        "F7-01",
+        "F7-02",
+        "F7-03",
+        "F7-04",
+        "F13-03"
+      ]
+    },
+    {
+      "order": 32,
+      "code": "MARKETING-62",
+      "slug": "campaign-analytics",
+      "title": "Khuyến mãi, chiến dịch và phân tích",
+      "wave": "H",
+      "depends_on": [
+        6,
+        29,
+        31
+      ],
+      "source_sections": [
+        15
+      ],
+      "scope": [
+        "Campaign/coupon/promotion conditions/schedule/exposure/cost, discount conflict policy và preview",
+        "Marketing sales/margin/returns before-during-after, cohorts/campaign forecast khi đủ data",
+        "Price history và allocation facts làm đầu vào causal/elasticity nghiên cứu sau; UI campaign detail/charts"
+      ],
+      "acceptance": [
+        "Discount math và constraints không làm đơn âm/overlap undefined; preserve sale snapshot",
+        "Không gọi before-after là causal uplift; exposure và denominator rõ",
+        "Không tự gửi campaign message/email cho khách; delivery cần chỉ thị riêng"
+      ],
+      "dashboard_integration": "Nối campaign dimension/filter và KPI branch/product liên quan khi scope có data",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/MARKETING-62.md",
+      "evidence_path": "evidence/MARKETING-62_RESULTS.json",
+      "prompt_file": "32-MARKETING-62-campaign-analytics.md",
+      "prompt_path": "prompts/v4/32-MARKETING-62-campaign-analytics.md",
+      "feature_ids": [
+        "F15-01",
+        "F15-02",
+        "F15-03",
+        "F15-04",
+        "F15-05"
+      ]
+    },
+    {
+      "order": 33,
+      "code": "RECOMMEND-63",
+      "slug": "basket-and-personalization",
+      "title": "Mua kèm và gợi ý sản phẩm",
+      "wave": "H",
+      "depends_on": [
+        6,
+        28,
+        31,
+        32
+      ],
+      "source_sections": [
+        7,
+        13,
+        23
+      ],
+      "scope": [
+        "Basket rules/support-confidence-lift từ cùng đơn; cross/up-sell baseline và product/item metadata",
+        "Personalized/collaborative/content/hybrid candidates khi interaction data/consent có, cold-start/diversity",
+        "Evaluation offline temporal/top-k và feedback, UI suggestions/explanations linked catalog"
+      ],
+      "acceptance": [
+        "Basket không bắt buộc customer ID; personalized thì cần ID hợp lệ",
+        "Time split/no leakage, no fake click/conversion/lift claims",
+        "Business alert recommendations module không bị ghi đè hoặc gọi nhầm recommender"
+      ],
+      "dashboard_integration": "Widget gợi ý có scope rõ; chưa mua/bán tự động",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/RECOMMEND-63.md",
+      "evidence_path": "evidence/RECOMMEND-63_RESULTS.json",
+      "prompt_file": "33-RECOMMEND-63-basket-and-personalization.md",
+      "prompt_path": "prompts/v4/33-RECOMMEND-63-basket-and-personalization.md",
+      "feature_ids": [
+        "F7-05",
+        "F7-06",
+        "F13-03",
+        "F23-01",
+        "F23-02",
+        "F23-03",
+        "F23-04"
+      ]
+    },
+    {
+      "order": 34,
+      "code": "CAUSAL-64",
+      "slug": "experiments-and-impact",
+      "title": "Thử nghiệm và đánh giá tác động",
+      "wave": "H",
+      "depends_on": [
+        25,
+        29,
+        31,
+        32
+      ],
+      "source_sections": [
+        15,
+        19,
+        24
+      ],
+      "scope": [
+        "Experiment design/assignment/exposure/outcome, UI registry và power/assumptions review",
+        "A/B first; DiD/propensity/uplift/heterogeneous effects là nghiên cứu tách theo data assumptions",
+        "Decision effectiveness/policy evaluation và sensitivity, versioned estimands/analysis protocol"
+      ],
+      "acceptance": [
+        "Không bịa randomization hay doanh nghiệp effect; synthetic experiment giữ research provenance",
+        "Multiple testing/overlap/confounding/interference/temporal leakage checks phù hợp phương pháp",
+        "Forecast confidence band không dùng như effect confidence interval"
+      ],
+      "dashboard_integration": "D20 có measured outcomes và uncertainty đúng phương pháp, không success% marketing giả",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/CAUSAL-64.md",
+      "evidence_path": "evidence/CAUSAL-64_RESULTS.json",
+      "prompt_file": "34-CAUSAL-64-experiments-and-impact.md",
+      "prompt_path": "prompts/v4/34-CAUSAL-64-experiments-and-impact.md",
+      "feature_ids": [
+        "F7-04",
+        "F19-04",
+        "F19-06",
+        "F24-01",
+        "F24-02",
+        "F24-03",
+        "F24-04",
+        "F31-04"
+      ]
+    },
+    {
+      "order": 35,
+      "code": "FORECAST-65",
+      "slug": "advanced-forecast-research",
+      "title": "Dự báo đa cấp và phương pháp nâng cao",
+      "wave": "H",
+      "depends_on": [
+        15,
+        16,
+        17
+      ],
+      "source_sections": [
+        17,
+        27
+      ],
+      "scope": [
+        "Hierarchy/reconciliation cho total-category-store-SKU đúng cấu trúc và aggregation consistency",
+        "Probabilistic/quantile/intermittent/cold-start/ensembles: chia experiment riêng, baselines/eval/availability policy",
+        "Feature attribution/importance/SHAP khi toolchain và model phù hợp; segment bias/error monitoring"
+      ],
+      "acceptance": [
+        "Không hứa mọi thuật toán thắng; chọn theo validation/loss function đúng",
+        "Coherent forecasts/reconciliation và quantile crossing/coverage checks",
+        "Research thiếu data ghi NOT_VALIDATED cho phương pháp đó, không ghi suite hoàn chỉnh"
+      ],
+      "dashboard_integration": "D05/D06/D12 hiển thị model capabilities thật theo segment/horizon, explainability không thành causal claim",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/FORECAST-65.md",
+      "evidence_path": "evidence/FORECAST-65_RESULTS.json",
+      "prompt_file": "35-FORECAST-65-advanced-forecast-research.md",
+      "prompt_path": "prompts/v4/35-FORECAST-65-advanced-forecast-research.md",
+      "feature_ids": [
+        "F17-10",
+        "F17-11",
+        "F17-12"
+      ]
+    },
+    {
+      "order": 36,
+      "code": "SIMULATION-66",
+      "slug": "optimization-and-risk",
+      "title": "Monte Carlo, ngân sách và tối ưu phương án",
+      "wave": "H",
+      "depends_on": [
+        24,
+        25,
+        29,
+        30,
+        34
+      ],
+      "source_sections": [
+        6,
+        19,
+        20
+      ],
+      "scope": [
+        "Simulation distributions/correlation/seed assumptions; sensitivity/best-worst/risk metrics theo objective",
+        "Cost-aware stock/budget/multi-objective optimization có feasible-set/baseline policy, constraints/capacity cụ thể",
+        "Saved comparison/risk-adjusted recommendation và AI explanation grounded"
+      ],
+      "acceptance": [
+        "Không tối ưu trên cost/lead-time giả không khai báo; invalid/empty feasible-set states",
+        "Deterministic seeds/constraint verification/no negative quantities/budget exceed",
+        "Kết quả là scenario/proposal không tự execute; benchmark against simple policy"
+      ],
+      "dashboard_integration": "Liên kết overview→phương án→proposal→outcome, không trộn actual và simulated",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/SIMULATION-66.md",
+      "evidence_path": "evidence/SIMULATION-66_RESULTS.json",
+      "prompt_file": "36-SIMULATION-66-optimization-and-risk.md",
+      "prompt_path": "prompts/v4/36-SIMULATION-66-optimization-and-risk.md",
+      "feature_ids": [
+        "F6-08",
+        "F19-02",
+        "F20-03",
+        "F20-04"
+      ]
+    },
+    {
+      "order": 37,
+      "code": "AUDIT-67",
+      "slug": "audit-backup-security",
+      "title": "Audit tập trung, riêng tư và khôi phục",
+      "wave": "I",
+      "depends_on": [
+        5,
+        9
+      ],
+      "source_sections": [
+        2,
+        25,
+        26,
+        28
+      ],
+      "scope": [
+        "Append-only business/auth/access/approval audit có redaction/retention/access review",
+        "Backups DB/Gold/model consistent manifests, encryption/access to auth/session data, restore runbook và isolated restore test",
+        "Privacy/masking/export scope/recovery policies, threat review theo module; đóng gap P0 ngay khi có trước mốc này"
+      ],
+      "acceptance": [
+        "Không copy secrets/env/browser sessions vào evidence/release; backup auth data có control riêng",
+        "Restore thật trên môi trường tạm, compare counts/hashes/source alignment",
+        "No silent destructive cleanup; access cross-scope tests, audit không sửa/xóa bằng role business"
+      ],
+      "dashboard_integration": "Admin nhật ký/sức khỏe dịch vụ theo quyền, không technical secret/status thô lên overview người xem",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/AUDIT-67.md",
+      "evidence_path": "evidence/AUDIT-67_RESULTS.json",
+      "prompt_file": "37-AUDIT-67-audit-backup-security.md",
+      "prompt_path": "prompts/v4/37-AUDIT-67-audit-backup-security.md",
+      "feature_ids": [
+        "F2-10",
+        "F26-01",
+        "F26-03",
+        "F26-04",
+        "F26-06",
+        "F28-07"
+      ]
+    },
+    {
+      "order": 38,
+      "code": "OPS-39",
+      "slug": "deployment-observability",
+      "title": "CI/CD, đóng gói và vận hành có đo lường",
+      "wave": "I",
+      "depends_on": [
+        9,
+        17,
+        21,
+        37
+      ],
+      "source_sections": [
+        25,
+        28,
+        31
+      ],
+      "scope": [
+        "Executable unit/integration/browser CI, meaningful coverage/load/security/dependency scan baselines",
+        "App/API images/config staging, structured logs/metrics/latency/errors/tracing/job queues; deploy/rollback runbook",
+        "Local release/reproduction test và resource monitoring; cloud deploy chỉ sau target/config và ủy quyền cần thiết"
+      ],
+      "acceptance": [
+        "CI config không đồng nghĩa remote PASS; deploy status theo event thật",
+        "No secret in logs/artifacts, staging tách canonical ports/data/admin",
+        "Readiness dependency-aware, restore/rollback/load bounds measured; no auto push"
+      ],
+      "dashboard_integration": "D03/D16/D17 và status vận hành có observations thật, không heartbeat trang trí",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/OPS-39.md",
+      "evidence_path": "evidence/OPS-39_RESULTS.json",
+      "prompt_file": "38-OPS-39-deployment-observability.md",
+      "prompt_path": "prompts/v4/38-OPS-39-deployment-observability.md",
+      "feature_ids": [
+        "F25-06",
+        "F26-03",
+        "F28-01",
+        "F28-02",
+        "F28-03",
+        "F28-04",
+        "F28-05",
+        "F28-08",
+        "F31-05"
+      ]
+    },
+    {
+      "order": 39,
+      "code": "IDENTITY-68",
+      "slug": "account-recovery-sso-mfa",
+      "title": "Hồ sơ, khôi phục tài khoản, SSO và MFA",
+      "wave": "I",
+      "depends_on": [
+        5,
+        37
+      ],
+      "source_sections": [
+        2,
+        26
+      ],
+      "scope": [
+        "Self-profile và account recovery theo controlled tokens/provider, self-registration policy phù hợp tổ chức",
+        "OIDC Google/Microsoft khi provider configured, MFA enrollment/challenge/recovery và device/session policy",
+        "Grant/revoke approvals/ABAC policies khi phù hợp, audit và UI hoàn chỉnh"
+      ],
+      "acceptance": [
+        "No token reuse/enumeration/recovery bypass; deny escalation/last-admin lockout",
+        "External auth/provider thiếu thì chuẩn bị code/config/test, không giả live verified",
+        "Không reset admin hiện tại hoặc in recovery codes/secrets vào logs/evidence"
+      ],
+      "dashboard_integration": "Tài khoản header/user flows đồng bộ, không phá login hiện có",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "docs/orchestration/handovers/IDENTITY-68.md",
+      "evidence_path": "docs/orchestration/evidence/IDENTITY-68_RESULTS.json",
+      "prompt_file": "39-IDENTITY-68-account-recovery-sso-mfa.md",
+      "prompt_path": "prompts/v4/39-IDENTITY-68-account-recovery-sso-mfa.md",
+      "feature_ids": [
+        "F2-01",
+        "F2-02",
+        "F2-03",
+        "F2-04",
+        "F2-05",
+        "F2-06",
+        "F2-08",
+        "F14-06",
+        "F26-02",
+        "F26-03",
+        "F29-03"
+      ]
+    },
+    {
+      "order": 40,
+      "code": "TENANT-69",
+      "slug": "tenant-isolation",
+      "title": "Tổ chức, workspace và tenant isolation",
+      "wave": "I",
+      "depends_on": [
+        5,
+        37,
+        39
+      ],
+      "source_sections": [
+        2,
+        3,
+        26,
+        29
+      ],
+      "scope": [
+        "Explicit tenant/org/workspace ownership/membership/context, migrations và namespaces tách provenance",
+        "Isolation enforcement on DB/query/export/jobs/AI/docs/cache/webhooks, tenant config and quotas",
+        "Organization admin UI, onboarding/retention/export portability và cross-org aggregation chỉ quyền được cấp"
+      ],
+      "acceptance": [
+        "Cross-tenant tests mọi route/source/cache/job/AI, tenant spoof fail closed",
+        "Không coi source_namespace là tenant; canonical source giữ history",
+        "Tenant switches không leak stale client state hoặc model/data artifacts"
+      ],
+      "dashboard_integration": "Dashboard branch/organization scope rõ và không leak counters/option lists",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "40-TENANT-69-tenant-isolation.md",
+      "prompt_path": "prompts/v4/40-TENANT-69-tenant-isolation.md",
+      "feature_ids": [
+        "F2-09",
+        "F26-02",
+        "F29-01",
+        "F29-03",
+        "F29-04"
+      ]
+    },
+    {
+      "order": 41,
+      "code": "SAAS-70",
+      "slug": "subscription-white-label",
+      "title": "Thuê bao, hạn mức và thương hiệu tổ chức",
+      "wave": "I",
+      "depends_on": [
+        13,
+        21,
+        38,
+        40
+      ],
+      "source_sections": [
+        25,
+        29
+      ],
+      "scope": [
+        "Plans/entitlements/usage quotas, subscription/billing lifecycle và signed webhook contract với provider chọn",
+        "Tenant branding/custom domains policy; data portability/retention/service-level monitoring",
+        "Pricing theo usage thật, invoices/financial status theo provider event; UI admin/account settings"
+      ],
+      "acceptance": [
+        "No fake paid status, double webhook/invoice or cross-tenant entitlement leak",
+        "Provider/billing chưa cấu hình thì không claim live transactions; không tự charge account",
+        "Domain/tls/config changes theo môi trường có quyền, không đổi global coding tools"
+      ],
+      "dashboard_integration": "Role/tenant-specific dashboard capabilities reflect entitlements without exposing billing secrets",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "41-SAAS-70-subscription-white-label.md",
+      "prompt_path": "prompts/v4/41-SAAS-70-subscription-white-label.md",
+      "feature_ids": [
+        "F29-02",
+        "F29-03",
+        "F29-05"
+      ]
+    },
+    {
+      "order": 42,
+      "code": "CONNECT-71",
+      "slug": "database-cdc-integrations",
+      "title": "Connector CSDL, POS/ERP và CDC",
+      "wave": "I",
+      "depends_on": [
+        8,
+        9,
+        10,
+        37,
+        40
+      ],
+      "source_sections": [
+        5,
+        8,
+        25
+      ],
+      "scope": [
+        "Connector incremental từng provider PostgreSQL/MySQL/SQLServer/ERP/POS theo documented contract; không stub toàn bộ",
+        "CDC/event intake/watermarks/late events/schema changes/reconciliation/recovery; connector SDK khi có nhiều implementation thật",
+        "API key/webhook signing/tenant quota/source discovery chỉ phạm vi được cấp"
+      ],
+      "acceptance": [
+        "Exactly-once business effects qua idempotency, ordering/replay/backfill correctness",
+        "Không tự truy quét DB/network; credentials read-only/scope, safe TLS/proxy policy",
+        "Latency/SLA ghi theo quan sát; batch job không bị gọi streaming nếu chưa có source"
+      ],
+      "dashboard_integration": "Nhận dữ liệu mới cho overview có latency thực đo, không giả real-time",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "42-CONNECT-71-database-cdc-integrations.md",
+      "prompt_path": "prompts/v4/42-CONNECT-71-database-cdc-integrations.md",
+      "feature_ids": [
+        "F5-09",
+        "F8-07",
+        "F25-07"
+      ]
+    },
+    {
+      "order": 43,
+      "code": "LAKE-72",
+      "slug": "distributed-lakehouse",
+      "title": "Lakehouse nâng cao và quản trị vòng đời",
+      "wave": "I",
+      "depends_on": [
+        10,
+        11,
+        37,
+        38,
+        42
+      ],
+      "source_sections": [
+        9,
+        10
+      ],
+      "scope": [
+        "Table format/catalog/object-store upgrade như Iceberg chỉ trên môi trường tách có mục tiêu rõ",
+        "Partition/compaction/schema evolution/snapshot/time-travel/retention và multi-source semantics có version",
+        "Migration/backfill/rollback strategy giữ DuckDB/local mode tương thích khi chưa chuyển"
+      ],
+      "acceptance": [
+        "Pin versions/tool compatibility; không gọi Spark/Iceberg/streaming có sẵn từ Parquet",
+        "Concurrent publish/schema contract/path/retention refs and restore evidence",
+        "Infra mới chưa provision không được báo deployed; không xóa local Bronze/Gold canonical"
+      ],
+      "dashboard_integration": "Kho dữ liệu/quality overview vẫn cùng semantic/source contracts sau upgrade",
+      "status": "READY_FOR_REVIEW",
+      "handover_path": "handovers/LAKE-72.md",
+      "evidence_path": "evidence/LAKE-72_RESULTS.json",
+      "prompt_file": "43-LAKE-72-distributed-lakehouse.md",
+      "prompt_path": "prompts/v4/43-LAKE-72-distributed-lakehouse.md",
+      "feature_ids": [
+        "F9-04",
+        "F9-07"
+      ]
+    },
+    {
+      "order": 44,
+      "code": "MOBILE-54",
+      "slug": "mobile-shared-api",
+      "title": "Ứng dụng Mobile dùng chung Backend",
+      "wave": "J",
+      "depends_on": [
+        13,
+        17,
+        19,
+        20,
+        25,
+        39
+      ],
+      "source_sections": [
+        30
+      ],
+      "scope": [
+        "React Native/Expo auth/dashboard/reports/forecast/assistant/alerts/decision flows trên cùng /api/v1",
+        "Secure token/device/biometrics policy, push/deep links và offline cache/sync cho read-first scope",
+        "Responsive-native charts và state transitions, typed client contract/version compatibility"
+      ],
+      "acceptance": [
+        "Không tạo Backend thứ hai; no token in insecure storage/logs",
+        "Device/network/offline/permission tests, biometric không bypass server session revocation",
+        "Push provider chưa có thì không giả đã gửi; không đổi URL Web bàn giao"
+      ],
+      "dashboard_integration": "Mobile Tổng quan cùng metric/snapshot/query semantics; không tính responsive Web là native app",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "44-MOBILE-54-mobile-shared-api.md",
+      "prompt_path": "prompts/v4/44-MOBILE-54-mobile-shared-api.md",
+      "feature_ids": [
+        "F30-01",
+        "F30-02",
+        "F30-03",
+        "F30-04"
+      ],
+      "handover_path": "handovers/MOBILE-54.md",
+      "evidence_path": "evidence/MOBILE-54_RESULTS.json"
+    },
+    {
+      "order": 45,
+      "code": "OVERVIEW-73",
+      "slug": "final-integration",
+      "title": "Dashboard điều hành đầy đủ và nghiệm thu tích hợp",
+      "wave": "J",
+      "depends_on": [
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44
+      ],
+      "source_sections": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ],
+      "scope": [
+        "Đối chiếu D01–D20 và 206 mục audit với source/handover mới, tích hợp mọi capability hoàn tất vào dashboard theo quyền/scope",
+        "Full overview theo ảnh: filters/cards/trend/Top/category/store/recommendations/DQ/forecast/alerts/targets và links chuyên sâu, tenant/mobile consistency",
+        "System workflows từ ingest→metric→forecast→explain→scenario→decision→execution→outcome, release snapshot và acceptance matrix mới"
+      ],
+      "acceptance": [
+        "Không gắn xong toàn hệ thống nếu còn capability/provider/research NOT_IMPLEMENTED/NOT_VALIDATED; nêu phần nghiệm thu theo scope",
+        "Functional/permission/tenant/snapshot/Decimal/edge/fault/security/load/browser/mobile gates đúng phạm vi, sau sửa cuối",
+        "Ảnh thật 1920/1440/1280/768/375/zoom200 và quyền4roles; no fake accuracy/confidence/count/data"
+      ],
+      "dashboard_integration": "Wave D: không thay thế kiểm mỗi module; final gate có thể nghiệm thu từng đợt, trạng thái tổng còn incomplete đến khi mọi mục tiêu được xử lý",
+      "status": "READY_FOR_REVIEW",
+      "prompt_file": "45-OVERVIEW-73-final-integration.md",
+      "prompt_path": "prompts/v4/45-OVERVIEW-73-final-integration.md",
+      "feature_ids": [
+        "F31-01",
+        "F31-02",
+        "F31-03",
+        "F31-06"
+      ],
+      "handover_path": "handovers/OVERVIEW-73.md",
+      "evidence_path": "evidence/OVERVIEW-73_RESULTS.json"
+    }
+  ],
+  "feature_mapping": [
+    {
+      "feature_id": "F2-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 39,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 39,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 39,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-04",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 39,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 39,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-06",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 39,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-07",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 5,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-08",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 39,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-09",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 40,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F2-10",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 37,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 2
+    },
+    {
+      "feature_id": "F3-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 5,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 3
+    },
+    {
+      "feature_id": "F3-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 5,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 3
+    },
+    {
+      "feature_id": "F3-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 5,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 3
+    },
+    {
+      "feature_id": "F3-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 5,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 3
+    },
+    {
+      "feature_id": "F3-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 5,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 3
+    },
+    {
+      "feature_id": "F3-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 5,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 3
+    },
+    {
+      "feature_id": "F4-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 6,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 4
+    },
+    {
+      "feature_id": "F4-02",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 6,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 4
+    },
+    {
+      "feature_id": "F4-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 6,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 4
+    },
+    {
+      "feature_id": "F4-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 6,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 4
+    },
+    {
+      "feature_id": "F4-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 6,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 4
+    },
+    {
+      "feature_id": "F4-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 12,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 4
+    },
+    {
+      "feature_id": "F4-07",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 12,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 4
+    },
+    {
+      "feature_id": "F4-08",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 18,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 4
+    },
+    {
+      "feature_id": "F5-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 28,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 28,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 7,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-04",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 28,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 8,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-06",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 12,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-07",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 9,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-08",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 29,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-09",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 42,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F5-10",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 16,
+      "supporting_prompts": [
+        18
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 5
+    },
+    {
+      "feature_id": "F6-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 26,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 6
+    },
+    {
+      "feature_id": "F6-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 26,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 6
+    },
+    {
+      "feature_id": "F6-03",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 26,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 6
+    },
+    {
+      "feature_id": "F6-04",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 26,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 6
+    },
+    {
+      "feature_id": "F6-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 26,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 6
+    },
+    {
+      "feature_id": "F6-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 27,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 6
+    },
+    {
+      "feature_id": "F6-07",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 30,
+      "supporting_prompts": [
+        16,
+        27
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 6
+    },
+    {
+      "feature_id": "F6-08",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 36,
+      "supporting_prompts": [
+        30
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 6
+    },
+    {
+      "feature_id": "F7-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 31,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 7
+    },
+    {
+      "feature_id": "F7-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 31,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 7
+    },
+    {
+      "feature_id": "F7-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 31,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 7
+    },
+    {
+      "feature_id": "F7-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 31,
+      "supporting_prompts": [
+        34
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 7
+    },
+    {
+      "feature_id": "F7-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 33,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 7
+    },
+    {
+      "feature_id": "F7-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 33,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 7
+    },
+    {
+      "feature_id": "F8-01",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 7,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-02",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 7,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 7,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 7,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 8,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 9,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-07",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 42,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-08",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 9,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-09",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 11,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F8-10",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 7,
+      "supporting_prompts": [
+        20,
+        23
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 8
+    },
+    {
+      "feature_id": "F9-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 10,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 9
+    },
+    {
+      "feature_id": "F9-02",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 10,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 9
+    },
+    {
+      "feature_id": "F9-03",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 10,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 9
+    },
+    {
+      "feature_id": "F9-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 43,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 9
+    },
+    {
+      "feature_id": "F9-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 10,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 9
+    },
+    {
+      "feature_id": "F9-06",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 10,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 9
+    },
+    {
+      "feature_id": "F9-07",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 43,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 9
+    },
+    {
+      "feature_id": "F10-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 11,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F10-02",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 11,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F10-03",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 11,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F10-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 11,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F10-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 11,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F10-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 11,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F10-07",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 11,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F10-08",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 22,
+      "supporting_prompts": [
+        11,
+        23
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F10-09",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 17,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 10
+    },
+    {
+      "feature_id": "F11-01",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 3,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 11
+    },
+    {
+      "feature_id": "F11-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 3,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 11
+    },
+    {
+      "feature_id": "F11-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 3,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 11
+    },
+    {
+      "feature_id": "F11-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 3,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 11
+    },
+    {
+      "feature_id": "F11-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 3,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 11
+    },
+    {
+      "feature_id": "F11-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 3,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 11
+    },
+    {
+      "feature_id": "F12-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 2,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 12
+    },
+    {
+      "feature_id": "F12-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 4,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 12
+    },
+    {
+      "feature_id": "F12-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 13,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 12
+    },
+    {
+      "feature_id": "F12-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 14,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 12
+    },
+    {
+      "feature_id": "F12-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 14,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 12
+    },
+    {
+      "feature_id": "F12-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 12,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 12
+    },
+    {
+      "feature_id": "F12-07",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 5,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 12
+    },
+    {
+      "feature_id": "F12-08",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 19,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 12
+    },
+    {
+      "feature_id": "F13-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 12,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 13
+    },
+    {
+      "feature_id": "F13-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 12,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 13
+    },
+    {
+      "feature_id": "F13-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 33,
+      "supporting_prompts": [
+        31
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 13
+    },
+    {
+      "feature_id": "F13-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 12,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 13
+    },
+    {
+      "feature_id": "F13-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 12,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 13
+    },
+    {
+      "feature_id": "F14-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 13,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 14
+    },
+    {
+      "feature_id": "F14-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 13,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 14
+    },
+    {
+      "feature_id": "F14-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 13,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 14
+    },
+    {
+      "feature_id": "F14-04",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 13,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 14
+    },
+    {
+      "feature_id": "F14-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 13,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 14
+    },
+    {
+      "feature_id": "F14-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 13,
+      "supporting_prompts": [
+        39
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 14
+    },
+    {
+      "feature_id": "F14-07",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 13,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 14
+    },
+    {
+      "feature_id": "F15-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 32,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 15
+    },
+    {
+      "feature_id": "F15-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 32,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 15
+    },
+    {
+      "feature_id": "F15-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 32,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 15
+    },
+    {
+      "feature_id": "F15-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 32,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 15
+    },
+    {
+      "feature_id": "F15-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 32,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 15
+    },
+    {
+      "feature_id": "F16-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 19,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 16
+    },
+    {
+      "feature_id": "F16-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 19,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 16
+    },
+    {
+      "feature_id": "F16-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 19,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 16
+    },
+    {
+      "feature_id": "F16-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 19,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 16
+    },
+    {
+      "feature_id": "F16-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 19,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 16
+    },
+    {
+      "feature_id": "F16-06",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 19,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 16
+    },
+    {
+      "feature_id": "F17-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 15,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 16,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-03",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 15,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-04",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 15,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 15,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-06",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 17,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-07",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 16,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-08",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 15,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-09",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 17,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-10",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 35,
+      "supporting_prompts": [
+        15
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-11",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 35,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-12",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 35,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F17-13",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 17,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 17
+    },
+    {
+      "feature_id": "F18-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 18,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 18
+    },
+    {
+      "feature_id": "F18-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 18,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 18
+    },
+    {
+      "feature_id": "F18-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 18,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 18
+    },
+    {
+      "feature_id": "F18-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 18,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 18
+    },
+    {
+      "feature_id": "F18-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 18,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 18
+    },
+    {
+      "feature_id": "F19-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 25,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 19
+    },
+    {
+      "feature_id": "F19-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 36,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 19
+    },
+    {
+      "feature_id": "F19-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 25,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 19
+    },
+    {
+      "feature_id": "F19-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 25,
+      "supporting_prompts": [
+        34
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 19
+    },
+    {
+      "feature_id": "F19-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 30,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 19
+    },
+    {
+      "feature_id": "F19-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 25,
+      "supporting_prompts": [
+        34
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 19
+    },
+    {
+      "feature_id": "F20-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 24,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 20
+    },
+    {
+      "feature_id": "F20-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 24,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 20
+    },
+    {
+      "feature_id": "F20-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 36,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 20
+    },
+    {
+      "feature_id": "F20-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 36,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 20
+    },
+    {
+      "feature_id": "F20-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 24,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 20
+    },
+    {
+      "feature_id": "F21-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 20,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F21-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 20,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F21-03",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 20,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F21-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 20,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F21-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 20,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F21-06",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 20,
+      "supporting_prompts": [
+        21
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F21-07",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 20,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F21-08",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 21,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F21-09",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 23,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 21
+    },
+    {
+      "feature_id": "F22-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 22,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 22
+    },
+    {
+      "feature_id": "F22-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 22,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 22
+    },
+    {
+      "feature_id": "F22-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 23,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 22
+    },
+    {
+      "feature_id": "F22-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 23,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 22
+    },
+    {
+      "feature_id": "F22-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 23,
+      "supporting_prompts": [
+        21
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 22
+    },
+    {
+      "feature_id": "F23-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 33,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 23
+    },
+    {
+      "feature_id": "F23-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 33,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 23
+    },
+    {
+      "feature_id": "F23-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 33,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 23
+    },
+    {
+      "feature_id": "F23-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 33,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 23
+    },
+    {
+      "feature_id": "F24-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 34,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 24
+    },
+    {
+      "feature_id": "F24-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 34,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 24
+    },
+    {
+      "feature_id": "F24-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 34,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 24
+    },
+    {
+      "feature_id": "F24-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 25,
+      "supporting_prompts": [
+        34
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 24
+    },
+    {
+      "feature_id": "F25-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 8,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 25
+    },
+    {
+      "feature_id": "F25-02",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 8,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 25
+    },
+    {
+      "feature_id": "F25-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 21,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 25
+    },
+    {
+      "feature_id": "F25-04",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 8,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 25
+    },
+    {
+      "feature_id": "F25-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 8,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 25
+    },
+    {
+      "feature_id": "F25-06",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 38,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 25
+    },
+    {
+      "feature_id": "F25-07",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 42,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 25
+    },
+    {
+      "feature_id": "F26-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 37,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 26
+    },
+    {
+      "feature_id": "F26-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 39,
+      "supporting_prompts": [
+        5,
+        40
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 26
+    },
+    {
+      "feature_id": "F26-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 37,
+      "supporting_prompts": [
+        38,
+        39
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 26
+    },
+    {
+      "feature_id": "F26-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 37,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 26
+    },
+    {
+      "feature_id": "F26-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 23,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 26
+    },
+    {
+      "feature_id": "F26-06",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 37,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 26
+    },
+    {
+      "feature_id": "F27-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 17,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 27
+    },
+    {
+      "feature_id": "F27-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 17,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 27
+    },
+    {
+      "feature_id": "F27-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 17,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 27
+    },
+    {
+      "feature_id": "F27-04",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 17,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 27
+    },
+    {
+      "feature_id": "F27-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 21,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 27
+    },
+    {
+      "feature_id": "F27-06",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 21,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 27
+    },
+    {
+      "feature_id": "F27-07",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 21,
+      "supporting_prompts": [
+        20
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 27
+    },
+    {
+      "feature_id": "F27-08",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 21,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 27
+    },
+    {
+      "feature_id": "F28-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 38,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 28
+    },
+    {
+      "feature_id": "F28-02",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 38,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 28
+    },
+    {
+      "feature_id": "F28-03",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 38,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 28
+    },
+    {
+      "feature_id": "F28-04",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 38,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 28
+    },
+    {
+      "feature_id": "F28-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 38,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 28
+    },
+    {
+      "feature_id": "F28-06",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 9,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 28
+    },
+    {
+      "feature_id": "F28-07",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 37,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 28
+    },
+    {
+      "feature_id": "F28-08",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 38,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 28
+    },
+    {
+      "feature_id": "F29-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 40,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 29
+    },
+    {
+      "feature_id": "F29-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 41,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 29
+    },
+    {
+      "feature_id": "F29-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 41,
+      "supporting_prompts": [
+        39,
+        40
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 29
+    },
+    {
+      "feature_id": "F29-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 40,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 29
+    },
+    {
+      "feature_id": "F29-05",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 41,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 29
+    },
+    {
+      "feature_id": "F30-01",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 44,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 30
+    },
+    {
+      "feature_id": "F30-02",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 44,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 30
+    },
+    {
+      "feature_id": "F30-03",
+      "audit_status_20261124": "NOT_FOUND_IN_REVIEW",
+      "primary_prompt": 44,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 30
+    },
+    {
+      "feature_id": "F30-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 44,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 30
+    },
+    {
+      "feature_id": "F31-01",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 45,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 31
+    },
+    {
+      "feature_id": "F31-02",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 45,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 31
+    },
+    {
+      "feature_id": "F31-03",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 45,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 31
+    },
+    {
+      "feature_id": "F31-04",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 21,
+      "supporting_prompts": [
+        25,
+        34
+      ],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 31
+    },
+    {
+      "feature_id": "F31-05",
+      "audit_status_20261124": "PARTIAL",
+      "primary_prompt": 38,
+      "supporting_prompts": [],
+      "mapping_kind": "implement_or_extend",
+      "source_section": 31
+    },
+    {
+      "feature_id": "F31-06",
+      "audit_status_20261124": "CODE_PRESENT",
+      "primary_prompt": 45,
+      "supporting_prompts": [],
+      "mapping_kind": "reuse_and_regression",
+      "source_section": 31
+    }
+  ],
+  "dashboard_mapping": {
+    "D01": [
+      2,
+      5,
+      19,
+      45
+    ],
+    "D02": [
+      3,
+      4,
+      5
+    ],
+    "D03": [
+      2,
+      9,
+      10,
+      11
+    ],
+    "D04": [
+      2,
+      3,
+      4,
+      12
+    ],
+    "D05": [
+      2,
+      15,
+      16,
+      17
+    ],
+    "D06": [
+      2,
+      4,
+      15,
+      16
+    ],
+    "D07": [
+      2,
+      4,
+      12
+    ],
+    "D08": [
+      2,
+      4,
+      12
+    ],
+    "D09": [
+      5,
+      12,
+      45
+    ],
+    "D10": [
+      2,
+      19,
+      25,
+      30
+    ],
+    "D11": [
+      2,
+      11
+    ],
+    "D12": [
+      2,
+      15,
+      16,
+      17
+    ],
+    "D13": [
+      18,
+      19
+    ],
+    "D14": [
+      4,
+      13
+    ],
+    "D15": [
+      14
+    ],
+    "D16": [
+      2,
+      4,
+      9
+    ],
+    "D17": [
+      9,
+      10,
+      11,
+      17
+    ],
+    "D18": [
+      26,
+      27,
+      28,
+      29,
+      30
+    ],
+    "D19": [
+      20,
+      21,
+      22,
+      23
+    ],
+    "D20": [
+      12,
+      25,
+      45
+    ]
+  },
+  "coverage": {
+    "source_feature_clusters": 206,
+    "source_groups": 30,
+    "dashboard_blocks": 20,
+    "prompts": 45,
+    "not_a_completion_percentage": true
+  }
+}

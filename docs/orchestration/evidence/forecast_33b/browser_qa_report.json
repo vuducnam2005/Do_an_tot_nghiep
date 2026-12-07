@@ -1,0 +1,105 @@
+{
+  "task_code": "FORECAST-33B",
+  "verified_at": "2026-11-25T02:37:23.768Z",
+  "total_checks": 16,
+  "passed_checks": 16,
+  "failed_checks": 0,
+  "console_errors": [],
+  "expected_negative_auth_logs_count": 5,
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01_forecasting_overall_orders_h30_desktop.png",
+    "02_forecasting_product_smooth_h30_desktop.png",
+    "03_forecasting_product_sparse_baseline_only_desktop.png",
+    "04_forecasting_product_cold_start_guard_desktop.png",
+    "05_forecasting_location_verified_h30_desktop.png",
+    "06_forecasting_location_unmapped_guard_desktop.png",
+    "07_dashboard_product_h30_forecast_overlay_desktop.png",
+    "08_forecasting_product_h30_tablet_768.png",
+    "09_forecasting_product_h30_mobile_375.png",
+    "10_forecasting_scoped_branch_manager_q1.png"
+  ],
+  "checks": [
+    {
+      "name": "responsive_desktop_1920_zero_overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "forecasting_overall_order_count_h30_and_covariates",
+      "passed": true,
+      "detail": "url=http://127.0.0.1:62471/forecasting?target_metric=order_count&horizon=30, overflow=0px"
+    },
+    {
+      "name": "forecasting_product_smooth_h30",
+      "passed": true,
+      "detail": "SP-DR-01 H=30 verified"
+    },
+    {
+      "name": "forecasting_product_intermittent_croston_sba",
+      "passed": true,
+      "detail": "SP-INT-02 intermittent regime & Croston-SBA plain-language candidate verified"
+    },
+    {
+      "name": "forecasting_product_low_count_sparse_baseline_only",
+      "passed": true,
+      "detail": "SP-LOW-03 enforces baseline_only_sparse without ML overfit"
+    },
+    {
+      "name": "forecasting_product_cold_start_no_zero_fill_guard",
+      "passed": true,
+      "detail": "SP-NEW-04 cold-start honestly abstains without zero-padding pre-introduction days"
+    },
+    {
+      "name": "forecasting_location_verified_with_holiday_calendar_h30",
+      "passed": true,
+      "detail": "Chi nhánh Quận 1 H=30 + OrgBusinessCalendarDay holiday verified"
+    },
+    {
+      "name": "forecasting_location_unmapped_honest_guard_and_org_link",
+      "passed": true,
+      "detail": "Chi nhánh Quận 3 unmapped abstains honestly and links to /organization"
+    },
+    {
+      "name": "dashboard_d05_d06_d12_product_h30_and_orders_units_overlays",
+      "passed": true,
+      "detail": "d12Href=/forecasting?scope_type=product&product_id=SP-DR-01&horizon=30, overflow=0px"
+    },
+    {
+      "name": "responsive_laptop_1280_zero_overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_tablet_768_zero_overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_mobile_375_zero_overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_zoom200_720_zero_overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewer_rbac_view_h30_allowed_retrain_forbidden",
+      "passed": true,
+      "detail": "buttons=0, postStatus=403"
+    },
+    {
+      "name": "scoped_branch_manager_allowed_assigned_location_and_blocked_unauthorized",
+      "passed": true,
+      "detail": "{\"overallBtnCount\":0,\"categoryBtnCount\":0,\"productBtnCount\":0,\"allowedQ1\":200,\"blockedOverall\":403,\"blockedProduct\":403,\"blockedQ3\":403,\"blockedTrainOverall\":403}"
+    },
+    {
+      "name": "zero_unexpected_console_page_or_5xx_errors",
+      "passed": true,
+      "detail": "console=0, page=0, 5xx=0"
+    }
+  ]
+}

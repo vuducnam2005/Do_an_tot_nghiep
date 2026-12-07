@@ -1,0 +1,121 @@
+{
+  "status": "PASS",
+  "checked_at": "2026-11-26T08:54:47.998Z",
+  "total_checks": 17,
+  "passed_checks": 17,
+  "paid_ai_calls_during_passive_load": 0,
+  "viewport_overflows": {
+    "1920x1080": 0,
+    "1440x900": 0,
+    "1280x800": 0,
+    "768x1024": 0,
+    "720x1024": 0,
+    "375x812": 0
+  },
+  "zoom_200_overflow_px": 0,
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01_customers_segments_clustering_and_repurchase_backtest.png",
+    "02_customers_cohort_retention_matrix.png",
+    "03_customer_detail_drawer_net_spend_and_audited_reveal.png",
+    "04_customers_privacy_policy_and_retention_purge.png",
+    "05_dashboard_customer_overview_card.png",
+    "06_customers_mobile_375_and_rbac_guards.png"
+  ],
+  "checks": [
+    {
+      "name": "anonymous_only_state_never_infers_identity_from_display_names",
+      "passed": true,
+      "detail": "kpiIdentified=0 | Toàn bộ 336 đơn hàng trong kỳ hiện là giao dịch khách lẻ không gắn mã định danh Toàn bộ 336 đơn hàng trong kỳ là giao dịch khách lẻ không gắ"
+    },
+    {
+      "name": "controlled_research_pack_links_imported_cleanly",
+      "passed": true,
+      "detail": "Đã xử lý 209 dòng: tạo mới 48 hồ sơ và gắn 209 đơn hàng."
+    },
+    {
+      "name": "live_pos_order_and_customer_return_linked_to_profile",
+      "passed": true,
+      "detail": "{\"saleId\":\"opso_0b58f200adecaefca648\",\"saleCode\":\"HDB-20261126-5D96A1\",\"retStatus\":201}"
+    },
+    {
+      "name": "sales_drawer_cross_links_directly_to_customer_directory",
+      "passed": true,
+      "detail": "http://127.0.0.1:13071/customers?tab=directory&q=KH-VIP-001"
+    },
+    {
+      "name": "segments_clustering_and_temporal_repurchase_backtest_verified",
+      "passed": true,
+      "detail": "Segments chart, behavioral clusters, and temporal repurchase backtest rendered cleanly"
+    },
+    {
+      "name": "cohort_matrix_renders_unobserved_future_months_as_em_dash",
+      "passed": true,
+      "detail": "{\"count\":56,\"allDash\":true}"
+    },
+    {
+      "name": "directory_masks_pii_by_default",
+      "passed": true,
+      "detail": "Phone masked in directory table by default"
+    },
+    {
+      "name": "drawer_reflects_exact_net_spend_after_returns_and_default_masking",
+      "passed": true,
+      "detail": "netSpend=450.000 ₫, maskedPhone=091***678"
+    },
+    {
+      "name": "audited_pii_reveal_displays_contact_and_logs_audit_event",
+      "passed": true,
+      "detail": "PII revealed and PII_REVEALED audit event visible"
+    },
+    {
+      "name": "opt_out_and_irreversible_anonymization_erases_pii_preserving_revenue",
+      "passed": true,
+      "detail": "PII erased permanently while 450.000 ₫ historical net spend preserved"
+    },
+    {
+      "name": "privacy_policy_and_retention_dry_run_and_execute_verified",
+      "passed": true,
+      "detail": "Kết quả thực thi xóa ẩn danh quá hạn Ngày cắt: 29/07/2026 · Hồ sơ quá hạn: 4 · Đã ẩn danh: 4"
+    },
+    {
+      "name": "dashboard_customer_overview_card_renders_with_zero_passive_llm_calls",
+      "passed": true,
+      "detail": "paidAiCallsDuringPassiveLoad=0"
+    },
+    {
+      "name": "responsive_zero_horizontal_overflow_all_6_viewports_and_200pct_zoom",
+      "passed": true,
+      "detail": "{\"viewportOverflows\":{\"1920x1080\":0,\"1440x900\":0,\"1280x800\":0,\"768x1024\":0,\"720x1024\":0,\"375x812\":0},\"zoom200OverflowPx\":0}"
+    },
+    {
+      "name": "analyst_rbac_pii_firewall_enforced_ui_and_api",
+      "passed": true,
+      "detail": "createBtn=0, revealBtn=0, revealApi=403"
+    },
+    {
+      "name": "viewer_rbac_strictly_blocked_ui_and_api",
+      "passed": true,
+      "detail": "viewerApiCode=403"
+    },
+    {
+      "name": "org45_branch_isolation_enforced_for_scoped_manager",
+      "passed": true,
+      "detail": "crossBranchStatus=403"
+    },
+    {
+      "name": "zero_console_page_or_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0, pageErrors=0, http5xx=0"
+    }
+  ],
+  "db_invariants": {
+    "stock_equation_all_balanced": true,
+    "customer_profiles_count": 49,
+    "anonymized_profiles_count": 5,
+    "anonymized_profiles_with_remaining_pii": 0,
+    "customer_order_links_count": 210
+  }
+}

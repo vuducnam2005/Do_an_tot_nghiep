@@ -1,0 +1,161 @@
+{
+  "task_code": "PURCHASE-29",
+  "plan_version": "v4",
+  "step_order": 27,
+  "wave": "G",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T09:01:00+07:00",
+  "feature_ids": [
+    "F6-06",
+    "F6-07"
+  ],
+  "dashboard_blocks_connected": [
+    "inventory_operations",
+    "priority_recommendations"
+  ],
+  "alembic_revision": "20261126_0027",
+  "openapi_surface": {
+    "paths": 250,
+    "operations": 283,
+    "purchasing_total_paths": 17,
+    "purchasing_total_operations": 21,
+    "new_endpoints": [
+      "GET /api/v1/purchasing/workspace",
+      "GET /api/v1/purchasing/suppliers",
+      "POST /api/v1/purchasing/suppliers",
+      "GET /api/v1/purchasing/suppliers/{supplier_id}",
+      "PATCH /api/v1/purchasing/suppliers/{supplier_id}",
+      "GET /api/v1/purchasing/terms",
+      "POST /api/v1/purchasing/terms",
+      "PATCH /api/v1/purchasing/terms/{term_id}",
+      "GET /api/v1/purchasing/orders",
+      "POST /api/v1/purchasing/orders",
+      "GET /api/v1/purchasing/orders/{po_id}",
+      "POST /api/v1/purchasing/orders/{po_id}/submit",
+      "POST /api/v1/purchasing/orders/{po_id}/approve",
+      "POST /api/v1/purchasing/orders/{po_id}/close",
+      "POST /api/v1/purchasing/orders/{po_id}/cancel",
+      "GET /api/v1/purchasing/receipts",
+      "GET /api/v1/purchasing/receipts/{receipt_id}",
+      "POST /api/v1/purchasing/orders/{po_id}/receipts",
+      "GET /api/v1/purchasing/vendor-returns",
+      "POST /api/v1/purchasing/receipts/{receipt_id}/vendor-returns",
+      "GET /api/v1/purchasing/cost-snapshots"
+    ]
+  },
+  "invariants": {
+    "valid_dashboard_widget_ids_count": 14,
+    "allowlisted_ai_tools_count": 7,
+    "po_approval_increments_on_hand": false,
+    "po_approval_increments_pending_po_inbound": true,
+    "posted_receipt_atomic_ledger_and_cost_snapshot": true,
+    "over_receipt_policy": "STRICT_NO_OVER_RECEIPT",
+    "over_receipt_error_code": "PO_OVER_RECEIPT_BLOCKED",
+    "close_remaining_preserves_receipt_history": true,
+    "payment_settlement_status": "UNTRACKED_NO_AP_SCOPE",
+    "suggested_order_quantity_remains_null_until_replenish_34": true,
+    "overdue_po_alert_rule_dynamically_unlocked": true
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 314,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "backend_pytest_warnings": 3,
+    "backend_pytest_duration_seconds": 434.18,
+    "targeted_m2_pytest_passed": 38,
+    "web_unit_tests_passed": 94,
+    "web_unit_tests_failed": 0,
+    "web_unit_tests_skipped": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 28,
+    "playwright_browser_checks_passed": 22,
+    "playwright_browser_checks_total": 22,
+    "passive_llm_calls_on_dashboard_load": 0,
+    "equation_all_balanced_in_qa": true,
+    "single_source_match_in_qa": true,
+    "all_pos_untracked_no_ap_in_qa": true,
+    "playwright_screenshots_count": 6,
+    "playwright_evidence_dir": "docs/orchestration/evidence/purchase_29",
+    "playwright_screenshot_files": [
+      "01_suppliers_and_terms.png",
+      "02_dashboard_d18_purchasing_sync.png",
+      "03_po_drawer_partial_receipt.png",
+      "04_purchasing_costs_history.png",
+      "05_inventory_drawer_purchase_link.png",
+      "06_purchasing_mobile_375.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "zoom_200_horizontal_overflow_px": 0,
+    "horizontal_overflow_px_all_viewports": {
+      "1920x1080": 0,
+      "1440x900": 0,
+      "1280x800": 0,
+      "768x1024": 0,
+      "720x1024": 0,
+      "375x812": 0
+    }
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "web_purchasing_http": 200,
+    "web_inventory_http": 200,
+    "web_dashboard_http": 200,
+    "nine_router_port_20128_open": true,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_cutover_status": "APPLIED",
+    "canonical_reconcile_status": "RECONCILED_OK",
+    "canonical_stock_balances_count": 360,
+    "canonical_stock_balances_sum": 4039,
+    "canonical_inventory_items_sum": 4039,
+    "canonical_equation_mismatches": 0,
+    "canonical_sales_orders": 41136,
+    "default_retail_stock_balances_count": 360,
+    "default_retail_stock_balances_sum": 8537,
+    "default_retail_inventory_items_sum": 8537,
+    "active_admin_users": 1,
+    "purchasing_tables": [
+      "suppliers",
+      "supplier_product_terms",
+      "purchase_orders",
+      "purchase_order_lines",
+      "purchase_order_events",
+      "goods_receipts",
+      "goods_receipt_lines",
+      "purchase_vendor_returns",
+      "purchase_vendor_return_lines",
+      "purchase_cost_snapshots"
+    ],
+    "leaked_namespaces_count": 0,
+    "leftover_app_test_schemas": 0,
+    "leftover_test_db_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256_all_match": true,
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "deferred_capabilities": [
+      "accounts_payable_and_vendor_payment_settlement (UNTRACKED_NO_AP_SCOPE)",
+      "operational_sales_order_stock_deduction (DEFERRED_TO_SALES_30 -> SALES-30)",
+      "customer_returns_cogs_and_gross_margin (DEFERRED_TO_FINANCE_31 -> FINANCE-31)",
+      "automated_replenishment_order_quantity_calculation (DEFERRED_TO_REPLENISH_34 -> REPLENISH-34)"
+    ],
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 28,
+    "code": "SALES-30",
+    "title": "Đơn bán mới và xuất kho"
+  }
+}

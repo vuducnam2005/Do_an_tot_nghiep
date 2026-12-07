@@ -1,0 +1,18 @@
+$ D:\luufilecode\DoAnTotNghiep\services\api\.venv\Scripts\python.exe scripts/ops_verify_release.py
+[cwd=D:/luufilecode/DoAnTotNghiep]
+
+--- STDOUT ---
+{
+  "status": "PASSED",
+  "files_packaged": 822,
+  "archive_bytes": 4067866,
+  "archive_sha256": "a54339535456f89065d3a78d4526b3af41cb42ed72d5476ec46420e7aaef1517",
+  "secret_findings_count": 0,
+  "missing_core_paths": [],
+  "env_leak_files": [],
+  "duration_ms": 4386
+}
+
+
+--- STDERR ---
+

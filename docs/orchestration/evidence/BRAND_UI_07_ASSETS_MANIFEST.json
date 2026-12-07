@@ -1,0 +1,80 @@
+{
+  "task": "BRAND-UI-07",
+  "generated_at": "2026-11-22T17:32:32.838874+07:00",
+  "brand_name": "Retail Decision AI",
+  "slogan": "Hiểu dữ liệu. Vững quyết định.",
+  "design_language": "Retail Signal",
+  "assets_count": 14,
+  "assets": [
+    {
+      "path": "DESIGN.md",
+      "bytes": 13125,
+      "sha256": "e86d5de712d5f4d2a3985111c0a98a6c6990942d32190783293e0f3ed086d1a2"
+    },
+    {
+      "path": "docs/DESIGN_SYSTEM.md",
+      "bytes": 7587,
+      "sha256": "97870102c630e11c065ad2ebd44c34190fb471379df713af4fb6fcadefdeb29d"
+    },
+    {
+      "path": "docs/BRAND_GUIDELINES.md",
+      "bytes": 3965,
+      "sha256": "40e281ffe644431ab750cfcd6a5bd851226bf5f279221485bcad77ca4e01829a"
+    },
+    {
+      "path": "docs/brand/brand-sheet.html",
+      "bytes": 16875,
+      "sha256": "36fa5732e68a7e5556a53b2605d3ec6c10746a4d3abd284dcc735ea34236440e"
+    },
+    {
+      "path": "apps/web/src/styles/design-tokens.generated.css",
+      "bytes": 2617,
+      "sha256": "c1cd696eeedd2024cd0ae360eba1269a3dab1664409951e39ce7e4e15f6fcdb7"
+    },
+    {
+      "path": "apps/web/src/components/brand/brand-logo.tsx",
+      "bytes": 3347,
+      "sha256": "5e8f10b1796ec5f757453d14d684912cabcd07a7d0bb8b7dd95799ecdbb4ec8e"
+    },
+    {
+      "path": "apps/web/public/brand/logo-mark.svg",
+      "bytes": 781,
+      "sha256": "92a794f8284b1c2fa074f24cb1ca2e5820937926f2ca654ebfa0c034603f1e2c"
+    },
+    {
+      "path": "apps/web/public/brand/logo-mark-dark.svg",
+      "bytes": 800,
+      "sha256": "b90e0c04d3c45e2c6552c9f44fdd1d452c521a6bb904b286191ec71823e1ac1e"
+    },
+    {
+      "path": "apps/web/public/brand/logo-mark-mono.svg",
+      "bytes": 792,
+      "sha256": "9b1cd9ad016c2ce947b05f1378ae62be523d98699493658faf5de0cd8b1f2125"
+    },
+    {
+      "path": "apps/web/public/brand/logo-lockup.svg",
+      "bytes": 1323,
+      "sha256": "aa907188d5b84e815fbac9c90e4afc6b5ec91fab0088857fb8fb35b1eb9d3e09"
+    },
+    {
+      "path": "apps/web/public/brand/logo-mark-512.png",
+      "bytes": 11918,
+      "sha256": "4416b791e8befbc3bd8bd3acaf0addaae61351bbac394b0b09341e4e7e409c53"
+    },
+    {
+      "path": "apps/web/public/brand/apple-icon-180.png",
+      "bytes": 2835,
+      "sha256": "3df6028077e5c338c1f3dc0b7b6f6ad9759c29604263dbb736606eee5ccd77e3"
+    },
+    {
+      "path": "apps/web/src/app/icon.svg",
+      "bytes": 1035,
+      "sha256": "a7dbbd45f1ce15e7d1ede8ca0cf5c4e16177810f9811be8a035ae082bf29c430"
+    },
+    {
+      "path": "apps/web/src/app/apple-icon.png",
+      "bytes": 2835,
+      "sha256": "3df6028077e5c338c1f3dc0b7b6f6ad9759c29604263dbb736606eee5ccd77e3"
+    }
+  ]
+}

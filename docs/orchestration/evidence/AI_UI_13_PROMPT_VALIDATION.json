@@ -1,0 +1,71 @@
+{
+  "task": "AI-UI-13",
+  "status": "READY_FOR_HANDOFF",
+  "checks": {
+    "A_to_L_sections": true,
+    "M0_to_M6": true,
+    "banned_copy_explicit": true,
+    "no_annotations_rule": true,
+    "real_behavior": true,
+    "empty_question": true,
+    "responsive_layout": true,
+    "visual_qa": true,
+    "copy_audit": true,
+    "full_gate": true,
+    "handover": true,
+    "secret_not_in_prompt": true
+  },
+  "prompt_path": "docs/orchestration/prompts/AI-UI-13-assistant-redesign-no-annotations.md",
+  "prompt_sha256": "e93762807a73a978720f9ae24e38b119af4940b0afbeb5efa2db421a02e24aff",
+  "source_files": [
+    {
+      "path": "AGENTS.md",
+      "sha256": "07efc7882e36255fe85452f7e4f432cbc29cc35b73bf7eb3e10df7015e92daa7"
+    },
+    {
+      "path": "DESIGN.md",
+      "sha256": "e86d5de712d5f4d2a3985111c0a98a6c6990942d32190783293e0f3ed086d1a2"
+    },
+    {
+      "path": "docs/DESIGN_SYSTEM.md",
+      "sha256": "97870102c630e11c065ad2ebd44c34190fb471379df713af4fb6fcadefdeb29d"
+    },
+    {
+      "path": "docs/BRAND_GUIDELINES.md",
+      "sha256": "40e281ffe644431ab750cfcd6a5bd851226bf5f279221485bcad77ca4e01829a"
+    },
+    {
+      "path": "apps/web/src/components/assistant/assistant-view.tsx",
+      "sha256": "8c3b125e29e68949a8ad6c0f3e17ddb9fb247b49dde903516d903a46b7b5e57e"
+    },
+    {
+      "path": "apps/web/src/components/assistant/assistant-helpers.ts",
+      "sha256": "9066cbbfd3e76f74862d13d8b9b25b0770a2c0a10baf396e23b273f585a0a994"
+    },
+    {
+      "path": "apps/web/src/components/layout/app-shell.tsx",
+      "sha256": "4379915e8972a07881ae83635bcbe83b9b844c9f3349076beedc73b7ac098ee1"
+    },
+    {
+      "path": "apps/web/src/lib/api/client.ts",
+      "sha256": "3d67e681add63c64d370745063b69d3f5545a25a7dc879146582fa4919a58d7e"
+    },
+    {
+      "path": "apps/web/src/types/ai.ts",
+      "sha256": "32f4b076b2dee188039e056a07769b7c73e6537a4c40cb5e198fab374b312811"
+    },
+    {
+      "path": "apps/web/tests/e2e/ai-assistant.playwright.txt",
+      "sha256": "c47617959f90c5218c06b30cb9ff25a6227e6f1b0ba45d4ac02bdcb0b217746f"
+    },
+    {
+      "path": "docs/AI_ASSISTANT.md",
+      "sha256": "a33a4feea6bcb59cd2ff66090baddb949e27f04ddfe3ec28a467c168d4dd29ba"
+    }
+  ],
+  "application_source_changed": false,
+  "application_tests_run_in_this_turn": false,
+  "implementation_started": false,
+  "image_reference": "user-attached assistant screenshot; requirements transcribed into prompt",
+  "secret_values_written": false
+}

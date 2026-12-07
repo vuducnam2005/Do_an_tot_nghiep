@@ -1,0 +1,1018 @@
+{
+  "model_id": "model_moving_average_20261123_144931_910677_b2fe70",
+  "source_identity": {
+    "gold_run_id": "gold_20261123T071524846185Z_e6b47519",
+    "snapshot_id": "snap_22a77a49e9631574ab88",
+    "snapshot_version": 2,
+    "source_namespace": "default_retail",
+    "data_fingerprint": "5b743a8fabb120e6a63f84819851ecd305f0664d3a1974f631ac483ffac040b4",
+    "source_checksum_sha256": "e6b475194d72a402f1b4a55cfb145f8879cb93f847fb2cdd9f8e98add724fde9",
+    "daily_revenue_sha256": "d01fa3e522d36f2d33dfde7011a0339c2e5ce635a39dcbf367eff1c281d04e40",
+    "data_classification": "DEMO_SYNTHETIC_DATA",
+    "currency": "VND",
+    "period_start": "2025-01-01",
+    "period_end": "2026-11-22"
+  },
+  "candidate_metrics": {
+    "validation": {
+      "naive": {
+        "mae": 520908.16,
+        "rmse": 625290.54,
+        "wape": 0.6953,
+        "mape": 80.07,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-09-21",
+        "eval_period_end": "2026-10-04",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 508357.14285714284,
+            "rmse": 600221.387727657,
+            "mape": 77.7,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7064
+          },
+          {
+            "step": 2,
+            "mae": 537678.5714285715,
+            "rmse": 645349.0057989664,
+            "mape": 87.58,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7417
+          },
+          {
+            "step": 3,
+            "mae": 565071.4285714285,
+            "rmse": 655204.4391965435,
+            "mape": 94.71,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7786
+          },
+          {
+            "step": 4,
+            "mae": 510571.4285714286,
+            "rmse": 637467.4781620515,
+            "mape": 97.4,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7035
+          },
+          {
+            "step": 5,
+            "mae": 545142.8571428572,
+            "rmse": 697215.2260447067,
+            "mape": 56.54,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7199
+          },
+          {
+            "step": 6,
+            "mae": 546857.1428571428,
+            "rmse": 622925.557350154,
+            "mape": 81.43,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6958
+          },
+          {
+            "step": 7,
+            "mae": 432678.5714285714,
+            "rmse": 500373.6639466835,
+            "mape": 65.13,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5373
+          }
+        ]
+      },
+      "seasonal_naive": {
+        "mae": 456734.69,
+        "rmse": 512730.39,
+        "wape": 0.6096,
+        "mape": 73.36,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-09-21",
+        "eval_period_end": "2026-10-04",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 467964.28571428574,
+            "rmse": 530911.598102735,
+            "mape": 76.0,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6502
+          },
+          {
+            "step": 2,
+            "mae": 439214.28571428574,
+            "rmse": 494417.83948397334,
+            "mape": 71.47,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6059
+          },
+          {
+            "step": 3,
+            "mae": 455821.4285714286,
+            "rmse": 507782.0996394868,
+            "mape": 78.24,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6281
+          },
+          {
+            "step": 4,
+            "mae": 470964.28571428574,
+            "rmse": 519675.8089699495,
+            "mape": 78.24,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6489
+          },
+          {
+            "step": 5,
+            "mae": 474107.14285714284,
+            "rmse": 521465.8768455379,
+            "mape": 73.13,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6261
+          },
+          {
+            "step": 6,
+            "mae": 456392.85714285716,
+            "rmse": 513541.5722495808,
+            "mape": 71.34,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5807
+          },
+          {
+            "step": 7,
+            "mae": 432678.5714285714,
+            "rmse": 500373.6639466835,
+            "mape": 65.13,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5373
+          }
+        ]
+      },
+      "moving_average": {
+        "mae": 413110.79,
+        "rmse": 507717.03,
+        "wape": 0.5514,
+        "mape": 57.82,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-09-21",
+        "eval_period_end": "2026-10-04",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 390785.71428571426,
+            "rmse": 472844.1686980184,
+            "mape": 59.5,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.543
+          },
+          {
+            "step": 2,
+            "mae": 398831.63265306124,
+            "rmse": 484766.0999360726,
+            "mape": 62.94,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5502
+          },
+          {
+            "step": 3,
+            "mae": 404510.2040816327,
+            "rmse": 498351.4923350149,
+            "mape": 61.19,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5574
+          },
+          {
+            "step": 4,
+            "mae": 420765.3061224491,
+            "rmse": 518046.58674195065,
+            "mape": 64.07,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5798
+          },
+          {
+            "step": 5,
+            "mae": 407938.7755102041,
+            "rmse": 505185.241549952,
+            "mape": 51.58,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5387
+          },
+          {
+            "step": 6,
+            "mae": 445387.75510204077,
+            "rmse": 538394.1406895722,
+            "mape": 55.78,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5667
+          },
+          {
+            "step": 7,
+            "mae": 423556.1224489795,
+            "rmse": 532962.9186609876,
+            "mape": 49.68,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.526
+          }
+        ]
+      },
+      "ridge": {
+        "mae": 435613.1,
+        "rmse": 496968.61,
+        "wape": 0.5814,
+        "mape": 81.53,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-09-21",
+        "eval_period_end": "2026-10-04",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 460085.96149567736,
+            "rmse": 505460.1219569218,
+            "mape": 91.34,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6393
+          },
+          {
+            "step": 2,
+            "mae": 449671.10262852575,
+            "rmse": 503985.1327434341,
+            "mape": 91.67,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6203
+          },
+          {
+            "step": 3,
+            "mae": 459719.60473377944,
+            "rmse": 514736.29077722784,
+            "mape": 93.14,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6334
+          },
+          {
+            "step": 4,
+            "mae": 433705.28485916957,
+            "rmse": 490974.0525051091,
+            "mape": 89.09,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5976
+          },
+          {
+            "step": 5,
+            "mae": 384097.1729109141,
+            "rmse": 467491.86166508566,
+            "mape": 65.22,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5072
+          },
+          {
+            "step": 6,
+            "mae": 466245.6206345205,
+            "rmse": 539574.5630532034,
+            "mape": 79.94,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5932
+          },
+          {
+            "step": 7,
+            "mae": 395766.96078305197,
+            "rmse": 451281.9029729408,
+            "mape": 60.32,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.4915
+          }
+        ]
+      },
+      "hist_gradient_boosting": {
+        "mae": 495064.89,
+        "rmse": 584191.93,
+        "wape": 0.6608,
+        "mape": 97.77,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-09-21",
+        "eval_period_end": "2026-10-04",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 570589.0695242403,
+            "rmse": 605508.4370233448,
+            "mape": 118.46,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7928
+          },
+          {
+            "step": 2,
+            "mae": 506176.45657860674,
+            "rmse": 625922.6677153772,
+            "mape": 113.73,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6982
+          },
+          {
+            "step": 3,
+            "mae": 486317.1486951731,
+            "rmse": 616429.7429957343,
+            "mape": 106.29,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6701
+          },
+          {
+            "step": 4,
+            "mae": 460620.99417529587,
+            "rmse": 540874.5154581134,
+            "mape": 93.45,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6347
+          },
+          {
+            "step": 5,
+            "mae": 529908.7709053413,
+            "rmse": 593779.8600916867,
+            "mape": 90.45,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6998
+          },
+          {
+            "step": 6,
+            "mae": 469672.32299159106,
+            "rmse": 582459.2402549211,
+            "mape": 87.1,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5976
+          },
+          {
+            "step": 7,
+            "mae": 442169.4903778035,
+            "rmse": 515924.08213106525,
+            "mape": 74.93,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5491
+          }
+        ]
+      }
+    },
+    "test": {
+      "naive": {
+        "mae": 850387.76,
+        "rmse": 1034710.36,
+        "wape": 0.9458,
+        "mape": 140.36,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-11-02",
+        "eval_period_end": "2026-11-15",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 1021500.0,
+            "rmse": 1147734.9743858865,
+            "mape": 148.53,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 1.0042
+          },
+          {
+            "step": 2,
+            "mae": 1126285.7142857143,
+            "rmse": 1326375.135472616,
+            "mape": 259.03,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 1.1403
+          },
+          {
+            "step": 3,
+            "mae": 695750.0,
+            "rmse": 886115.0259902573,
+            "mape": 137.29,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7998
+          },
+          {
+            "step": 4,
+            "mae": 671000.0,
+            "rmse": 895216.2946940333,
+            "mape": 101.56,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.806
+          },
+          {
+            "step": 5,
+            "mae": 853785.7142857143,
+            "rmse": 968900.3708180881,
+            "mape": 129.73,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 1.0098
+          },
+          {
+            "step": 6,
+            "mae": 791892.8571428572,
+            "rmse": 1025945.9659260813,
+            "mape": 116.86,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.936
+          },
+          {
+            "step": 7,
+            "mae": 792500.0,
+            "rmse": 916442.5786703714,
+            "mape": 89.51,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.8856
+          }
+        ]
+      },
+      "seasonal_naive": {
+        "mae": 772551.02,
+        "rmse": 901087.63,
+        "wape": 0.8592,
+        "mape": 138.94,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-11-02",
+        "eval_period_end": "2026-11-15",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 842964.2857142857,
+            "rmse": 966800.032877238,
+            "mape": 178.15,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.8287
+          },
+          {
+            "step": 2,
+            "mae": 835678.5714285715,
+            "rmse": 962869.6043598012,
+            "mape": 180.87,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.8461
+          },
+          {
+            "step": 3,
+            "mae": 804428.5714285715,
+            "rmse": 929789.4923045754,
+            "mape": 184.03,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.9247
+          },
+          {
+            "step": 4,
+            "mae": 767107.1428571428,
+            "rmse": 912928.4806129589,
+            "mape": 181.44,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.9215
+          },
+          {
+            "step": 5,
+            "mae": 632892.8571428572,
+            "rmse": 751224.8450744576,
+            "mape": 71.07,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7485
+          },
+          {
+            "step": 6,
+            "mae": 732285.7142857143,
+            "rmse": 848374.6224398747,
+            "mape": 87.5,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.8656
+          },
+          {
+            "step": 7,
+            "mae": 792500.0,
+            "rmse": 916442.5786703714,
+            "mape": 89.51,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.8856
+          }
+        ]
+      },
+      "moving_average": {
+        "mae": 575084.55,
+        "rmse": 684175.64,
+        "wape": 0.6396,
+        "mape": 108.97,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-11-02",
+        "eval_period_end": "2026-11-15",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 632551.0204081632,
+            "rmse": 753281.0524786373,
+            "mape": 120.21,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6218
+          },
+          {
+            "step": 2,
+            "mae": 672785.7142857142,
+            "rmse": 790766.9308470625,
+            "mape": 139.54,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6812
+          },
+          {
+            "step": 3,
+            "mae": 565698.9795918366,
+            "rmse": 663636.8179706283,
+            "mape": 130.81,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6503
+          },
+          {
+            "step": 4,
+            "mae": 525102.0408163265,
+            "rmse": 619361.345804196,
+            "mape": 123.82,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6308
+          },
+          {
+            "step": 5,
+            "mae": 505520.40816326527,
+            "rmse": 600790.4717637416,
+            "mape": 79.79,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5979
+          },
+          {
+            "step": 6,
+            "mae": 526943.8775510204,
+            "rmse": 627979.136240955,
+            "mape": 81.54,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6229
+          },
+          {
+            "step": 7,
+            "mae": 596989.7959183673,
+            "rmse": 710352.1454559956,
+            "mape": 87.11,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6671
+          }
+        ]
+      },
+      "ridge": {
+        "mae": 550985.49,
+        "rmse": 658978.43,
+        "wape": 0.6128,
+        "mape": 93.07,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-11-02",
+        "eval_period_end": "2026-11-15",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 649313.6811105801,
+            "rmse": 797130.6181739812,
+            "mape": 111.02,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6383
+          },
+          {
+            "step": 2,
+            "mae": 687271.2440599691,
+            "rmse": 821144.7673393828,
+            "mape": 114.06,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6958
+          },
+          {
+            "step": 3,
+            "mae": 517134.4709094469,
+            "rmse": 608469.7679804215,
+            "mape": 104.84,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5945
+          },
+          {
+            "step": 4,
+            "mae": 519005.7421990252,
+            "rmse": 604291.3257889983,
+            "mape": 110.49,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6235
+          },
+          {
+            "step": 5,
+            "mae": 477183.85059328476,
+            "rmse": 539278.3705054781,
+            "mape": 67.7,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5644
+          },
+          {
+            "step": 6,
+            "mae": 483515.5036189448,
+            "rmse": 572001.1773253628,
+            "mape": 75.25,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5715
+          },
+          {
+            "step": 7,
+            "mae": 523473.9344879663,
+            "rmse": 613728.0374018427,
+            "mape": 68.12,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.585
+          }
+        ]
+      },
+      "hist_gradient_boosting": {
+        "mae": 595249.95,
+        "rmse": 705380.76,
+        "wape": 0.662,
+        "mape": 111.17,
+        "mape_valid_count": 91,
+        "mape_skipped_count": 7,
+        "eval_period_start": "2026-11-02",
+        "eval_period_end": "2026-11-15",
+        "num_eval_points": 14,
+        "horizon_step_metrics": [
+          {
+            "step": 1,
+            "mae": 571615.3543117626,
+            "rmse": 693191.3499467204,
+            "mape": 108.21,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.5619
+          },
+          {
+            "step": 2,
+            "mae": 679050.3752799333,
+            "rmse": 792426.8390575807,
+            "mape": 118.8,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6875
+          },
+          {
+            "step": 3,
+            "mae": 583458.0446960496,
+            "rmse": 667089.5513644363,
+            "mape": 136.29,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6707
+          },
+          {
+            "step": 4,
+            "mae": 534634.8010783544,
+            "rmse": 644113.7005465514,
+            "mape": 135.05,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6422
+          },
+          {
+            "step": 5,
+            "mae": 582795.977157486,
+            "rmse": 680777.6960591848,
+            "mape": 91.01,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.6893
+          },
+          {
+            "step": 6,
+            "mae": 565984.3245906488,
+            "rmse": 641418.0565901151,
+            "mape": 83.7,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.669
+          },
+          {
+            "step": 7,
+            "mae": 649210.8057024154,
+            "rmse": 799820.7477047631,
+            "mape": 105.12,
+            "mape_valid_count": 13,
+            "mape_skipped_count": 1,
+            "wape": 0.7255
+          }
+        ]
+      }
+    }
+  },
+  "model_type": "moving_average",
+  "display_name": "Moving Average (Trung bình 7 ngày)",
+  "comparison_table": [
+    {
+      "model_type": "ridge",
+      "display_name": "Ridge Regression (Tuyến tính chính quy hóa)",
+      "mae": 550985.49,
+      "rmse": 658978.43,
+      "wape": 0.6128,
+      "mae_improvement_pct": 35.21,
+      "is_champion": false,
+      "model_family": "ml",
+      "selection_role": "candidate"
+    },
+    {
+      "model_type": "moving_average",
+      "display_name": "Moving Average (Trung bình 7 ngày)",
+      "mae": 575084.55,
+      "rmse": 684175.64,
+      "wape": 0.6396,
+      "mae_improvement_pct": 32.37,
+      "is_champion": true,
+      "model_family": "baseline",
+      "selection_role": "validation_champion"
+    },
+    {
+      "model_type": "hist_gradient_boosting",
+      "display_name": "HistGradientBoosting (Cây quyết định tăng cường)",
+      "mae": 595249.95,
+      "rmse": 705380.76,
+      "wape": 0.662,
+      "mae_improvement_pct": 30.0,
+      "is_champion": false,
+      "model_family": "ml",
+      "selection_role": "candidate"
+    },
+    {
+      "model_type": "seasonal_naive",
+      "display_name": "Seasonal Naive (Cùng ngày tuần trước)",
+      "mae": 772551.02,
+      "rmse": 901087.63,
+      "wape": 0.8592,
+      "mae_improvement_pct": 9.15,
+      "is_champion": false,
+      "model_family": "baseline",
+      "selection_role": "baseline"
+    },
+    {
+      "model_type": "naive",
+      "display_name": "Naive (Quan sát gần nhất)",
+      "mae": 850387.76,
+      "rmse": 1034710.36,
+      "wape": 0.9458,
+      "mae_improvement_pct": null,
+      "is_champion": false,
+      "model_family": "baseline",
+      "selection_role": "baseline"
+    }
+  ],
+  "step_metrics": [
+    {
+      "step": 1,
+      "mae": 632551.0204081632,
+      "rmse": 753281.0524786373,
+      "mape": 120.21,
+      "mape_valid_count": 13,
+      "mape_skipped_count": 1,
+      "wape": 0.6218
+    },
+    {
+      "step": 2,
+      "mae": 672785.7142857142,
+      "rmse": 790766.9308470625,
+      "mape": 139.54,
+      "mape_valid_count": 13,
+      "mape_skipped_count": 1,
+      "wape": 0.6812
+    },
+    {
+      "step": 3,
+      "mae": 565698.9795918366,
+      "rmse": 663636.8179706283,
+      "mape": 130.81,
+      "mape_valid_count": 13,
+      "mape_skipped_count": 1,
+      "wape": 0.6503
+    },
+    {
+      "step": 4,
+      "mae": 525102.0408163265,
+      "rmse": 619361.345804196,
+      "mape": 123.82,
+      "mape_valid_count": 13,
+      "mape_skipped_count": 1,
+      "wape": 0.6308
+    },
+    {
+      "step": 5,
+      "mae": 505520.40816326527,
+      "rmse": 600790.4717637416,
+      "mape": 79.79,
+      "mape_valid_count": 13,
+      "mape_skipped_count": 1,
+      "wape": 0.5979
+    },
+    {
+      "step": 6,
+      "mae": 526943.8775510204,
+      "rmse": 627979.136240955,
+      "mape": 81.54,
+      "mape_valid_count": 13,
+      "mape_skipped_count": 1,
+      "wape": 0.6229
+    },
+    {
+      "step": 7,
+      "mae": 596989.7959183673,
+      "rmse": 710352.1454559956,
+      "mape": 87.11,
+      "mape_valid_count": 13,
+      "mape_skipped_count": 1,
+      "wape": 0.6671
+    }
+  ],
+  "evaluation_window": {
+    "start": "2026-11-02",
+    "end": "2026-11-15",
+    "points": 14,
+    "train_points": 608,
+    "val_points": 14,
+    "cal_points": 14,
+    "selection_mode": "validation_champion",
+    "validation_champion_id": "moving_average",
+    "protocol_version": "target-aware-h7-v1",
+    "seed": 42,
+    "horizon": 7,
+    "warmup_days": 14,
+    "embargo_days": 7,
+    "dropped_boundary_origins": 21,
+    "train_origins": 608,
+    "val_origins": 14,
+    "cal_origins": 14,
+    "test_origins": 14,
+    "test_target_cells": 98,
+    "train_origin_start": "2025-01-14",
+    "train_origin_end": "2026-09-13",
+    "train_target_start": "2025-01-15",
+    "train_target_end": "2026-09-20",
+    "val_origin_start": "2026-09-21",
+    "val_origin_end": "2026-10-04",
+    "val_target_start": "2026-09-22",
+    "val_target_end": "2026-10-11",
+    "cal_origin_start": "2026-10-12",
+    "cal_origin_end": "2026-10-25",
+    "cal_target_start": "2026-10-13",
+    "cal_target_end": "2026-11-01",
+    "test_origin_start": "2026-11-02",
+    "test_origin_end": "2026-11-15",
+    "test_target_start": "2026-11-03",
+    "test_target_end": "2026-11-22"
+  },
+  "residual_analysis": {
+    "mean_residual": -150938.78,
+    "residuals_definition": "actual - prediction",
+    "method": "Direct multi-step forecasting (mô hình riêng cho từng bước h=1..H) hoặc baseline đối chứng",
+    "leakage_guard": "Target-aware chronological split với embargo theo horizon (max target trước < min origin sau) và đặc trưng chỉ dùng quan sát <= cutoff T",
+    "selection_mode": "validation_champion",
+    "validation_champion_id": "moving_average"
+  },
+  "interval_calibration": {
+    "status": "CALIBRATED",
+    "method": "split_conformal_abs_residual_per_step",
+    "nominal_level": 0.8,
+    "calibration_sample_count": 14,
+    "test_sample_count": 98,
+    "empirical_coverage": 0.7959,
+    "step_coverage": [
+      {
+        "step": 1,
+        "sample_count": 14,
+        "covered_count": 9,
+        "empirical_coverage": 0.6429,
+        "half_width": 632285.71
+      },
+      {
+        "step": 2,
+        "sample_count": 14,
+        "covered_count": 10,
+        "empirical_coverage": 0.7143,
+        "half_width": 768000.0
+      },
+      {
+        "step": 3,
+        "sample_count": 14,
+        "covered_count": 11,
+        "empirical_coverage": 0.7857,
+        "half_width": 845071.43
+      },
+      {
+        "step": 4,
+        "sample_count": 14,
+        "covered_count": 12,
+        "empirical_coverage": 0.8571,
+        "half_width": 955714.29
+      },
+      {
+        "step": 5,
+        "sample_count": 14,
+        "covered_count": 13,
+        "empirical_coverage": 0.9286,
+        "half_width": 1083714.29
+      },
+      {
+        "step": 6,
+        "sample_count": 14,
+        "covered_count": 12,
+        "empirical_coverage": 0.8571,
+        "half_width": 1002785.71
+      },
+      {
+        "step": 7,
+        "sample_count": 14,
+        "covered_count": 11,
+        "empirical_coverage": 0.7857,
+        "half_width": 984357.14
+      }
+    ],
+    "notes": "Hiệu chuẩn bằng split conformal trên 14 calibration origins (phân vị bậc mẫu hữu hạn ceil((n+1)*0.80)/n trên sai số tuyệt đối từng bước). Độ phủ thực nghiệm đo trên 14 test origins (98 ô origin x bước). Lưu ý: chuỗi thời gian có tự tương quan và cỡ mẫu calibration nhỏ nên không bảo đảm độ phủ tương lai đạt đúng mức danh nghĩa."
+  },
+  "limitations": [
+    "Chưa tích hợp biến số khuyến mãi, giá vốn, tồn kho hoặc lead time nhà cung cấp nên chưa dùng để tính trực tiếp lượng nhập hàng.",
+    "Đánh giá rolling-origin trên các cửa sổ 7 ngày liên tiếp có target chồng lấp trong từng tập; cỡ mẫu nhỏ và tự tương quan chuỗi thời gian làm giới hạn độ ổn định của sai số và độ phủ khoảng dự báo.",
+    "Nguồn dữ liệu (DEMO_SYNTHETIC_DATA, gold_daily_revenue): bản ghi loại bỏ Silver = 0, ngày thiếu quan sát = 63 (chính sách: explicit_zero_fill).",
+    "Dữ liệu benchmark là giả lập (DEMO_SYNTHETIC_DATA), không chứng minh hiệu năng trên dữ liệu doanh nghiệp thực tế."
+  ],
+  "disclaimer": "Mô hình Moving Average (Trung bình 7 ngày) được chọn trên validation và đánh giá trên holdout test (691 ngày, DEMO_SYNTHETIC_DATA). Kết quả chỉ dùng tham khảo kỹ thuật, không phải doanh thu cam kết thực tế."
+}

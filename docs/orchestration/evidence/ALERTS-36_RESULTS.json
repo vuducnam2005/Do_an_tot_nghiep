@@ -1,0 +1,84 @@
+{
+  "task_code": "ALERTS-36",
+  "plan_version": "v4",
+  "step_order": 19,
+  "wave": "D",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25T15:35:00+07:00",
+  "feature_ids": [
+    "F12-08",
+    "F16-01",
+    "F16-02",
+    "F16-03",
+    "F16-04",
+    "F16-05",
+    "F16-06"
+  ],
+  "dashboard_blocks_connected": [
+    "D01",
+    "D10",
+    "D13"
+  ],
+  "alembic_revision": "20261125_0019",
+  "openapi_surface": {
+    "paths": 162,
+    "operations": 181,
+    "new_endpoints": [
+      "GET /api/v1/alerts/inbox/summary",
+      "GET /api/v1/alerts/workspace",
+      "POST /api/v1/alerts/evaluate",
+      "POST /api/v1/alerts/inbox/read-all",
+      "POST /api/v1/alerts/events/{alert_id}/read",
+      "POST /api/v1/alerts/events/{alert_id}/snooze",
+      "POST /api/v1/alerts/events/{alert_id}/triage",
+      "GET /api/v1/alerts/tasks",
+      "POST /api/v1/alerts/tasks",
+      "GET /api/v1/alerts/tasks/{task_id}",
+      "PATCH /api/v1/alerts/tasks/{task_id}",
+      "POST /api/v1/alerts/tasks/{task_id}/notes",
+      "PUT /api/v1/alerts/rules/{rule_code}",
+      "PUT /api/v1/alerts/channels/preferences",
+      "POST /api/v1/alerts/channels/test-dispatch"
+    ]
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 289,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "web_unit_tests_passed": 74,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 24,
+    "playwright_browser_checks_passed": 13,
+    "playwright_browser_checks_total": 13,
+    "playwright_screenshots_count": 11,
+    "playwright_evidence_dir": "docs/orchestration/evidence/alerts_36",
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": 0
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "web_login_http": 200,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_sales_orders": 41136,
+    "active_admin_users": 1,
+    "leftover_test_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "canonical_alerts_summary": {
+      "rules_count": 7,
+      "available_enabled_rules_count": 5,
+      "awaiting_source_module_rules_count": 2,
+      "deduplicated_active_events_count": 26
+    },
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  }
+}

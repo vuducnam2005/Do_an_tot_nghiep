@@ -1,0 +1,126 @@
+{
+  "total_checks": 22,
+  "passed_checks": 22,
+  "checks": [
+    {
+      "name": "sources_initial_empty_view",
+      "passed": true,
+      "detail": "Empty state loaded cleanly"
+    },
+    {
+      "name": "ssrf_private_url_blocked_in_ui",
+      "passed": true,
+      "detail": "Chính sách bảo mật chặn kết nối tới dải IP riêng tư, loopback hoặc link-local."
+    },
+    {
+      "name": "source_created_secret_masked_not_leaked",
+      "passed": true,
+      "detail": "masked=true, leaked=false"
+    },
+    {
+      "name": "edit_form_secret_never_prefilled",
+      "passed": true,
+      "detail": "inputValue length=0"
+    },
+    {
+      "name": "test_connection_probe_ui",
+      "passed": true,
+      "detail": "Detected 1 record on page 1"
+    },
+    {
+      "name": "rest_sync_cursor_and_history_rendered",
+      "passed": true,
+      "detail": "Cursor advanced to cur_qa_tail and run succeeded"
+    },
+    {
+      "name": "api_key_shown_once_with_prefix",
+      "passed": true,
+      "detail": "prefix=rdai_live_43cc"
+    },
+    {
+      "name": "api_key_revoked_in_ui",
+      "passed": true,
+      "detail": "Key revoked cleanly"
+    },
+    {
+      "name": "catalog_honest_erp_planned",
+      "passed": true,
+      "detail": "CONNECT-71 marked Chưa triển khai"
+    },
+    {
+      "name": "sources_plain_vietnamese_no_banned_terms",
+      "passed": true,
+      "detail": "Clean"
+    },
+    {
+      "name": "dashboard_d03_d17_connected",
+      "passed": true,
+      "detail": "Trạng thái kết nối dữ liệu Đồng bộ theo thao tác hoặc sự kiện đẩy từ nguồn đã cấu hình Quản lý 1 nguồn đang bật / 1 đã khai báo Kết nối ổn định Cửa hàng Đối tác"
+    },
+    {
+      "name": "responsive_no_overflow_1920",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_1440",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_1280",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_768",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_375",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_no_overflow_720",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "analyst_read_only_sources",
+      "passed": true,
+      "detail": "addBtnCount=0"
+    },
+    {
+      "name": "viewer_hides_sources_nav_and_d17",
+      "passed": true,
+      "detail": "nav=0, card=0"
+    },
+    {
+      "name": "zero_console_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_page_errors",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "name": "zero_http_5xx",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "screenshots": [
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\source_44\\01_sources_empty.png",
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\source_44\\02_sources_synced.png",
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\source_44\\03_keys_and_webhook.png",
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\source_44\\04_connector_catalog.png",
+    "D:\\luufilecode\\DoAnTotNghiep\\docs\\orchestration\\evidence\\source_44\\05_dashboard_d03_d17.png"
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": []
+}

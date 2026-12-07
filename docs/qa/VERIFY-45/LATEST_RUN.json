@@ -1,0 +1,26 @@
+{
+  "run_id": "V45_20261128_1320",
+  "run_dir": "docs/qa/VERIFY-45/V45_20261128_1320",
+  "phase": "VERIFY-45",
+  "qa46_executed": false,
+  "qa46a_status": "NOT_STARTED",
+  "qa46b_status": "NOT_STARTED",
+  "status": "VERIFICATION_COMPLETE_WITH_FINDINGS",
+  "started_at": "2026-11-28T13:20:00+07:00",
+  "updated_at": "2026-11-28T15:40:00+07:00",
+  "git_commit_status": "UNBORN_MAIN_NO_COMMITS",
+  "source_fingerprint_packaged_sha256": "03be34e914037cf504afe0348a9939ea3c3da757703c4c3c41f2d61be1bd6f99",
+  "app_code_fingerprint_sha256": "a746db54ab655cda917912886e4032aa693e229016fdb412f13954b201697c2a",
+  "findings_summary": {
+    "total": 24,
+    "P0": 1,
+    "P1": 12,
+    "P2": 8,
+    "P3": 3
+  },
+  "canonical_urls": {
+    "web": "http://127.0.0.1:3000",
+    "api": "http://127.0.0.1:8000",
+    "protected_9router": "http://localhost:20128/"
+  }
+}

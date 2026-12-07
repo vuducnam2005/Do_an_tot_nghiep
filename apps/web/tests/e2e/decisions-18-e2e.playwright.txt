@@ -1,0 +1,206 @@
+// Run against isolated DECISIONS-18 harness on http://127.0.0.1:13018 (API :18018, isolated auth_test_* schema).
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:13018";
+
+  const PACK_DIR = "d:/luufilecode/DoAnTotNghiep/tmp/dataset-pack-repro";
+  const E2E_DIR = "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/decisions_18";
+
+  const results = [];
+  const unexpectedConsoleErrors = [];
+  const pageErrors = [];
+  const serverErrors = [];
+  let liveAiCalls = 0;
+
+  page.on("console", msg => {
+    if (msg.type() === "error") {
+      unexpectedConsoleErrors.push(msg.text());
+    }
+  });
+  page.on("pageerror", err => pageErrors.push(err.message));
+  page.on("response", res => {
+    if (res.status() >= 500) {
+      serverErrors.push(`${res.status()} ${res.url()}`);
+    }
+  });
+
+  const BANNED_UI_RE =
+    /\bBackend\b|FastAPI|PostgreSQL|\bParquet\b|\bDuckDB\b|\bBronze\b|\bSilver\b|\bGold\b|\bAPI\b|\bSKU\b|\bAOV\b|\bmodel\b|\bprompt\b|\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b|SOURCE_MISMATCH|DECISIONS-18|\bR[123]\b/i;
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  const assertCleanBodyAndViewport = async (targetPage, label) => {
+    const info = await targetPage.evaluate(() => ({
+      text: document.body.innerText,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    const match = info.text.match(BANNED_UI_RE);
+    check(
+      !match,
+      `Clean plain Vietnamese without banned term${match ? ` (${match[0]})` : ""} on ${label}`,
+    );
+    check(
+      info.scrollWidth <= info.innerWidth,
+      `No horizontal overflow (${info.scrollWidth} <= ${info.innerWidth}) on ${label}`,
+    );
+  };
+
+  const loginAs = async (username, password, nextPath = "/decisions") => {
+    await page.goto(`${webBase}/login?next=${encodeURIComponent(nextPath)}`, {
+      waitUntil: "networkidle",
+    });
+    await page.getByLabel("Tên đăng nhập").fill(username);
+    await page.getByLabel("Mật khẩu").fill(password);
+    const loginRes = page.waitForResponse(
+      r => r.url().endsWith("/api/v1/auth/login") && r.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    check((await loginRes).status() === 200, `Login succeeded for ${username}`);
+    await page.waitForURL(`**${nextPath}`);
+  };
+
+  // 1. Manager at 1440x900: /decisions before product/inventory import shows NO_PRODUCTS banner cleanly
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAs("dec18_manager", "Dec18Manager#2026!", "/decisions");
+  await page.getByTestId("inventory-status-banner").waitFor({ timeout: 15000 });
+  const emptyBannerText = await page.getByTestId("inventory-status-banner").innerText();
+  check(
+    emptyBannerText.includes("Chưa có danh mục sản phẩm"),
+    "Shows empty catalog banner before products/inventory import",
+  );
+  await assertCleanBodyAndViewport(page, "decisions-empty-catalog-1440");
+  await page.screenshot({ path: `${E2E_DIR}/01_empty_catalog_1440.png`, fullPage: true });
+
+  // 2. Import products_master.csv and inventory_snapshot.csv in /products UI
+  await page.goto(`${webBase}/products`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Nhập từ tệp CSV" }).click();
+  await page.locator("#product-import-source-confirmed").check();
+  await page.locator("#product-import-file-input").setInputFiles(`${PACK_DIR}/products_master.csv`);
+  await page.getByRole("button", { name: "Xác nhận nhập danh mục" }).waitFor({ timeout: 20000 });
+  const prodCommit = page.waitForResponse(
+    r => /\/api\/v1\/products\/preview\/pip_[^/]+\/commit$/.test(r.url()) && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Xác nhận nhập danh mục" }).click();
+  check((await prodCommit).status() === 200, "Committed products_master.csv via /products");
+  await page.getByText("Đã nhập danh mục sản phẩm thành công").waitFor({ timeout: 15000 });
+  await page.getByRole("button", { name: "Xem danh mục sản phẩm" }).click();
+
+  await page.getByRole("tab", { name: "Tồn kho hiện tại" }).click();
+  await page.getByRole("button", { name: "Nhập tồn kho từ tệp" }).click();
+  await page.locator("#inventory-import-source-confirmed").check();
+  await page.locator("#inventory-import-file-input").setInputFiles(`${PACK_DIR}/inventory_snapshot.csv`);
+  await page.getByRole("button", { name: "Xác nhận cập nhật tồn kho" }).waitFor({ timeout: 20000 });
+  const invCommit = page.waitForResponse(
+    r => /\/api\/v1\/inventory\/imports\/iib_[^/]+\/commit$/.test(r.url()) && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Xác nhận cập nhật tồn kho" }).click();
+  check((await invCommit).status() === 200, "Committed inventory_snapshot.csv via /products");
+  await page.getByText("8.537").first().waitFor({ timeout: 15000 });
+
+  // 3. Navigate to /decisions at 1440x900: verify real inventory + sales + forecast mismatch guard + no fake order qty
+  await page.goto(`${webBase}/decisions`, { waitUntil: "networkidle" });
+  await page.getByText("Sản phẩm cần xem xét & Tồn kho hiện tại").waitFor({ timeout: 15000 });
+  const mainText = await page.locator("main").innerText();
+  check(mainText.includes("8.537"), "Displays total on-hand units 8.537 from imported inventory");
+  check(mainText.includes("Chưa đủ thông tin để đề xuất"), "Displays explicit insufficient-info reorder note");
+  check(!mainText.includes("Đặt hàng tự động") && !mainText.includes("Phê duyệt"), "No fake auto-order/approve buttons");
+  await assertCleanBodyAndViewport(page, "decisions-populated-1440");
+  await page.screenshot({ path: `${E2E_DIR}/02_decisions_populated_1440.png`, fullPage: true });
+
+  // 4. Filter by alert group + window + search + reset
+  await page.getByLabel("Nhóm cảnh báo tồn kho").selectOption("OUT_OF_STOCK");
+  await page.waitForTimeout(400);
+  const oosText = await page.locator("main").innerText();
+  check(oosText.includes("Hết hàng có sức mua") || oosText.includes("Hết tồn kho"), "OUT_OF_STOCK filter displays zero-stock product");
+
+  await page.getByLabel("Nhóm cảnh báo tồn kho").selectOption("LOW_STOCK");
+  await page.waitForTimeout(400);
+  const lowText = await page.locator("main").innerText();
+  check(lowText.includes("Bán tốt, tồn thấp") || lowText.includes("Dưới ngưỡng tối thiểu"), "LOW_STOCK filter displays low-stock products");
+
+  await page.getByRole("button", { name: "14 ngày" }).click();
+  await page.waitForTimeout(400);
+  await page.getByRole("button", { name: "Đặt lại" }).click();
+  await page.waitForTimeout(400);
+  check(true, "Window 14 ngày and Reset filters work cleanly");
+
+  // 5. Expand first product row, mark as reviewed ("Đánh dấu đã xem"), verify persistence after reload
+  const firstRowBtn = page.locator("table tbody tr").first().getByRole("button", { name: /Căn cứ/ });
+  await firstRowBtn.click();
+  await page.getByRole("button", { name: "Đánh dấu đã xem" }).first().click();
+  await page.locator("#decision-review-note").fill("Đã kiểm tra tồn kho và đối chiếu sức bán.");
+  const reviewPost = page.waitForResponse(
+    r => r.url().endsWith("/api/v1/recommendations/reviews") && r.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Xác nhận đã xem" }).click();
+  check((await reviewPost).status() === 200, "Saved manual review acknowledgement via real endpoint");
+  await page.getByText("Đã lưu trạng thái đã xem").waitFor({ timeout: 10000 });
+  await page.screenshot({ path: `${E2E_DIR}/03_review_saved_1440.png`, fullPage: true });
+
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("Đã xem").first().waitFor({ timeout: 10000 });
+  check(true, "Reviewed state persisted across reload");
+
+  // 6. Live Gemini AI explanation (1 call <= 3 max)
+  const aiPanel = page.getByTestId("decision-ai-panel");
+  await aiPanel.waitFor({ timeout: 10000 });
+  const aiResPromise = page.waitForResponse(
+    r => r.url().endsWith("/api/v1/ai/insights") && r.request().method() === "POST",
+    { timeout: 35000 },
+  );
+  await aiPanel.locator("button").first().click();
+  const aiRes = await aiResPromise;
+  liveAiCalls += 1;
+  check(aiRes.status() === 200, "Live Gemini /api/v1/ai/insights returned 200");
+  await page.getByTestId("decision-ai-answer").waitFor({ timeout: 35000 });
+  const aiText = await page.getByTestId("decision-ai-answer").innerText();
+  check(aiText.includes("Kết quả AI mang tính tham khảo."), "AI answer displays mandatory advisory disclaimer");
+  check(!/SYN-2025/i.test(aiText), "AI answer contains zero raw order IDs");
+  check(liveAiCalls <= 3, `Live AI calls within cap (${liveAiCalls} <= 3)`);
+  await page.screenshot({ path: `${E2E_DIR}/04_ai_explained_1440.png`, fullPage: true });
+
+  // 7. Tablet 768x1024 and Mobile 375x812 responsive checks
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.waitForTimeout(300);
+  await assertCleanBodyAndViewport(page, "decisions-tablet-768");
+  await page.screenshot({ path: `${E2E_DIR}/05_decisions_tablet_768.png`, fullPage: true });
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.waitForTimeout(300);
+  await assertCleanBodyAndViewport(page, "decisions-mobile-375");
+  await page.screenshot({ path: `${E2E_DIR}/06_decisions_mobile_375.png`, fullPage: true });
+
+  // 8. Viewer RBAC check: read-only, no acknowledge button, no AI panel
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAs("dec18_viewer", "Dec18Viewer#2026!", "/decisions");
+  await page.getByText("Sản phẩm cần xem xét & Tồn kho hiện tại").waitFor({ timeout: 15000 });
+  check((await page.getByTestId("decision-ai-panel").count()) === 0, "Viewer cannot see AI panel");
+  await page.locator("table tbody tr").first().getByRole("button", { name: /Căn cứ/ }).click();
+  check((await page.getByRole("button", { name: /Đánh dấu đã xem|Cập nhật ghi chú/ }).count()) === 0, "Viewer cannot acknowledge alerts");
+  await assertCleanBodyAndViewport(page, "decisions-viewer-1440");
+  await page.screenshot({ path: `${E2E_DIR}/07_viewer_readonly_1440.png`, fullPage: true });
+
+  check(unexpectedConsoleErrors.length === 0, `0 unexpected console errors (got ${unexpectedConsoleErrors.length})`);
+  check(pageErrors.length === 0, `0 page errors (got ${pageErrors.length})`);
+  check(serverErrors.length === 0, `0 server 5xx errors (got ${serverErrors.length})`);
+
+  return {
+    checks_passed: results.length,
+    checks_failed: 0,
+    live_ai_calls: liveAiCalls,
+    console_errors: unexpectedConsoleErrors.length,
+    page_errors: pageErrors.length,
+    server_5xx_errors: serverErrors.length,
+    results,
+  };
+}

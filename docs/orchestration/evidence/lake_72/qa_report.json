@@ -1,0 +1,105 @@
+{
+  "status": "PASSED",
+  "total_checks": 17,
+  "passed_checks": 17,
+  "admin_console_errors": [],
+  "admin_http_4xx": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01_dashboard_lake72_initial_1440.png",
+    "02_lakehouse_lifecycle_initial_1440.png",
+    "03_lakehouse_compaction_done_1440.png",
+    "04_lakehouse_semantics_schema_migration_1440.png",
+    "05_dashboard_lake72_after_1440.png",
+    "06_lakehouse_lifecycle_mobile_375.png",
+    "07_viewer_lakehouse_rbac_1440.png"
+  ],
+  "checks": [
+    {
+      "name": "dashboard_initial_lake72_card",
+      "passed": true,
+      "detail": "Kho phân tích cục bộ (tương thích sẵn sàng) Chưa chạy khôi phục thử Ngữ nghĩa v1 · 24 phân vùng · 27 phiên bảo vệ Vòng đời kho"
+    },
+    {
+      "name": "lifecycle_panel_plain_vietnamese_no_banned_terms",
+      "passed": true,
+      "detail": "Clean Vietnamese enterprise copy & honest unprovisioned badge"
+    },
+    {
+      "name": "isolated_target_preflight_honest_blocked",
+      "passed": true,
+      "detail": "Đã lưu hồ sơ đích tách biệt và rà soát tiền điều kiện (5 điều kiện chưa đáp ứng); hệ thống tiếp tục chạy an toàn ở chế độ cục bộ. Đóng"
+    },
+    {
+      "name": "compaction_non_destructive_executed_ui",
+      "passed": true,
+      "detail": "Đã nén gộp thành công 25 phân vùng (126.465 dòng, khớp 4.618.756.400 ₫); không chỉnh sửa dữ liệu gốc hay phiên đang hoạt động. Đóng"
+    },
+    {
+      "name": "multi_source_semantics_v2_published_ui",
+      "passed": true,
+      "detail": "Active semantics upgraded from v1 to v2 cleanly"
+    },
+    {
+      "name": "schema_evolution_proposed_and_approved_ui",
+      "passed": true,
+      "detail": "Proposed and approved additive schema evolution v1"
+    },
+    {
+      "name": "migration_shadow_verify_and_safe_rollback_ui",
+      "passed": true,
+      "detail": "Shadow parity verified and safely rolled back to local mode"
+    },
+    {
+      "name": "dashboard_live_updated_after_lake72_actions",
+      "passed": true,
+      "detail": "Kho phân tích cục bộ (tương thích sẵn sàng) Chưa chạy khôi phục thử Ngữ nghĩa v2 · 24 phân vùng · 27 phiên bảo vệ · 1 lần nén gộp Vòng đời kho"
+    },
+    {
+      "name": "overflow_lakehouse_1920x1080",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_lakehouse_1440x900",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_lakehouse_1280x800",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_lakehouse_1024x768",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_lakehouse_768x1024",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_lakehouse_375x812",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "overflow_lakehouse_zoom200_720x450",
+      "passed": true,
+      "detail": "horizontal overflow=0px"
+    },
+    {
+      "name": "admin_zero_console_4xx_5xx_errors",
+      "passed": true,
+      "detail": "console=0, 4xx=0, pageErr=0, 5xx=0"
+    },
+    {
+      "name": "viewer_rbac_denied_403_lakehouse_lifecycle",
+      "passed": true,
+      "detail": "Viewer workspace=403, overview=403"
+    }
+  ]
+}

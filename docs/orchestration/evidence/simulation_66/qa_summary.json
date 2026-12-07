@@ -1,0 +1,135 @@
+{
+  "status": "PASS",
+  "checks_total": 20,
+  "checks_passed": 20,
+  "passive_paid_ai_calls": 0,
+  "console_errors": [],
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01-monte-carlo-risk-histogram-tornado-1440.png",
+    "02-optimization-infeasible-empty-set-1440.png",
+    "03-optimization-feasible-benchmark-and-proposal-1440.png",
+    "04-risk-adjusted-comparison-conservative-1440.png",
+    "05-dashboard-closed-loop-actual-vs-simulated-1440.png",
+    "06-decisions-linked-proposal-pending-approval-1440.png",
+    "07-simulation-1920.png",
+    "08-simulation-1280.png",
+    "09-simulation-1024.png",
+    "10-simulation-768.png",
+    "11-simulation-390.png",
+    "12-simulation-360.png",
+    "13-simulation-1280-zoom200.png",
+    "14-viewer-rbac-readonly-1440.png"
+  ],
+  "checks": [
+    {
+      "name": "monte_carlo_seed_reproducibility_var_cvar_and_separated_actual",
+      "passed": true,
+      "detail": "Deterministic seed #2026 reproduced identical VaR 95% & CVaR 95% with passive AI calls=0"
+    },
+    {
+      "name": "infeasible_empty_set_detected_and_minimum_budget_reported",
+      "passed": true,
+      "detail": "Infeasible floor under 200k VND cleanly rendered Tập khả thi rỗng + minimum budget diagnostic"
+    },
+    {
+      "name": "feasible_milp_simple_policy_benchmark_delivery_risk_and_no_fake_cost_exclusion",
+      "passed": true,
+      "detail": "3-policy benchmark, delivery delay tornado sensitivity & SP-S03 missing-cost exclusion rendered cleanly"
+    },
+    {
+      "name": "proposal_handoff_without_auto_execution",
+      "passed": true,
+      "detail": "Feasible optimization saved v1->v2 and created governed PENDING_APPROVAL DecisionProposal without operational mutation"
+    },
+    {
+      "name": "second_study_saved_distinct_title_without_async_overwrite",
+      "passed": true,
+      "detail": "Both distinct optimization studies appeared in saved list without form-overwrite race"
+    },
+    {
+      "name": "share_modal_users_recipient_picker_renders",
+      "passed": true,
+      "detail": "Share modal USERS mode cleanly listed active recipients"
+    },
+    {
+      "name": "saved_risk_adjusted_comparison_ranked_cleanly",
+      "passed": true,
+      "detail": "2 saved optimization studies ranked under CONSERVATIVE Mean-CVaR profile and persisted"
+    },
+    {
+      "name": "dashboard_actual_vs_simulated_separated_and_4_stage_loop",
+      "passed": true,
+      "detail": "Dashboard rendered separated Actual vs Simulated columns + 4-stage closed-loop chain, passive AI calls=0"
+    },
+    {
+      "name": "closed_loop_navigation_to_decisions_proposal",
+      "passed": true,
+      "detail": "Clicked stage 3 on /dashboard and verified linked proposal on /decisions"
+    },
+    {
+      "name": "responsive_zero_overflow_1920x1080",
+      "passed": true,
+      "detail": "Horizontal overflow at 1920x1080 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1440x900",
+      "passed": true,
+      "detail": "Horizontal overflow at 1440x900 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1280x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_1024x768",
+      "passed": true,
+      "detail": "Horizontal overflow at 1024x768 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_768x1024",
+      "passed": true,
+      "detail": "Horizontal overflow at 768x1024 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_390x844",
+      "passed": true,
+      "detail": "Horizontal overflow at 390x844 = 0px"
+    },
+    {
+      "name": "responsive_zero_overflow_360x800",
+      "passed": true,
+      "detail": "Horizontal overflow at 360x800 = 0px"
+    },
+    {
+      "name": "responsive_zoom_200_pct",
+      "passed": true,
+      "detail": "Horizontal overflow at 1280x800 zoom 200% = 0px"
+    },
+    {
+      "name": "org45_branch_isolation_mgr_q1_denied_q7",
+      "passed": true,
+      "detail": "Scoped manager Q1 received HTTP 403 when requesting Q7 simulation"
+    },
+    {
+      "name": "rbac_viewer_readonly_no_mutation_controls_and_403_api",
+      "passed": true,
+      "detail": "Viewer run-button count=0, POST preview status=403"
+    },
+    {
+      "name": "zero_console_page_and_5xx_errors",
+      "passed": true,
+      "detail": "consoleErrors=0, pageErrors=0, http5xx=0"
+    }
+  ],
+  "db_invariants": {
+    "studies_saved_count": 3,
+    "comparisons_saved_count": 1,
+    "proposals_created_count": 1,
+    "operational_purchase_orders_mutated": 0,
+    "operational_stock_transfers_mutated": 0,
+    "auto_execution_violations": 0
+  }
+}

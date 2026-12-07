@@ -1,0 +1,259 @@
+// Run with: playwright-cli open "http://127.0.0.1:13011/login?next=%2Fsales" && playwright-cli --raw run-code --filename=apps/web/tests/e2e/sales-11-e2e.playwright.txt
+// Executes against an isolated Sales E2E harness (isolated PostgreSQL test schema, isolated lake/metadata/quality dirs, real Next.js BFF + SSR + FastAPI + SalesImportWorker).
+// NOTE: Uses disposable test credentials ONLY against the ephemeral isolated test schema (never retail_decision_ai or real admin).
+async page => {
+  const startUrl = page.url();
+  const webBase = startUrl.startsWith("http")
+    ? new URL(startUrl).origin
+    : "http://127.0.0.1:13011";
+
+  const E2E_USER = "sales_e2e_admin";
+  const E2E_PASS = "SalesE2e#Isolated2026!";
+  const FIXTURE_DIR = "d:/luufilecode/DoAnTotNghiep/tmp/sales-11-e2e/fixtures";
+  const EVIDENCE_DIR = "d:/luufilecode/DoAnTotNghiep/docs/orchestration/evidence/sales_11";
+
+  const results = [];
+  const consoleErrors = [];
+  const pageErrors = [];
+  const serverErrors = [];
+
+  page.on("console", msg => {
+    if (msg.type() === "error") {
+      consoleErrors.push(msg.text());
+    }
+  });
+  page.on("pageerror", err => pageErrors.push(err.message));
+  page.on("response", res => {
+    if (res.status() >= 500) {
+      serverErrors.push(`${res.status()} ${res.url()}`);
+    }
+  });
+
+  const BANNED_UI_RE = /\b(demo|synthetic|mock)\b|giả lập|dữ liệu mẫu|SALES-11|Phase\s+0?\d/i;
+
+  const check = (condition, label) => {
+    if (!condition) {
+      throw new Error(`FAILED: ${label}`);
+    }
+    results.push(label);
+  };
+
+  const assertCleanBodyAndViewport = async label => {
+    const info = await page.evaluate(() => ({
+      text: document.body.innerText,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    }));
+    check(
+      !BANNED_UI_RE.test(info.text),
+      `Zero banned copy/phase/mock strings on ${label}`,
+    );
+    check(
+      info.scrollWidth <= info.innerWidth,
+      `No horizontal overflow (${info.scrollWidth} <= ${info.innerWidth}) on ${label}`,
+    );
+  };
+
+  // 1. Login with disposable isolated E2E admin user directly toward /sales -> verify empty state
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${webBase}/login?next=%2Fsales`, { waitUntil: "networkidle" });
+
+  await page.getByLabel("Tên đăng nhập").fill(E2E_USER);
+  await page.getByLabel("Mật khẩu").fill(E2E_PASS);
+  const loginResPromise = page.waitForResponse(
+    res => res.url().endsWith("/api/v1/auth/login") && res.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  check((await loginResPromise).status() === 200, "E2E admin login succeeds via real BFF");
+
+  await page.waitForURL("**/sales");
+  await page.getByText("Chưa có đơn hàng nào được nhập").waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport("/sales initial empty desktop 1440x900");
+
+  // 2. Open Import Wizard -> upload invalid CSV -> row errors visible & Confirm disabled
+  await page.getByRole("button", { name: "Nhập dữ liệu" }).click();
+  await page.getByText("Nhập dữ liệu bán hàng từ tệp CSV").waitFor({ timeout: 5000 });
+
+  await page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/invalid_mix.csv`);
+  await page.getByText("UNSUPPORTED_CURRENCY_PRECISION").waitFor({ timeout: 10000 });
+  const confirmBtnInvalid = page.getByRole("button", { name: "Xác nhận nhập dữ liệu" });
+  check(
+    await confirmBtnInvalid.isDisabled(),
+    "Invalid CSV keeps Xác nhận nhập dữ liệu disabled (all-or-nothing)",
+  );
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/01_preview_errors.png`,
+    fullPage: true,
+  });
+
+  // 3. Switch file -> upload Batch A valid CSV -> Confirm -> wait PUBLISHED
+  await page.getByRole("button", { name: "Chọn tệp khác để sửa" }).click();
+  const [prevResA] = await Promise.all([
+    page.waitForResponse(
+      res => res.url().endsWith("/api/v1/sales/imports/preview") && res.request().method() === "POST",
+    ),
+    page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/batch_a.csv`),
+  ]);
+  check(prevResA.status() === 200, "Batch A preview returns 200");
+  await page.getByText("ORD-E2E-101").first().waitFor({ timeout: 10000 });
+  check(
+    await page.getByRole("button", { name: "Xác nhận nhập dữ liệu" }).isEnabled(),
+    "Valid Batch A CSV enables Xác nhận nhập dữ liệu",
+  );
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/02_preview_valid.png`,
+    fullPage: true,
+  });
+
+  const commitPromiseA = page.waitForResponse(
+    res => /\/api\/v1\/sales\/imports\/imp_[0-9a-f]+\/commit$/.test(res.url()),
+  );
+  await page.getByRole("button", { name: "Xác nhận nhập dữ liệu" }).click();
+  check((await commitPromiseA).status() === 202, "Batch A commit returns 202 Accepted");
+
+  await page.getByText(/Phiên báo cáo:\s*gold_/).waitFor({ timeout: 25000 });
+  results.push("Real background worker completed Batch A DB_COMMITTED -> PUBLISHED");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/03_published_status.png`,
+    fullPage: true,
+  });
+
+  // Close wizard and verify Orders table, Search/Filter, and Order Detail Drawer
+  await page.getByRole("button", { name: "Đóng trình nhập", exact: true }).click();
+  await page.getByText("ORD-E2E-101").first().waitFor({ timeout: 10000 });
+  await page.getByText("ORD-E2E-102").first().waitFor({ timeout: 10000 });
+  check(
+    (await page.locator("body").innerText()).includes("210.000"),
+    "Sales KPI summary displays exact Batch A total 210.000 VND",
+  );
+
+  // Search for Trà đào -> filters to ORD-E2E-102, then Reset
+  await page.locator("#sales-orders-search").fill("Trà đào");
+  await page.getByRole("button", { name: "Lọc đơn hàng" }).click();
+  await page.getByText("Tổng khớp: 1 đơn").waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Đặt lại" }).click();
+  await page.getByText("Tổng khớp: 2 đơn").waitFor({ timeout: 10000 });
+
+  // Open detail drawer for first order
+  await page.getByRole("button", { name: "Chi tiết" }).first().click();
+  await page.getByRole("dialog").waitFor({ timeout: 5000 });
+  await page.getByText("Danh sách sản phẩm trong đơn").waitFor({ timeout: 10000 });
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/04_orders_and_drawer.png`,
+    fullPage: true,
+  });
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached", timeout: 5000 });
+  results.push("Order detail drawer opens, loads API items, and closes with Escape");
+
+  // Check Import History tab
+  await page.getByRole("tab", { name: "Lịch sử nhập dữ liệu" }).click();
+  await page.getByText("batch_a.csv").first().waitFor({ timeout: 10000 });
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/05_import_history.png`,
+    fullPage: true,
+  });
+  await assertCleanBodyAndViewport("/sales history tab 1440x900");
+
+  // 4. Navigate to /dashboard & confirm exact Batch A reconciliation
+  await page.getByRole("link", { name: "Tổng quan", exact: true }).click();
+  await page.waitForURL("**/dashboard");
+  await page.getByText("210.000", { exact: false }).first().waitFor({ timeout: 10000 });
+  await assertCleanBodyAndViewport("/dashboard after Batch A 1440x900");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/06_dashboard_batch_a.png`,
+    fullPage: true,
+  });
+
+  // 5. Return to /sales -> upload Conflict CSV -> rejected & Dashboard unchanged
+  await page.getByRole("link", { name: "Dữ liệu bán hàng", exact: true }).click();
+  await page.waitForURL("**/sales");
+  await page.getByRole("button", { name: "Nhập dữ liệu", exact: true }).click();
+  await page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/conflict_a.csv`);
+  await page.getByText("ORDER_CONFLICT").first().waitFor({ timeout: 10000 });
+  check(
+    await page.getByRole("button", { name: "Xác nhận nhập dữ liệu" }).isDisabled(),
+    "Conflict CSV blocks commit button with ORDER_CONFLICT",
+  );
+
+  // 6. Re-upload exact Batch A -> skips 2 duplicates, Dashboard remains 210.000
+  await page.getByRole("button", { name: "Chọn tệp khác để sửa" }).click();
+  await page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/batch_a.csv`);
+  await page.getByText("Trùng khớp (bỏ qua)").first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Xác nhận nhập dữ liệu" }).click();
+  await page.getByText(/Phiên báo cáo:\s*gold_/).waitFor({ timeout: 25000 });
+  check(
+    (await page.locator("body").innerText()).includes("Trùng bỏ qua: 2"),
+    "Re-uploading Batch A safely skips 2 duplicate orders",
+  );
+
+  // 7. Upload Batch B -> confirm -> PUBLISHED -> Dashboard reflects cumulative A + B (350.000 VND, 3 orders)
+  await page.getByRole("button", { name: "Nhập tệp CSV mới" }).click();
+  await page.locator("#sales-csv-file-input").setInputFiles(`${FIXTURE_DIR}/batch_b.csv`);
+  await page.getByText("ORD-E2E-201").first().waitFor({ timeout: 10000 });
+  await page.getByRole("button", { name: "Xác nhận nhập dữ liệu" }).click();
+  await page.getByText(/Phiên báo cáo:\s*gold_/).waitFor({ timeout: 25000 });
+
+  await page.getByRole("link", { name: "Mở Tổng quan (Dashboard)" }).first().click();
+  await page.waitForURL("**/dashboard");
+  await page.getByText("350.000", { exact: false }).first().waitFor({ timeout: 10000 });
+  results.push("Dashboard reconciles cumulative Batch A + Batch B totals (350.000 VND)");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/07_dashboard_cumulative_ab.png`,
+    fullPage: true,
+  });
+
+  // 8. Logout & re-login -> verify persistence across sessions
+  await page.getByRole("button", { name: "Đăng xuất" }).first().click();
+  await page.waitForURL("**/login");
+  await page.getByLabel("Tên đăng nhập").fill(E2E_USER);
+  await page.getByLabel("Mật khẩu").fill(E2E_PASS);
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await page.waitForURL("**/dashboard");
+  await page.getByRole("link", { name: "Dữ liệu bán hàng" }).click();
+  await page.waitForURL("**/sales");
+  await page.getByText("Tổng khớp: 3 đơn").waitFor({ timeout: 10000 });
+  results.push("All 3 orders persist in PostgreSQL across logout and re-login");
+
+  // 9. Responsive tablet (768x1024) & mobile (375x812)
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.waitForTimeout(250);
+  await assertCleanBodyAndViewport("/sales tablet 768x1024");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/08_sales_tablet_768.png`,
+    fullPage: true,
+  });
+
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.waitForTimeout(250);
+  await assertCleanBodyAndViewport("/sales mobile 375x812");
+  await page.screenshot({
+    path: `${EVIDENCE_DIR}/09_sales_mobile_375.png`,
+    fullPage: true,
+  });
+
+  check(consoleErrors.length === 0, `Zero console errors (${consoleErrors.join(" | ")})`);
+  check(pageErrors.length === 0, `Zero page errors (${pageErrors.join(" | ")})`);
+  check(serverErrors.length === 0, `Zero 5xx HTTP responses (${serverErrors.join(" | ")})`);
+
+  return {
+    mode: "ISOLATED_PG_AND_LAKEHOUSE_REAL_BROWSER_E2E",
+    passedCount: results.length,
+    checks: results,
+    consoleErrors,
+    pageErrors,
+    serverErrors,
+    screenshots: [
+      "01_preview_errors.png",
+      "02_preview_valid.png",
+      "03_published_status.png",
+      "04_orders_and_drawer.png",
+      "05_import_history.png",
+      "06_dashboard_batch_a.png",
+      "07_dashboard_cumulative_ab.png",
+      "08_sales_tablet_768.png",
+      "09_sales_mobile_375.png",
+    ],
+  };
+}

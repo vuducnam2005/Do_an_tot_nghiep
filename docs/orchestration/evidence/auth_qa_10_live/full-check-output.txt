@@ -1,0 +1,267 @@
+
+[1/5] Chạy Backend pytest...
+============================= test session starts =============================
+platform win32 -- Python 3.12.6, pytest-8.3.4, pluggy-1.7.0 -- D:\luufilecode\DoAnTotNghiep\services\api\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: D:\luufilecode\DoAnTotNghiep\services\api
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 134 items
+
+tests/ai/test_ai_insights.py::test_parse_bool_flag_is_fail_closed PASSED [  0%]
+tests/ai/test_ai_insights.py::test_ai_status_readiness_matrix_and_no_secret_leak PASSED [  1%]
+tests/ai/test_ai_insights.py::test_post_insights_success_matches_analytics_and_caps_top5 PASSED [  2%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload0] PASSED [  2%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload1] PASSED [  3%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload2] PASSED [  4%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload3] PASSED [  5%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload4] PASSED [  5%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload5] PASSED [  6%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload6] PASSED [  7%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload7] PASSED [  8%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload8] PASSED [  8%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload9] PASSED [  9%]
+tests/ai/test_ai_insights.py::test_post_insights_rejects_invalid_requests_without_calling_provider[payload10] PASSED [ 10%]
+tests/ai/test_ai_insights.py::test_empty_scope_vs_zero_revenue_and_repository_errors PASSED [ 11%]
+tests/ai/test_ai_insights.py::test_external_gbp_preservation_privacy_and_context_limits PASSED [ 11%]
+tests/ai/test_ai_insights.py::test_real_data_classification_preserved PASSED [ 12%]
+tests/ai/test_ai_insights.py::test_direct_gemini_provider_kill_switch_and_fake_sdk_adapter PASSED [ 13%]
+tests/ai/test_ai_insights.py::test_http_error_mapping_and_no_secret_or_prompt_in_logs PASSED [ 14%]
+tests/ai/test_ai_insights.py::test_local_rate_limiter_fake_clock_and_concurrency_guard PASSED [ 14%]
+tests/ai/test_ai_insights.py::test_r2_gemini_provider_full_sdk_lifecycle_and_http_error_contract PASSED [ 15%]
+tests/ai/test_launcher_env.py::test_launcher_environment_does_not_inherit_database_credentials PASSED [ 16%]
+tests/ai/test_launcher_env.py::test_get_settings_does_not_auto_load_dotenv_on_import PASSED [ 17%]
+tests/ai/test_launcher_env.py::test_dev_launcher_rejects_missing_explicit_api_env_file PASSED [ 17%]
+tests/ai/test_launcher_env.py::test_web_commands_use_fixed_port_and_launcher_rejects_busy_port PASSED [ 18%]
+tests/ai/test_launcher_env.py::test_dev_launcher_loads_unicode_space_env_and_respects_parent_precedence PASSED [ 19%]
+tests/ai/test_launcher_env.py::test_uvicorn_config_env_file_precedence_parent_wins_dotenv PASSED [ 20%]
+tests/ai/test_launcher_env.py::test_uvicorn_without_env_file_runs_with_process_defaults PASSED [ 20%]
+tests/auth/test_auth_contract_and_guards.py::test_all_protected_endpoints_reject_unauthenticated_and_query_tokens PASSED [ 21%]
+tests/auth/test_auth_contract_and_guards.py::test_missing_or_non_postgres_database_url_returns_503_fail_closed[] PASSED [ 22%]
+tests/auth/test_auth_contract_and_guards.py::test_missing_or_non_postgres_database_url_returns_503_fail_closed[sqlite:///tmp/forbidden.db] PASSED [ 23%]
+tests/auth/test_auth_contract_and_guards.py::test_missing_or_non_postgres_database_url_returns_503_fail_closed[mysql://u:p@127.0.0.1:3306/db] PASSED [ 23%]
+tests/auth/test_auth_contract_and_guards.py::test_unreachable_postgres_returns_503_database_unavailable_without_leaking_dsn PASSED [ 24%]
+tests/auth/test_auth_contract_and_guards.py::test_must_change_password_blocks_all_14_business_endpoints_even_for_admin PASSED [ 25%]
+tests/auth/test_auth_contract_and_guards.py::test_login_rate_limiter_fake_clock_bounded_and_ignores_xff PASSED [ 26%]
+tests/auth/test_auth_contract_and_guards.py::test_auth_schemas_argon2id_tokens_and_cli_fail_closed PASSED [ 26%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[-] PASSED [ 27%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[   -] PASSED [ 28%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[sqlite:///tmp/forbidden.db-] PASSED [ 29%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[mysql://u:p@127.0.0.1:3306/retail_decision_ai_test-] PASSED [ 29%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[postgresql+psycopg://u:p@127.0.0.1:5433/postgres-] PASSED [ 30%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[postgresql+psycopg://u:p@127.0.0.1:5433/template0-] PASSED [ 31%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[postgresql+psycopg://u:p@127.0.0.1:5433/template1-] PASSED [ 32%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[postgresql+psycopg://u:p@127.0.0.1:5433/retail_decision_ai-] PASSED [ 32%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[postgresql+psycopg://u:p@127.0.0.1:5433/other_app_db-] PASSED [ 33%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[postgresql+psycopg://u:p@127.0.0.1:5433/shared_test-postgresql+psycopg://u:p@localhost:5433/shared_test] PASSED [ 34%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_unsafe_test_database_url_before_sql[postgresql+psycopg://u:p@127.0.0.1:5433/retail_decision_ai_test?options=-csearch_path=public-] PASSED [ 35%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_guard_rejects_public_or_unowned_schema_cleanup_before_drop PASSED [ 35%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_percent_encoded_and_unicode_credentials_roundtrip_without_leak PASSED [ 36%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_bootstrap_local_dev_guard_and_no_bypass PASSED [ 37%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_postgres_integration_suite_fails_loudly_when_test_url_missing PASSED [ 38%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_configure_auth_db_rejects_cli_password_non_interactive_and_overwrite PASSED [ 38%]
+tests/auth/test_pg_guard_and_bootstrap_policy.py::test_check_ps1_gate_blocks_missing_test_database_url_and_missing_env_file PASSED [ 39%]
+tests/auth/test_postgres_auth_integration.py::test_alembic_migration_schema_downgrade_and_upgrade_idempotent PASSED [ 40%]
+tests/auth/test_postgres_auth_integration.py::test_bootstrap_cli_idempotent_non_escalation_and_concurrency PASSED [ 41%]
+tests/auth/test_postgres_auth_integration.py::test_real_postgres_full_auth_lifecycle_without_auth_overrides PASSED [ 41%]
+tests/auth/test_postgres_auth_integration.py::test_postgres_isolation_sentinel_leaves_public_and_other_schemas_intact PASSED [ 42%]
+tests/ml/test_forecast_repository.py::test_cached_forecast_and_evaluation_use_active_model PASSED [ 43%]
+tests/ml/test_forecast_repository.py::test_orphaned_cache_is_not_served[latest] PASSED [ 44%]
+tests/ml/test_forecast_repository.py::test_orphaned_cache_is_not_served[evaluation] PASSED [ 44%]
+tests/ml/test_forecast_repository.py::test_orphaned_cache_is_not_served[models] PASSED [ 45%]
+tests/ml/test_forecast_repository.py::test_invalid_evaluation_does_not_echo_input[{invalid-json] PASSED [ 46%]
+tests/ml/test_forecast_repository.py::test_invalid_evaluation_does_not_echo_input[{"model_id":"PRIVATE_SENTINEL"}] PASSED [ 47%]
+tests/ml/test_forecast_repository.py::test_cache_from_another_model_is_unavailable[latest_forecast.json-latest] PASSED [ 47%]
+tests/ml/test_forecast_repository.py::test_cache_from_another_model_is_unavailable[latest_evaluation.json-evaluation] PASSED [ 48%]
+tests/ml/test_forecast_repository.py::test_uncached_forecast_does_not_choose_an_unrelated_source PASSED [ 49%]
+tests/ml/test_forecast_repository.py::test_corrupt_artifact_rejects_all_cached_results[status] PASSED [ 50%]
+tests/ml/test_forecast_repository.py::test_corrupt_artifact_rejects_all_cached_results[latest] PASSED [ 50%]
+tests/ml/test_forecast_repository.py::test_corrupt_artifact_rejects_all_cached_results[evaluation] PASSED [ 51%]
+tests/ml/test_forecast_repository.py::test_corrupt_artifact_rejects_all_cached_results[models] PASSED [ 52%]
+tests/ml/test_forecast_repository.py::test_readiness_describes_configured_source PASSED [ 52%]
+tests/ml/test_forecast_repository.py::test_invalid_pointer_is_unavailable[[]] PASSED [ 53%]
+tests/ml/test_forecast_repository.py::test_invalid_pointer_is_unavailable[{"active_model_id":"../outside"}] PASSED [ 54%]
+tests/ml/test_forecast_repository.py::test_invalid_pointer_is_unavailable[{"active_model_id":123}] PASSED [ 55%]
+tests/ml/test_forecast_repository.py::test_inconsistent_forecast_is_unavailable[forecast_horizon-6] PASSED [ 55%]
+tests/ml/test_forecast_repository.py::test_inconsistent_forecast_is_unavailable[data_classification-REAL_DATA] PASSED [ 56%]
+tests/ml/test_forecast_repository.py::test_inconsistent_forecast_is_unavailable[is_demo-False] PASSED [ 57%]
+tests/ml/test_forecast_repository.py::test_inconsistent_forecast_is_unavailable[total_forecast_revenue-701] PASSED [ 58%]
+tests/ml/test_forecast_repository.py::test_inconsistent_forecast_is_unavailable[forecast_start_date-2026-01-03] PASSED [ 58%]
+tests/ml/test_forecast_repository.py::test_missing_evaluation_returns_safe_not_found PASSED [ 59%]
+tests/ml/test_forecast_repository.py::test_missing_source_reports_not_ready_without_losing_active_model PASSED [ 60%]
+tests/ml/test_forecast_repository.py::test_empty_default_model_directory_returns_not_found[latest] PASSED [ 61%]
+tests/ml/test_forecast_repository.py::test_empty_default_model_directory_returns_not_found[evaluation] PASSED [ 61%]
+tests/ml/test_forecast_repository.py::test_empty_default_model_directory_returns_not_found[models] PASSED [ 62%]
+tests/ml/test_forecast_repository.py::test_legacy_cache_returns_legacy_unverified_without_rewriting_disk PASSED [ 63%]
+tests/ml/test_forecast_repository.py::test_inconsistent_interval_status_vs_bounds_rejected PASSED [ 64%]
+tests/ml/test_forecast_repository.py::test_forecast_point_rejects_partial_or_inverted_bounds PASSED [ 64%]
+tests/ml/test_ml_methodology.py::test_seasonal_naive_exact_7_step_nonlinear_series PASSED [ 65%]
+tests/ml/test_ml_methodology.py::test_features_invariant_to_future_mutations_and_rejects_short_cutoff PASSED [ 66%]
+tests/ml/test_ml_methodology.py::test_target_aware_split_enforces_embargo_on_target_dates PASSED [ 67%]
+tests/ml/test_ml_methodology.py::test_readiness_matches_target_aware_split_threshold PASSED [ 67%]
+tests/ml/test_ml_methodology.py::test_metrics_validation_wape_zero_and_hand_calculated_values PASSED [ 68%]
+tests/ml/test_ml_methodology.py::test_validation_champion_preserved_on_test_table PASSED [ 69%]
+tests/ml/test_ml_methodology.py::test_calibration_and_coverage_hand_calculated PASSED [ 70%]
+tests/ml/test_ml_methodology.py::test_csv_and_parquet_silver_rules_currency_and_missing_days PASSED [ 70%]
+tests/ml/test_ml_methodology.py::test_training_pipeline_selects_baseline_when_better_on_validation PASSED [ 71%]
+tests/ml/test_ml_methodology.py::test_training_pipeline_signed_mean_residual_and_calibration PASSED [ 72%]
+tests/ml/test_ml_methodology.py::test_publish_run_outputs_failure_does_not_corrupt_active_pointer PASSED [ 73%]
+tests/ml/test_ml_methodology.py::test_r1_finite_sample_quantile_exact_order_statistic_and_k_gt_n PASSED [ 73%]
+tests/ml/test_ml_methodology.py::test_r2_parquet_row_provenance_conflict_and_missing_metadata PASSED [ 74%]
+tests/ml/test_ml_methodology.py::test_r3_unknown_missing_day_policy_rejected_at_runtime PASSED [ 75%]
+tests/ml/test_ml_methodology.py::test_r2_r3_exhaustive_provenance_corrupt_manifest_and_policy_edges PASSED [ 76%]
+tests/ml/test_phase04_forecasting.py::test_dataset_builder_and_readiness_checks PASSED [ 76%]
+tests/ml/test_phase04_forecasting.py::test_feature_engineering_strict_leakage_guard PASSED [ 77%]
+tests/ml/test_phase04_forecasting.py::test_time_series_splitter_chronological_ordering PASSED [ 78%]
+tests/ml/test_phase04_forecasting.py::test_baselines_and_ml_models_fit_predict PASSED [ 79%]
+tests/ml/test_phase04_forecasting.py::test_artifact_manager_save_load_and_checksum_tamper_detection PASSED [ 79%]
+tests/ml/test_phase04_forecasting.py::test_forecast_generator_output_structure PASSED [ 80%]
+tests/ml/test_phase04_forecasting.py::test_fastapi_forecast_endpoints PASSED [ 81%]
+tests/ml/test_phase04_forecasting.py::test_forecast_repository_handles_not_trained PASSED [ 82%]
+tests/recommendations/test_recommendations.py::test_recommendations_overview_default_demo_contract PASSED [ 82%]
+tests/recommendations/test_recommendations.py::test_r1_revenue_decline_exact_threshold_boundaries PASSED [ 83%]
+tests/recommendations/test_recommendations.py::test_r1_insufficient_data_on_incomplete_and_zero_previous PASSED [ 84%]
+tests/recommendations/test_recommendations.py::test_r2_and_r3_thresholds_tie_breaks_and_category_filter PASSED [ 85%]
+tests/recommendations/test_recommendations.py::test_empty_source_and_zero_current_revenue PASSED [ 85%]
+tests/recommendations/test_recommendations.py::test_recommendations_with_gold_duckdb_lakehouse_and_missing_gold PASSED [ 86%]
+tests/recommendations/test_recommendations.py::test_query_validation_422_and_date_underflow PASSED [ 87%]
+tests/recommendations/test_recommendations.py::test_corrupt_context_returns_503_decision_context_invalid_and_allows_order_span PASSED [ 88%]
+tests/test_dashboard_api.py::test_health_endpoint PASSED                 [ 88%]
+tests/test_dashboard_api.py::test_dashboard_summary_with_demo_csv PASSED [ 89%]
+tests/test_dashboard_api.py::test_revenue_trend_matches_summary_total PASSED [ 90%]
+tests/test_dashboard_api.py::test_revenue_trend_days_filter_and_validation PASSED [ 91%]
+tests/test_dashboard_api.py::test_revenue_calculation_rules_with_multi_line_order PASSED [ 91%]
+tests/test_dashboard_api.py::test_empty_dataset_returns_zero_metrics PASSED [ 92%]
+tests/test_dashboard_api.py::test_invalid_dataset_and_missing_file_do_not_leak_paths PASSED [ 93%]
+tests/test_data_pipeline.py::test_valid_csv_full_medallion_pipeline_and_lineage PASSED [ 94%]
+tests/test_data_pipeline.py::test_silver_rejects_bad_types_missing_fields_and_duplicates_without_dropping PASSED [ 94%]
+tests/test_data_pipeline.py::test_missing_columns_and_empty_dataset_block_gold_publish_preserving_prior_gold PASSED [ 95%]
+tests/test_data_pipeline.py::test_idempotent_rerun_and_bronze_immutability PASSED [ 96%]
+tests/test_data_pipeline.py::test_forecasting_dataset_generated_when_minimum_days_met PASSED [ 97%]
+tests/test_data_pipeline.py::test_fastapi_gold_integration_and_not_ready_handling PASSED [ 97%]
+tests/test_phase03_mvp.py::test_deterministic_gold_dashboard_and_business_analytics_consistency PASSED [ 98%]
+tests/test_phase03_mvp.py::test_aliases_cancellation_currency_preservation_and_mixed_currency_guard PASSED [ 99%]
+tests/test_phase03_mvp.py::test_ai_preparation_status_and_mock_provider_flow PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\starlette\testclient.py:40
+  D:\luufilecode\DoAnTotNghiep\services\api\.venv\Lib\site-packages\starlette\testclient.py:40: DeprecationWarning: The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.
+    _PortalFactoryType = typing.Callable[[], typing.ContextManager[anyio.abc.BlockingPortal]]
+
+tests/ml/test_ml_methodology.py::test_training_pipeline_selects_baseline_when_better_on_validation
+  D:\luufilecode\DoAnTotNghiep\services\api\.venv\Lib\site-packages\joblib\externals\loky\backend\context.py:136: UserWarning: Could not find the number of physical cores for the following reason:
+  [WinError 2] The system cannot find the file specified
+  Returning the number of logical cores instead. You can silence this warning by setting LOKY_MAX_CPU_COUNT to the number of cores you want to use.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+====================== 134 passed, 2 warnings in 32.31s =======================
+
+[2/5] Chạy Frontend unit tests...
+npm notice run web@0.1.0 test:unit
+npm notice run node --test tests/unit/retail-formatters.test.mjs tests/unit/forecast-helpers.test.mjs tests/unit/assistant-helpers.test.mjs tests/unit/decision-helpers.test.mjs tests/unit/auth-bff.test.mjs
+(node:2460) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/assistant/assistant-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ getAiStatusPresentation reflects all local readiness states (0.593ms)
+✔ validateAssistantForm normalizes control chars and rejects invalid length or inverted dates (0.2762ms)
+✔ classifyAiError maps Backend error codes cleanly (0.1541ms)
+✔ getClassificationBadgeInfo uses neutral UI labels without demo text and keeps 3 modes distinct (0.2502ms)
+(node:26692) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/lib/auth/bff.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ sanitizeInternalRedirect allows whitelisted business paths and blocks open redirects (0.7374ms)
+✔ BFF cookie attributes keep HttpOnly host-only Lax Path=/ and Secure outside local HTTP (0.2433ms)
+✔ BFF CSRF Origin and Content-Type checks reject cross-origin or missing Origin (0.2005ms)
+✔ BFF route allowlist and fixed upstream origin block open proxy and SSRF (0.7866ms)
+✔ stripAccessTokenForBrowser removes access_token and token_type from browser payload (0.1907ms)
+(node:26176) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/decisions/decision-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatRulePercent preserves exact scale and distinguishes 0 from null (0.6303ms)
+✔ status, reason, and classification badges map accurately (0.3793ms)
+✔ splitRulesByActivation separates triggered items and normalizeWindowDays validates (0.188ms)
+✔ classifyRecommendationsError handles backend error codes safely (0.1211ms)
+(node:17560) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/components/forecasting/forecast-helpers.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ formatWapePercent handles null, zero, and ratio-to-percent conversion once (0.5558ms)
+✔ formatSignedImprovementPct renders zero and negative values honestly (0.1139ms)
+✔ formatCoveragePercent formats empirical coverage or unavailable (0.0825ms)
+✔ getCandidateRoleLabel distinguishes baselines, ML candidates, and champions (0.0992ms)
+✔ isProtocolVerified detects legacy artifacts lacking target-aware-h7-v1 (0.1578ms)
+✔ formatForecastLimitation neutralizes frozen benchmark/demo text while preserving operational caveats (0.2753ms)
+(node:14216) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/luufilecode/DoAnTotNghiep/apps/web/src/lib/formatters/retail.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\luufilecode\DoAnTotNghiep\apps\web\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+✔ VND keeps the existing whole-dong format (1.0107ms)
+✔ foreign currency keeps its code and fractional minor units without FX (0.5718ms)
+✔ zero foreign revenue still names its source currency (0.1697ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 150.4277
+
+[3/5] Chạy Frontend lint...
+npm notice run web@0.1.0 lint
+npm notice run eslint
+
+[4/5] Chạy Frontend typecheck...
+npm notice run web@0.1.0 typecheck
+npm notice run tsc --noEmit
+
+[5/5] Chạy Frontend build...
+npm notice run web@0.1.0 build
+npm notice run next build
+▲ Next.js 16.4.6 (Turbopack)
+✓ Running next.config.ts took 21ms
+- Cache Components enabled
+- Partial Prefetching enabled
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 687ms
+  Running TypeScript ...
+  Finished TypeScript in 1916ms ...
+  Collecting page data using 15 workers ...
+  Generating static pages using 15 workers (0/16) ...
+  Generating static pages using 15 workers (4/16) 
+  Generating static pages using 15 workers (8/16) 
+  Generating static pages using 15 workers (12/16) 
+✓ Generating static pages using 15 workers (16/16) in 555ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ◐ /
+├ ○ /_not-found
+├ ◐ /analytics
+├ ƒ /api/v1/[...path]
+├ ○ /apple-icon.png
+├ ◐ /assistant
+├ ◐ /change-password
+├ ◐ /dashboard
+├ ◐ /data-quality
+├ ◐ /decisions
+├ ◐ /forecasting
+├ ƒ /health
+├ ○ /icon.svg
+├ ◐ /login
+├ ◐ /sales
+└ ◐ /settings
+
+
+○  (Static)             prerendered as static content
+◐  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content
+ƒ  (Dynamic)            server-rendered on demand
+
+
+Tất cả kiểm tra (bao gồm PostgreSQL Auth integration gate) đều ĐẠT.

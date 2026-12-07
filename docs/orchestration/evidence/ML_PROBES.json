@@ -1,0 +1,42 @@
+{
+  "target_overlap": {
+    "last_train_origin": "2026-03-26",
+    "last_train_target": "2026-04-02",
+    "first_validation_origin": "2026-03-27",
+    "last_validation_target": "2026-04-16",
+    "first_test_origin": "2026-04-10"
+  },
+  "seasonal_naive": {
+    "observed": [
+      49.0,
+      69.0,
+      89.0,
+      109.0,
+      129.0,
+      149.0,
+      169.0
+    ],
+    "expected": [
+      49,
+      64,
+      81,
+      100,
+      121,
+      144,
+      169
+    ]
+  },
+  "readiness_30_days": {
+    "status": "READY",
+    "split_raises_value_error": true
+  },
+  "zero_actual_nonzero_predictions": {
+    "mae": 1.0,
+    "wape": 0.0
+  },
+  "malformed_evaluation": {
+    "status_code": 500,
+    "echoes_validation_input": true
+  },
+  "uncached_forecast_exception_type": "AttributeError"
+}

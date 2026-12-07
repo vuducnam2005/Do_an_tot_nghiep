@@ -1,0 +1,26 @@
+{
+  "quantile_probe": {
+    "n": 14,
+    "nominal_level": 0.8,
+    "expected_rank_k": 12,
+    "expected_half_width": 12.0,
+    "observed_half_width": 13.0
+  },
+  "parquet_source_probe": {
+    "source_currency": "GBP",
+    "reported_currency": "VND",
+    "source_classification": "EXTERNAL_RESEARCH_DATA",
+    "reported_classification": "DEMO_SYNTHETIC_DATA",
+    "accepted": true
+  },
+  "policy_probe": {
+    "policy": "TYPO",
+    "accepted": true,
+    "filled_revenue": [
+      100,
+      0,
+      200
+    ],
+    "missing_days": 1
+  }
+}

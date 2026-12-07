@@ -1,0 +1,92 @@
+{
+  "task_code": "KNOWLEDGE-51",
+  "plan_version": "v4",
+  "step_order": 22,
+  "wave": "E",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-26T03:45:00+07:00",
+  "feature_ids": [
+    "F10-08",
+    "F22-01",
+    "F22-02"
+  ],
+  "dashboard_blocks_connected": [
+    "D19"
+  ],
+  "alembic_revision": "20261125_0022",
+  "canonical_db_head_verified": "20261126_0023",
+  "openapi_surface": {
+    "paths": 196,
+    "operations": 219,
+    "new_endpoints": [
+      "GET /api/v1/knowledge/workspace",
+      "GET /api/v1/knowledge/overview-references",
+      "POST /api/v1/knowledge/search",
+      "POST /api/v1/knowledge/documents",
+      "GET /api/v1/knowledge/documents/{document_id}",
+      "POST /api/v1/knowledge/documents/{document_id}/versions",
+      "PUT /api/v1/knowledge/documents/{document_id}/governance",
+      "DELETE /api/v1/knowledge/documents/{document_id}",
+      "POST /api/v1/knowledge/retention/purge-expired",
+      "POST /api/v1/knowledge/eval-runs",
+      "GET /api/v1/knowledge/eval-runs/{eval_run_id}"
+    ],
+    "assistant_tool_added": "search_governed_knowledge_docs"
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 302,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "web_unit_tests_passed": 81,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 25,
+    "knowledge_eval_suite_version": "krag-vi-v1.0",
+    "knowledge_eval_cases_passed": 8,
+    "knowledge_eval_cases_total": 8,
+    "playwright_browser_checks_passed": 9,
+    "playwright_browser_checks_total": 9,
+    "playwright_screenshots_count": 5,
+    "playwright_evidence_dir": "docs/orchestration/evidence/knowledge_51",
+    "playwright_screenshot_files": [
+      "01_dashboard_d19_knowledge_refs.png",
+      "02_knowledge_library_search.png",
+      "03_knowledge_eval_8of8.png",
+      "04_assistant_chat_rag_and_metric_citations.png",
+      "05_knowledge_mobile_375.png"
+    ],
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": 0
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "api_openapi_http": 200,
+    "web_login_http": 200,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_sales_orders": 41136,
+    "active_admin_users": 1,
+    "knowledge_tables_count": 4,
+    "leftover_test_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  },
+  "not_run_or_limits": {
+    "data_provenance": "DEMO_SYNTHETIC_DATA",
+    "direct_google_genai_network_live": "NOT_RUN (verified via deterministic mock; live calls routed through local 9router gateway on port 20128)",
+    "github_actions_remote_ci_live": "NOT_RUN"
+  },
+  "next_eligible_prompt": {
+    "order": 23,
+    "code": "AGENT-61",
+    "title": "AI Agent có công cụ, phê duyệt và hủy"
+  }
+}

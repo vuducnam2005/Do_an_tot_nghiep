@@ -1,0 +1,73 @@
+{
+  "task_id": "DATA-23",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-24T04:00:00+07:00",
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "generator_script": "scripts/datasets/generate_student_retail.py",
+  "generator_version": "2.1.0",
+  "parent_zip_sha256": "58c3d5cb54ca7119c129d79c497d3175467fb637f70cf3177e7f7b11f629b97a",
+  "v2_1_pack_dir": "data/sources/retail_student_pack_v2_1",
+  "v2_1_zip_sha256": "40a4c19ceda603f66101c4134417bc942c218d57f2b40216eee9bb9acc7543e2",
+  "active_namespace": "student_retail_v2_1",
+  "import_progress": {
+    "processed_files": 29,
+    "total_files": 29
+  },
+  "new_namespace_actuals": {
+    "observed_days": 730,
+    "period": ["2024-11-24", "2026-11-23"],
+    "sales_parts": 27,
+    "orders": 41136,
+    "sales_lines": 126465,
+    "units_sold": 181756,
+    "revenue_vnd": 4618756400,
+    "products_total": 120,
+    "products_active": 114,
+    "products_inactive": 6,
+    "inventory_rows": 360,
+    "inventory_units": 4039,
+    "gold_snapshot_id": "snap_ace19adddebb442dca41",
+    "gold_run_id": "gold_20261123T203819603477Z_43ea0e64",
+    "data_fingerprint": "2e9c05e9840295041c1868b92bebc8534c4729d6fbdcd7d4169f7d36ee0cd486"
+  },
+  "forecast_run": {
+    "model_id": "model_ridge_20261123_203921_168508_afaa92",
+    "model_type": "ridge",
+    "selection_mode": "validation_champion",
+    "protocol_version": "target-aware-h7-v1",
+    "calendar_policy": "reject",
+    "forecast_period": ["2026-11-24", "2026-11-30"],
+    "total_forecast_revenue_vnd": 44407062,
+    "test_mae_vnd": 829812.96,
+    "test_rmse_vnd": 1102987.94,
+    "test_wape": 0.1204,
+    "interval_status": "CALIBRATED",
+    "empirical_coverage_80": 0.8571
+  },
+  "gates_after_final_edit": {
+    "check_ps1_exit_code": 0,
+    "pytest_passed": 199,
+    "pytest_failed": 0,
+    "pytest_skipped": 0,
+    "web_unit_passed": 43,
+    "web_lint": "PASS",
+    "web_typecheck": "PASS",
+    "web_build_routes": 17,
+    "browser_e2e_checks_passed": 101,
+    "live_gemini_calls_succeeded": 2,
+    "live_gemini_budget_max": 2
+  },
+  "preservation": {
+    "old_namespace": "default_retail",
+    "old_orders": 1800,
+    "old_revenue_vnd": 667340000,
+    "old_products_total": 120,
+    "old_inventory_units": 8537,
+    "admin_users_count": 1,
+    "protected_m0_files_unchanged": 72
+  },
+  "canonical_urls": {
+    "web": "http://127.0.0.1:3000",
+    "api": "http://127.0.0.1:8000"
+  }
+}

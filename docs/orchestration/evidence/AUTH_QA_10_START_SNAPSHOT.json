@@ -1,0 +1,117 @@
+{
+  "date": "2026-11-22",
+  "timestamp": "2026-11-22T19:30:27.948550+07:00",
+  "timezone": "Asia/Saigon",
+  "task": "AUTH-QA-10",
+  "branch": "main",
+  "head": "UNBORN",
+  "stage": "M0_START_SNAPSHOT",
+  "protected_data_file_count": 26,
+  "protected_data_mismatches": [],
+  "protected_analytical_data": [
+    {
+      "path": "data/demo_sales.csv",
+      "sha256": "962e45b6f4e5fb257bb901000c4be475eb5ddbe5b2740709dfc53de3d236b42d"
+    },
+    {
+      "path": "data/lake/bronze/sales/batch=batch_20261117T092220765007Z_962e45b6/bronze_metadata.json",
+      "sha256": "9b7fd8522d57c1690d337dfea7b2a7b54cc5480349e6f34508b440bb95f67422"
+    },
+    {
+      "path": "data/lake/bronze/sales/batch=batch_20261117T092220765007Z_962e45b6/raw.csv",
+      "sha256": "962e45b6f4e5fb257bb901000c4be475eb5ddbe5b2740709dfc53de3d236b42d"
+    },
+    {
+      "path": "data/lake/gold/category_performance.parquet",
+      "sha256": "bd3a8f8f499459649cda6b1932525a6304ec39d7e0c2846d418f8e904cc3a3d1"
+    },
+    {
+      "path": "data/lake/gold/daily_revenue.parquet",
+      "sha256": "c5a517176a58393b6f86d4bdb7d7ac5fcada8bed419e86b18436938dd753d69a"
+    },
+    {
+      "path": "data/lake/gold/product_performance.parquet",
+      "sha256": "a5a1bbd76a638422cafbf6b8d43deef97419372831107e25216a7213460f32af"
+    },
+    {
+      "path": "data/lake/gold/sales_summary.parquet",
+      "sha256": "08503956882ce10f6b29aa05122531241ec1f1d3bc222fd87c8f8da51b25ece3"
+    },
+    {
+      "path": "data/lake/silver/sales/batch=batch_20261117T092220765007Z_962e45b6/rejected_records.parquet",
+      "sha256": "eb22c8f90878e32027c5f41fc00f96ae5a890cd9969517777bc87a9d6a9ecc6b"
+    },
+    {
+      "path": "data/lake/silver/sales/batch=batch_20261117T092220765007Z_962e45b6/valid_sales.parquet",
+      "sha256": "485ec646c0a15e072896959b4531ca04bd05b12d289c9c551e9d33812b75b789"
+    },
+    {
+      "path": "data/metadata/bronze_index.json",
+      "sha256": "76a5534dc1b8767fbd978afebe7b2664cda19741a3a4757d306ba3cc0ebbab3b"
+    },
+    {
+      "path": "data/metadata/lineage/gold_20261117T092220794990Z_962e45b6.json",
+      "sha256": "3b9961eff457b3b647bacbc6d952d47c0c1da84cc7154b34e880ee19eb1c99ef"
+    },
+    {
+      "path": "data/metadata/lineage/gold_20261117T092634247346Z_962e45b6.json",
+      "sha256": "346c932ac3952f38dd4e6d21aa83e520dd738b70737df5fe197ca2db85cdaae6"
+    },
+    {
+      "path": "data/metadata/lineage/gold_20261117T093909237577Z_962e45b6.json",
+      "sha256": "4dc2b815777cbf3c87ce8a3d4ec961d5e13cda274e985042fffc1b5a32f73589"
+    },
+    {
+      "path": "data/metadata/published_gold_manifest.json",
+      "sha256": "4dc2b815777cbf3c87ce8a3d4ec961d5e13cda274e985042fffc1b5a32f73589"
+    },
+    {
+      "path": "data/models/active_model.json",
+      "sha256": "934c72167cd26430094f1ad9e17101475c04edb316c8a6f7c52eb6c60ff28e8e"
+    },
+    {
+      "path": "data/models/latest_evaluation.json",
+      "sha256": "683ef5743f9a7ca5b0c028d0b4f5bc627e5eff620c77dfc6d197a71c481f7c3f"
+    },
+    {
+      "path": "data/models/latest_forecast.json",
+      "sha256": "72bb2d1f53474dec7e0c06f543ee9422bf4febcf92511b68428648aea2f38b69"
+    },
+    {
+      "path": "data/models/model_ridge_20261121_183614.joblib",
+      "sha256": "17f0272da6151b8ebdef2f3f8294fd842d57ff4c88f4145290a25ba684aa8cea"
+    },
+    {
+      "path": "data/models/model_ridge_20261121_183614_metadata.json",
+      "sha256": "3e7bb4451109e68bd61e0e89dda122f634b7c8c14acc8989923162c5ff8deb78"
+    },
+    {
+      "path": "data/models/model_ridge_20261121_183627.joblib",
+      "sha256": "17f0272da6151b8ebdef2f3f8294fd842d57ff4c88f4145290a25ba684aa8cea"
+    },
+    {
+      "path": "data/models/model_ridge_20261121_183627_metadata.json",
+      "sha256": "05c6cbefeefbb4d63b384d03eb6d1565cedb4250cce3d56aa00def9006d93e99"
+    },
+    {
+      "path": "data/quality/batch_20261117T092220765007Z_962e45b6_quality_report.json",
+      "sha256": "1af667c53f2f742cebcb2d94b04e917b7c22cca90e221c394e5ed83f4ff35cb2"
+    },
+    {
+      "path": "data/quality/latest_quality_report.json",
+      "sha256": "1af667c53f2f742cebcb2d94b04e917b7c22cca90e221c394e5ed83f4ff35cb2"
+    },
+    {
+      "path": "data/README.md",
+      "sha256": "63fa17878db1d0551904c4a41417f5d9e14ad9f48f5b0dd02d3f45da1e58ae46"
+    },
+    {
+      "path": "data/sources/benchmark_retail_120d.csv",
+      "sha256": "18db065a67b5b7783cde137ee02a3e71cb5baf32c925a1fb77848d7c565366b1"
+    },
+    {
+      "path": "data/sources/README.md",
+      "sha256": "dca8abd72948e0e042cc617c6b7bebaffb1455ddc3fdbd7026c2629f1de5d9a6"
+    }
+  ]
+}

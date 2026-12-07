@@ -1,0 +1,146 @@
+{
+  "forecast_id": "fc_20261121_193911_c64e87",
+  "model_id": "model_hist_gradient_boosting_20261121_193911",
+  "model_type": "hist_gradient_boosting",
+  "model_display_name": "HistGradientBoosting (Cây quyết định tăng cường)",
+  "generated_at": "2026-11-21T19:39:11.062838Z",
+  "cutoff_date": "2026-11-28",
+  "forecast_start_date": "2026-11-29",
+  "forecast_end_date": "2026-12-05",
+  "forecast_horizon": 7,
+  "total_forecast_revenue": 25486858,
+  "currency": "VND",
+  "interval_status": "CALIBRATED",
+  "interval_method": "split_conformal_abs_residual_per_step",
+  "predictions": [
+    {
+      "step": 1,
+      "date": "2026-11-29",
+      "predicted_revenue": 3675835,
+      "lower_bound": 1647140,
+      "upper_bound": 5704530,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 2,
+      "date": "2026-11-30",
+      "predicted_revenue": 3134699,
+      "lower_bound": 1513190,
+      "upper_bound": 4756208,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 3,
+      "date": "2026-12-01",
+      "predicted_revenue": 4037721,
+      "lower_bound": 2007591,
+      "upper_bound": 6067851,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 4,
+      "date": "2026-12-02",
+      "predicted_revenue": 3909919,
+      "lower_bound": 2204106,
+      "upper_bound": 5615732,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 5,
+      "date": "2026-12-03",
+      "predicted_revenue": 3396208,
+      "lower_bound": 1452126,
+      "upper_bound": 5340290,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 6,
+      "date": "2026-12-04",
+      "predicted_revenue": 3163945,
+      "lower_bound": 978696,
+      "upper_bound": 5349194,
+      "confidence_level": 0.8
+    },
+    {
+      "step": 7,
+      "date": "2026-12-05",
+      "predicted_revenue": 4168531,
+      "lower_bound": 1650257,
+      "upper_bound": 6686805,
+      "confidence_level": 0.8
+    }
+  ],
+  "historical_context": [
+    {
+      "date": "2026-11-15",
+      "actual_revenue": 3839000
+    },
+    {
+      "date": "2026-11-16",
+      "actual_revenue": 3385000
+    },
+    {
+      "date": "2026-11-17",
+      "actual_revenue": 2073000
+    },
+    {
+      "date": "2026-11-18",
+      "actual_revenue": 3624000
+    },
+    {
+      "date": "2026-11-19",
+      "actual_revenue": 3332000
+    },
+    {
+      "date": "2026-11-20",
+      "actual_revenue": 4670000
+    },
+    {
+      "date": "2026-11-21",
+      "actual_revenue": 5695000
+    },
+    {
+      "date": "2026-11-22",
+      "actual_revenue": 5106000
+    },
+    {
+      "date": "2026-11-23",
+      "actual_revenue": 2733000
+    },
+    {
+      "date": "2026-11-24",
+      "actual_revenue": 3144000
+    },
+    {
+      "date": "2026-11-25",
+      "actual_revenue": 1678000
+    },
+    {
+      "date": "2026-11-26",
+      "actual_revenue": 2396000
+    },
+    {
+      "date": "2026-11-27",
+      "actual_revenue": 2392000
+    },
+    {
+      "date": "2026-11-28",
+      "actual_revenue": 4325000
+    }
+  ],
+  "metrics_summary": {
+    "protocol_version": "target-aware-h7-v1",
+    "mae": 1013460.54,
+    "rmse": 1219388.06,
+    "wape": 0.2809,
+    "mape": 34.12,
+    "test_days": 14,
+    "test_origins": 14,
+    "nominal_confidence_level": 0.8,
+    "empirical_coverage": 0.8878,
+    "calibration_samples": 14
+  },
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "is_demo": true,
+  "disclaimer": "Mô hình HistGradientBoosting (Cây quyết định tăng cường) được chọn trên validation và đánh giá trên holdout test (120 ngày, DEMO_SYNTHETIC_DATA). Kết quả chỉ dùng tham khảo kỹ thuật, không phải doanh thu cam kết thực tế."
+}

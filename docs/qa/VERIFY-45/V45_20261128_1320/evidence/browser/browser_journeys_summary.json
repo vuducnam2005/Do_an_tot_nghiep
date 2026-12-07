@@ -1,0 +1,311 @@
+{
+  "executed_at": "2026-11-28T08:36:28.013Z",
+  "target_url": "http://127.0.0.1:3000",
+  "journeys": [
+    {
+      "journey_id": "BROWSER-J01",
+      "title": "Admin Login -> /dashboard D01-D20 KPI Parity, Zero Passive AI Calls & 5-Viewport Overflow Check",
+      "status": "PASS",
+      "duration_ms": 13257,
+      "observations": {
+        "hasShellAside": true,
+        "hasShellHeader": true,
+        "initialMountSkeletonBugV45_0024": {
+          "coreSkeletonPresentAfter3500ms": true,
+          "revenuePresentOnInitialMount": false
+        },
+        "hasCanonicalRevenue_4_618_756_400": true,
+        "hasCanonicalOrders_41_136": true,
+        "hasCanonicalUnits_181_756": true,
+        "passivePaidAiCalls": 0,
+        "forbiddenDemoWordsFound": false,
+        "consoleErrorsCount": 0,
+        "pageErrorsCount": 0,
+        "server5xxCount": 0,
+        "viewportResults": {
+          "desktop_1920": {
+            "scrollWidth": 1920,
+            "innerWidth": 1920,
+            "overflowPx": 0
+          },
+          "laptop_1280": {
+            "scrollWidth": 1280,
+            "innerWidth": 1280,
+            "overflowPx": 0
+          },
+          "tablet_768": {
+            "scrollWidth": 768,
+            "innerWidth": 768,
+            "overflowPx": 0
+          },
+          "mobile_375": {
+            "scrollWidth": 375,
+            "innerWidth": 375,
+            "overflowPx": 0
+          },
+          "zoom200_720": {
+            "scrollWidth": 720,
+            "innerWidth": 720,
+            "overflowPx": 0
+          }
+        }
+      },
+      "screenshots": [
+        "evidence/browser/j01_login_desktop.png",
+        "evidence/browser/j01_dashboard_initial_skeleton_v45_0024.png",
+        "evidence/browser/j01_dashboard_desktop_1920.png",
+        "evidence/browser/j01_dashboard_tablet_768.png",
+        "evidence/browser/j01_dashboard_mobile_375.png"
+      ]
+    },
+    {
+      "journey_id": "BROWSER-J02",
+      "title": "Authenticated BFF XLSX Binary Export + 24 Protected Routes AppShell & Render Sweep",
+      "status": "PASS",
+      "duration_ms": 38301,
+      "observations": {
+        "xlsxProbe": {
+          "status": 200,
+          "byteLength": 22063,
+          "isPkZipMagic": true,
+          "snapshotToken": "382b5430999712795fd429172bf3bd7fc4c5766dae0ac75b787e6ba5cf9f7333"
+        },
+        "routesVisitedCount": 24,
+        "allRoutesHaveAppShell": true,
+        "routeChecks": [
+          {
+            "route": "/analytics",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Phân tích kinh doanh",
+            "overflowPx": 0
+          },
+          {
+            "route": "/reports",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Báo cáo kinh doanh",
+            "overflowPx": 0
+          },
+          {
+            "route": "/forecasting",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Dự báo kinh doanh",
+            "overflowPx": 0
+          },
+          {
+            "route": "/decisions",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Hỗ trợ quyết định",
+            "overflowPx": 0
+          },
+          {
+            "route": "/scenarios",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Mô phỏng phương án kinh doanh",
+            "overflowPx": 0
+          },
+          {
+            "route": "/sales",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Dữ liệu bán hàng",
+            "overflowPx": 0
+          },
+          {
+            "route": "/products",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Sản phẩm và tồn kho",
+            "overflowPx": 0
+          },
+          {
+            "route": "/purchasing",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Nhà cung cấp, đơn mua và nhận hàng",
+            "overflowPx": 0
+          },
+          {
+            "route": "/finance",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Trả hàng, giá vốn và lợi nhuận gộp",
+            "overflowPx": 0
+          },
+          {
+            "route": "/replenishment",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Đề xuất bổ sung và phân bổ hàng",
+            "overflowPx": 0
+          },
+          {
+            "route": "/customers",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Khách hàng, mua lặp lại và phân nhóm sức mua",
+            "overflowPx": 0
+          },
+          {
+            "route": "/marketing",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Chiến dịch khuyến mãi, mã ưu đãi và hiệu quả quan sát",
+            "overflowPx": 0
+          },
+          {
+            "route": "/product-recommendations",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Mua kèm, gợi ý sản phẩm và cá nhân hóa",
+            "overflowPx": 0
+          },
+          {
+            "route": "/experiments",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Thử nghiệm đối chứng và đánh giá tác động",
+            "overflowPx": 0
+          },
+          {
+            "route": "/organization",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Đơn vị, cửa hàng và lịch",
+            "overflowPx": 0
+          },
+          {
+            "route": "/sources",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Nguồn và kết nối dữ liệu",
+            "overflowPx": 0
+          },
+          {
+            "route": "/jobs",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Lịch xử lý và trung tâm tác vụ",
+            "overflowPx": 0
+          },
+          {
+            "route": "/lakehouse",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Kho dữ liệu, phiên chụp và từ điển",
+            "overflowPx": 0
+          },
+          {
+            "route": "/data-quality",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Chất lượng dữ liệu",
+            "overflowPx": 0
+          },
+          {
+            "route": "/anomalies",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Phát hiện bất thường",
+            "overflowPx": 0
+          },
+          {
+            "route": "/assistant",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Trợ lý phân tích",
+            "overflowPx": 0
+          },
+          {
+            "route": "/audit",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Nhật ký kiểm toán, riêng tư và khôi phục",
+            "overflowPx": 0
+          },
+          {
+            "route": "/ops",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Giám sát vận hành, hiệu năng & phát hành",
+            "overflowPx": 0
+          },
+          {
+            "route": "/settings",
+            "httpStatus": 200,
+            "hasAppShell": true,
+            "h1Text": "Cài đặt",
+            "overflowPx": 0
+          }
+        ]
+      },
+      "screenshots": [
+        "evidence/browser/j02_analytics.png",
+        "evidence/browser/j02_finance.png",
+        "evidence/browser/j02_forecasting.png",
+        "evidence/browser/j02_assistant.png"
+      ]
+    },
+    {
+      "journey_id": "BROWSER-J03",
+      "title": "Live Browser Reproduction of Finding V45-0002 (/alerts, /inventory, /knowledge Missing AppShell layout.tsx)",
+      "status": "REPRODUCED_FINDING_V45_0002",
+      "duration_ms": 6436,
+      "observations": {
+        "bareRouteResults": [
+          {
+            "route": "/alerts",
+            "asideCount": 0,
+            "hasSidebarNav": false,
+            "h1Text": ""
+          },
+          {
+            "route": "/inventory",
+            "asideCount": 0,
+            "hasSidebarNav": false,
+            "h1Text": "Sổ kho, kiểm kê và điều chuyển"
+          },
+          {
+            "route": "/knowledge",
+            "asideCount": 0,
+            "hasSidebarNav": false,
+            "h1Text": ""
+          }
+        ],
+        "anonDashboardServerRedirectedTo": "/login",
+        "anonKnowledgeInitialStatus": 200,
+        "anonKnowledgeInitialPath": "/knowledge"
+      },
+      "screenshots": [
+        "evidence/browser/j03_alerts_missing_shell.png",
+        "evidence/browser/j03_inventory_missing_shell.png",
+        "evidence/browser/j03_knowledge_missing_shell.png"
+      ]
+    },
+    {
+      "journey_id": "BROWSER-J04",
+      "title": "Viewer RBAC Isolation (Hides Admin Nav/Widgets, 403 on /api/v1/audit/workspace) & Session Revocation on Logout",
+      "status": "PASS",
+      "duration_ms": 13266,
+      "observations": {
+        "viewerDom": {
+          "hasOpsNavLink": false,
+          "hasAuditNavLink": false,
+          "hasMobileConsistencyStrip": false,
+          "hasCanonicalRevenue": true
+        },
+        "viewerUnexpected403OnDashboardLoad": [],
+        "viewerOpsApiStatus": 403,
+        "viewerLogoutStatus": 200,
+        "afterLogoutRedirectPath": "/login"
+      },
+      "screenshots": [
+        "evidence/browser/j04_viewer_dashboard.png"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "task_code": "FORECAST-33A",
+  "verified_at": "2026-11-25T00:33:57.618Z",
+  "total_checks": 13,
+  "passed_checks": 13,
+  "failed_checks": 0,
+  "console_errors": [],
+  "expected_negative_auth_logs_count": 4,
+  "page_errors": [],
+  "http_5xx": [],
+  "screenshots": [
+    "01_forecasting_overall_revenue_h7_desktop.png",
+    "02_forecasting_overall_revenue_h14_rolling.png",
+    "03_forecasting_overall_quantity_h14.png",
+    "04_forecasting_category_ready_desktop.png",
+    "05_forecasting_category_insufficient_desktop.png",
+    "06_dashboard_category_forecast_overlay_desktop.png",
+    "07_forecasting_tablet_768.png",
+    "08_forecasting_mobile_375.png"
+  ],
+  "checks": [
+    {
+      "name": "forecasting_overall_revenue_h7_and_expanding_cv",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "forecasting_h14_and_rolling_window_backtest",
+      "passed": true,
+      "detail": "H=14 14-step breakdown + rolling window verified"
+    },
+    {
+      "name": "forecasting_quantity_target_units",
+      "passed": true,
+      "detail": "Quantity target renders in 'đơn vị'"
+    },
+    {
+      "name": "forecasting_category_ready_do_uong",
+      "passed": true,
+      "detail": "Category 'Đồ uống' forecast & multi-window backtest verified"
+    },
+    {
+      "name": "forecasting_sparse_category_insufficient_guard",
+      "passed": true,
+      "detail": "Sparse category 'Đồ gia dụng nhỏ' honestly reports insufficient days & no zero-padding before launch"
+    },
+    {
+      "name": "forecasting_admin_background_retrain_enqueue",
+      "passed": true,
+      "detail": "Background PlatformJob enqueued cleanly via BFF"
+    },
+    {
+      "name": "dashboard_d05_d06_d12_category_and_h14_integration",
+      "passed": true,
+      "detail": "Dashboard category & H=14 overlay verified, overflow=0px"
+    },
+    {
+      "name": "responsive_tablet_768_zero_overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_mobile_375_zero_overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "responsive_zoom200_720_zero_overflow",
+      "passed": true,
+      "detail": "overflow=0px"
+    },
+    {
+      "name": "viewer_rbac_view_allowed_retrain_forbidden",
+      "passed": true,
+      "detail": "buttons=0, postStatus=403"
+    },
+    {
+      "name": "branch_scoped_manager_blocked_from_company_wide_forecast",
+      "passed": true,
+      "detail": "scopedApiStatus=403"
+    },
+    {
+      "name": "zero_unexpected_console_page_or_5xx_errors",
+      "passed": true,
+      "detail": "console=0, page=0, 5xx=0"
+    }
+  ]
+}

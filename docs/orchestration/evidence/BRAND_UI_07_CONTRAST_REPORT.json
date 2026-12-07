@@ -1,0 +1,159 @@
+{
+  "task": "BRAND-UI-07",
+  "generated_at": "2026-11-22T16:33:49.946140+07:00",
+  "all_required_aa_pairs_pass": true,
+  "pairs": [
+    {
+      "pair": "on-surface on surface (body/KPI)",
+      "fg": "#132238",
+      "bg": "#FFFFFF",
+      "ratio": 15.99,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "on-surface on canvas",
+      "fg": "#132238",
+      "bg": "#F4F7FB",
+      "ratio": 14.88,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "text-secondary on surface",
+      "fg": "#43556B",
+      "bg": "#FFFFFF",
+      "ratio": 7.64,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "text-secondary on surface-subtle",
+      "fg": "#43556B",
+      "bg": "#EDF2F7",
+      "ratio": 6.78,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "text-muted on surface",
+      "fg": "#526177",
+      "bg": "#FFFFFF",
+      "ratio": 6.3,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "text-muted on canvas",
+      "fg": "#526177",
+      "bg": "#F4F7FB",
+      "ratio": 5.86,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "on-primary on primary (CTA button)",
+      "fg": "#FFFFFF",
+      "bg": "#2457D6",
+      "ratio": 6.16,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "on-primary on primary-hover",
+      "fg": "#FFFFFF",
+      "bg": "#1D44B8",
+      "ratio": 8.17,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "primary on primary-soft",
+      "fg": "#2457D6",
+      "bg": "#EBF2FF",
+      "ratio": 5.48,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "on-secondary on secondary",
+      "fg": "#FFFFFF",
+      "bg": "#0F766E",
+      "ratio": 5.47,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "secondary on secondary-soft",
+      "fg": "#0F766E",
+      "bg": "#E6F7F5",
+      "ratio": 4.95,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "on-navy on navy-900 (sidebar/hero)",
+      "fg": "#FFFFFF",
+      "bg": "#102A43",
+      "ratio": 14.64,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "on-navy-muted on navy-900 (sidebar nav)",
+      "fg": "#CBD5E1",
+      "bg": "#102A43",
+      "ratio": 9.86,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "on-navy on navy-800 (sidebar active)",
+      "fg": "#FFFFFF",
+      "bg": "#1B3A5C",
+      "ratio": 11.63,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "warning-text on warning-bg",
+      "fg": "#92400E",
+      "bg": "#FFFBEB",
+      "ratio": 6.84,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "success-text on success-bg",
+      "fg": "#065F46",
+      "bg": "#ECFDF5",
+      "ratio": 7.29,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "danger-text on danger-bg",
+      "fg": "#B91C1C",
+      "bg": "#FEF2F2",
+      "ratio": 5.91,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "chart-accent on surface",
+      "fg": "#B45309",
+      "bg": "#FFFFFF",
+      "ratio": 5.02,
+      "required_min": 4.5,
+      "pass": true
+    },
+    {
+      "pair": "tertiary amber on navy-900 (logo beacon)",
+      "fg": "#FBBF24",
+      "bg": "#102A43",
+      "ratio": 8.77,
+      "required_min": 3.0,
+      "pass": true
+    }
+  ]
+}

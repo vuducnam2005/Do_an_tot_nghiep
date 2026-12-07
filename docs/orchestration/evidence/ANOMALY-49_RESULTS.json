@@ -1,0 +1,82 @@
+{
+  "task_code": "ANOMALY-49",
+  "plan_version": "v4",
+  "step_order": 18,
+  "wave": "D",
+  "status": "READY_FOR_REVIEW",
+  "completed_at": "2026-11-25T12:55:00+07:00",
+  "feature_ids": [
+    "F4-08",
+    "F5-10",
+    "F18-01",
+    "F18-02",
+    "F18-03",
+    "F18-04",
+    "F18-05"
+  ],
+  "dashboard_blocks_connected": [
+    "D06",
+    "D13"
+  ],
+  "alembic_revision": "20261125_0018",
+  "openapi_surface": {
+    "paths": 149,
+    "operations": 166,
+    "new_endpoints": [
+      "GET /api/v1/anomalies/overview",
+      "GET /api/v1/anomalies/events/{event_id}",
+      "POST /api/v1/anomalies/events/{event_id}/feedback",
+      "GET /api/v1/anomalies/evaluation",
+      "POST /api/v1/anomalies/runs/scan",
+      "PUT /api/v1/anomalies/policy"
+    ]
+  },
+  "verification_gates": {
+    "check_ps1_exit_code": 0,
+    "backend_pytest_passed": 285,
+    "backend_pytest_failed": 0,
+    "backend_pytest_skipped": 0,
+    "web_unit_tests_passed": 71,
+    "web_unit_tests_failed": 0,
+    "eslint_errors": 0,
+    "typescript_errors": 0,
+    "next_build_routes": 23,
+    "playwright_browser_checks_passed": 14,
+    "playwright_browser_checks_total": 14,
+    "playwright_screenshots_count": 11,
+    "playwright_evidence_dir": "docs/orchestration/evidence/anomaly_49",
+    "unexpected_console_errors": 0,
+    "page_errors": 0,
+    "http_5xx_errors": 0,
+    "horizontal_overflow_px_all_viewports": 0
+  },
+  "canonical_runtime_and_data_preservation": {
+    "api_health_http": 200,
+    "web_login_http": 200,
+    "canonical_namespace": "student_retail_v2_1",
+    "canonical_sales_orders": 41136,
+    "active_admin_users": 1,
+    "leftover_test_schemas": 0,
+    "active_scoped_suite_run_id": "suite_20261125_015345_081834_325dda",
+    "canonical_anomaly_detector_run": {
+      "detector_run_id": "arun_20261125_055436_920040_6914b1",
+      "protocol_version": "causal-anomaly-eval-v1",
+      "detector_version": "anomaly-ensemble-v1.0",
+      "snapshot_id": "snap_ace19adddebb442dca41",
+      "champion_detector": "hybrid_calibrated_champion",
+      "validation_threshold": 4.84,
+      "holdout_precision": 1.0,
+      "holdout_false_alert_rate": 0.0,
+      "holdout_detection_delay_days": 0.0,
+      "outage_false_drop_rate": 0.0,
+      "detected_events_count": 49,
+      "artifact_sha256": "fe7b61635962a4f57056ed8b8c5ff0629a90627e63a8ad83846cd3a1fef35311"
+    },
+    "protected_sha256": {
+      "data/metadata/published_gold_manifest.json": "671f2687d8f0df2937aba413c609af96d673132cff598913a05050a78a8a49e0",
+      "data/metadata/student_retail_v2_1/published_gold_manifest.json": "5065d5d68732695ff38ae885aeed8d42853247598413bb2367bd26a2a59b632e",
+      "data/models/active_model.json": "bc315e740ecf3594d8a8eb4f630b084f11820c979d41f3111fe8782bcf68b0af",
+      "data/models/student_retail_v2_1/active_model.json": "6ccea152fd17233c029a784b55aca2ddbdbed9a2f7bba40a02bc55fb12a284af"
+    }
+  }
+}

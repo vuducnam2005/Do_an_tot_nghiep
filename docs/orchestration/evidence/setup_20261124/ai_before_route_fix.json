@@ -1,0 +1,8 @@
+{
+  "test": "live AI retry after gateway timeout",
+  "live_calls": 1,
+  "http_status": 504,
+  "elapsed_ms": 25536,
+  "error_code": "AI_PROVIDER_TIMEOUT",
+  "status": "PROVIDER_UNAVAILABLE"
+}

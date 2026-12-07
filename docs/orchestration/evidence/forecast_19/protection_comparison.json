@@ -1,0 +1,66 @@
+{
+  "original_files": 63,
+  "unchanged_original_files": 62,
+  "allowed_pointer_changes": [
+    "data\\models\\active_model.json"
+  ],
+  "missing_files": [],
+  "new_run_files": [
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\active_model.json",
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\calendar_evidence.json",
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\latest_evaluation.json",
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\latest_forecast.json",
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\model_moving_average_20261123_144931_910677_b2fe70.joblib",
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\model_moving_average_20261123_144931_910677_b2fe70_metadata.json",
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\rollback_pointer.json",
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\snapshot_manifest.json",
+    "data\\models\\runs\\model_moving_average_20261123_144931_910677_b2fe70\\training_daily.csv"
+  ],
+  "database_unchanged": true,
+  "database": {
+    "auth_users": {
+      "count": 1,
+      "content_sha256": "63d64cd33a87b6b5f4cee32687e86af36aa376b0a5fcb212b6c9572b69a07e95"
+    },
+    "products": {
+      "count": 120,
+      "content_sha256": "b78540a6f93e6d979137f238985a966adb3df7fbb00d6c070e57aac34fb9d947"
+    },
+    "inventory_items": {
+      "count": 120,
+      "content_sha256": "e7b2f9ccb2b352479fc523f4a87f57470d96eb6bb389bf1789ca3534b5e79773"
+    },
+    "inventory_snapshot_records": {
+      "count": 360,
+      "content_sha256": "bb594efd5a301926e00012df4105b66f3ef660de79349c601cf5d70308ea443a"
+    },
+    "inventory_adjustments": {
+      "count": 120,
+      "content_sha256": "e5deaba835a04adb5b35db40003e557355cc1709cbe2e16f42a2ca382e375b5c"
+    },
+    "sales_orders": {
+      "count": 1800,
+      "content_sha256": "e4bd43e936f8a8ac8ae98b2a3527d0c576b638ad7d56c7c8dd57d606497360c4"
+    },
+    "sales_order_items": {
+      "count": 6486,
+      "content_sha256": "7d99e6f77a7d0fece7dc9c3a9cb0aa0764bcb3366396c40f8d9789c512da8dfc"
+    },
+    "sales_import_batches": {
+      "count": 4,
+      "content_sha256": "7fbffd82578731681f3883a005a040e69a392fd63b876b795a88f5dc964fac19"
+    },
+    "sales_publish_state": {
+      "count": 1,
+      "content_sha256": "b0560d99e69f80b50fc05911da9696f6f516ed2225e51d8a23c57d63333ca531"
+    },
+    "decision_alert_reviews": {
+      "count": 0,
+      "content_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "totals": {
+      "inventory": 8537,
+      "revenue": "667340000"
+    }
+  }
+}
