@@ -316,3 +316,10 @@
 - Đã chạy container riêng `retail_ai_named_cloudflared` trên PC Server, khóa kết nối lưu ngoài repository, mount read-only. Web/API được cập nhật origin và tạo lại bằng image hiện có, có backup; cả hai healthy. Không thay image, dữ liệu DB hoặc tiến trình 9router.
 - Kiểm tra thực chạy: web/API/9router HTTP 200; CORS preflight hostname mới HTTP 200; tunnel Healthy với 4 kết nối edge; trang đăng nhập qua Quick Tunnel cũ HTTP 200. Một lần thử thông tin đăng nhập cũ bị từ chối; chưa kiểm thử đăng nhập thành công trên hostname mới. Không chạy unit/build suite cho thay đổi cấu hình hạ tầng này.
 - Chi tiết cấu hình, rollback và phần còn chờ: [RETAIL_DOMAIN_SETUP.md](RETAIL_DOMAIN_SETUP.md).
+
+## 2026-12-14 — Đã triển khai code hiện tại và push Git
+
+- `DEPLOYED_AND_SOURCE_PUSHED`: Web/API mới healthy trên Docker PC Server, truy cập tại https://retail.ducnamdev.site; database giữ nguyên volume và đã nâng lên migration 20261216_0048.
+- Source commit đã push main: 8aa1d45b3c0b99c459239329dc23c7658ca14072. Gemini qua 9router trên máy chủ đã trả lời thành công; không thay đổi hoặc restart 9router.
+- Bàn giao, cấu hình release, kết quả kiểm tra thực tế và giới hạn: [DEPLOYMENT_2026-12-14.md](DEPLOYMENT_2026-12-14.md). Full pytest đầu tiên 411 pass/1 fail, đã sửa và retest nhóm liên quan 19 pass; Web 144 test + lint/typecheck/build đạt; Mobile 9 test + typecheck đạt. Không khẳng định full suite sau sửa đã chạy lại.
+- Đã kiểm tra runtime và đăng nhập qua tên miền. Dừng kiểm thử mở rộng theo yêu cầu trực tiếp mới nhất của người dùng.
