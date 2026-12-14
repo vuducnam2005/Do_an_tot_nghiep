@@ -1,4 +1,18 @@
-export type UserRole = "admin" | "manager" | "analyst" | "viewer";
+export type UserRole =
+  | "admin"
+  | "manager"
+  | "branch_manager"
+  | "branch_staff"
+  | "analyst"
+  | "viewer";
+
+export interface AssignedLocationSummary {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  location_type: string;
+  status: string;
+}
 
 export interface AuthUserPublic {
   id: number;
@@ -9,6 +23,7 @@ export interface AuthUserPublic {
   is_active: boolean;
   must_change_password: boolean;
   location_access_mode?: "ALL_LOCATIONS" | "SCOPED";
+  assigned_locations?: AssignedLocationSummary[];
   permissions: string[];
 }
 

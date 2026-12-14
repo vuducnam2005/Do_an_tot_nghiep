@@ -98,6 +98,8 @@ const POLICY_ACTION_LABELS: Readonly<Record<LateArrivalAction, string>> = {
 };
 
 const REPORT_TARGET_LABELS: Readonly<Record<ReportSnapshotTarget, string>> = {
+  multi_branch_consolidated: "Tổng hợp đa chi nhánh",
+  branch_profitability: "Lợi nhuận theo sản phẩm & chi nhánh",
   daily_revenue: "Doanh thu theo ngày",
   period_revenue: "Doanh thu theo tuần / tháng",
   product_performance: "Hiệu quả sản phẩm",

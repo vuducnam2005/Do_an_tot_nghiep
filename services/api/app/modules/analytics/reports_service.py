@@ -23,6 +23,7 @@ from app.core.errors import (
     ReportSnapshotChangedError,
 )
 from app.modules.organization.access import (
+    assert_location_id_permitted,
     assert_location_name_permitted,
     resolve_sales_channels_for_scope,
     resolve_user_location_scope,
@@ -36,10 +37,17 @@ from app.modules.analytics.repository import (
     CsvDemoAnalyticsRepository,
     GoldDuckDbAnalyticsRepository,
     _sql_literal,
+    repository_has_direct_location_ids,
     resolve_analytics_repository,
+)
+from app.modules.analytics.branch_reports_builder import (
+    build_branch_profitability_report,
+    build_multi_branch_consolidated_report,
+    build_multi_branch_xlsx_sheets,
 )
 from app.modules.analytics.reports_schemas import (
     ReportAvailableFilters,
+    ReportBranchProfitabilityRow,
     ReportColumnMeta,
     ReportDailyRevenueRow,
     ReportDataQualityRow,
@@ -48,6 +56,8 @@ from app.modules.analytics.reports_schemas import (
     ReportForecastRow,
     ReportInventoryRow,
     ReportInventoryStatusCode,
+    ReportMarginBandFilter,
+    ReportMultiBranchRow,
     ReportPagination,
     ReportPeriodGrain,
     ReportPeriodRevenueRow,
@@ -67,6 +77,7 @@ from app.modules.analytics.service import load_sales_records
 from app.modules.analytics.xlsx_writer import (
     XLSX_MEDIA_TYPE,
     XlsxCellValue,
+    build_multi_sheet_workbook_bytes,
     build_openxml_workbook_bytes,
 )
 from app.modules.metrics.registry import (
@@ -88,6 +99,8 @@ _RAW_CONTROL_PREFIX_CHARS = ("\t", "\r")
 MAX_PRINT_ALL_ROWS = 5_000
 
 REPORT_TITLES: dict[ReportType, str] = {
+    "multi_branch_consolidated": "Báo cáo tổng hợp đa chi nhánh (Doanh thu & Lợi nhuận)",
+    "branch_profitability": "Báo cáo lợi nhuận theo sản phẩm và chi nhánh",
     "daily_revenue": "Báo cáo doanh thu theo ngày",
     "period_revenue": "Báo cáo doanh thu theo tuần và tháng",
     "product_performance": "Báo cáo hiệu quả sản phẩm",
@@ -99,6 +112,8 @@ REPORT_TITLES: dict[ReportType, str] = {
 }
 
 REPORT_FILENAME_SLUGS: dict[ReportType, str] = {
+    "multi_branch_consolidated": "tong-hop-da-chi-nhanh",
+    "branch_profitability": "loi-nhuan-chi-nhanh",
     "daily_revenue": "doanh-thu-theo-ngay",
     "period_revenue": "doanh-thu-tuan-thang",
     "product_performance": "hieu-qua-san-pham",
@@ -112,6 +127,10 @@ REPORT_FILENAME_SLUGS: dict[ReportType, str] = {
 
 def required_permissions_for_report(report_type: ReportType) -> tuple[str, ...]:
     """Return all RBAC permissions required to preview or export a report type."""
+    if report_type == "multi_branch_consolidated":
+        return ("analytics:view", "org:view")
+    if report_type == "branch_profitability":
+        return ("analytics:view", "finance:view_cost")
     if report_type in (
         "daily_revenue",
         "period_revenue",
@@ -172,6 +191,7 @@ def validate_report_filters(
     compare_mode: MetricCompareMode = "none",
     stock_level: ReportStockLevelFilter = "ALL",
     status: ReportProductStatusFilter = "ALL",
+    margin_band: ReportMarginBandFilter = "ALL",
     q: str | None = None,
 ) -> ReportFilterState:
     """Validate and normalize filters fail-closed according to report semantics."""
@@ -202,7 +222,34 @@ def validate_report_filters(
     eff_grain: ReportPeriodGrain | None = grain
     eff_compare: MetricCompareMode = compare_mode
 
-    if report_type == "daily_revenue":
+    if margin_band != "ALL" and report_type != "branch_profitability":
+        raise InvalidReportFilterError(
+            "Bộ lọc dải biên lợi nhuận chỉ áp dụng cho báo cáo lợi nhuận theo chi nhánh."
+        )
+
+    if report_type == "multi_branch_consolidated":
+        if (
+            norm_location
+            or norm_product_id
+            or stock_level != "ALL"
+            or status != "ALL"
+            or norm_q
+        ):
+            raise InvalidReportFilterError(
+                "Báo cáo tổng hợp đa chi nhánh chỉ hỗ trợ lọc khoảng ngày, danh mục, kênh bán, chi nhánh và chế độ so kỳ."
+            )
+    elif report_type == "branch_profitability":
+        if (
+            norm_location
+            or stock_level != "ALL"
+            or status != "ALL"
+            or eff_grain is not None
+            or eff_compare != "none"
+        ):
+            raise InvalidReportFilterError(
+                "Báo cáo lợi nhuận theo chi nhánh chỉ hỗ trợ lọc khoảng ngày, danh mục, kênh bán, chi nhánh, mã sản phẩm, dải biên lợi nhuận và từ khóa."
+            )
+    elif report_type == "daily_revenue":
         if (
             norm_location
             or stock_level != "ALL"
@@ -320,6 +367,7 @@ def validate_report_filters(
         compare_mode=eff_compare,
         stock_level=stock_level,
         status=status,
+        margin_band=margin_band,
         q=norm_q,
     )
 
@@ -355,6 +403,8 @@ def _compute_snapshot_token(
         extra_parts.append(f"grain={filters.grain}")
     if filters.compare_mode != "none":
         extra_parts.append(f"compare_mode={filters.compare_mode}")
+    if filters.margin_band != "ALL":
+        extra_parts.append(f"margin_band={filters.margin_band}")
     payload = "|".join(
         [
             report_type,
@@ -448,6 +498,7 @@ def _build_gold_sales_report(
     page_size: int,
     include_all_rows: bool,
     allowed_channels: tuple[str, ...] | None = None,
+    allowed_location_ids: tuple[str, ...] | None = None,
 ) -> ReportPreviewResponse:
     snapshot = repository._load_snapshot()  # noqa: SLF001
     manifest = snapshot.manifest
@@ -533,9 +584,11 @@ def _build_gold_sales_report(
             and filters.end_date is None
             and filters.category is None
             and filters.channel is None
+            and filters.location_id is None
             and filters.product_id is None
             and filters.q is None
             and allowed_channels is None
+            and allowed_location_ids is None
         )
 
         rows: list[ReportRowItem]
@@ -644,6 +697,22 @@ def _build_gold_sales_report(
             if filters.channel is not None:
                 conditions.append("TRIM(CAST(channel AS VARCHAR)) = ?")
                 params.append(filters.channel)
+            if (
+                filters.location_id is not None
+                and "location_id" in silver_columns
+                and allowed_channels is None
+            ):
+                conditions.append("TRIM(CAST(location_id AS VARCHAR)) = ?")
+                params.append(filters.location_id)
+            if allowed_location_ids is not None and "location_id" in silver_columns:
+                if len(allowed_location_ids) == 0:
+                    conditions.append("1 = 0")
+                else:
+                    loc_placeholders = ", ".join("?" for _ in allowed_location_ids)
+                    conditions.append(
+                        f"TRIM(CAST(location_id AS VARCHAR)) IN ({loc_placeholders})"
+                    )
+                    params.extend(allowed_location_ids)
             if allowed_channels is not None:
                 if len(allowed_channels) == 0:
                     conditions.append("1 = 0")
@@ -751,6 +820,11 @@ def _build_gold_sales_report(
             if allowed_channels is not None
             else []
         ),
+        *(
+            [f"scope_loc={','.join(allowed_location_ids)}"]
+            if allowed_location_ids is not None
+            else []
+        ),
     ]
     snapshot_token = _compute_snapshot_token(report_type, revision_parts, filters)
     visible_channels = (
@@ -799,6 +873,7 @@ def _build_csv_sales_report(
     page_size: int,
     include_all_rows: bool,
     allowed_channels: tuple[str, ...] | None = None,
+    allowed_location_ids: tuple[str, ...] | None = None,
 ) -> ReportPreviewResponse:
     records = load_sales_records(repository.csv_path)
     stat = repository.csv_path.stat()
@@ -1832,10 +1907,11 @@ def _resolve_report_location_scope(
     filters: ReportFilterState,
     current_user: AuthUserPublic | None,
     db_session: Session | None,
-) -> tuple[tuple[str, ...] | None, tuple[str, ...] | None]:
-    """Return (allowed_sales_channels, allowed_inventory_locations) enforced for current_user."""
+    has_direct_location_ids: bool = False,
+) -> tuple[tuple[str, ...] | None, tuple[str, ...] | None, tuple[str, ...] | None]:
+    """Return (allowed_sales_channels, allowed_inventory_locations, allowed_location_public_ids)."""
     if current_user is None:
-        return None, None
+        return None, None, None
     profile = resolve_sales_source_profile(settings)
     scope = resolve_user_location_scope(
         settings,
@@ -1843,6 +1919,15 @@ def _resolve_report_location_scope(
         source_namespace=profile.source_namespace,
         session=db_session,
     )
+    if report_type in ("multi_branch_consolidated", "branch_profitability"):
+        if filters.location_id:
+            assert_location_id_permitted(scope, filters.location_id)
+        if scope.enforced and not scope.has_all_access:
+            if not scope.allowed_location_ids:
+                raise LocationAccessDeniedError()
+            return None, None, scope.allowed_location_public_ids
+        return None, None, None
+
     if report_type in (
         "daily_revenue",
         "period_revenue",
@@ -1850,6 +1935,14 @@ def _resolve_report_location_scope(
         "store_performance",
         "variance_comparison",
     ):
+        if filters.location_id:
+            assert_location_id_permitted(scope, filters.location_id)
+        if has_direct_location_ids:
+            if scope.enforced and not scope.has_all_access:
+                if not scope.allowed_location_ids:
+                    raise LocationAccessDeniedError()
+                return None, None, scope.allowed_location_public_ids
+            return None, None, None
         allowed_channels = resolve_sales_channels_for_scope(
             scope,
             session=db_session,
@@ -1866,19 +1959,19 @@ def _resolve_report_location_scope(
             raise InvalidReportFilterError(
                 "Đơn vị đã chọn chưa có dữ liệu bán hàng gắn kết để xem báo cáo."
             )
-        return allowed_channels, None
+        return allowed_channels, None, None
 
     if report_type == "current_inventory":
         assert_location_name_permitted(scope, filters.location)
         if scope.enforced and not scope.has_all_access:
-            return None, scope.allowed_inventory_location_names
-        return None, None
+            return None, scope.allowed_inventory_location_names, None
+        return None, None, None
 
     if scope.enforced and not scope.has_all_access:
         raise LocationAccessDeniedError(
             "Báo cáo toàn hệ thống (dự báo tổng doanh thu / chất lượng dữ liệu) chỉ khả dụng cho tài khoản có phạm vi toàn bộ đơn vị."
         )
-    return None, None
+    return None, None, None
 
 
 def build_report_preview(
@@ -1896,6 +1989,7 @@ def build_report_preview(
     compare_mode: MetricCompareMode = "none",
     stock_level: ReportStockLevelFilter = "ALL",
     status: ReportProductStatusFilter = "ALL",
+    margin_band: ReportMarginBandFilter = "ALL",
     q: str | None = None,
     page: int = 1,
     page_size: int = 25,
@@ -1904,7 +1998,7 @@ def build_report_preview(
     db_session: Session | None = None,
     current_user: AuthUserPublic | None = None,
 ) -> ReportPreviewResponse:
-    """Build a read-only, strictly validated preview for any of the 8 supported reports."""
+    """Build a read-only, strictly validated preview for any of the supported reports."""
     filters = validate_report_filters(
         report_type,
         start_date=start_date,
@@ -1918,18 +2012,54 @@ def build_report_preview(
         compare_mode=compare_mode,
         stock_level=stock_level,
         status=status,
+        margin_band=margin_band,
         q=q,
     )
-    allowed_channels, allowed_locations = _resolve_report_location_scope(
+    sales_repo: AnalyticsDataRepository | None = None
+    has_direct_loc = False
+    if report_type in (
+        "daily_revenue",
+        "period_revenue",
+        "product_performance",
+        "store_performance",
+        "variance_comparison",
+    ):
+        sales_repo = analytics_repository or resolve_analytics_repository(settings)
+        has_direct_loc = repository_has_direct_location_ids(sales_repo)
+
+    allowed_channels, allowed_locations, allowed_location_ids = _resolve_report_location_scope(
         settings,
         report_type=report_type,
         filters=filters,
         current_user=current_user,
         db_session=db_session,
+        has_direct_location_ids=has_direct_loc,
     )
 
+    if report_type == "multi_branch_consolidated":
+        return build_multi_branch_consolidated_report(
+            settings,
+            filters,
+            page=page,
+            page_size=page_size,
+            include_all_rows=include_all_rows,
+            db_session=db_session,
+            current_user=current_user,
+        )
+
+    if report_type == "branch_profitability":
+        return build_branch_profitability_report(
+            settings,
+            filters,
+            page=page,
+            page_size=page_size,
+            include_all_rows=include_all_rows,
+            db_session=db_session,
+            current_user=current_user,
+        )
+
     if report_type in ("daily_revenue", "product_performance"):
-        repo = analytics_repository or resolve_analytics_repository(settings)
+        repo = sales_repo or analytics_repository or resolve_analytics_repository(settings)
         if isinstance(repo, GoldDuckDbAnalyticsRepository):
             return _build_gold_sales_report(
                 repo,
@@ -1939,6 +2069,7 @@ def build_report_preview(
                 page_size=page_size,
                 include_all_rows=include_all_rows,
                 allowed_channels=allowed_channels,
+                allowed_location_ids=allowed_location_ids,
             )
         if isinstance(repo, CsvDemoAnalyticsRepository):
             return _build_csv_sales_report(
@@ -2021,9 +2152,50 @@ def _export_all_rows_for_report(
     db_session: Session | None = None,
     allowed_channels: tuple[str, ...] | None = None,
     allowed_locations: tuple[str, ...] | None = None,
+    allowed_location_ids: tuple[str, ...] | None = None,
     current_user: AuthUserPublic | None = None,
 ) -> ReportPreviewResponse:
     """Build full unpaged report rows directly without page cap for CSV/XLSX exports."""
+    if report_type == "multi_branch_consolidated":
+        resp = build_multi_branch_consolidated_report(
+            settings,
+            filters,
+            page=1,
+            page_size=1,
+            include_all_rows=False,
+            db_session=db_session,
+            current_user=current_user,
+        )
+        return build_multi_branch_consolidated_report(
+            settings,
+            filters,
+            page=1,
+            page_size=max(resp.summary.total_rows, 1),
+            include_all_rows=False,
+            db_session=db_session,
+            current_user=current_user,
+        )
+
+    if report_type == "branch_profitability":
+        resp = build_branch_profitability_report(
+            settings,
+            filters,
+            page=1,
+            page_size=1,
+            include_all_rows=False,
+            db_session=db_session,
+            current_user=current_user,
+        )
+        return build_branch_profitability_report(
+            settings,
+            filters,
+            page=1,
+            page_size=max(resp.summary.total_rows, 1),
+            include_all_rows=False,
+            db_session=db_session,
+            current_user=current_user,
+        )
+
     if report_type in ("daily_revenue", "product_performance"):
         repo = analytics_repository or resolve_analytics_repository(settings)
         if isinstance(repo, GoldDuckDbAnalyticsRepository):
@@ -2035,6 +2207,7 @@ def _export_all_rows_for_report(
                 page_size=1,
                 include_all_rows=False,
                 allowed_channels=allowed_channels,
+                allowed_location_ids=allowed_location_ids,
             )
             total = max(resp.summary.total_rows, 1)
             return _build_gold_sales_report(
@@ -2045,6 +2218,7 @@ def _export_all_rows_for_report(
                 page_size=total,
                 include_all_rows=False,
                 allowed_channels=allowed_channels,
+                allowed_location_ids=allowed_location_ids,
             )
         if isinstance(repo, CsvDemoAnalyticsRepository):
             resp = _build_csv_sales_report(
@@ -2156,6 +2330,113 @@ def _extract_headers_and_typed_rows(
     full_report: ReportPreviewResponse,
 ) -> tuple[list[str], list[list[XlsxCellValue]]]:
     rt = full_report.report_type
+    if rt == "multi_branch_consolidated":
+        can_view_cost = full_report.summary.cost_visibility != "RESTRICTED"
+        headers = [
+            "Hạng",
+            "Mã chi nhánh",
+            "Tên chi nhánh",
+            "Loại hình",
+            "Số đơn hàng",
+            "Sản lượng bán",
+            "Doanh thu (VND)",
+        ]
+        if can_view_cost:
+            headers.extend(
+                [
+                    "Giá vốn (VND)",
+                    "Lợi nhuận gộp (VND)",
+                    "Biên lợi nhuận (%)",
+                    "Tỷ trọng lợi nhuận (%)",
+                ]
+            )
+        headers.extend(
+            [
+                "Giá trị đơn TB (VND)",
+                "Tỷ trọng doanh thu (%)",
+                "Tăng trưởng doanh thu (%)",
+                "Trạng thái chốt sổ gần nhất",
+            ]
+        )
+        rows: list[list[XlsxCellValue]] = []
+        for r in full_report.rows:
+            if not isinstance(r, ReportMultiBranchRow):
+                continue
+            vals: list[XlsxCellValue] = [
+                r.rank,
+                r.location_code,
+                r.location_name,
+                r.location_type,
+                r.orders_count,
+                r.units_sold,
+                r.revenue,
+            ]
+            if can_view_cost:
+                vals.extend(
+                    [
+                        r.cogs,
+                        r.gross_profit,
+                        r.gross_margin_pct,
+                        r.profit_share_pct,
+                    ]
+                )
+            vals.extend(
+                [
+                    r.aov,
+                    r.revenue_share_pct,
+                    r.revenue_growth_pct,
+                    r.latest_closing_status,
+                ]
+            )
+            rows.append(vals)
+        return headers, rows
+
+    if rt == "branch_profitability":
+        headers = [
+            "Hạng",
+            "Chi nhánh",
+            "Mã sản phẩm",
+            "Tên sản phẩm",
+            "Danh mục",
+            "Số lượng bán",
+            "Giá bán TB (VND)",
+            "Giá vốn TB (VND)",
+            "Doanh thu (VND)",
+            "Tổng giá vốn (VND)",
+            "Lợi nhuận gộp (VND)",
+            "Biên lợi nhuận (%)",
+            "Phân loại biên",
+            "Nguồn tính giá vốn",
+        ]
+        margin_band_vi = {
+            "LOSS": "Bán dưới giá vốn",
+            "LOW_MARGIN": "Biên mỏng (<10%)",
+            "HEALTHY_MARGIN": "Biên ổn định",
+            "HIGH_MARGIN": "Biên cao (>=30%)",
+            "MISSING_COST": "Chưa có giá gốc",
+        }
+        rows = [
+            [
+                r.rank,
+                r.location_name,
+                r.product_id,
+                r.product_name,
+                r.category,
+                r.quantity_sold,
+                r.avg_selling_price,
+                r.avg_cost_price,
+                r.revenue,
+                r.cogs,
+                r.gross_profit,
+                r.gross_margin_pct,
+                margin_band_vi.get(r.margin_band, r.margin_band),
+                r.cost_basis_source,
+            ]
+            for r in full_report.rows
+            if isinstance(r, ReportBranchProfitabilityRow)
+        ]
+        return headers, rows
+
     if rt == "daily_revenue":
         headers = ["Ngày", "Doanh thu (VND)", "Số đơn hàng", "Số lượng bán"]
         rows: list[list[XlsxCellValue]] = [
@@ -2380,6 +2661,7 @@ def build_report_export_artifact(
     compare_mode: MetricCompareMode = "none",
     stock_level: ReportStockLevelFilter = "ALL",
     status: ReportProductStatusFilter = "ALL",
+    margin_band: ReportMarginBandFilter = "ALL",
     q: str | None = None,
     expected_snapshot_token: str | None = None,
     analytics_repository: AnalyticsDataRepository | None = None,
@@ -2400,23 +2682,38 @@ def build_report_export_artifact(
         compare_mode=compare_mode,
         stock_level=stock_level,
         status=status,
+        margin_band=margin_band,
         q=q,
     )
-    allowed_channels, allowed_locations = _resolve_report_location_scope(
+    sales_repo: AnalyticsDataRepository | None = None
+    has_direct_loc = False
+    if report_type in (
+        "daily_revenue",
+        "period_revenue",
+        "product_performance",
+        "store_performance",
+        "variance_comparison",
+    ):
+        sales_repo = analytics_repository or resolve_analytics_repository(settings)
+        has_direct_loc = repository_has_direct_location_ids(sales_repo)
+
+    allowed_channels, allowed_locations, allowed_location_ids = _resolve_report_location_scope(
         settings,
         report_type=report_type,
         filters=filters,
         current_user=current_user,
         db_session=db_session,
+        has_direct_location_ids=has_direct_loc,
     )
     full_report = _export_all_rows_for_report(
         settings,
         report_type=report_type,
         filters=filters,
-        analytics_repository=analytics_repository,
+        analytics_repository=sales_repo or analytics_repository,
         db_session=db_session,
         allowed_channels=allowed_channels,
         allowed_locations=allowed_locations,
+        allowed_location_ids=allowed_location_ids,
         current_user=current_user,
     )
 
@@ -2447,12 +2744,22 @@ def build_report_export_artifact(
             ("Bộ lọc đã ghim", filter_summary_json),
             ("Thời điểm kết xuất (UTC)", datetime.now(timezone.utc).isoformat()),
         ]
-        xlsx_bytes = build_openxml_workbook_bytes(
-            data_sheet_title=full_report.report_title,
-            headers=headers,
-            rows=typed_rows,
-            metadata_rows=meta_rows,
-        )
+        if report_type == "multi_branch_consolidated":
+            sheets = build_multi_branch_xlsx_sheets(
+                settings,
+                full_report=full_report,
+                filters=filters,
+                meta_rows=meta_rows,
+                current_user=current_user,
+            )
+            xlsx_bytes = build_multi_sheet_workbook_bytes(sheets)
+        else:
+            xlsx_bytes = build_openxml_workbook_bytes(
+                data_sheet_title=full_report.report_title,
+                headers=headers,
+                rows=typed_rows,
+                metadata_rows=meta_rows,
+            )
         safe_filename = f"bao-cao-{slug}-{stamp}.xlsx"
         return xlsx_bytes, safe_filename, XLSX_MEDIA_TYPE, full_report
 
@@ -2495,6 +2802,7 @@ def build_report_csv_payload(
     compare_mode: MetricCompareMode = "none",
     stock_level: ReportStockLevelFilter = "ALL",
     status: ReportProductStatusFilter = "ALL",
+    margin_band: ReportMarginBandFilter = "ALL",
     q: str | None = None,
     expected_snapshot_token: str | None = None,
     analytics_repository: AnalyticsDataRepository | None = None,
@@ -2517,6 +2825,7 @@ def build_report_csv_payload(
         compare_mode=compare_mode,
         stock_level=stock_level,
         status=status,
+        margin_band=margin_band,
         q=q,
         expected_snapshot_token=expected_snapshot_token,
         analytics_repository=analytics_repository,
@@ -2541,6 +2850,7 @@ def build_report_xlsx_payload(
     compare_mode: MetricCompareMode = "none",
     stock_level: ReportStockLevelFilter = "ALL",
     status: ReportProductStatusFilter = "ALL",
+    margin_band: ReportMarginBandFilter = "ALL",
     q: str | None = None,
     expected_snapshot_token: str | None = None,
     analytics_repository: AnalyticsDataRepository | None = None,
@@ -2563,6 +2873,7 @@ def build_report_xlsx_payload(
         compare_mode=compare_mode,
         stock_level=stock_level,
         status=status,
+        margin_band=margin_band,
         q=q,
         expected_snapshot_token=expected_snapshot_token,
         analytics_repository=analytics_repository,

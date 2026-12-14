@@ -10,18 +10,23 @@ import {
   History,
   Layers,
   Loader2,
+  Lock,
   Package,
   Plus,
   RefreshCw,
   ShoppingBag,
   Tag,
+  TrendingUp,
   X,
 } from "lucide-react";
 import {
   formatCatalogActionError,
   formatCatalogPriceVi,
+  formatMarginPctVi,
+  formatSignedVndVi,
   getAdjustmentTypeLabel,
   getAttentionReasonMeta,
+  getMarginBandMeta,
   getPriceAuditFieldLabel,
   getPriceListScopeLabel,
   getProductStatusMeta,
@@ -51,6 +56,8 @@ import type {
 interface ProductDetailDrawerProps {
   productId: string | null;
   canWrite: boolean;
+  canViewCost?: boolean;
+  locationId?: string;
   refreshNonce?: number;
   onClose: () => void;
   onEditRequested: (product: ProductSummaryItem) => void;
@@ -60,6 +67,8 @@ interface ProductDetailDrawerProps {
 export function ProductDetailDrawer({
   productId,
   canWrite,
+  canViewCost = true,
+  locationId,
   refreshNonce = 0,
   onClose,
   onEditRequested,
@@ -100,7 +109,7 @@ export function ProductDetailDrawer({
       setErrorMessage("");
       try {
         const [detailResp, historyResp] = await Promise.all([
-          fetchProductDetail(targetId, signal),
+          fetchProductDetail(targetId, signal, locationId),
           fetchInventoryHistory(targetId, targetHistoryPage, 10, signal),
         ]);
         if (signal?.aborted) {
@@ -121,7 +130,7 @@ export function ProductDetailDrawer({
         }
       }
     },
-    [],
+    [locationId],
   );
 
   useEffect(() => {
@@ -352,25 +361,34 @@ export function ProductDetailDrawer({
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-lg bg-white p-3">
                     <p className="text-xs text-[#64748b]">Tồn kho hiện tại</p>
-                    <p className="mt-1 font-mono text-lg font-semibold text-[#0f172a]">
+                    <p className="mt-1 font-mono text-lg font-semibold text-[#0f172a] tabular-nums">
                       {formatNumberVi(detail.product.on_hand_quantity)}
                     </p>
                   </div>
                   <div className="rounded-lg bg-white p-3">
                     <p className="text-xs text-[#64748b]">Giá bán</p>
-                    <p className="mt-1 font-mono text-sm font-semibold text-[#0f172a]">
+                    <p className="mt-1 font-mono text-sm font-semibold text-[#0f172a] tabular-nums">
                       {formatCatalogPriceVi(detail.product.selling_price)}
                     </p>
                   </div>
-                  <div className="rounded-lg bg-white p-3">
-                    <p className="text-xs text-[#64748b]">Giá vốn</p>
-                    <p className="mt-1 font-mono text-sm font-semibold text-[#0f172a]">
-                      {formatCatalogPriceVi(detail.product.cost_price)}
-                    </p>
-                  </div>
+                  {canViewCost && detail.product.cost_visibility !== "RESTRICTED" ? (
+                    <div className="rounded-lg bg-white p-3">
+                      <p className="text-xs text-[#64748b]">Giá gốc</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-[#334155] tabular-nums">
+                        {formatCatalogPriceVi(detail.product.cost_price)}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-white p-3">
+                      <p className="text-xs text-[#64748b]">Đã bán trong kỳ</p>
+                      <p className="mt-1 font-mono text-sm font-semibold text-[#0f172a] tabular-nums">
+                        {formatNumberVi(detail.product.period_units_sold ?? 0)}
+                      </p>
+                    </div>
+                  )}
                   <div className="rounded-lg bg-white p-3">
                     <p className="text-xs text-[#64748b]">Mức cảnh báo tồn</p>
-                    <p className="mt-1 font-mono text-sm font-semibold text-[#0f172a]">
+                    <p className="mt-1 font-mono text-sm font-semibold text-[#0f172a] tabular-nums">
                       {detail.product.reorder_point !== null
                         ? formatNumberVi(detail.product.reorder_point)
                         : "Chưa đặt"}
@@ -378,6 +396,222 @@ export function ProductDetailDrawer({
                   </div>
                 </div>
               </section>
+
+              {/* Cấu trúc Giá & Biên Lợi Nhuận (V5-P2) */}
+              {canViewCost && detail.product.cost_visibility !== "RESTRICTED" ? (
+                (() => {
+                  const prod = detail.product;
+                  const bandMeta = getMarginBandMeta(prod.margin_band);
+                  const sellNum = prod.selling_price ? Number(prod.selling_price) : NaN;
+                  const costNum = prod.cost_price ? Number(prod.cost_price) : NaN;
+                  const profitNum = prod.unit_profit ? Number(prod.unit_profit) : NaN;
+                  const hasBoth =
+                    Number.isFinite(sellNum) &&
+                    Number.isFinite(costNum) &&
+                    sellNum > 0;
+                  const isLoss = Number.isFinite(profitNum) && profitNum < 0;
+                  const profitSharePct =
+                    hasBoth && !isLoss
+                      ? Math.max(0, Math.min(100, ((sellNum - costNum) / sellNum) * 100))
+                      : 0;
+                  const costSharePct =
+                    hasBoth && !isLoss ? Math.max(0, 100 - profitSharePct) : 100;
+
+                  const catalogCostNum = prod.cost_price ? Number(prod.cost_price) : NaN;
+                  const wacNum = prod.verified_ledger_wac
+                    ? Number(prod.verified_ledger_wac)
+                    : NaN;
+                  const hasWacDiff =
+                    Number.isFinite(catalogCostNum) &&
+                    Number.isFinite(wacNum) &&
+                    Math.abs(wacNum - catalogCostNum) >= 1;
+
+                  return (
+                    <section
+                      data-testid="product-price-structure-card"
+                      className="rounded-xl border border-[#e2e8f0] bg-white p-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-sm font-semibold text-[#0f172a]">
+                          <TrendingUp className="h-4 w-4 text-secondary" aria-hidden="true" />
+                          <span>Cấu trúc Giá &amp; Biên Lợi Nhuận</span>
+                        </div>
+                        <Badge variant={bandMeta.variant}>{bandMeta.label}</Badge>
+                      </div>
+
+                      <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        <div className="rounded-lg border border-border bg-neutral/60 p-2.5">
+                          <p className="text-[11px] text-text-muted">Giá gốc</p>
+                          <p className="mt-0.5 font-mono text-sm font-semibold text-on-surface tabular-nums">
+                            {formatCatalogPriceVi(prod.cost_price)}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-border bg-neutral/60 p-2.5">
+                          <p className="text-[11px] text-text-muted">Giá bán</p>
+                          <p className="mt-0.5 font-mono text-sm font-semibold text-on-surface tabular-nums">
+                            {formatCatalogPriceVi(prod.selling_price)}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-border bg-neutral/60 p-2.5">
+                          <p className="text-[11px] text-text-muted">Lãi gộp / SP</p>
+                          <p
+                            className={cn(
+                              "mt-0.5 font-mono text-sm font-bold tabular-nums",
+                              isLoss
+                                ? "text-danger-text"
+                                : Number.isFinite(profitNum) && profitNum > 0
+                                  ? "text-secondary"
+                                  : "text-on-surface",
+                            )}
+                          >
+                            {formatSignedVndVi(prod.unit_profit)}
+                          </p>
+                        </div>
+                        <div className="rounded-lg border border-border bg-neutral/60 p-2.5">
+                          <p className="text-[11px] text-text-muted">Biên lãi gộp</p>
+                          <p
+                            className={cn(
+                              "mt-0.5 font-mono text-sm font-bold tabular-nums",
+                              isLoss
+                                ? "text-danger-text"
+                                : prod.margin_band === "LOW_MARGIN"
+                                  ? "text-warning-text"
+                                  : "text-secondary",
+                            )}
+                          >
+                            {formatMarginPctVi(prod.gross_margin_pct)}
+                          </p>
+                          {prod.markup_pct !== null && prod.markup_pct !== undefined ? (
+                            <p className="text-[11px] text-text-muted tabular-nums">
+                              Trên giá gốc: {formatMarginPctVi(prod.markup_pct)}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {hasBoth ? (
+                        <div className="mt-3.5 space-y-1.5">
+                          {isLoss ? (
+                            <div
+                              role="img"
+                              aria-label={`Giá bán thấp hơn giá gốc ${formatSignedVndVi(prod.unit_profit)}`}
+                              className="flex items-center gap-2 rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-xs font-medium text-danger-text"
+                            >
+                              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span>
+                                Giá bán đang thấp hơn giá gốc{" "}
+                                <strong className="font-mono">
+                                  {formatSignedVndVi(prod.unit_profit)}
+                                </strong>{" "}
+                                ({formatMarginPctVi(prod.gross_margin_pct)}) trên mỗi sản phẩm.
+                              </span>
+                            </div>
+                          ) : (
+                            <>
+                              <div
+                                role="img"
+                                aria-label={`Cơ cấu giá bán gồm ${formatMarginPctVi(costSharePct)} giá gốc và ${formatMarginPctVi(profitSharePct)} lãi gộp`}
+                                className="flex h-3 w-full overflow-hidden rounded-full bg-slate-200"
+                              >
+                                <div
+                                  className="h-full bg-slate-400 transition-all"
+                                  style={{ width: `${costSharePct.toFixed(1)}%` }}
+                                />
+                                <div
+                                  className="h-full bg-[#0F766E] transition-all"
+                                  style={{ width: `${profitSharePct.toFixed(1)}%` }}
+                                />
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary tabular-nums">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-sm bg-slate-400"
+                                    aria-hidden="true"
+                                  />
+                                  Giá gốc chiếm{" "}
+                                  <strong className="text-on-surface">
+                                    {formatMarginPctVi(costSharePct)}
+                                  </strong>
+                                </span>
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-sm bg-[#0F766E]"
+                                    aria-hidden="true"
+                                  />
+                                  Lãi gộp chiếm{" "}
+                                  <strong className="text-secondary">
+                                    {formatMarginPctVi(profitSharePct)}
+                                  </strong>
+                                </span>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-3 text-xs text-text-muted">
+                          Chưa đủ cả giá gốc và giá bán dương để phân tách thanh tỷ trọng lợi nhuận.
+                        </p>
+                      )}
+
+                      <div className="mt-3.5 grid grid-cols-1 gap-2.5 border-t border-border pt-3 sm:grid-cols-2">
+                        <div className="rounded-lg border border-border bg-neutral/50 px-3 py-2 text-xs">
+                          <p className="font-medium text-text-muted">
+                            Đối chiếu giá vốn sổ kho xác thực
+                          </p>
+                          <p className="mt-1 font-mono text-sm font-semibold text-on-surface tabular-nums">
+                            {prod.verified_ledger_wac
+                              ? formatCatalogPriceVi(prod.verified_ledger_wac)
+                              : "Chưa có phiếu nhập mua xác thực"}
+                          </p>
+                          {hasWacDiff ? (
+                            <p className="mt-0.5 text-[11px] text-warning-text tabular-nums">
+                              Chênh lệch so với giá gốc danh mục:{" "}
+                              {formatSignedVndVi(wacNum - catalogCostNum)}
+                            </p>
+                          ) : prod.verified_ledger_wac ? (
+                            <p className="mt-0.5 text-[11px] text-success-text">
+                              Khớp với giá gốc danh mục hiện hành.
+                            </p>
+                          ) : (
+                            <p className="mt-0.5 text-[11px] text-text-muted">
+                              Đang dùng giá gốc danh mục để ước tính lợi nhuận gộp.
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="rounded-lg border border-border bg-neutral/50 px-3 py-2 text-xs">
+                          <p className="font-medium text-text-muted">
+                            Lợi nhuận gộp lũy kế theo đơn bán
+                          </p>
+                          <p
+                            className={cn(
+                              "mt-1 font-mono text-sm font-bold tabular-nums",
+                              prod.period_gross_profit && Number(prod.period_gross_profit) < 0
+                                ? "text-danger-text"
+                                : "text-secondary",
+                            )}
+                          >
+                            {prod.period_gross_profit
+                              ? formatSignedVndVi(prod.period_gross_profit)
+                              : "Chưa có dữ liệu lãi gộp"}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-text-secondary tabular-nums">
+                            Doanh thu kỳ: {formatCatalogPriceVi(prod.period_revenue ?? "0")} ·{" "}
+                            {formatNumberVi(prod.period_units_sold ?? 0)} sản phẩm
+                          </p>
+                        </div>
+                      </div>
+                    </section>
+                  );
+                })()
+              ) : (
+                <section className="flex items-center gap-2.5 rounded-xl border border-border bg-neutral/60 px-4 py-3 text-xs text-text-secondary">
+                  <Lock className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+                  <span>
+                    Giá gốc, giá vốn bình quân sổ kho và biên lợi nhuận gộp được ẩn theo phân quyền tài khoản hiện tại.
+                  </span>
+                </section>
+              )}
 
               {detail.location_stocks.length > 0 ? (
                 <section className="rounded-xl border border-[#e2e8f0] bg-white p-4">
@@ -510,9 +744,11 @@ export function ProductDetailDrawer({
                           <p className="font-semibold text-[#0f172a]">
                             {formatCatalogPriceVi(variant.selling_price)}
                           </p>
-                          <p className="text-[11px] text-[#64748b]">
-                            Giá vốn: {formatCatalogPriceVi(variant.cost_price)}
-                          </p>
+                          {canViewCost && detail.product.cost_visibility !== "RESTRICTED" ? (
+                            <p className="text-[11px] text-[#64748b]">
+                              Giá gốc: {formatCatalogPriceVi(variant.cost_price)}
+                            </p>
+                          ) : null}
                         </div>
                       </div>
                     ))}

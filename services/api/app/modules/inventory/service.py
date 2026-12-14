@@ -439,6 +439,19 @@ def _append_ledger_and_apply_balance(
         created_at=occurred_at,
     )
     session.add(entry)
+    if int(quantity_delta) < 0:
+        session.flush()
+        from app.modules.inventory.lot_service import reconcile_lots_on_outbound_in_tx
+
+        reconcile_lots_on_outbound_in_tx(
+            session,
+            balance=balance,
+            stock_ledger_entry=entry,
+            outbound_qty=abs(int(quantity_delta)),
+            movement_type=movement_type,
+            actor_user_id=actor_user_id,
+            occurred_at=occurred_at,
+        )
     return entry
 
 

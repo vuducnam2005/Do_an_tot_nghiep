@@ -58,6 +58,7 @@ ALLOWED_CANONICAL_FIELDS = frozenset(
         "quantity",
         "unit_price",
         "channel",
+        "branch_code",
         "currency",
         "order_status",
     }
@@ -112,6 +113,12 @@ CANONICAL_SALES_FIELD_SPECS: tuple[SalesCanonicalFieldSpec, ...] = (
         description="Kênh giao dịch như Tại quầy, Online, Sàn TMĐT.",
     ),
     SalesCanonicalFieldSpec(
+        field_name="branch_code",
+        label="Mã chi nhánh",
+        required=False,
+        description="Mã hoặc tên chi nhánh/cửa hàng phát sinh đơn (tùy chọn; tự gắn theo tài khoản chi nhánh nếu bỏ trống).",
+    ),
+    SalesCanonicalFieldSpec(
         field_name="currency",
         label="Tiền tệ",
         required=False,
@@ -164,6 +171,12 @@ EXTENDED_HEADER_ALIASES: dict[str, str] = {
     "kenh_ban": "channel",
     "kenh_ban_hang": "channel",
     "kenh": "channel",
+    "branch_code": "branch_code",
+    "location_code": "branch_code",
+    "ma_chi_nhanh": "branch_code",
+    "chi_nhanh": "branch_code",
+    "ma_cua_hang": "branch_code",
+    "cua_hang": "branch_code",
     "tien_te": "currency",
     "loai_tien": "currency",
     "don_vi_tien": "currency",
@@ -234,6 +247,7 @@ class ParsedOrder:
     total_revenue: Decimal
     content_hash_sha256: str
     first_row_number: int
+    branch_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -661,8 +675,8 @@ def parse_and_validate_sales_csv(
     has_currency_col = "currency" in col_map
 
     errors: list[SalesImportErrorItem] = []
-    valid_row_records: list[tuple[int, str, date, str, str, str, str, str, int, Decimal, Decimal]] = []
-    order_headers: dict[str, tuple[date, str, str]] = {}
+    valid_row_records: list[tuple[int, str, date, str, str, str, str, str, int, Decimal, Decimal, str | None]] = []
+    order_headers: dict[str, tuple[date, str, str, str | None]] = {}
     order_skus: dict[str, set[str]] = defaultdict(set)
     orders_with_row_errors: set[str] = set()
     zero_price_count = 0
@@ -703,6 +717,8 @@ def parse_and_validate_sales_csv(
             product_name = _get_cell(raw_cells, col_map, "product_name")
             category = _get_cell(raw_cells, col_map, "category") or "Chưa phân loại"
             channel = _get_cell(raw_cells, col_map, "channel") or "Không xác định"
+            raw_branch_code = _get_cell(raw_cells, col_map, "branch_code")
+            branch_code: str | None = raw_branch_code or None
             order_status = _get_cell(raw_cells, col_map, "order_status").lower()
             raw_date = _get_cell(raw_cells, col_map, "order_date")
             raw_qty = _get_cell(raw_cells, col_map, "quantity")
@@ -770,6 +786,7 @@ def parse_and_validate_sales_csv(
                 or len(product_name) > _MAX_NAME_LEN
                 or len(category) > _MAX_SHORT_LEN
                 or len(channel) > _MAX_SHORT_LEN
+                or (branch_code is not None and len(branch_code) > _MAX_SHORT_LEN)
             ):
                 _record_row_error(
                     None,
@@ -868,7 +885,7 @@ def parse_and_validate_sales_csv(
                 continue
 
             existing_header = order_headers.get(order_id)
-            current_header = (parsed_date, channel, currency)
+            current_header = (parsed_date, channel, currency, branch_code)
             if existing_header is None:
                 order_headers[order_id] = current_header
             elif existing_header != current_header:
@@ -876,7 +893,7 @@ def parse_and_validate_sales_csv(
                     "order_id",
                     "INCONSISTENT_ORDER_METADATA",
                     (
-                        f"Đơn hàng '{order_id}' có thông tin ngày/kênh/tiền tệ không nhất quán "
+                        f"Đơn hàng '{order_id}' có thông tin ngày/kênh/chi nhánh/tiền tệ không nhất quán "
                         "giữa các dòng trong cùng tệp."
                     ),
                 )
@@ -907,6 +924,7 @@ def parse_and_validate_sales_csv(
                     quantity,
                     unit_price_int,
                     line_revenue,
+                    branch_code,
                 )
             )
     except csv.Error as exc:
@@ -916,7 +934,7 @@ def parse_and_validate_sales_csv(
         raise InvalidSalesDataError("Tệp CSV không có dòng dữ liệu nào.")
 
     # Group rows for orders that had zero line/header errors into canonical orders.
-    rows_by_order: dict[str, list[tuple[int, str, date, str, str, str, str, str, int, Decimal, Decimal]]] = defaultdict(list)
+    rows_by_order: dict[str, list[tuple[int, str, date, str, str, str, str, str, int, Decimal, Decimal, str | None]]] = defaultdict(list)
     for rec in valid_row_records:
         rows_by_order[rec[1]].append(rec)
 
@@ -963,6 +981,7 @@ def parse_and_validate_sales_csv(
             total_revenue=total_rev,
             content_hash_sha256=content_hash,
             first_row_number=first_rec[0],
+            branch_code=first_rec[11],
         )
 
         existing = existing_orders.get(ext_order_id)
@@ -1000,6 +1019,7 @@ def parse_and_validate_sales_csv(
             product_name=rec[4],
             category=rec[5],
             channel=rec[6],
+            branch_code=rec[11],
             currency=rec[7],
             quantity=rec[8],
             unit_price=format_decimal_vnd(rec[9]),

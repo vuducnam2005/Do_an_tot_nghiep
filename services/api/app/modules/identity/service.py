@@ -261,6 +261,7 @@ def _issue_session_with_policy_tx(
     client_ip: str | None,
     user_agent: str | None,
     now: datetime,
+    source_namespace: str | None = None,
 ) -> tuple[AuthUserPublic, str, datetime]:
     policy = get_or_create_security_policy(session)
     ttl_hours = max(1, min(72, int(policy.session_max_ttl_hours)))
@@ -312,8 +313,14 @@ def _issue_session_with_policy_tx(
             .values(revoked_at=now)
         )
 
+    from app.modules.auth.service import build_auth_user_public
+
     session.commit()
-    return AuthUserPublic.model_validate(user), raw_token, expires_at
+    return (
+        build_auth_user_public(session, user, source_namespace=source_namespace),
+        raw_token,
+        expires_at,
+    )
 
 
 def issue_session_or_mfa_challenge_for_user(
@@ -367,6 +374,9 @@ def issue_session_or_mfa_challenge_for_user(
             error_code="MFA_ENROLLMENT_REQUIRED_BY_POLICY",
         )
 
+    from app.modules.sales.profiles import resolve_sales_source_profile
+
+    active_ns = resolve_sales_source_profile(settings, None).source_namespace
     user_pub, raw_token, expires_at = _issue_session_with_policy_tx(
         session,
         user=user,
@@ -375,6 +385,7 @@ def issue_session_or_mfa_challenge_for_user(
         client_ip=client_ip,
         user_agent=user_agent,
         now=current_time,
+        source_namespace=active_ns,
     )
     return LoginResponse(
         access_token=raw_token,

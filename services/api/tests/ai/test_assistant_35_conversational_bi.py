@@ -482,7 +482,7 @@ def test_assistant_35_conversations_owner_isolation_tools_rbac_budget_and_drafts
             assert cat_body["raw_sql_execution_allowed"] is False
             assert cat_body["code_execution_allowed"] is False
             assert cat_body["max_tool_calls_per_turn"] == 3
-            assert len(cat_body["tools"]) == 11
+            assert len(cat_body["tools"]) == 13
             for t in cat_body["tools"]:
                 assert t["is_permitted_for_current_user"] is True
                 assert t["input_json_schema"].get("additionalProperties") is False

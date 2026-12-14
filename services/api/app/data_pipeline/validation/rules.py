@@ -41,6 +41,13 @@ CANONICAL_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "currency": ("currency", "curr"),
     "order_status": ("order_status", "status", "is_cancelled"),
     "channel": ("channel", "store", "branch"),
+    "location_id": ("location_id",),
+    "location_code": ("location_code", "branch_code"),
+    "location_name": ("location_name", "branch_name"),
+    "unit_cost": ("unit_cost", "unit_cost_snapshot", "cost_price"),
+    "line_cogs": ("line_cogs",),
+    "line_gross_profit": ("line_gross_profit",),
+    "cost_basis_source": ("cost_basis_source",),
 }
 
 CANCELLED_STATUS_VALUES = frozenset(
@@ -87,6 +94,13 @@ class CleanSalesRow:
     bronze_batch_id: str
     data_classification: DataClassification
     source_row_number: int
+    location_id: str | None = None
+    location_code: str | None = None
+    location_name: str | None = None
+    unit_cost: Decimal | None = None
+    line_cogs: int | None = None
+    line_gross_profit: int | None = None
+    cost_basis_source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -407,6 +421,49 @@ def validate_and_clean_bronze_csv(
                     )
                 )
 
+            raw_location_id = _get_field(raw_row, header_map, "location_id") or None
+            raw_location_code = _get_field(raw_row, header_map, "location_code") or None
+            raw_location_name = _get_field(raw_row, header_map, "location_name") or None
+            raw_unit_cost = _get_field(raw_row, header_map, "unit_cost")
+            raw_line_cogs = _get_field(raw_row, header_map, "line_cogs")
+            raw_line_profit = _get_field(raw_row, header_map, "line_gross_profit")
+            raw_cost_basis = _get_field(raw_row, header_map, "cost_basis_source") or None
+
+            parsed_unit_cost: Decimal | None = None
+            if raw_unit_cost:
+                try:
+                    uc = Decimal(raw_unit_cost)
+                    if uc.is_finite() and uc >= 0:
+                        parsed_unit_cost = uc.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                except InvalidOperation:
+                    parsed_unit_cost = None
+
+            parsed_line_cogs: int | None = None
+            if raw_line_cogs:
+                try:
+                    lc = Decimal(raw_line_cogs)
+                    if lc.is_finite() and lc >= 0:
+                        parsed_line_cogs = int(lc.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                except InvalidOperation:
+                    parsed_line_cogs = None
+            elif parsed_unit_cost is not None:
+                parsed_line_cogs = int(
+                    (parsed_unit_cost * Decimal(quantity)).quantize(
+                        Decimal("1"), rounding=ROUND_HALF_UP
+                    )
+                )
+
+            parsed_line_profit: int | None = None
+            if raw_line_profit:
+                try:
+                    lp = Decimal(raw_line_profit)
+                    if lp.is_finite():
+                        parsed_line_profit = int(lp.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                except InvalidOperation:
+                    parsed_line_profit = None
+            elif parsed_line_cogs is not None:
+                parsed_line_profit = line_revenue - parsed_line_cogs
+
             valid_rows.append(
                 CleanSalesRow(
                     transaction_id=transaction_id,
@@ -423,6 +480,13 @@ def validate_and_clean_bronze_csv(
                     bronze_batch_id=bronze_batch_id,
                     data_classification=data_classification,
                     source_row_number=row_number,
+                    location_id=raw_location_id,
+                    location_code=raw_location_code,
+                    location_name=raw_location_name,
+                    unit_cost=parsed_unit_cost,
+                    line_cogs=parsed_line_cogs,
+                    line_gross_profit=parsed_line_profit,
+                    cost_basis_source=raw_cost_basis,
                 )
             )
 

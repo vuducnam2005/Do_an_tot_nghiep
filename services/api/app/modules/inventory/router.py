@@ -10,6 +10,24 @@ from app.core.errors import ErrorResponse
 from app.db.session import session_scope
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.inventory.lot_schemas import (
+    CreateOrAssignLotRequest,
+    ExpiryBucketCode,
+    InventoryLotItem,
+    InventoryLotsListResponse,
+    LotCsvImportCommitRequest,
+    LotCsvImportCommitResponse,
+    LotCsvImportPreviewRequest,
+    LotCsvImportPreviewResponse,
+    UpdateLotStatusRequest,
+)
+from app.modules.inventory.lot_service import (
+    commit_inventory_lots_csv,
+    create_or_assign_inventory_lot,
+    list_inventory_lots,
+    preview_inventory_lots_csv,
+    update_inventory_lot_status,
+)
 from app.modules.inventory.schemas import (
     CreateAdjustmentDocRequest,
     CreateStocktakeRequest,
@@ -66,6 +84,7 @@ _CUTOVER_ID_PATTERN = r"^scut_[0-9a-f]{16,24}$"
 _STOCKTAKE_ID_PATTERN = r"^stk_[0-9a-f]{16,24}$"
 _TRANSFER_ID_PATTERN = r"^trf_[0-9a-f]{16,24}$"
 _DOC_ID_PATTERN = r"^sdoc_[0-9a-f]{16,24}$"
+_LOT_ID_PATTERN = r"^lot_[0-9a-f]{16,24}$"
 
 _require_inventory_view = require_permission("inventory:view")
 _require_inventory_adjust = require_permission("inventory:adjust")
@@ -503,5 +522,141 @@ async def reverse_adjustment_doc_endpoint(
             settings=settings,
             current_user=current_user,
             doc_id=doc_id,
+            payload=payload,
+        )
+
+
+@stock_ledger_router.get(
+    "/lots",
+    response_model=InventoryLotsListResponse,
+    summary="Danh sách lô hàng, hạn sử dụng theo phân nhóm loại trừ và tồn kho chưa gắn lô",
+)
+def list_inventory_lots_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    location_id: str | None = Query(default=None, max_length=40),
+    product_id: str | None = Query(default=None, max_length=128),
+    bucket: ExpiryBucketCode | None = Query(default=None),
+    q: str | None = Query(default=None, max_length=120),
+    include_depleted: bool = Query(default=False),
+    short_days: int = Query(default=7, ge=1, le=30),
+    medium_days: int = Query(default=30, ge=8, le=180),
+    page: int = Query(default=1, ge=1, le=5000),
+    page_size: int = Query(default=20, ge=1, le=100),
+) -> InventoryLotsListResponse:
+    with session_scope(settings) as session:
+        return list_inventory_lots(
+            session,
+            settings=settings,
+            current_user=current_user,
+            location_id=location_id,
+            product_id=product_id,
+            bucket=bucket,
+            q=q,
+            include_depleted=include_depleted,
+            short_days=short_days,
+            medium_days=medium_days,
+            page=page,
+            page_size=page_size,
+        )
+
+
+@stock_ledger_router.post(
+    "/lots",
+    response_model=InventoryLotItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ghi nhận hoặc gắn thông tin lô và hạn sử dụng đối soát theo tồn kho hiện có",
+)
+async def create_inventory_lot_endpoint(
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_adjust)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> InventoryLotItem:
+    payload = await _read_bounded_json(
+        request,
+        max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
+        model_cls=CreateOrAssignLotRequest,
+    )
+    with session_scope(settings) as session:
+        item, _replayed = create_or_assign_inventory_lot(
+            session,
+            settings=settings,
+            current_user=current_user,
+            payload=payload,
+        )
+        return item
+
+
+@stock_ledger_router.post(
+    "/lots/{lot_id}/status",
+    response_model=InventoryLotItem,
+    summary="Cách ly, mở lại hoặc ghi nhận kiểm tra hạn sử dụng của lô hàng",
+)
+async def update_inventory_lot_status_endpoint(
+    request: Request,
+    lot_id: Annotated[str, FastApiPath(pattern=_LOT_ID_PATTERN)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_adjust)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> InventoryLotItem:
+    payload = await _read_bounded_json(
+        request,
+        max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
+        model_cls=UpdateLotStatusRequest,
+    )
+    with session_scope(settings) as session:
+        return update_inventory_lot_status(
+            session,
+            settings=settings,
+            current_user=current_user,
+            lot_public_id=lot_id,
+            payload=payload,
+        )
+
+
+@stock_ledger_router.post(
+    "/lots/import/preview",
+    response_model=LotCsvImportPreviewResponse,
+    summary="Xem trước và kiểm tra hợp lệ tệp CSV nhập lô & hạn sử dụng",
+)
+async def preview_inventory_lots_csv_endpoint(
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_adjust)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> LotCsvImportPreviewResponse:
+    payload = await _read_bounded_json(
+        request,
+        max_bytes=1_600_000,
+        model_cls=LotCsvImportPreviewRequest,
+    )
+    with session_scope(settings) as session:
+        return preview_inventory_lots_csv(
+            session,
+            settings=settings,
+            current_user=current_user,
+            payload=payload,
+        )
+
+
+@stock_ledger_router.post(
+    "/lots/import/commit",
+    response_model=LotCsvImportCommitResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ghi nhận chính thức các lô hàng hợp lệ từ tệp CSV (có chống gửi trùng)",
+)
+async def commit_inventory_lots_csv_endpoint(
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_adjust)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> LotCsvImportCommitResponse:
+    payload = await _read_bounded_json(
+        request,
+        max_bytes=1_600_000,
+        model_cls=LotCsvImportCommitRequest,
+    )
+    with session_scope(settings) as session:
+        return commit_inventory_lots_csv(
+            session,
+            settings=settings,
+            current_user=current_user,
             payload=payload,
         )

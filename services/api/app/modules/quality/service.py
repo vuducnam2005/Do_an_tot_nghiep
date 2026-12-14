@@ -156,6 +156,53 @@ _COLUMN_FALLBACK_LABELS: dict[str, str] = {
     "average_order_value": "Giá trị đơn trung bình",
     "product_count": "Số mặt hàng",
     "revenue_share_pct": "Tỷ trọng doanh thu (%)",
+    "location_id": "Mã chi nhánh",
+    "location_code": "Mã hiệu chi nhánh",
+    "location_name": "Tên chi nhánh",
+    "unit_cost": "Giá vốn đơn vị",
+    "line_cogs": "Giá vốn dòng hàng",
+    "line_gross_profit": "Lợi nhuận gộp dòng",
+    "cost_basis_source": "Nguồn căn cứ giá vốn",
+    "total_cogs": "Tổng giá vốn",
+    "total_gross_profit": "Tổng lợi nhuận gộp",
+    "cost_covered_revenue": "Doanh thu có giá vốn",
+    "cost_coverage_pct": "Độ phủ giá vốn (%)",
+}
+
+_DEFAULT_ALLOWED_EXTRA_COLUMNS: dict[str, tuple[str, ...]] = {
+    "silver_valid_sales": (
+        "location_id",
+        "location_code",
+        "location_name",
+        "unit_cost",
+        "line_cogs",
+        "line_gross_profit",
+        "cost_basis_source",
+    ),
+    "daily_revenue": (
+        "total_cogs",
+        "total_gross_profit",
+        "cost_covered_revenue",
+        "cost_coverage_pct",
+    ),
+    "product_performance": (
+        "total_cogs",
+        "total_gross_profit",
+        "cost_covered_revenue",
+        "cost_coverage_pct",
+    ),
+    "category_performance": (
+        "total_cogs",
+        "total_gross_profit",
+        "cost_covered_revenue",
+        "cost_coverage_pct",
+    ),
+    "sales_summary": (
+        "total_cogs",
+        "total_gross_profit",
+        "cost_covered_revenue",
+        "cost_coverage_pct",
+    ),
 }
 
 
@@ -405,6 +452,7 @@ def _default_contract_item(
 ) -> DataContractVersionItem:
     ds_entry = _DATASET_DICT_BY_ID[dataset_id]
     req_cols = [c.column_name for c in ds_entry.columns]
+    extra_cols = list(_DEFAULT_ALLOWED_EXTRA_COLUMNS.get(dataset_id, ()))
     return DataContractVersionItem(
         contract_id=f"dcon_default_{dataset_id}",
         source_namespace=source_namespace,
@@ -414,8 +462,8 @@ def _default_contract_item(
         status="ACTIVE",
         required_columns=req_cols,
         required_column_labels=[_column_label(dataset_id, c) for c in req_cols],
-        allowed_extra_columns=[],
-        allowed_extra_column_labels=[],
+        allowed_extra_columns=extra_cols,
+        allowed_extra_column_labels=[_column_label(dataset_id, c) for c in extra_cols],
         business_rules=list(_DEFAULT_BUSINESS_RULES.get(dataset_id, ())),
         max_rejection_rate_pct=50.0,
         max_null_rate_pct=5.0,
@@ -603,7 +651,11 @@ def _evaluate_contracts_and_completeness(
 
         actual_set = set(actual_cols)
         req_set = set(contract.required_columns)
-        allowed_set = req_set | set(contract.allowed_extra_columns)
+        allowed_set = (
+            req_set
+            | set(contract.allowed_extra_columns)
+            | set(_DEFAULT_ALLOWED_EXTRA_COLUMNS.get(ds_id, ()))
+        )
 
         missing_req = [c for c in contract.required_columns if c not in actual_set]
         unapproved_extra = [c for c in actual_cols if c not in allowed_set]
@@ -1784,7 +1836,11 @@ def enforce_active_contract_on_silver(
 
     actual_set = set(actual_cols)
     req_set = set(contract.required_columns)
-    allowed_set = req_set | set(contract.allowed_extra_columns)
+    allowed_set = (
+        req_set
+        | set(contract.allowed_extra_columns)
+        | set(_DEFAULT_ALLOWED_EXTRA_COLUMNS.get("silver_valid_sales", ()))
+    )
 
     missing_req = [c for c in contract.required_columns if c not in actual_set]
     if missing_req:

@@ -24,7 +24,12 @@ from app.modules.auth.schemas import AuthUserPublic
 
 _require_sales_view = require_permission("sales:view")
 _require_sales_operate = require_permission("sales:operate")
-from app.modules.organization.access import resolve_user_location_scope_from_session
+from sqlalchemy import select
+from app.modules.organization.access import (
+    assert_location_id_permitted,
+    resolve_user_location_scope_from_session,
+)
+from app.modules.organization.models import OrgLocation
 from app.modules.sales.ai_mapping import suggest_sales_column_mapping
 from app.modules.sales.operational_schemas import (
     CancelOperationalSaleRequest,
@@ -195,6 +200,7 @@ def get_sales_orders(
     date_to: date | None = None,
     channel: Annotated[str | None, Query(max_length=120)] = None,
     category: Annotated[str | None, Query(max_length=120)] = None,
+    location_id: Annotated[str | None, Query(max_length=36)] = None,
     origin: SalesOrderOriginFilter = "ALL",
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -211,17 +217,31 @@ def get_sales_orders(
             ]
         )
     profile = resolve_sales_source_profile(settings, None)
+    norm_loc = location_id.strip() if location_id and location_id.strip() else None
     with session_scope(settings) as session:
         scope = resolve_user_location_scope_from_session(
             session,
             current_user=current_user,
             source_namespace=profile.source_namespace,
         )
-        allowed_channels = (
-            scope.allowed_sales_channels
-            if scope.enforced and not scope.has_all_access
-            else None
-        )
+        if norm_loc:
+            assert_location_id_permitted(scope, norm_loc)
+        is_scoped_restricted = scope.enforced and not scope.has_all_access
+        allowed_channels = scope.allowed_sales_channels if is_scoped_restricted else None
+        allowed_location_ids = scope.allowed_location_ids if is_scoped_restricted else None
+        requested_location_pk: int | None = None
+        force_empty_location = False
+        if norm_loc:
+            loc_obj = session.scalar(
+                select(OrgLocation).where(
+                    OrgLocation.source_namespace == profile.source_namespace,
+                    OrgLocation.public_id == norm_loc,
+                )
+            )
+            if loc_obj is None:
+                force_empty_location = True
+            else:
+                requested_location_pk = int(loc_obj.id)
         return list_orders(
             session,
             source_namespace=profile.source_namespace,
@@ -232,6 +252,9 @@ def get_sales_orders(
             category=category,
             origin=origin,
             allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids,
+            requested_location_pk=requested_location_pk,
+            force_empty_location=force_empty_location,
             page=page,
             page_size=page_size,
             sort=sort,
@@ -256,16 +279,15 @@ def get_sales_order_detail(
             current_user=current_user,
             source_namespace=profile.source_namespace,
         )
-        allowed_channels = (
-            scope.allowed_sales_channels
-            if scope.enforced and not scope.has_all_access
-            else None
-        )
+        is_scoped_restricted = scope.enforced and not scope.has_all_access
+        allowed_channels = scope.allowed_sales_channels if is_scoped_restricted else None
+        allowed_location_ids = scope.allowed_location_ids if is_scoped_restricted else None
         return get_order_detail(
             session,
             source_namespace=profile.source_namespace,
             order_public_id=order_id,
             allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids,
         )
 
 

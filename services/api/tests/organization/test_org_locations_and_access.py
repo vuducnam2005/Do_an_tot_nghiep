@@ -237,108 +237,62 @@ def org_pg_env(tmp_path: Path) -> Iterator[_OrgPgCtx]:
                     ).scalar_one()
                 )
 
-                o1 = SalesOrder(
-                    public_id="ord_0000000000000001",
-                    source_namespace="demo_synthetic",
-                    external_order_id="ORD-A1",
-                    order_date=date(2026, 10, 1),
-                    channel="CH_AN_BINH",
-                    currency="VND",
-                    data_classification="DEMO_SYNTHETIC_DATA",
-                    item_count=1,
-                    total_quantity=2,
-                    total_revenue=Decimal("100000"),
-                    content_hash_sha256="1" * 64,
-                    import_batch_id=batch_id,
-                )
-                o2 = SalesOrder(
-                    public_id="ord_0000000000000002",
-                    source_namespace="demo_synthetic",
-                    external_order_id="ORD-A2",
-                    order_date=date(2026, 10, 2),
-                    channel="CH_AN_BINH",
-                    currency="VND",
-                    data_classification="DEMO_SYNTHETIC_DATA",
-                    item_count=1,
-                    total_quantity=1,
-                    total_revenue=Decimal("50000"),
-                    content_hash_sha256="2" * 64,
-                    import_batch_id=batch_id,
-                )
-                o3 = SalesOrder(
-                    public_id="ord_0000000000000003",
-                    source_namespace="demo_synthetic",
-                    external_order_id="ORD-B1",
-                    order_date=date(2026, 10, 1),
-                    channel="CH_BINH_MINH",
-                    currency="VND",
-                    data_classification="DEMO_SYNTHETIC_DATA",
-                    item_count=1,
-                    total_quantity=3,
-                    total_revenue=Decimal("120000"),
-                    content_hash_sha256="3" * 64,
-                    import_batch_id=batch_id,
-                )
-                o4 = SalesOrder(
-                    public_id="ord_0000000000000004",
-                    source_namespace="demo_synthetic",
-                    external_order_id="ORD-U1",
-                    order_date=date(2026, 10, 2),
-                    channel="Tại cửa hàng",
-                    currency="VND",
-                    data_classification="DEMO_SYNTHETIC_DATA",
-                    item_count=1,
-                    total_quantity=1,
-                    total_revenue=Decimal("50000"),
-                    content_hash_sha256="4" * 64,
-                    import_batch_id=batch_id,
-                )
-                session.add_all([o1, o2, o3, o4])
-                session.flush()
-                session.add_all(
-                    [
-                        SalesOrderItem(
-                            order_id=o1.id,
-                            product_id="SKU-A",
-                            product_name="Cà phê An Bình",
-                            category="Đồ uống",
-                            quantity=2,
-                            unit_price=Decimal("50000"),
-                            line_revenue=Decimal("100000"),
-                            source_row_number=2,
+                seed_orders = [
+                    ("ord_0000000000000001", "ORD-A1", date(2026, 10, 1), "CH_AN_BINH", 2, Decimal("100000"), "1" * 64, "SKU-A", "Cà phê An Bình", Decimal("50000"), 2),
+                    ("ord_0000000000000002", "ORD-A2", date(2026, 10, 2), "CH_AN_BINH", 1, Decimal("50000"), "2" * 64, "SKU-A", "Cà phê An Bình", Decimal("50000"), 3),
+                    ("ord_0000000000000003", "ORD-B1", date(2026, 10, 1), "CH_BINH_MINH", 3, Decimal("120000"), "3" * 64, "SKU-B", "Trà Bình Minh", Decimal("40000"), 4),
+                    ("ord_0000000000000004", "ORD-U1", date(2026, 10, 2), "Tại cửa hàng", 1, Decimal("50000"), "4" * 64, "SKU-A", "Cà phê An Bình", Decimal("50000"), 5),
+                ]
+                for pub_id, ext_oid, odate, ch, qty, rev, hsh, sku, pname, uprice, row_no in seed_orders:
+                    oid = int(
+                        session.execute(
+                            text(
+                                """
+                                INSERT INTO sales_orders (
+                                    public_id, source_namespace, external_order_id, order_date,
+                                    channel, currency, data_classification, item_count,
+                                    total_quantity, total_revenue, content_hash_sha256, import_batch_id
+                                ) VALUES (
+                                    :pub_id, 'demo_synthetic', :ext_oid, :odate,
+                                    :ch, 'VND', 'DEMO_SYNTHETIC_DATA', 1,
+                                    :qty, :rev, :hsh, :batch_id
+                                ) RETURNING id
+                                """
+                            ),
+                            {
+                                "pub_id": pub_id,
+                                "ext_oid": ext_oid,
+                                "odate": odate,
+                                "ch": ch,
+                                "qty": qty,
+                                "rev": rev,
+                                "hsh": hsh,
+                                "batch_id": batch_id,
+                            },
+                        ).scalar_one()
+                    )
+                    session.execute(
+                        text(
+                            """
+                            INSERT INTO sales_order_items (
+                                order_id, product_id, product_name, category,
+                                quantity, unit_price, line_revenue, source_row_number
+                            ) VALUES (
+                                :oid, :sku, :pname, 'Đồ uống',
+                                :qty, :uprice, :rev, :row_no
+                            )
+                            """
                         ),
-                        SalesOrderItem(
-                            order_id=o2.id,
-                            product_id="SKU-A",
-                            product_name="Cà phê An Bình",
-                            category="Đồ uống",
-                            quantity=1,
-                            unit_price=Decimal("50000"),
-                            line_revenue=Decimal("50000"),
-                            source_row_number=3,
-                        ),
-                        SalesOrderItem(
-                            order_id=o3.id,
-                            product_id="SKU-B",
-                            product_name="Trà Bình Minh",
-                            category="Đồ uống",
-                            quantity=3,
-                            unit_price=Decimal("40000"),
-                            line_revenue=Decimal("120000"),
-                            source_row_number=4,
-                        ),
-                        SalesOrderItem(
-                            order_id=o4.id,
-                            product_id="SKU-A",
-                            product_name="Cà phê An Bình",
-                            category="Đồ uống",
-                            quantity=1,
-                            unit_price=Decimal("50000"),
-                            line_revenue=Decimal("50000"),
-                            source_row_number=5,
-                        ),
-                    ]
-                )
+                        {
+                            "oid": oid,
+                            "sku": sku,
+                            "pname": pname,
+                            "qty": qty,
+                            "uprice": uprice,
+                            "rev": rev,
+                            "row_no": row_no,
+                        },
+                    )
                 session.commit()
 
             with schema_engine.connect() as mig_conn2:

@@ -10,6 +10,8 @@ from app.modules.analytics.schemas import DateRange
 from app.modules.metrics.schemas import MetricCompareMode
 
 ReportType = Literal[
+    "multi_branch_consolidated",
+    "branch_profitability",
     "daily_revenue",
     "period_revenue",
     "product_performance",
@@ -20,6 +22,8 @@ ReportType = Literal[
     "revenue_forecast_7d",
 ]
 VALID_REPORT_TYPES: tuple[ReportType, ...] = (
+    "multi_branch_consolidated",
+    "branch_profitability",
     "daily_revenue",
     "period_revenue",
     "product_performance",
@@ -31,6 +35,14 @@ VALID_REPORT_TYPES: tuple[ReportType, ...] = (
 )
 ReportExportFormat = Literal["xlsx", "csv"]
 ReportPeriodGrain = Literal["week", "month"]
+ReportMarginBandFilter = Literal[
+    "ALL",
+    "LOSS",
+    "LOW_MARGIN",
+    "HEALTHY_MARGIN",
+    "HIGH_MARGIN",
+    "MISSING_COST",
+]
 ReportStockLevelFilter = Literal["ALL", "OUT_OF_STOCK", "LOW_STOCK", "IN_STOCK"]
 ReportProductStatusFilter = Literal["ALL", "ACTIVE", "INACTIVE"]
 ReportInventoryStatusCode = Literal[
@@ -80,6 +92,7 @@ class ReportFilterState(BaseModel):
     compare_mode: MetricCompareMode = "none"
     stock_level: ReportStockLevelFilter = "ALL"
     status: ReportProductStatusFilter = "ALL"
+    margin_band: ReportMarginBandFilter = "ALL"
     q: str | None = None
 
 
@@ -103,6 +116,12 @@ class ReportSummaryMetrics(BaseModel):
     previous_revenue: int | None = Field(default=None, ge=0)
     delta_revenue_vnd: int | None = None
     pct_change: float | None = None
+    total_cogs: int | None = Field(default=None, ge=0)
+    total_gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    cost_coverage_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    reconciliation_delta_vnd: int | None = None
+    cost_visibility: Literal["VISIBLE", "RESTRICTED"] | None = None
     coverage_pct: float | None = Field(default=None, ge=0.0, le=100.0)
     mapped_revenue_vnd: int | None = Field(default=None, ge=0)
     unmapped_revenue_vnd: int | None = Field(default=None, ge=0)
@@ -245,7 +264,58 @@ class ReportForecastRow(BaseModel):
     confidence_level: float | None = Field(default=None, gt=0.0, lt=1.0)
 
 
+class ReportMultiBranchRow(BaseModel):
+    """Consolidated per-branch revenue, COGS, gross profit, margin, growth, and latest closing status."""
+
+    row_kind: Literal["multi_branch_consolidated"] = "multi_branch_consolidated"
+    rank: int = Field(ge=1)
+    location_id: str
+    location_code: str
+    location_name: str
+    location_type: str
+    orders_count: int = Field(ge=0)
+    units_sold: int = Field(ge=0)
+    revenue: int = Field(ge=0)
+    cogs: int | None = Field(default=None, ge=0)
+    gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    cost_coverage_pct: float | None = Field(default=None, ge=0.0, le=100.0)
+    aov: int | None = Field(default=None, ge=0)
+    revenue_share_pct: float = Field(ge=0.0, le=100.0)
+    profit_share_pct: float | None = None
+    previous_revenue: int | None = Field(default=None, ge=0)
+    revenue_growth_pct: float | None = None
+    profit_growth_pct: float | None = None
+    latest_closing_status: str = "Chưa chốt sổ"
+    latest_closing_date: date | None = None
+
+
+class ReportBranchProfitabilityRow(BaseModel):
+    """Per-product & branch selling price, reference/ledger cost, gross profit, and margin band."""
+
+    row_kind: Literal["branch_profitability"] = "branch_profitability"
+    rank: int = Field(ge=1)
+    location_id: str
+    location_name: str
+    product_id: str
+    product_name: str
+    category: str
+    avg_cost_price: int | None = Field(default=None, ge=0)
+    avg_selling_price: int | None = Field(default=None, ge=0)
+    quantity_sold: int = Field(ge=0)
+    revenue: int = Field(ge=0)
+    cogs: int | None = Field(default=None, ge=0)
+    gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    margin_band: Literal[
+        "LOSS", "LOW_MARGIN", "HEALTHY_MARGIN", "HIGH_MARGIN", "MISSING_COST"
+    ]
+    cost_basis_source: str
+
+
 ReportRowItem = Union[
+    ReportMultiBranchRow,
+    ReportBranchProfitabilityRow,
     ReportDailyRevenueRow,
     ReportPeriodRevenueRow,
     ReportProductPerformanceRow,

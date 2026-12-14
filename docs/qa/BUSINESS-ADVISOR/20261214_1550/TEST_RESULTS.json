@@ -1,0 +1,139 @@
+{
+  "run_id": "20261214_1550",
+  "feature": "BUSINESS-ADVISOR",
+  "completed_at": "2026-12-14T17:10:00+07:00",
+  "status": "READY_FOR_USER_REVIEW",
+  "canonical_runtime": {
+    "web_url": "http://127.0.0.1:3000",
+    "api_url": "http://127.0.0.1:8000",
+    "api_health": "ok READY",
+    "alembic_head": "20261216_0048",
+    "db_backup_pre_0048": "tmp/backups/retail_decision_ai_pre_0048_20261214.dump",
+    "nine_router_url": "http://localhost:20128/",
+    "nine_router_status": "UNTOUCHED_HTTP_200",
+    "active_users_post_qa": [["admin", "admin", "ALL_LOCATIONS"]],
+    "canonical_inventory_lots_count": 0,
+    "data_classification": "DEMO_SYNTHETIC_DATA",
+    "source_namespace": "student_retail_v2_1"
+  },
+  "migration_verification": {
+    "revision": "20261216_0048",
+    "down_revision": "20261216_0047",
+    "tables_added": ["inventory_lots", "inventory_lot_movements"],
+    "isolated_roundtrip": "PASSED (upgrade head -> downgrade 20261216_0047 -> upgrade head)",
+    "canonical_upgrade": "PASSED (exit 0)"
+  },
+  "backend_pytest": {
+    "oracle_suite_after_final_edit": {
+      "command": ".\\.venv\\Scripts\\python.exe -m pytest tests/test_business_advisor_and_lots.py -v",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 30.07,
+      "oracles_covered": [
+        "ORACLE_1_2_full_scope_ranking_zero_sales_denominators_mixed_units",
+        "ORACLE_3_gross_profit_ratio_of_sums_null_cost_rbac_csv_formula_safety",
+        "ORACLE_4_inventory_lots_expiry_buckets_fefo_reconciliation_csv_rbac",
+        "ORACLE_5_rule_conflicts_and_idempotent_decision_proposal_handoff",
+        "ORACLE_6_7_ai_zero_passive_calls_verifier_scoped_cache_invalidation_rbac"
+      ]
+    },
+    "expanded_regression_8_suites": {
+      "command": ".\\.venv\\Scripts\\python.exe -m pytest tests/test_business_advisor_and_lots.py tests/inventory/test_stock_28_ledger_transfers_and_cutover.py tests/finance/test_finance_31_returns_costing_and_gross_profit.py tests/test_product_profitability_v5.py tests/test_branch_rbac_isolation_v5.py tests/test_multi_branch_reports_and_ai_trend_v5.py tests/test_business_health_engine_v5.py tests/recommendations/test_decision_50_approval_and_outcomes.py -v",
+      "passed": 29,
+      "failed": 0,
+      "skipped": 0,
+      "duration_seconds": 172.22
+    },
+    "ops_security_scan_note": {
+      "python_ast_findings": 0,
+      "dependency_pins_ok": true,
+      "staging_isolation_ok": true,
+      "pre_existing_readme_finding": "README.md: matched forbidden local secret value (pre-existing outside BUSINESS-ADVISOR scope)"
+    }
+  },
+  "frontend_web_gate_after_final_edit": {
+    "unit_tests": {
+      "command": "npm.cmd run test:unit",
+      "passed": 144,
+      "failed": 0,
+      "skipped": 0,
+      "includes": ["advisor-helpers.test.mjs (6/6)", "plain-language.test.mjs (0 banned UI terms)"]
+    },
+    "lint": {
+      "command": "npm.cmd run lint",
+      "exit_code": 0,
+      "errors": 0
+    },
+    "typecheck": {
+      "command": "npm.cmd run typecheck",
+      "exit_code": 0,
+      "errors": 0
+    },
+    "production_build": {
+      "command": "npm.cmd run build",
+      "exit_code": 0,
+      "routes_built": 33
+    }
+  },
+  "browser_and_live_ai_verification": {
+    "host_facts_verified_origin": "http://127.0.0.1:3000",
+    "blocked_origins": [],
+    "console_errors": 0,
+    "page_errors": 0,
+    "unexpected_http_4xx_5xx": 0,
+    "passive_llm_calls_before_click": 0,
+    "passive_llm_calls_on_branch_change": 0,
+    "live_ai_9router_turns": [
+      {
+        "turn": 1,
+        "question": "Mặt hàng nào cần ưu tiên xử lý và vì sao?",
+        "http_status": 200,
+        "verification_badge": "Đã hậu kiểm an toàn",
+        "guardrail_triggered": true,
+        "guardrail_note": "Blocked 2 ungrounded numbers (102, 151) from live LLM draft and rendered verified grounded fallback with 5 citations [C1]-[C5]."
+      },
+      {
+        "turn": 2,
+        "question": "Nhóm hàng nào cần chú ý về tồn kho hoặc biên lãi trong phạm vi này?",
+        "http_status": 200,
+        "verification_badge": "Đã kiểm khớp số liệu",
+        "guardrail_triggered": false,
+        "citations_count": 3,
+        "verified_numbers_matched": ["206.799.600 ₫", "1.863 đơn", "4.039 khả dụng", "6 hết hàng", "34 sắp thiếu", "15 tồn cao", "21 biên mỏng"]
+      }
+    ],
+    "stale_context_banner_on_filter_change": "PASSED",
+    "csv_download_verified": {
+      "filename": "co_van_suc_ban_2026-12-14.csv",
+      "ui_toast": "Đã tải tệp co_van_suc_ban_2026-12-14.csv."
+    },
+    "responsive_overflow_px": {
+      "desktop_1440x900": 0,
+      "laptop_1280x800": 0,
+      "tablet_768x1024": 0,
+      "mobile_375x812": 0,
+      "zoom_200_720x450": 0
+    },
+    "v2_polish_reverification": {
+      "drawer_order_penetration_fixed": "270 đơn (14,5%) [matches 270 / 1863]",
+      "single_active_tab_pill": "PASSED",
+      "vietnamese_copy_zero_lead_time_moq": "PASSED",
+      "browser_back_forward_history": "PASSED (profit <-> actions)"
+    },
+    "restricted_viewer_role_check": {
+      "overview_hides_gross_profit": true,
+      "profit_tab_restricted_cleanly": true,
+      "leaked_cost_or_gp_values": 0,
+      "http_500_count": 0
+    },
+    "screenshots_count": {
+      "before": 5,
+      "after": 11
+    }
+  },
+  "deployment_status": {
+    "local_canonical_3000_8000": "DEPLOYED_AND_VERIFIED_LIVE",
+    "external_public_deployment": "NOT_CONFIGURED_IN_SESSION (no external target/tunnel created per policy)"
+  }
+}

@@ -1,0 +1,27 @@
+﻿{
+    "Machine":  "PAC-PC",
+    "Tool":  "whichllm",
+    "Version":  "0.6.10",
+    "SourceCommit":  "0ef6bb9b155d8f45f710b2cf670cff856c00639d",
+    "InstallRoot":  "D:\\AI-Tools\\whichllm",
+    "ProtectedListenersUnchanged":  true,
+    "GatewayHttpStatus":  200,
+    "ProtectedListeners":  [
+                               {
+                                   "LocalAddress":  "127.0.0.1",
+                                   "LocalPort":  20128,
+                                   "OwningProcess":  3816
+                               }
+                           ],
+    "ModelWeightsDownloaded":  false,
+    "InferenceRuntimeInstalled":  false,
+    "InferenceBenchmarkRun":  false,
+    "RankingRuns":  [
+                        "ranking-gpu-4k.json",
+                        "ranking-gpu-8k.json",
+                        "ranking-hybrid-4k.json",
+                        "ranking-strict-gpu-4k.json",
+                        "ranking-strict-gpu-q4-4k.json",
+                        "ranking-strict-hybrid-4k.json"
+                    ]
+}

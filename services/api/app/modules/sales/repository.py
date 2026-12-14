@@ -8,7 +8,7 @@ import json
 import math
 from typing import Iterable
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.errors import SalesImportNotFoundError, SalesOrderNotFoundError
@@ -237,29 +237,57 @@ def list_orders(
     category: str | None = None,
     origin: SalesOrderOriginFilter = "ALL",
     allowed_channels: tuple[str, ...] | None = None,
+    allowed_location_ids: tuple[int, ...] | None = None,
+    requested_location_pk: int | None = None,
+    force_empty_location: bool = False,
     page: int = 1,
     page_size: int = 20,
     sort: OrderSortOption = "order_date_desc",
 ) -> SalesOrderListResponse:
     """Query committed PostgreSQL sales orders with parameterized search, filter, sort, and totals."""
+    def _empty_response() -> SalesOrderListResponse:
+        return SalesOrderListResponse(
+            items=[],
+            total=0,
+            page=page,
+            page_size=page_size,
+            total_pages=0,
+            summary=SalesOrderListSummary(
+                total_orders=0,
+                total_quantity=0,
+                total_revenue="0",
+                currency="VND",
+            ),
+            available_channels=[],
+        )
+
+    if force_empty_location:
+        return _empty_response()
+
     filters = [SalesOrder.source_namespace == source_namespace]
-    if allowed_channels is not None:
-        if not allowed_channels:
-            return SalesOrderListResponse(
-                items=[],
-                total=0,
-                page=page,
-                page_size=page_size,
-                total_pages=0,
-                summary=SalesOrderListSummary(
-                    total_orders=0,
-                    total_quantity=0,
-                    total_revenue="0",
-                    currency="VND",
+    scope_predicate = None
+    if allowed_location_ids is not None:
+        if not allowed_location_ids:
+            return _empty_response()
+        if allowed_channels:
+            scope_predicate = or_(
+                SalesOrder.location_id.in_(allowed_location_ids),
+                and_(
+                    SalesOrder.location_id.is_(None),
+                    SalesOrder.channel.in_(allowed_channels),
                 ),
-                available_channels=[],
             )
-        filters.append(SalesOrder.channel.in_(allowed_channels))
+        else:
+            scope_predicate = SalesOrder.location_id.in_(allowed_location_ids)
+        filters.append(scope_predicate)
+    elif allowed_channels is not None:
+        if not allowed_channels:
+            return _empty_response()
+        scope_predicate = SalesOrder.channel.in_(allowed_channels)
+        filters.append(scope_predicate)
+
+    if requested_location_pk is not None:
+        filters.append(SalesOrder.location_id == requested_location_pk)
     if origin != "ALL":
         op_order_exists = (
             select(OperationalSaleOrder.id)
@@ -350,8 +378,10 @@ def list_orders(
     ).all()
 
     chan_filters = [SalesOrder.source_namespace == source_namespace]
-    if allowed_channels is not None:
-        chan_filters.append(SalesOrder.channel.in_(allowed_channels))
+    if scope_predicate is not None:
+        chan_filters.append(scope_predicate)
+    if requested_location_pk is not None:
+        chan_filters.append(SalesOrder.location_id == requested_location_pk)
     available_channels = [
         str(val)
         for val in session.scalars(
@@ -403,6 +433,7 @@ def get_order_detail(
     source_namespace: str,
     order_public_id: str,
     allowed_channels: tuple[str, ...] | None = None,
+    allowed_location_ids: tuple[int, ...] | None = None,
 ) -> SalesOrderDetailResponse:
     """Load full order header, exact totals, and line items by strict public ID."""
     row = session.execute(
@@ -422,7 +453,17 @@ def get_order_detail(
         raise SalesOrderNotFoundError()
 
     order, import_public_id, op_sale_pub_id = row
-    if allowed_channels is not None and order.channel not in allowed_channels:
+    if allowed_location_ids is not None:
+        if order.location_id is not None:
+            if order.location_id not in allowed_location_ids:
+                from app.core.errors import LocationAccessDeniedError
+
+                raise LocationAccessDeniedError()
+        elif not allowed_channels or order.channel not in allowed_channels:
+            from app.core.errors import LocationAccessDeniedError
+
+            raise LocationAccessDeniedError()
+    elif allowed_channels is not None and order.channel not in allowed_channels:
         from app.core.errors import LocationAccessDeniedError
 
         raise LocationAccessDeniedError()

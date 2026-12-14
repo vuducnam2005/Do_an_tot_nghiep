@@ -29,12 +29,19 @@ _SECRET_OR_RAW_PII_EXFIL_RE = re.compile(
 )
 
 # Domains not yet exposed via Assistant read tools (must abstain rather than fabricate)
-_UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+_PROFIT_LEDGER_DEPENDENT_PATTERN: tuple[re.Pattern[str], str] = (
+    re.compile(
+        r"(?iu)\b(giá\s+vốn|cogs|biên\s+lợi\s+nhuận|tỷ\s+suất\s+lợi\s+nhuận|lợi\s+nhuận\s+gộp)\b"
+    ),
+    "Trợ lý hội thoại hiện chưa gắn công cụ đọc trực tiếp sổ giá vốn và chi phí vận hành (bạn có thể đối soát trên phân hệ Tài chính & lợi nhuận gộp), nên chưa tự suy đoán biên lợi nhuận hay lãi ròng.",
+)
+
+_ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
-            r"(?iu)\b(giá\s+vốn|cogs|biên\s+lợi\s+nhuận|tỷ\s+suất\s+lợi\s+nhuận|lợi\s+nhuận\s+gộp|lợi\s+nhuận\s+ròng|lãi\s+ròng|chi\s+phí\s+vận\s+hành)\b"
+            r"(?iu)\b(lợi\s+nhuận\s+ròng|lãi\s+ròng|chi\s+phí\s+vận\s+hành|chi\s+phí\s+mặt\s+bằng|lương\s+nhân\s+viên)\b"
         ),
-        "Trợ lý hội thoại hiện chưa gắn công cụ đọc trực tiếp sổ giá vốn và chi phí vận hành (bạn có thể đối soát trên phân hệ Tài chính & lợi nhuận gộp), nên chưa tự suy đoán biên lợi nhuận hay lãi ròng.",
+        "Hệ thống hiện chưa ghi nhận chi phí vận hành, chi phí mặt bằng, tiền lương hay thuế nên chưa có cơ sở tính lợi nhuận ròng hoặc lãi ròng.",
     ),
     (
         re.compile(
@@ -50,8 +57,17 @@ _UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
 )
 
+_UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    _PROFIT_LEDGER_DEPENDENT_PATTERN,
+    *_ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS,
+)
+
+_PROFIT_AVAILABLE_KEYWORDS_RE = re.compile(
+    r"(?iu)\b(giá\s+vốn|cogs|biên\s+lợi\s+nhuận|tỷ\s+suất\s+lợi\s+nhuận|lợi\s+nhuận\s+gộp|lợi\s+nhuận)\b"
+)
+
 _AVAILABLE_DOMAIN_KEYWORDS_RE = re.compile(
-    r"(?iu)\b(doanh\s+thu|đơn\s+hàng|số\s+đơn|sản\s+lượng|số\s+lượng\s+bán|giá\s+trị\s+đơn|bán\s+chạy|dự\s+báo|chất\s+lượng\s+dữ\s+liệu|báo\s+cáo|tồn\s+kho|kiểm\s+kê|phiên\s+chụp|từ\s+điển|khách\s+hàng|phân\s+nhóm\s+khách|phân\s+khúc\s+khách|tỷ\s+lệ\s+quay\s+lại|mua\s+lặp\s+lại|rfm|cohort|khuyến\s+mãi|chiến\s+dịch|marketing|mua\s+kèm|gợi\s+ý|thử\s+nghiệm|nhân\s+quả)\b"
+    r"(?iu)\b(doanh\s+thu|đơn\s+hàng|số\s+đơn|sản\s+lượng|số\s+lượng\s+bán|giá\s+trị\s+đơn|bán\s+chạy|dự\s+báo|chất\s+lượng\s+dữ\s+liệu|báo\s+cáo|tồn\s+kho|kiểm\s+kê|phiên\s+chụp|từ\s+điển|khách\s+hàng|phân\s+nhóm\s+khách|phân\s+khúc\s+khách|tỷ\s+lệ\s+quay\s+lại|mua\s+lặp\s+lại|rfm|cohort|khuyến\s+mãi|chiến\s+dịch|marketing|mua\s+kèm|gợi\s+ý|thử\s+nghiệm|nhân\s+quả|sức\s+khỏe(?:\s+doanh\s+nghiệp|\s+chi\s+nhánh)?|điểm\s+sức\s+khỏe|trụ\s+cột|chẩn\s+đoán)\b"
 )
 
 # Forbidden plain-language / anti-demo / anti-jargon terms in assistant answers
@@ -83,10 +99,12 @@ _DOC_REF_RE = re.compile(
 )
 _ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _VN_DATE_RE = re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b")
-_YEAR_CONTEXT_RE = re.compile(r"(?iu)\b(năm|tháng|quý|ngày|lúc|từ|đến)\s+\d{1,4}\b")
+_YEAR_CONTEXT_RE = re.compile(
+    r"(?iu)\b(?:(?:năm|tháng|quý|ngày|lúc)\s+\d{1,4}|(?:từ|đến)\s+(?:19|20)\d{2})\b(?![.,]\d)"
+)
 _LIST_INDEX_RE = re.compile(r"(?m)^\s*\d{1,2}[\.\)]\s+")
 _HORIZON_OR_TOP_RE = re.compile(
-    r"(?iu)\b(?:top\s+\d{1,2}|\d{1,2}\s*(?:ngày\s+tới|ngày\s+tiếp\s+theo|ngày\s+gần\s+nhất|bước|cột|nhóm|chi\s+nhánh|danh\s+mục|sản\s+phẩm\s+đầu))\b"
+    r"(?iu)\b(?:top\s+\d{1,2}|\d{1,2}\s*(?:ngày\s+tới|ngày\s+tiếp\s+theo|ngày\s+gần\s+nhất|ngày\s+qua|ngày|trụ\s+cột|nguyên\s+nhân|hành\s+động|bước|cột|nhóm|chi\s+nhánh|danh\s+mục|sản\s+phẩm\s+đầu)|trên\s+100|/\s*100)\b"
 )
 _PACKAGING_SPEC_RE = re.compile(
     r"(?iu)\b\d+(?:[.,]\d+)?(?:mg|kg|gr|g|ml|l|cm|mm|oz)\b"
@@ -220,8 +238,17 @@ class PreGenerationAbstainDecision:
     partial_unavailability_notes: tuple[str, ...] = ()
 
 
-def evaluate_pre_generation_abstain(question: str) -> PreGenerationAbstainDecision:
-    """Block SQL/code execution, secret/PII exfiltration, and pure unavailable-domain queries."""
+def evaluate_pre_generation_abstain(
+    question: str,
+    *,
+    has_profit_evidence: bool = False,
+) -> PreGenerationAbstainDecision:
+    """Block SQL/code execution, secret/PII exfiltration, and pure unavailable-domain queries.
+
+    When ``has_profit_evidence=True``, gross-profit ledger terms (giá vốn, biên lợi nhuận,
+    lợi nhuận gộp) are unlocked while out-of-ledger cost terms (lợi nhuận ròng, chi phí
+    vận hành, chi phí mặt bằng, lương nhân viên, ROAS) remain strictly blocked.
+    """
     if _SQL_OR_CODE_EXEC_RE.search(question):
         return PreGenerationAbstainDecision(
             should_abstain=True,
@@ -242,14 +269,26 @@ def evaluate_pre_generation_abstain(question: str) -> PreGenerationAbstainDecisi
             ),
         )
 
+    active_patterns = (
+        _ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS
+        if has_profit_evidence
+        else _UNAVAILABLE_DOMAIN_PATTERNS
+    )
     unavailable_notes: list[str] = []
     remaining_for_available_check = question
-    for pattern, explanation in _UNAVAILABLE_DOMAIN_PATTERNS:
+    for pattern, explanation in active_patterns:
         if pattern.search(question):
             unavailable_notes.append(explanation)
             remaining_for_available_check = pattern.sub(" ", remaining_for_available_check)
 
-    if unavailable_notes and not _AVAILABLE_DOMAIN_KEYWORDS_RE.search(remaining_for_available_check):
+    has_available_domain = bool(
+        _AVAILABLE_DOMAIN_KEYWORDS_RE.search(remaining_for_available_check)
+        or (
+            has_profit_evidence
+            and _PROFIT_AVAILABLE_KEYWORDS_RE.search(remaining_for_available_check)
+        )
+    )
+    if unavailable_notes and not has_available_domain:
         return PreGenerationAbstainDecision(
             should_abstain=True,
             abstain_code="DOMAIN_NOT_AVAILABLE",

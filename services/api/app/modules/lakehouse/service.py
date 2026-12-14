@@ -43,6 +43,7 @@ from app.modules.auth.schemas import AuthUserPublic
 from app.modules.jobs.models import PlatformJob
 from app.modules.lakehouse.dictionary import (
     DATASET_DICTIONARY,
+    OPTIONAL_ADDITIVE_COLUMNS,
     CatalogLayer,
     DatasetDictionaryEntry,
 )
@@ -1115,8 +1116,9 @@ def _build_catalog_dataset_item(
     if actual_columns is not None and entry.layer in ("SILVER", "GOLD") and status in ("PUBLISHED", "VALIDATED"):
         actual_set = set(actual_columns)
         declared_set = set(declared_names)
+        allowed_set = declared_set | set(OPTIONAL_ADDITIVE_COLUMNS.get(entry.dataset_id, ()))
         missing_cols = [c for c in declared_names if c not in actual_set]
-        extra_cols = [c for c in actual_columns if c not in declared_set]
+        extra_cols = [c for c in actual_columns if c not in allowed_set]
         if missing_cols or extra_cols:
             compat = "SCHEMA_DRIFT_DETECTED"
         else:

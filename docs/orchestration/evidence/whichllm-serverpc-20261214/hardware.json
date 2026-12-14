@@ -1,0 +1,28 @@
+﻿{
+  "hardware": {
+    "gpus": [
+      {
+        "name": "NVIDIA GeForce RTX 3050",
+        "vendor": "nvidia",
+        "vram_bytes": 6442450944,
+        "usable_vram_bytes": null,
+        "memory_bandwidth_gbps": 224.0,
+        "shared_memory": false,
+        "pcie_generation": 3,
+        "pcie_lanes": 16,
+        "detected_by": "nvml"
+      }
+    ],
+    "cpu": "AMD Ryzen 3 3200G with Radeon Vega Graphics",
+    "cpu_cores": 4,
+    "ram_bytes": 25688899584,
+    "ram_available_bytes": 13831446528,
+    "ram_budget_bytes": null,
+    "ram_bandwidth_gbps": 38.4,
+    "ram_bandwidth_source": "detected",
+    "ram_bandwidth_measured_gbps": 28.602110622407107,
+    "disk_free_bytes": 16497758208,
+    "budget_notes": [],
+    "os": "windows"
+  }
+}

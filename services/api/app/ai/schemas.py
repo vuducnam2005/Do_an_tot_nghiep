@@ -157,6 +157,7 @@ class AiInsightRequest(BaseModel):
     start_date: date | None = None
     end_date: date | None = None
     category: str | None = None
+    location_id: str | None = Field(default=None, max_length=36)
     context_scope: Literal["analytics", "decisions", "reports"] = "analytics"
     window_days: Literal[7, 14, 30] | None = None
     report_type: ReportType | None = None

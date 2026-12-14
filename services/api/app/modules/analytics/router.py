@@ -37,7 +37,10 @@ from app.modules.analytics.deep_service import (
     query_deep_analytics,
     update_business_target,
 )
-from app.modules.analytics.repository import resolve_analytics_repository
+from app.modules.analytics.repository import (
+    repository_has_direct_location_ids as _repository_has_direct_location_ids,
+    resolve_analytics_repository,
+)
 from app.modules.analytics.schemas import (
     BusinessAnalyticsResponse,
     DashboardSummaryResponse,
@@ -47,6 +50,7 @@ from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.metrics.schemas import MetricCompareMode, MetricGrain
 from app.modules.organization.access import (
+    assert_location_id_permitted,
     resolve_sales_channels_for_scope,
     resolve_user_location_scope,
 )
@@ -85,15 +89,67 @@ business_analytics_router = APIRouter(
     summary="Tổng quan KPI và Top sản phẩm bán chạy",
 )
 def get_dashboard_summary(
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("dashboard:view"))],
     settings: Annotated[Settings, Depends(get_settings)],
     top_limit: Annotated[
         int,
         Query(ge=1, le=20, description="Số lượng sản phẩm bán chạy tối đa cần trả về"),
     ] = 5,
+    location_id: Annotated[
+        str | None,
+        Query(max_length=36, description="Lọc tùy chọn theo mã chi nhánh"),
+    ] = None,
 ) -> DashboardSummaryResponse:
     """Return KPI overview and top products from Gold Parquet (when published) or demo CSV."""
     repository = resolve_analytics_repository(settings)
-    return repository.get_summary(top_limit=top_limit)
+    profile = resolve_sales_source_profile(settings)
+    scope = resolve_user_location_scope(
+        settings,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
+    norm_loc = location_id.strip() if location_id and location_id.strip() else None
+    if norm_loc:
+        assert_location_id_permitted(scope, norm_loc)
+    is_scoped_restricted = scope.enforced and not scope.has_all_access
+    if not is_scoped_restricted and not norm_loc:
+        return repository.get_summary(top_limit=top_limit)
+
+    has_direct_loc = _repository_has_direct_location_ids(repository)
+    allowed_location_ids = scope.allowed_location_public_ids if is_scoped_restricted else None
+    if has_direct_loc:
+        if is_scoped_restricted and not scope.allowed_location_ids:
+            from app.core.errors import LocationAccessDeniedError
+
+            raise LocationAccessDeniedError()
+        allowed_channels = None
+    else:
+        allowed_channels = resolve_sales_channels_for_scope(
+            scope,
+            settings=settings,
+            source_namespace=profile.source_namespace,
+            requested_location_id=norm_loc,
+        )
+    ba = repository.get_business_analytics(
+        location_id=norm_loc if has_direct_loc else None,
+        allowed_channels=allowed_channels,
+        allowed_location_ids=allowed_location_ids if has_direct_loc else None,
+    )
+    return DashboardSummaryResponse(
+        data_mode=ba.data_mode,
+        is_demo=ba.is_demo,
+        source_label=ba.source_label,
+        source_name=ba.source_name,
+        source_layer=ba.source_layer,
+        updated_at=ba.updated_at,
+        currency=ba.currency,
+        date_range=ba.effective_date_range or ba.available_date_range,
+        total_revenue=ba.summary.total_revenue,
+        total_orders=ba.summary.total_orders,
+        total_units_sold=ba.summary.total_units_sold,
+        total_records=ba.summary.total_records,
+        top_products=ba.product_breakdown[:top_limit],
+    )
 
 
 @router.get(
@@ -102,15 +158,77 @@ def get_dashboard_summary(
     summary="Chuỗi doanh thu theo ngày",
 )
 def get_revenue_trend(
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("dashboard:view"))],
     settings: Annotated[Settings, Depends(get_settings)],
     days: Annotated[
         int | None,
         Query(ge=1, le=365, description="Giới hạn N ngày gần nhất trong dữ liệu"),
     ] = None,
+    location_id: Annotated[
+        str | None,
+        Query(max_length=36, description="Lọc tùy chọn theo mã chi nhánh"),
+    ] = None,
 ) -> RevenueTrendResponse:
     """Return daily aggregated revenue trend from Gold Parquet (when published) or demo CSV."""
     repository = resolve_analytics_repository(settings)
-    return repository.get_revenue_trend(days=days)
+    profile = resolve_sales_source_profile(settings)
+    scope = resolve_user_location_scope(
+        settings,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
+    norm_loc = location_id.strip() if location_id and location_id.strip() else None
+    if norm_loc:
+        assert_location_id_permitted(scope, norm_loc)
+    is_scoped_restricted = scope.enforced and not scope.has_all_access
+    if not is_scoped_restricted and not norm_loc:
+        return repository.get_revenue_trend(days=days)
+
+    has_direct_loc = _repository_has_direct_location_ids(repository)
+    allowed_location_ids = scope.allowed_location_public_ids if is_scoped_restricted else None
+    if has_direct_loc:
+        if is_scoped_restricted and not scope.allowed_location_ids:
+            from app.core.errors import LocationAccessDeniedError
+
+            raise LocationAccessDeniedError()
+        allowed_channels = None
+    else:
+        allowed_channels = resolve_sales_channels_for_scope(
+            scope,
+            settings=settings,
+            source_namespace=profile.source_namespace,
+            requested_location_id=norm_loc,
+        )
+    ba = repository.get_business_analytics(
+        location_id=norm_loc if has_direct_loc else None,
+        allowed_channels=allowed_channels,
+        allowed_location_ids=allowed_location_ids if has_direct_loc else None,
+    )
+    pts = ba.daily_trend[-days:] if days is not None else ba.daily_trend
+    date_range = (
+        ba.effective_date_range
+        if pts and ba.effective_date_range
+        else (
+            ba.available_date_range
+            if pts
+            else None
+        )
+    )
+    if pts:
+        from app.modules.analytics.schemas import DateRange
+
+        date_range = DateRange(start_date=pts[0].date, end_date=pts[-1].date)
+    return RevenueTrendResponse(
+        data_mode=ba.data_mode,
+        is_demo=ba.is_demo,
+        source_label=ba.source_label,
+        source_name=ba.source_name,
+        source_layer=ba.source_layer,
+        updated_at=ba.updated_at,
+        currency=ba.currency,
+        date_range=date_range,
+        points=pts,
+    )
 
 
 @business_analytics_router.get(
@@ -153,21 +271,36 @@ def get_business_analytics_overview(
         current_user=current_user,
         source_namespace=profile.source_namespace,
     )
-    allowed_channels = resolve_sales_channels_for_scope(
-        scope,
-        settings=settings,
-        source_namespace=profile.source_namespace,
-        requested_channel=channel,
-        requested_location_id=location_id,
-    )
-    if location_id and allowed_channels is not None and len(allowed_channels) == 0:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Đơn vị đã chọn chưa có dữ liệu bán hàng gắn kết để lọc.",
-        )
-
+    if location_id:
+        assert_location_id_permitted(scope, location_id)
     repository = resolve_analytics_repository(settings)
-    if allowed_channels is not None or location_id is not None:
+    has_direct_loc = _repository_has_direct_location_ids(repository)
+    allowed_location_ids = (
+        scope.allowed_location_public_ids
+        if (scope.enforced and not scope.has_all_access)
+        else None
+    )
+    if has_direct_loc:
+        if scope.enforced and not scope.has_all_access and not scope.allowed_location_ids:
+            from app.core.errors import LocationAccessDeniedError
+
+            raise LocationAccessDeniedError()
+        allowed_channels = None
+    else:
+        allowed_channels = resolve_sales_channels_for_scope(
+            scope,
+            settings=settings,
+            source_namespace=profile.source_namespace,
+            requested_channel=channel,
+            requested_location_id=location_id,
+        )
+        if location_id and allowed_channels is not None and len(allowed_channels) == 0:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Đơn vị đã chọn chưa có dữ liệu bán hàng gắn kết để lọc.",
+            )
+
+    if allowed_channels is not None or location_id is not None or allowed_location_ids is not None:
         response = repository.get_business_analytics(
             start_date=start_date,
             end_date=end_date,
@@ -176,6 +309,7 @@ def get_business_analytics_overview(
             channel=channel,
             location_id=location_id,
             allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids,
         )
     else:
         response = repository.get_business_analytics(
@@ -185,7 +319,7 @@ def get_business_analytics_overview(
             product_id=product_id,
             channel=channel,
         )
-    if scope.enforced and not scope.has_all_access:
+    if scope.enforced and not scope.has_all_access and not has_direct_loc:
         allowed_set = set(scope.allowed_sales_channels or ())
         response.available_channels = [
             ch for ch in response.available_channels if ch in allowed_set

@@ -1,4 +1,28 @@
 import type {
+  BusinessHealthAiDiagnosisRequest,
+  BusinessHealthAiDiagnosisResponse,
+  BusinessHealthOverviewResponse,
+  HealthWindowDays,
+} from "@/types/health";
+import type {
+  BranchDailyClosingItem,
+  BranchDailyClosingListResponse,
+  BranchDailyClosingPreviewRequest,
+  BranchDailyClosingPreviewResponse,
+  BranchOperationalRequestItem,
+  BranchOperationalRequestListResponse,
+  BranchRequestStatus,
+  BranchRequestType,
+  BranchStaffListResponse,
+  CreateBranchRequestPayload,
+  CreateBranchStaffPayload,
+  DailyClosingStatus,
+  DecideBranchRequestPayload,
+  ReviewBranchDailyClosingRequest,
+  UpdateBranchStaffPayload,
+  UpsertBranchDailyClosingRequest,
+} from "@/types/branch-ops";
+import type {
   ActivatePromptVersionPayload,
   AgentActionDecisionResponse,
   AgentRunDetailResponse,
@@ -36,6 +60,8 @@ import type {
   KnowledgeWorkspaceResponse,
   PurgeAiCacheResponse,
   PurgeExpiredKnowledgeResponse,
+  ReportTrendAiRequestPayload,
+  ReportTrendAiResponse,
   ReviewAiEvalCasePayload,
   ReviewMessageFeedbackPayload,
   SubmitMessageFeedbackPayload,
@@ -161,6 +187,7 @@ import type {
 import type {
   ApiErrorPayload,
   BusinessAnalyticsResponse,
+  DashboardBranchOverviewResponse,
   DashboardSummaryResponse,
   HealthResponse,
   LakehouseStatusResponse,
@@ -427,6 +454,7 @@ import type {
   InventoryImportPreviewRequestPayload,
   InventoryImportPreviewResponse,
   InventoryListResponse,
+  MarginBandFilter,
   PriceListCollectionResponse,
   PriceListItemEntry,
   PriceListSummary,
@@ -509,6 +537,7 @@ import type {
   ReportDeliveryLogItem,
   ReportDeliveryPolicyPublic,
   ReportExportRunItem,
+  ReportMarginBandFilter,
   ReportPeriodGrain,
   ReportPreviewResponse,
   ReportProductStatusFilter,
@@ -674,6 +703,7 @@ export interface ReportQueryOptions {
   compareMode?: MetricCompareMode;
   stockLevel?: ReportStockLevelFilter;
   status?: ReportProductStatusFilter;
+  marginBand?: ReportMarginBandFilter;
   q?: string;
   page?: number;
   pageSize?: number;
@@ -715,6 +745,9 @@ function buildReportSearchParams(options: ReportQueryOptions): URLSearchParams {
   }
   if (options.status && options.status !== "ALL") {
     params.set("status", options.status);
+  }
+  if (options.marginBand && options.marginBand !== "ALL") {
+    params.set("margin_band", options.marginBand);
   }
   if (options.q?.trim()) {
     params.set("q", options.q.trim());
@@ -1046,6 +1079,7 @@ export interface UsersDirectoryFilters {
   q?: string;
   role?: UserRole | "";
   is_active?: boolean | null;
+  locationId?: string;
   page?: number;
   pageSize?: number;
 }
@@ -1063,6 +1097,9 @@ export function fetchUsersDirectory(
   }
   if (typeof filters.is_active === "boolean") {
     params.set("is_active", String(filters.is_active));
+  }
+  if (filters.locationId && filters.locationId.trim()) {
+    params.set("location_id", filters.locationId.trim());
   }
   if (typeof filters.page === "number") {
     params.set("page", String(filters.page));
@@ -1119,6 +1156,49 @@ export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
     signal,
     skipAuthRedirect: true,
   });
+}
+
+export interface DashboardBranchOverviewFilters {
+  startDate?: string;
+  endDate?: string;
+  locationId?: string;
+  category?: string;
+  channel?: string;
+  compareMode?: "none" | "previous_period" | "same_period_last_year";
+  grain?: "day" | "week" | "month";
+}
+
+export function fetchDashboardBranchOverview(
+  filters: DashboardBranchOverviewFilters = {},
+  signal?: AbortSignal,
+): Promise<DashboardBranchOverviewResponse> {
+  const params = new URLSearchParams();
+  if (filters.startDate) {
+    params.set("start_date", filters.startDate);
+  }
+  if (filters.endDate) {
+    params.set("end_date", filters.endDate);
+  }
+  if (filters.locationId) {
+    params.set("location_id", filters.locationId);
+  }
+  if (filters.category) {
+    params.set("category", filters.category);
+  }
+  if (filters.channel) {
+    params.set("channel", filters.channel);
+  }
+  if (filters.compareMode) {
+    params.set("compare_mode", filters.compareMode);
+  }
+  if (filters.grain) {
+    params.set("grain", filters.grain);
+  }
+  const query = params.toString();
+  return requestJson<DashboardBranchOverviewResponse>(
+    `/api/v1/dashboard/branch-overview${query ? `?${query}` : ""}`,
+    signal,
+  );
 }
 
 export function fetchDashboardSummary(
@@ -1602,6 +1682,17 @@ export function postAssistantChatTurn(
   signal?: AbortSignal,
 ): Promise<AssistantChatTurnResponse> {
   return requestJson<AssistantChatTurnResponse>("/api/v1/ai/chat", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
+}
+
+export function postAiReportTrendAnalysis(
+  payload: ReportTrendAiRequestPayload,
+  signal?: AbortSignal,
+): Promise<ReportTrendAiResponse> {
+  return requestJson<ReportTrendAiResponse>("/api/v1/ai/report-trend-analysis", {
     method: "POST",
     body: payload,
     signal,
@@ -2406,6 +2497,8 @@ export interface ProductQueryOptions {
   category?: string;
   status?: ProductStatus | "ALL";
   attentionOnly?: boolean;
+  marginBand?: MarginBandFilter;
+  locationId?: string;
   sort?: ProductSortOption;
   page?: number;
   pageSize?: number;
@@ -2428,6 +2521,12 @@ export function fetchProducts(
   if (options.attentionOnly) {
     params.set("attention_only", "true");
   }
+  if (options.marginBand && options.marginBand !== "ALL") {
+    params.set("margin_band", options.marginBand);
+  }
+  if (options.locationId?.trim()) {
+    params.set("location_id", options.locationId.trim());
+  }
   if (options.sort) {
     params.set("sort", options.sort);
   }
@@ -2442,9 +2541,13 @@ export function fetchProducts(
 export function fetchProductDetail(
   productId: string,
   signal?: AbortSignal,
+  locationId?: string,
 ): Promise<ProductDetailResponse> {
+  const query = locationId?.trim()
+    ? `?location_id=${encodeURIComponent(locationId.trim())}`
+    : "";
   return requestJson<ProductDetailResponse>(
-    `/api/v1/products/${encodeURIComponent(productId)}`,
+    `/api/v1/products/${encodeURIComponent(productId)}${query}`,
     signal,
   );
 }
@@ -2491,6 +2594,12 @@ export async function downloadProductsCsv(
   }
   if (options.attentionOnly) {
     params.set("attention_only", "true");
+  }
+  if (options.marginBand && options.marginBand !== "ALL") {
+    params.set("margin_band", options.marginBand);
+  }
+  if (options.locationId?.trim()) {
+    params.set("location_id", options.locationId.trim());
   }
   const query = params.toString();
 
@@ -6519,5 +6628,206 @@ export async function downloadSaasInvoiceExport(
     `/api/v1/saas/invoices/${encodeURIComponent(invoiceId)}/export`,
     `${invoiceNumber || invoiceId}.json`,
     signal,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Branch Operations (/api/v1/branch-ops/*, V5-P3)
+// ---------------------------------------------------------------------------
+
+export interface BranchClosingsQuery {
+  locationId?: string;
+  status?: DailyClosingStatus | "";
+  closingDate?: string;
+  limit?: number;
+}
+
+export function fetchBranchClosings(
+  filters: BranchClosingsQuery = {},
+  signal?: AbortSignal,
+): Promise<BranchDailyClosingListResponse> {
+  const params = new URLSearchParams();
+  if (filters.locationId) {
+    params.set("location_id", filters.locationId);
+  }
+  if (filters.status) {
+    params.set("status", filters.status);
+  }
+  if (filters.closingDate) {
+    params.set("closing_date", filters.closingDate);
+  }
+  if (typeof filters.limit === "number") {
+    params.set("limit", String(filters.limit));
+  }
+  const q = params.toString();
+  return requestJson<BranchDailyClosingListResponse>(
+    `/api/v1/branch-ops/closings${q ? `?${q}` : ""}`,
+    signal,
+  );
+}
+
+export function previewBranchClosing(
+  payload: BranchDailyClosingPreviewRequest,
+  signal?: AbortSignal,
+): Promise<BranchDailyClosingPreviewResponse> {
+  return requestJson<BranchDailyClosingPreviewResponse>(
+    "/api/v1/branch-ops/closings/preview",
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export function upsertBranchClosing(
+  payload: UpsertBranchDailyClosingRequest,
+  signal?: AbortSignal,
+): Promise<BranchDailyClosingItem> {
+  return requestJson<BranchDailyClosingItem>("/api/v1/branch-ops/closings", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
+}
+
+export function reviewBranchClosing(
+  closingId: string,
+  payload: ReviewBranchDailyClosingRequest,
+  signal?: AbortSignal,
+): Promise<BranchDailyClosingItem> {
+  return requestJson<BranchDailyClosingItem>(
+    `/api/v1/branch-ops/closings/${encodeURIComponent(closingId)}/review`,
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export interface BranchRequestsQuery {
+  locationId?: string;
+  status?: BranchRequestStatus | "";
+  requestType?: BranchRequestType | "";
+  limit?: number;
+}
+
+export function fetchBranchRequests(
+  filters: BranchRequestsQuery = {},
+  signal?: AbortSignal,
+): Promise<BranchOperationalRequestListResponse> {
+  const params = new URLSearchParams();
+  if (filters.locationId) {
+    params.set("location_id", filters.locationId);
+  }
+  if (filters.status) {
+    params.set("status", filters.status);
+  }
+  if (filters.requestType) {
+    params.set("request_type", filters.requestType);
+  }
+  if (typeof filters.limit === "number") {
+    params.set("limit", String(filters.limit));
+  }
+  const q = params.toString();
+  return requestJson<BranchOperationalRequestListResponse>(
+    `/api/v1/branch-ops/requests${q ? `?${q}` : ""}`,
+    signal,
+  );
+}
+
+export function createBranchRequest(
+  payload: CreateBranchRequestPayload,
+  signal?: AbortSignal,
+): Promise<BranchOperationalRequestItem> {
+  return requestJson<BranchOperationalRequestItem>(
+    "/api/v1/branch-ops/requests",
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export function decideBranchRequest(
+  requestId: string,
+  payload: DecideBranchRequestPayload,
+  signal?: AbortSignal,
+): Promise<BranchOperationalRequestItem> {
+  return requestJson<BranchOperationalRequestItem>(
+    `/api/v1/branch-ops/requests/${encodeURIComponent(requestId)}/decide`,
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export function fetchBranchStaff(
+  signal?: AbortSignal,
+): Promise<BranchStaffListResponse> {
+  return requestJson<BranchStaffListResponse>("/api/v1/branch-ops/staff", signal);
+}
+
+export function createBranchStaff(
+  payload: CreateBranchStaffPayload,
+  signal?: AbortSignal,
+): Promise<AuthUserSummary> {
+  return requestJson<AuthUserSummary>("/api/v1/branch-ops/staff", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
+}
+
+export function updateBranchStaff(
+  userId: number,
+  payload: UpdateBranchStaffPayload,
+  signal?: AbortSignal,
+): Promise<AuthUserSummary> {
+  return requestJson<AuthUserSummary>(`/api/v1/branch-ops/staff/${userId}`, {
+    method: "PATCH",
+    body: payload,
+    signal,
+  });
+}
+
+export interface BusinessHealthOverviewFilters {
+  window_days?: HealthWindowDays;
+  start_date?: string | null;
+  end_date?: string | null;
+  location_id?: string | null;
+}
+
+export function fetchBusinessHealthOverview(
+  filters: BusinessHealthOverviewFilters = {},
+  signal?: AbortSignal,
+): Promise<BusinessHealthOverviewResponse> {
+  const params = new URLSearchParams();
+  params.set("window_days", String(filters.window_days ?? 30));
+  if (filters.start_date) params.set("start_date", filters.start_date);
+  if (filters.end_date) params.set("end_date", filters.end_date);
+  if (filters.location_id) params.set("location_id", filters.location_id);
+  const qs = params.toString();
+  return requestJson<BusinessHealthOverviewResponse>(
+    `/api/v1/health-analytics/overview${qs ? `?${qs}` : ""}`,
+    signal,
+  );
+}
+
+export function postBusinessHealthAiDiagnosis(
+  payload: BusinessHealthAiDiagnosisRequest,
+  signal?: AbortSignal,
+): Promise<BusinessHealthAiDiagnosisResponse> {
+  return requestJson<BusinessHealthAiDiagnosisResponse>(
+    "/api/v1/health-analytics/ai-diagnosis",
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
   );
 }

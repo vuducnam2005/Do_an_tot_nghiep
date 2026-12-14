@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
   Banknote,
@@ -51,6 +52,9 @@ import {
 } from "recharts";
 import { API_STATUS_REFRESH_EVENT } from "@/components/layout/api-status-badge";
 import { buildReportsHrefFromDashboardFilters } from "@/components/dashboard/dashboard-helpers";
+import { BusinessAdvisorWorkspace } from "@/components/advisor/business-advisor-workspace";
+import { BusinessHealthWorkspace } from "@/components/health/business-health-workspace";
+import { parseHealthWindowParam } from "@/components/health/health-helpers";
 import { MetricDefinitionsDrawer } from "@/components/metrics/metric-definitions-drawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -107,6 +111,10 @@ export interface AnalyticsViewProps {
   canViewOrg?: boolean;
   canViewSales?: boolean;
   canViewProducts?: boolean;
+  canViewCost?: boolean;
+  canViewInventory?: boolean;
+  canAdjustInventory?: boolean;
+  canUseAi?: boolean;
 }
 
 interface FilterFormState {
@@ -131,24 +139,24 @@ const DEFAULT_FILTER_STATE: FilterFormState = {
   compareMode: "none",
 };
 
-const WORKSPACE_TABS: readonly {
+const PRIMARY_WORKSPACE_TABS: readonly {
   key: AnalyticsWorkspaceTab;
   label: string;
   icon: typeof BarChart3;
 }[] = [
-  { key: "overview", label: "Đa chiều & kỳ thời gian", icon: BarChart3 },
-  { key: "abc_xyz", label: "Phân nhóm A/B/C – X/Y/Z", icon: Layers },
-  {
-    key: "decomposition",
-    label: "Cầu nối biến động & Giá – Lượng",
-    icon: GitBranch,
-  },
-  {
-    key: "seasonality",
-    label: "Mùa vụ & chuẩn đối chiếu",
-    icon: Sparkles,
-  },
-  { key: "targets", label: "Chỉ tiêu theo kỳ & đơn vị", icon: Target },
+  { key: "advisor", label: "Cố vấn kinh doanh", icon: Sparkles },
+  { key: "health", label: "Sức khỏe doanh nghiệp", icon: Activity },
+  { key: "overview", label: "Đa chiều & kỳ", icon: BarChart3 },
+] as const;
+
+const DEEP_TOOL_TABS: readonly {
+  key: AnalyticsWorkspaceTab;
+  label: string;
+}[] = [
+  { key: "abc_xyz", label: "Phân nhóm A/B/C – X/Y/Z" },
+  { key: "decomposition", label: "Cầu nối biến động & Giá – Lượng" },
+  { key: "seasonality", label: "Mùa vụ & chuẩn đối chiếu" },
+  { key: "targets", label: "Chỉ tiêu theo kỳ & đơn vị" },
 ] as const;
 
 const GRAIN_LABELS: Readonly<Record<MetricGrain, string>> = {
@@ -169,6 +177,8 @@ function emptySubscribe(): () => void {
 }
 
 function parseTabParam(raw: string | null): AnalyticsWorkspaceTab {
+  if (raw === "advisor") return "advisor";
+  if (raw === "health") return "health";
   if (raw === "abc_xyz") return "abc_xyz";
   if (raw === "decomposition") return "decomposition";
   if (raw === "seasonality") return "seasonality";
@@ -307,6 +317,10 @@ export function AnalyticsView({
   canViewOrg = false,
   canViewSales = false,
   canViewProducts = false,
+  canViewCost = false,
+  canViewInventory = false,
+  canAdjustInventory = false,
+  canUseAi = false,
 }: AnalyticsViewProps = {}) {
   const router = useRouter();
   const pathname = usePathname();
@@ -851,39 +865,80 @@ export function AnalyticsView({
       {/* Unified Single-Row Tab Bar + Actions + Compact Filter Toolbar */}
       <Card>
         <CardContent className="space-y-3 p-3.5 sm:p-4">
-          {/* Row 1: Single-line Horizontal Workspace Tabs + 1-Line Action Toolbar */}
+          {/* Row 1: Clean Wrapped Primary Tabs + Compact Deep Tools Selector (Zero Clipped Tabs/Scrollbars!) */}
           <div className="flex flex-col gap-2.5 border-b border-border pb-3 lg:flex-row lg:items-center lg:justify-between">
-            <div
-              role="tablist"
-              aria-label="Các góc nhìn phân tích chuyên sâu"
-              className="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5"
-            >
-              {WORKSPACE_TABS.map((tab) => {
-                const Icon = tab.icon;
-                const isSelected = activeTab === tab.key;
-                return (
-                  <button
-                    key={tab.key}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    data-testid={`analytics-tab-${tab.key}`}
-                    onClick={() => handleTabSwitch(tab.key)}
-                    className={cn(
-                      "inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                      isSelected
-                        ? "bg-primary text-white shadow-xs"
-                        : "text-text-secondary hover:bg-surface-subtle hover:text-on-surface",
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <div
+                role="tablist"
+                aria-label="Các không gian phân tích chính"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {PRIMARY_WORKSPACE_TABS.map((tab) => {
+                  const Icon = tab.icon;
+                  const isSelected = activeTab === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSelected}
+                      data-testid={`analytics-tab-${tab.key}`}
+                      onClick={() => handleTabSwitch(tab.key)}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                        isSelected
+                          ? "bg-primary text-white shadow-xs"
+                          : "border border-border bg-surface text-text-secondary hover:bg-surface-subtle hover:text-on-surface",
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center">
+                <label className="sr-only" htmlFor="analytics-deep-tool-select">
+                  Chọn công cụ phân tích chuyên sâu
+                </label>
+                <select
+                  id="analytics-deep-tool-select"
+                  data-testid="analytics-deep-tool-select"
+                  value={
+                    DEEP_TOOL_TABS.some((t) => t.key === activeTab)
+                      ? activeTab
+                      : ""
+                  }
+                  onChange={(e) => {
+                    const next = e.target.value as AnalyticsWorkspaceTab | "";
+                    if (next) handleTabSwitch(next);
+                  }}
+                  className={cn(
+                    "h-8 cursor-pointer rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    DEEP_TOOL_TABS.some((t) => t.key === activeTab)
+                      ? "border-primary bg-primary text-white"
+                      : "border-border bg-surface text-text-secondary hover:bg-surface-subtle hover:text-on-surface",
+                  )}
+                >
+                  <option value="" className="bg-surface text-on-surface">
+                    Công cụ chuyên sâu…
+                  </option>
+                  {DEEP_TOOL_TABS.map((t) => (
+                    <option
+                      key={t.key}
+                      value={t.key}
+                      className="bg-surface text-on-surface"
+                    >
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-2 overflow-x-auto">
+            {activeTab !== "advisor" ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Link
                 href={buildReportsHrefFromDashboardFilters(appliedFilters)}
                 data-testid="analytics-export-reports-link"
@@ -933,6 +988,19 @@ export function AnalyticsView({
                 <span>Làm mới</span>
               </Button>
             </div>
+            ) : (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDefinitionsOpen(true)}
+                className="shrink-0 whitespace-nowrap"
+              >
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Định nghĩa chỉ số</span>
+              </Button>
+            </div>
+            )}
           </div>
 
           {/* Saved Views Strip */}
@@ -1026,8 +1094,9 @@ export function AnalyticsView({
             </div>
           ) : null}
 
-          {/* Compact Filter Form */}
-          <form noValidate onSubmit={handleApplyForm} className="space-y-2.5">
+          {/* Compact Filter Form (hidden on Business Advisor & Health tabs which have their own focused scope bars) */}
+          {activeTab !== "health" && activeTab !== "advisor" ? (
+            <form noValidate onSubmit={handleApplyForm} className="space-y-2.5">
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-8">
               <div>
                 <label
@@ -1322,6 +1391,7 @@ export function AnalyticsView({
               </p>
             ) : null}
           </form>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -1361,7 +1431,8 @@ export function AnalyticsView({
         </Card>
       ) : null}
 
-      {/* Reconciled KPI Strip — Full-width titles & values without truncation or edge clipping */}
+      {/* Reconciled KPI Strip — hidden on Business Advisor & Health tabs */}
+      {activeTab !== "health" && activeTab !== "advisor" ? (
       <section
         aria-label="Tổng hợp chỉ số phạm vi đang chọn"
         className={cn(isRefreshing && "opacity-65 transition-opacity")}
@@ -1492,9 +1563,10 @@ export function AnalyticsView({
           </div>
         </div>
       </section>
+      ) : null}
 
-      {/* Empty Scope Guard (except Targets tab where managers can still create/view targets!) */}
-      {isEmpty && activeTab !== "targets" ? (
+      {/* Empty Scope Guard (except Targets, Health & Advisor tabs) */}
+      {isEmpty && activeTab !== "targets" && activeTab !== "health" && activeTab !== "advisor" ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center px-6 py-12 text-center">
             <Layers
@@ -1519,6 +1591,27 @@ export function AnalyticsView({
             ) : null}
           </CardContent>
         </Card>
+      ) : null}
+
+      {/* TAB -1: BUSINESS ADVISOR 5-TAB OWNER WORKSPACE (BUSINESS-ADVISOR) */}
+      {activeTab === "advisor" ? (
+        <BusinessAdvisorWorkspace
+          canViewCost={canViewCost}
+          canAdjustInventory={canAdjustInventory}
+          canViewInventory={canViewInventory}
+          canUseAi={canUseAi}
+        />
+      ) : null}
+
+      {/* TAB 0: BUSINESS HEALTH 6-PILLAR WORKSPACE & AI DIAGNOSIS (V5-P5) */}
+      {activeTab === "health" ? (
+        <BusinessHealthWorkspace
+          initialLocationId={appliedFilters.locationId}
+          initialWindowDays={parseHealthWindowParam(
+            searchParams.get("window_days"),
+          )}
+          canUseAi={canUseAi}
+        />
       ) : null}
 
       {/* TAB 1: MULTI-DIMENSIONAL OVERVIEW & TIME GRAINS */}

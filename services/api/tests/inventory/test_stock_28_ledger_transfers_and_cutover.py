@@ -243,51 +243,58 @@ def test_stock_28_alembic_0026_roundtrip_and_auto_cutover_with_unknown_and_no_sa
             session.add(prod)
             session.flush()
 
-            # Insert committed SalesOrder to prove cutover NEVER deducts historical sales!
-            s_batch = SalesImportBatch(
-                public_id="imp_a280000111223344",
-                source_namespace=ns,
-                source_profile="standard_retail_vnd",
-                data_classification="DEMO_SYNTHETIC_DATA",
-                original_filename="hist.csv",
-                file_checksum_sha256="a" * 64,
-                file_size_bytes=120,
-                raw_artifact_relpath="raw/hist.csv",
-                import_status="COMMITTED",
-                total_rows=1,
-                valid_rows=1,
-                error_rows=0,
-                created_by_user_id=admin_u.id,
+            # Insert committed SalesOrder using 0025-compatible SQL to prove cutover NEVER deducts historical sales!
+            s_batch_id = int(
+                session.execute(
+                    text(
+                        """
+                        INSERT INTO sales_import_batches (
+                            public_id, source_namespace, source_profile, data_classification,
+                            currency, original_filename, file_checksum_sha256, file_size_bytes,
+                            raw_artifact_relpath, import_status, publish_status,
+                            total_rows, valid_rows, error_rows, created_by_user_id
+                        ) VALUES (
+                            'imp_a280000111223344', :ns, 'standard_retail_vnd', 'DEMO_SYNTHETIC_DATA',
+                            'VND', 'hist.csv', :chk, 120,
+                            'raw/hist.csv', 'COMMITTED', 'NOT_STARTED',
+                            1, 1, 0, :uid
+                        ) RETURNING id
+                        """
+                    ),
+                    {"ns": ns, "chk": "a" * 64, "uid": admin_u.id},
+                ).scalar_one()
             )
-            session.add(s_batch)
-            session.flush()
-            s_ord = SalesOrder(
-                public_id="ord_a280000111223344",
-                source_namespace=ns,
-                external_order_id="OD-C1",
-                order_date=date(2026, 4, 1),
-                channel="TaiQuay",
-                currency="VND",
-                data_classification="DEMO_SYNTHETIC_DATA",
-                total_revenue=Decimal("15000000"),
-                total_quantity=500,
-                item_count=1,
-                content_hash_sha256="c" * 64,
-                import_batch_id=s_batch.id,
+            s_ord_id = int(
+                session.execute(
+                    text(
+                        """
+                        INSERT INTO sales_orders (
+                            public_id, source_namespace, external_order_id, order_date,
+                            channel, currency, data_classification, item_count,
+                            total_quantity, total_revenue, content_hash_sha256, import_batch_id
+                        ) VALUES (
+                            'ord_a280000111223344', :ns, 'OD-C1', :odate,
+                            'TaiQuay', 'VND', 'DEMO_SYNTHETIC_DATA', 1,
+                            500, 15000000, :hsh, :bid
+                        ) RETURNING id
+                        """
+                    ),
+                    {"ns": ns, "odate": date(2026, 4, 1), "hsh": "c" * 64, "bid": s_batch_id},
+                ).scalar_one()
             )
-            session.add(s_ord)
-            session.flush()
-            session.add(
-                SalesOrderItem(
-                    order_id=s_ord.id,
-                    product_id="SP-CUT1",
-                    product_name="Trà Sen",
-                    category="Đồ uống",
-                    quantity=500,
-                    unit_price=Decimal("30000"),
-                    line_revenue=Decimal("15000000"),
-                    source_row_number=2,
-                )
+            session.execute(
+                text(
+                    """
+                    INSERT INTO sales_order_items (
+                        order_id, product_id, product_name, category,
+                        quantity, unit_price, line_revenue, source_row_number
+                    ) VALUES (
+                        :oid, 'SP-CUT1', 'Trà Sen', 'Đồ uống',
+                        500, 30000, 15000000, 2
+                    )
+                    """
+                ),
+                {"oid": s_ord_id},
             )
 
             # Inventory: total=25, Q1=20, Unmapped Legacy="Kho phụ chưa gán"=5 -> maps into UNKNOWN without inventing fake store!

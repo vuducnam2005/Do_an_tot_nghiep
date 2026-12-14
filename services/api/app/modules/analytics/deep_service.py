@@ -61,6 +61,7 @@ from app.modules.analytics.repository import (
     _normalize_filter_text,
     _sql_literal,
     _validate_date_range,
+    repository_has_direct_location_ids,
     resolve_analytics_repository,
 )
 from app.modules.analytics.schemas import DateRange
@@ -132,6 +133,7 @@ class _LineFact:
     channel: str
     quantity: int
     line_revenue: int
+    location_id: str | None = None
 
 
 def _load_slice_lines(
@@ -143,6 +145,8 @@ def _load_slice_lines(
     product_id: str | None,
     channel: str | None,
     allowed_channels: tuple[str, ...] | None,
+    location_id: str | None = None,
+    allowed_location_ids: tuple[str, ...] | None = None,
 ) -> list[_LineFact]:
     """Load filtered sales line facts from Silver Parquet (via DuckDB) or CSV fallback."""
     if source.silver_parquet is not None:
@@ -163,7 +167,16 @@ def _load_slice_lines(
         if channel is not None:
             conditions.append("TRIM(CAST(channel AS VARCHAR)) = ?")
             params.append(channel)
-        if allowed_channels is not None:
+        if location_id is not None and source.has_direct_location_ids:
+            conditions.append("TRIM(CAST(location_id AS VARCHAR)) = ?")
+            params.append(location_id)
+        if allowed_location_ids is not None and source.has_direct_location_ids:
+            if len(allowed_location_ids) == 0:
+                return []
+            loc_ph = ", ".join("?" for _ in allowed_location_ids)
+            conditions.append(f"TRIM(CAST(location_id AS VARCHAR)) IN ({loc_ph})")
+            params.extend(allowed_location_ids)
+        elif allowed_channels is not None:
             if len(allowed_channels) == 0:
                 return []
             placeholders = ", ".join("?" for _ in allowed_channels)
@@ -177,6 +190,11 @@ def _load_slice_lines(
             if source.has_channel_column
             else "'Chưa gán kênh'"
         )
+        loc_expr = (
+            "NULLIF(TRIM(CAST(location_id AS VARCHAR)), '')"
+            if source.has_direct_location_ids
+            else "CAST(NULL AS VARCHAR)"
+        )
         conn = duckdb.connect(":memory:")
         try:
             rows = conn.execute(
@@ -189,7 +207,8 @@ def _load_slice_lines(
                     COALESCE(NULLIF(TRIM(CAST(category AS VARCHAR)), ''), 'Chưa phân loại'),
                     {ch_expr},
                     CAST(quantity AS BIGINT),
-                    CAST(line_revenue AS BIGINT)
+                    CAST(line_revenue AS BIGINT),
+                    {loc_expr}
                 FROM read_parquet({p_lit})
                 WHERE {where_sql}
                 """,
@@ -208,6 +227,7 @@ def _load_slice_lines(
                 channel=str(r[5]),
                 quantity=int(r[6]),
                 line_revenue=int(r[7]),
+                location_id=str(r[8]) if r[8] is not None else None,
             )
             for r in rows
         ]
@@ -478,6 +498,9 @@ def _build_store_drilldown(
                 )
             )
             loc_by_db_id = {loc.id: loc for loc in locations}
+            loc_by_pub_id = {
+                loc.public_id: loc for loc in locations if not loc.is_system_unknown
+            }
             channel_to_loc: dict[str, OrgLocation] = {}
             for m in mappings:
                 target_loc = loc_by_db_id.get(m.location_id)
@@ -494,7 +517,8 @@ def _build_store_drilldown(
             items=[],
         )
 
-    if not channel_to_loc:
+    has_direct_locs = any(ln.location_id is not None for ln in lines)
+    if not has_direct_locs and not channel_to_loc:
         return StoreDrilldownSummary(
             status="NOT_APPLICABLE_UNMAPPED",
             coverage_pct=0.0,
@@ -514,7 +538,11 @@ def _build_store_drilldown(
     unmapped_orders: set[str] = set()
 
     for ln in lines:
-        mapped_loc = channel_to_loc.get(ln.channel)
+        mapped_loc = (
+            loc_by_pub_id.get(ln.location_id)
+            if has_direct_locs and ln.location_id is not None
+            else channel_to_loc.get(ln.channel)
+        )
         if mapped_loc is None:
             unmapped_rev += ln.line_revenue
             unmapped_units += ln.quantity
@@ -542,7 +570,11 @@ def _build_store_drilldown(
     prev_unmapped_rev = 0
     if prev_lines is not None:
         for ln in prev_lines:
-            mapped_loc = channel_to_loc.get(ln.channel)
+            mapped_loc = (
+                loc_by_pub_id.get(ln.location_id)
+                if has_direct_locs and ln.location_id is not None
+                else channel_to_loc.get(ln.channel)
+            )
             if mapped_loc is None:
                 prev_unmapped_rev += ln.line_revenue
             else:
@@ -666,7 +698,12 @@ def query_deep_analytics(
     norm_chan = _normalize_filter_text(channel)
     norm_loc = _normalize_filter_text(location_id)
 
+    repository = resolve_analytics_repository(settings)
+    source = _resolve_source(repository)
+    use_direct_loc = repository_has_direct_location_ids(repository)
+
     profile = resolve_sales_source_profile(settings)
+    allowed_location_ids: tuple[str, ...] | None = None
     if settings.database_url.strip():
         dsn = normalize_postgres_dsn(settings.database_url)
         engine = get_engine(dsn)
@@ -676,13 +713,20 @@ def query_deep_analytics(
                 current_user=current_user,
                 source_namespace=profile.source_namespace,
             )
-            allowed_channels = resolve_sales_channels_for_scope(
-                scope,
-                session=s,
-                source_namespace=profile.source_namespace,
-                requested_channel=norm_chan,
-                requested_location_id=norm_loc,
-            )
+            if use_direct_loc:
+                if norm_loc is not None:
+                    assert_location_id_permitted(scope, norm_loc)
+                if scope.enforced and not scope.has_all_access:
+                    allowed_location_ids = scope.allowed_location_public_ids
+                allowed_channels = None
+            else:
+                allowed_channels = resolve_sales_channels_for_scope(
+                    scope,
+                    session=s,
+                    source_namespace=profile.source_namespace,
+                    requested_channel=norm_chan,
+                    requested_location_id=norm_loc,
+                )
     else:
         scope = UserLocationScope(
             enforced=False,
@@ -696,20 +740,18 @@ def query_deep_analytics(
         )
         allowed_channels = None
 
-    if norm_loc and allowed_channels is not None and len(allowed_channels) == 0:
+    if not use_direct_loc and norm_loc and allowed_channels is not None and len(allowed_channels) == 0:
         raise AnalyticsValidationError(
             "Đơn vị đã chọn chưa có dữ liệu bán hàng gắn kết để phân tích."
         )
 
-    repository = resolve_analytics_repository(settings)
-    source = _resolve_source(repository)
     if norm_chan is not None and not source.has_channel_column:
         raise AnalyticsValidationError(
             "Nguồn dữ liệu hiện tại chưa có thông tin kênh bán hàng để lọc."
         )
 
     visible_channels = list(source.available_channels)
-    if scope.enforced and not scope.has_all_access:
+    if not use_direct_loc and scope.enforced and not scope.has_all_access:
         allowed_set = set(scope.allowed_sales_channels or ())
         visible_channels = [ch for ch in visible_channels if ch in allowed_set]
 
@@ -729,6 +771,8 @@ def query_deep_analytics(
         product_id=norm_prod,
         channel=norm_chan,
         allowed_channels=allowed_channels,
+        location_id=norm_loc if use_direct_loc else None,
+        allowed_location_ids=allowed_location_ids,
     )
 
     total_rev = sum(ln.line_revenue for ln in lines)
@@ -769,6 +813,8 @@ def query_deep_analytics(
                     product_id=norm_prod,
                     channel=norm_chan,
                     allowed_channels=allowed_channels,
+                    location_id=norm_loc if use_direct_loc else None,
+                    allowed_location_ids=allowed_location_ids,
                 )
                 prev_total_rev = sum(ln.line_revenue for ln in comp_lines)
                 total_delta_vnd = total_rev - prev_total_rev
@@ -814,6 +860,8 @@ def query_deep_analytics(
                 product_id=norm_prod,
                 channel=norm_chan,
                 allowed_channels=allowed_channels,
+                location_id=norm_loc if use_direct_loc else None,
+                allowed_location_ids=allowed_location_ids,
             )
             for pln in preload_lines:
                 all_scope_lines_by_day[pln.order_date].append(pln)

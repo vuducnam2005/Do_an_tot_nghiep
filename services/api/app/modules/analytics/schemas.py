@@ -55,6 +55,10 @@ class TopProductItem(BaseModel):
     category: str
     units_sold: int = Field(ge=0)
     revenue: int = Field(ge=0, description="Total product revenue in VND")
+    total_cogs: int | None = None
+    total_gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    cost_coverage_pct: float | None = None
 
 
 class DashboardSummaryResponse(BaseModel):
@@ -82,6 +86,9 @@ class RevenueTrendPoint(BaseModel):
     revenue: int = Field(ge=0, description="Daily revenue in VND")
     orders_count: int = Field(ge=0)
     units_sold: int = Field(ge=0)
+    total_cogs: int | None = None
+    total_gross_profit: int | None = None
+    cost_coverage_pct: float | None = None
 
 
 class RevenueTrendResponse(BaseModel):
@@ -107,6 +114,10 @@ class CategoryBreakdownItem(BaseModel):
     orders_count: int = Field(ge=0)
     product_count: int = Field(ge=0)
     share_percent: float = Field(ge=0.0, le=100.0)
+    total_cogs: int | None = None
+    total_gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    cost_coverage_pct: float | None = None
 
 
 class AnalyticsFilterState(BaseModel):
@@ -145,6 +156,10 @@ class BusinessAnalyticsResponse(BaseModel):
     total_units_sold: int = Field(ge=0)
     total_records: int = Field(ge=0)
     average_order_value: int = Field(ge=0)
+    total_cogs: int | None = None
+    total_gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    cost_coverage_pct: float | None = None
     daily_trend: list[RevenueTrendPoint]
     category_breakdown: list[CategoryBreakdownItem]
     product_breakdown: list[TopProductItem]

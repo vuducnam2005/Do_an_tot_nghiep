@@ -38,6 +38,10 @@ export interface TopProductItem {
   category: string;
   units_sold: number;
   revenue: number;
+  total_cogs?: number | null;
+  total_gross_profit?: number | null;
+  gross_margin_pct?: number | null;
+  cost_coverage_pct?: number | null;
 }
 
 export interface DashboardSummaryResponse {
@@ -61,6 +65,10 @@ export interface RevenueTrendPoint {
   revenue: number;
   orders_count: number;
   units_sold: number;
+  total_cogs?: number | null;
+  total_gross_profit?: number | null;
+  gross_margin_pct?: number | null;
+  cost_coverage_pct?: number | null;
 }
 
 export interface RevenueTrendResponse {
@@ -82,6 +90,10 @@ export interface CategoryBreakdownItem {
   orders_count: number;
   product_count: number;
   share_percent: number;
+  total_cogs?: number | null;
+  total_gross_profit?: number | null;
+  gross_margin_pct?: number | null;
+  cost_coverage_pct?: number | null;
 }
 
 export interface AnalyticsFilterState {
@@ -109,9 +121,94 @@ export interface BusinessAnalyticsResponse {
   total_units_sold: number;
   total_records: number;
   average_order_value: number;
+  total_cogs?: number | null;
+  total_gross_profit?: number | null;
+  gross_margin_pct?: number | null;
+  cost_coverage_pct?: number | null;
   daily_trend: RevenueTrendPoint[];
   category_breakdown: CategoryBreakdownItem[];
   product_breakdown: TopProductItem[];
+}
+
+export type DashboardBranchScopeMode = "ALL_BRANCHES" | "SINGLE_BRANCH";
+
+export interface DashboardBranchOptionItem {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  location_type: string;
+}
+
+export interface DashboardBranchSummaryTotals {
+  revenue: number;
+  orders_count: number;
+  units_sold: number;
+  aov: number;
+  cogs: number | null;
+  gross_profit: number | null;
+  gross_margin_pct: number | null;
+  cost_coverage_pct: number | null;
+  previous_revenue: number | null;
+  revenue_delta_vnd: number | null;
+  revenue_growth_pct: number | null;
+  previous_orders_count: number | null;
+  orders_growth_pct: number | null;
+  previous_gross_profit: number | null;
+  gross_profit_delta_vnd: number | null;
+  gross_profit_growth_pct: number | null;
+}
+
+export interface DashboardBranchOverviewItem {
+  rank: number;
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  location_type: string;
+  revenue: number;
+  orders_count: number;
+  units_sold: number;
+  aov: number;
+  cogs: number | null;
+  gross_profit: number | null;
+  gross_margin_pct: number | null;
+  cost_coverage_pct: number | null;
+  revenue_share_pct: number;
+  profit_share_pct: number | null;
+  previous_revenue: number | null;
+  growth_pct: number | null;
+}
+
+export interface DashboardBranchOverviewResponse {
+  source_namespace: string;
+  scope_mode: DashboardBranchScopeMode;
+  location_access_mode: "ALL_LOCATIONS" | "SCOPED";
+  selected_location_id: string | null;
+  selected_location_name: string | null;
+  currency: string;
+  data_classification: DataMode;
+  is_demo: boolean;
+  gold_snapshot_id: string | null;
+  updated_at: string | null;
+  available_date_range: DateRange | null;
+  effective_period: DateRange | null;
+  comparison_period: DateRange | null;
+  compare_mode: "none" | "previous_period" | "same_period_last_year";
+  grain: "day" | "week" | "month";
+  comparison_status:
+    | "COMPUTED"
+    | "PARTIAL_COMPARISON_WARNING"
+    | "INSUFFICIENT_HISTORY"
+    | "NOT_REQUESTED";
+  coverage_pct: number;
+  mapped_revenue: number;
+  unmapped_revenue: number;
+  reconciliation_delta: number;
+  summary: DashboardBranchSummaryTotals;
+  branches: DashboardBranchOverviewItem[];
+  unknown_bucket: DashboardBranchOverviewItem | null;
+  available_branches: DashboardBranchOptionItem[];
+  available_categories: string[];
+  available_channels: string[];
 }
 
 export interface BronzeBatchMetadata {

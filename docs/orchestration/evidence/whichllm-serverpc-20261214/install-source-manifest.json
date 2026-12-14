@@ -1,0 +1,21 @@
+{
+  "whichllm_repo": "https://github.com/Andyyyy64/whichllm",
+  "whichllm_commit": "0ef6bb9b155d8f45f710b2cf670cff856c00639d",
+  "uv_tag": "0.13.15",
+  "downloads": [
+    {
+      "file": "uv-windows-x64.zip",
+      "url": "https://github.com/astral-sh/uv/releases/download/0.13.15/uv-x86_64-pc-windows-msvc.zip",
+      "sha256": "acd56d3aa1f34368c52f7f5d3230abdf3e17f43247c396c0096821f5219b5c6c",
+      "bytes": 16060919,
+      "release_digest_verified": true
+    },
+    {
+      "file": "whichllm-source.zip",
+      "url": "https://codeload.github.com/Andyyyy64/whichllm/zip/0ef6bb9b155d8f45f710b2cf670cff856c00639d",
+      "sha256": "0d7a11eebb9b407df4124bf3831a0dd33aeb48dbd55e867b3fe1e4e3819f20c3",
+      "bytes": 5218055,
+      "release_digest_verified": false
+    }
+  ]
+}

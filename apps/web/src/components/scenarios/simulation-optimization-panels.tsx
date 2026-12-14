@@ -119,8 +119,10 @@ export interface SimulationOptimizationPanelsProps {
 }
 
 const ROLE_LABELS_VI: Record<UserRole, string> = {
-  admin: "Quản trị viên",
-  manager: "Quản lý cửa hàng",
+  admin: "Quản trị hệ thống",
+  branch_manager: "Quản lý chi nhánh",
+  branch_staff: "Nhân viên chi nhánh",
+  manager: "Quản lý vận hành chuỗi",
   analyst: "Chuyên viên phân tích",
   viewer: "Người xem báo cáo",
 };

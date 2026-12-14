@@ -1,3 +1,13 @@
+export type MarginBand =
+  | "LOSS"
+  | "LOW_MARGIN"
+  | "HEALTHY_MARGIN"
+  | "HIGH_MARGIN"
+  | "MISSING_COST";
+
+export type MarginBandFilter = "ALL" | MarginBand;
+export type CostVisibility = "VISIBLE" | "RESTRICTED";
+
 export type ProductStatus = "ACTIVE" | "INACTIVE";
 export type StockLevelFilter = "ALL" | "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
 export type ProductSortOption =
@@ -6,7 +16,11 @@ export type ProductSortOption =
   | "updated_at_desc"
   | "selling_price_desc"
   | "stock_asc"
-  | "stock_desc";
+  | "stock_desc"
+  | "margin_desc"
+  | "margin_asc"
+  | "unit_profit_desc"
+  | "period_profit_desc";
 
 export type AdjustmentType =
   | "INITIAL_IMPORT"
@@ -40,7 +54,9 @@ export type AttentionReason =
   | "OUT_OF_STOCK"
   | "LOW_STOCK"
   | "MISSING_SELLING_PRICE"
-  | "MISSING_COST_PRICE";
+  | "MISSING_COST_PRICE"
+  | "SELLING_BELOW_COST"
+  | "LOW_MARGIN_ALERT";
 
 export interface ProductSummaryItem {
   product_id: string;
@@ -54,6 +70,16 @@ export interface ProductSummaryItem {
   unit_conversion_factor?: string;
   selling_price: string | null;
   cost_price: string | null;
+  unit_profit?: string | null;
+  gross_margin_pct?: number | null;
+  markup_pct?: number | null;
+  margin_band?: MarginBand | null;
+  period_units_sold?: number;
+  period_revenue?: string | null;
+  period_cogs?: string | null;
+  period_gross_profit?: string | null;
+  verified_ledger_wac?: string | null;
+  cost_visibility?: CostVisibility;
   currency: string;
   reorder_point: number | null;
   status: ProductStatus;
@@ -77,6 +103,16 @@ export interface ProductCatalogSummaryMetrics {
   missing_cost_count: number;
   attention_count: number;
   total_on_hand_units: number;
+  total_inventory_retail_value?: string | null;
+  total_inventory_cost_value?: string | null;
+  potential_inventory_gross_profit?: string | null;
+  products_with_full_pricing_count?: number;
+  average_gross_margin_pct?: number | null;
+  loss_making_products_count?: number;
+  low_margin_products_count?: number;
+  healthy_margin_products_count?: number;
+  high_margin_products_count?: number;
+  cost_visibility?: CostVisibility;
 }
 
 export interface UnmatchedSalesProductItem {

@@ -38,10 +38,13 @@ from app.modules.jobs.router import jobs_router
 from app.modules.jobs.worker import PlatformJobWorker
 from app.modules.lakehouse.router import lakehouse_catalog_router
 from app.modules.inventory.router import stock_ledger_router
+from app.modules.organization.branch_ops_router import branch_ops_router
 from app.modules.organization.router import org_router
 from app.modules.products.router import inventory_router, products_router
 from app.modules.purchasing.router import purchasing_router
 from app.modules.finance.router import finance_router
+from app.modules.advisor.router import advisor_router
+from app.modules.health.router import health_router
 from app.modules.replenishment.router import replenishment_router
 from app.modules.customers.router import customers_router
 from app.modules.marketing.router import marketing_router
@@ -221,6 +224,7 @@ def create_app() -> FastAPI:
 
     application.include_router(auth_router)
     application.include_router(org_router)
+    application.include_router(branch_ops_router)
     application.include_router(analytics_router)
     application.include_router(dashboard_builder_router)
     application.include_router(business_analytics_router)
@@ -245,6 +249,8 @@ def create_app() -> FastAPI:
     application.include_router(stock_ledger_router)
     application.include_router(purchasing_router)
     application.include_router(finance_router)
+    application.include_router(health_router)
+    application.include_router(advisor_router)
     application.include_router(replenishment_router)
     application.include_router(customers_router)
     application.include_router(marketing_router)

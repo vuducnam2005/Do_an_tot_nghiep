@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import (
     APIRouter,
     Depends,
     Path as FastApiPath,
+    Query,
     Request,
     Response,
     status,
@@ -15,9 +17,13 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.errors import ErrorResponse
 from app.db.session import get_db_session
+from app.modules.analytics.branch_overview_service import (
+    get_dashboard_branch_overview,
+)
 from app.modules.analytics.dashboard_schemas import (
     CreateDashboardLayoutRequest,
     CreateDashboardSnapshotRequest,
+    DashboardBranchOverviewResponse,
     DashboardLayoutItem,
     DashboardPreferencePublic,
     DashboardSnapshotDetailResponse,
@@ -26,6 +32,7 @@ from app.modules.analytics.dashboard_schemas import (
     UpdateDashboardPreferenceRequest,
     UpdateDashboardSnapshotAclRequest,
 )
+from app.modules.metrics.schemas import MetricCompareMode, MetricGrain
 from app.modules.analytics.dashboard_service import (
     create_dashboard_layout,
     create_dashboard_snapshot,
@@ -69,6 +76,45 @@ dashboard_builder_router = APIRouter(
     tags=["Dashboard Personalization"],
     dependencies=[Depends(_require_dashboard_view)],
 )
+
+
+@dashboard_builder_router.get(
+    "/branch-overview",
+    response_model=DashboardBranchOverviewResponse,
+    summary="Tổng quan đa chi nhánh cho Dashboard: chế độ Toàn chuỗi hoặc 1 Chi nhánh kèm lợi nhuận và so kỳ",
+    responses={
+        403: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
+    },
+)
+def get_dashboard_branch_overview_endpoint(
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(_require_dashboard_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session | None, Depends(_optional_db_session)],
+    start_date: Annotated[date | None, Query()] = None,
+    end_date: Annotated[date | None, Query()] = None,
+    location_id: Annotated[str | None, Query(max_length=36)] = None,
+    category: Annotated[str | None, Query(max_length=120)] = None,
+    channel: Annotated[str | None, Query(max_length=120)] = None,
+    compare_mode: Annotated[MetricCompareMode, Query()] = "previous_period",
+    grain: Annotated[MetricGrain, Query()] = "day",
+) -> DashboardBranchOverviewResponse:
+    result = get_dashboard_branch_overview(
+        session,
+        settings=settings,
+        current_user=current_user,
+        start_date=start_date,
+        end_date=end_date,
+        location_id=location_id,
+        category=category,
+        channel=channel,
+        compare_mode=compare_mode,
+        grain=grain,
+    )
+    _apply_no_store_headers(response)
+    return result
 
 
 @dashboard_builder_router.get(

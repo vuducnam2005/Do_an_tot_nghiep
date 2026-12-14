@@ -4,39 +4,73 @@ export const USER_ROLE_OPTIONS: readonly {
   value: UserRole;
   label: string;
   description: string;
+  scopeSummary: string;
+  requiresBranch: boolean;
 }[] = [
   {
     value: "admin",
-    label: "Quản trị viên",
+    label: "Quản trị hệ thống",
     description:
-      "Quản lý tài khoản thành viên, phân quyền sử dụng và toàn bộ dữ liệu báo cáo.",
+      "Toàn quyền toàn chuỗi: quản lý chi nhánh, tài khoản, đối soát chốt sổ, phê duyệt đề xuất và cấu hình hệ thống.",
+    scopeSummary: "Toàn bộ chuỗi chi nhánh",
+    requiresBranch: false,
+  },
+  {
+    value: "branch_manager",
+    label: "Quản lý chi nhánh",
+    description:
+      "Toàn quyền vận hành tại chi nhánh được gán: xem doanh thu, giá gốc, lợi nhuận, chốt sổ cuối ngày, gửi đề xuất và quản lý nhân viên chi nhánh.",
+    scopeSummary: "Bắt buộc gán ít nhất 1 chi nhánh hoạt động",
+    requiresBranch: true,
+  },
+  {
+    value: "branch_staff",
+    label: "Nhân viên chi nhánh",
+    description:
+      "Bán hàng và theo dõi tồn kho tại đúng chi nhánh được gán; ẩn giá vốn, lợi nhuận và không truy cập cài đặt hệ thống.",
+    scopeSummary: "Bắt buộc gán ít nhất 1 chi nhánh hoạt động",
+    requiresBranch: true,
   },
   {
     value: "manager",
-    label: "Quản lý bán hàng",
+    label: "Quản lý vận hành chuỗi",
     description:
-      "Xem báo cáo, dùng trợ lý phân tích và tải lên, xác nhận dữ liệu bán hàng mới.",
+      "Điều hành bán hàng, nhập dữ liệu, xem báo cáo và dùng trợ lý phân tích theo phạm vi được cấp.",
+    scopeSummary: "Toàn chuỗi hoặc giới hạn chi nhánh",
+    requiresBranch: false,
   },
   {
     value: "analyst",
     label: "Chuyên viên phân tích",
     description:
-      "Xem báo cáo tổng quan, phân tích chi tiết, chất lượng dữ liệu, dự báo và hỏi trợ lý.",
+      "Xem tổng quan, phân tích chuyên sâu, báo cáo, dự báo và hỏi trợ lý phân tích trong phạm vi được cấp.",
+    scopeSummary: "Toàn chuỗi hoặc giới hạn chi nhánh",
+    requiresBranch: false,
   },
   {
     value: "viewer",
     label: "Người xem báo cáo",
     description:
       "Chỉ xem các màn hình báo cáo tổng hợp được cấp phép và tự quản lý tài khoản cá nhân.",
+    scopeSummary: "Toàn chuỗi hoặc giới hạn chi nhánh",
+    requiresBranch: false,
   },
 ] as const;
+
+export function isBranchScopedRole(role: UserRole | string | undefined): boolean {
+  return role === "branch_manager" || role === "branch_staff";
+}
 
 export function getRoleLabel(role: UserRole | string | undefined): string {
   switch (role) {
     case "admin":
-      return "Quản trị viên";
+      return "Quản trị hệ thống";
+    case "branch_manager":
+      return "Quản lý chi nhánh";
+    case "branch_staff":
+      return "Nhân viên chi nhánh";
     case "manager":
-      return "Quản lý bán hàng";
+      return "Quản lý vận hành chuỗi";
     case "analyst":
       return "Chuyên viên phân tích";
     case "viewer":
@@ -54,16 +88,23 @@ export function getRoleDescription(role: UserRole | string | undefined): string 
   );
 }
 
+export function getRoleScopeSummary(role: UserRole | string | undefined): string {
+  const matched = USER_ROLE_OPTIONS.find((item) => item.value === role);
+  return matched?.scopeSummary ?? "Theo phạm vi chi nhánh được phân công";
+}
+
 export function getRoleBadgeVariant(
   role: UserRole | string | undefined,
 ): "default" | "teal" | "warning" | "neutral" {
   switch (role) {
     case "admin":
       return "default";
+    case "branch_manager":
     case "manager":
       return "teal";
     case "analyst":
       return "warning";
+    case "branch_staff":
     default:
       return "neutral";
   }

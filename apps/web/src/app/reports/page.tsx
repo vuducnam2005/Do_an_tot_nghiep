@@ -30,6 +30,7 @@ async function ReportsContent() {
 
   const canViewSalesReports = permissions.includes("analytics:view");
   const canViewOrg = permissions.includes("org:view");
+  const canViewCost = permissions.includes("finance:view_cost");
   const canViewDataQuality = permissions.includes("data_quality:view");
   const canViewInventoryReport =
     permissions.includes("products:view") &&
@@ -39,11 +40,15 @@ async function ReportsContent() {
   const canViewJobs = permissions.includes("jobs:view");
   const canManageJobs = permissions.includes("jobs:manage");
   const canUseAi = permissions.includes("assistant:use");
+  const isScopedBranch =
+    auth.status === "authenticated" &&
+    auth.user.location_access_mode === "SCOPED";
 
   return (
     <ReportsView
       canViewSalesReports={canViewSalesReports}
       canViewOrg={canViewOrg}
+      canViewCost={canViewCost}
       canViewDataQuality={canViewDataQuality}
       canViewInventoryReport={canViewInventoryReport}
       canViewForecastReport={canViewForecastReport}
@@ -51,6 +56,7 @@ async function ReportsContent() {
       canViewJobs={canViewJobs}
       canManageJobs={canManageJobs}
       canUseAi={canUseAi}
+      isScopedBranch={isScopedBranch}
     />
   );
 }

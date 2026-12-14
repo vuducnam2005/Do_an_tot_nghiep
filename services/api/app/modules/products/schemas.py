@@ -8,6 +8,11 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.data_pipeline.schemas import DataClassification
+from app.modules.products.profitability import (
+    CostVisibility,
+    MarginBand,
+    MarginBandFilter,
+)
 
 ProductStatus = Literal["ACTIVE", "INACTIVE"]
 StockLevelFilter = Literal["ALL", "IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK"]
@@ -18,6 +23,10 @@ ProductSortOption = Literal[
     "selling_price_desc",
     "stock_asc",
     "stock_desc",
+    "margin_desc",
+    "margin_asc",
+    "unit_profit_desc",
+    "period_profit_desc",
 ]
 AdjustmentType = Literal[
     "INITIAL_IMPORT",
@@ -42,6 +51,8 @@ AttentionReason = Literal[
     "LOW_STOCK",
     "MISSING_SELLING_PRICE",
     "MISSING_COST_PRICE",
+    "SELLING_BELOW_COST",
+    "LOW_MARGIN_ALERT",
 ]
 
 MAX_MONETARY_AMOUNT = Decimal("999999999999999.99")
@@ -335,6 +346,17 @@ class ProductSummaryItem(BaseModel):
     unit_conversion_factor: str = "1"
     selling_price: str | None = None
     cost_price: str | None = None
+    unit_profit: str | None = None
+    gross_margin_pct: float | None = None
+    markup_pct: float | None = None
+    margin_band: MarginBand | None = None
+    period_units_sold: int = Field(default=0, ge=0)
+    period_revenue: str | None = None
+    period_cogs: str | None = None
+    period_gross_profit: str | None = None
+    cost_basis_source: str | None = None
+    verified_ledger_wac: str | None = None
+    cost_visibility: CostVisibility = "VISIBLE"
     currency: str
     reorder_point: int | None = None
     status: ProductStatus
@@ -362,6 +384,16 @@ class ProductCatalogSummaryMetrics(BaseModel):
     missing_cost_count: int = Field(ge=0)
     attention_count: int = Field(ge=0)
     total_on_hand_units: int = Field(ge=0)
+    products_with_full_pricing_count: int = Field(default=0, ge=0)
+    average_gross_margin_pct: float | None = None
+    loss_making_products_count: int = Field(default=0, ge=0)
+    low_margin_products_count: int = Field(default=0, ge=0)
+    healthy_margin_products_count: int = Field(default=0, ge=0)
+    high_margin_products_count: int = Field(default=0, ge=0)
+    total_inventory_cost_value: str | None = None
+    total_inventory_retail_value: str | None = None
+    potential_inventory_gross_profit: str | None = None
+    cost_visibility: CostVisibility = "VISIBLE"
 
 
 class UnmatchedSalesProductItem(BaseModel):

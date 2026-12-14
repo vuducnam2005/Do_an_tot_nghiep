@@ -981,7 +981,7 @@ def update_user_memberships(
         source_namespace=profile_meta.source_namespace,
         settings=settings,
     )
-    target = session.scalar(select(AuthUser).where(AuthUser.id == target_user_id))
+    target = session.scalar(select(AuthUser).where(AuthUser.id == target_user_id).with_for_update())
     if target is None:
         raise OrgResourceNotFoundError("Không tìm thấy tài khoản cần phân quyền đơn vị.")
 
@@ -989,8 +989,17 @@ def update_user_memberships(
         raise OrgValidationError(
             "Quản trị viên hệ thống luôn có phạm vi truy cập toàn bộ đơn vị."
         )
+    is_branch_role = target.role in ("branch_manager", "branch_staff")
+    if is_branch_role and payload.location_access_mode != "SCOPED":
+        raise OrgValidationError(
+            "Tài khoản chi nhánh bắt buộc giới hạn theo chi nhánh (SCOPED)."
+        )
 
     requested_pub_ids = list(dict.fromkeys(pid.strip() for pid in payload.location_ids if pid.strip()))
+    if is_branch_role and not requested_pub_ids:
+        raise OrgValidationError(
+            "Tài khoản chi nhánh phải được gán ít nhất một chi nhánh đang hoạt động."
+        )
     resolved_locs: list[OrgLocation] = []
     if requested_pub_ids:
         found = list(
@@ -1006,11 +1015,29 @@ def update_user_memberships(
         if missing:
             raise OrgResourceNotFoundError("Một hoặc nhiều đơn vị được chọn không tồn tại.")
         resolved_locs = [found_by_pub[pid] for pid in requested_pub_ids]
+        if is_branch_role:
+            for loc in resolved_locs:
+                if loc.is_system_unknown or loc.status != "ACTIVE":
+                    raise OrgValidationError(
+                        "Tài khoản chi nhánh chỉ được gán vào chi nhánh đang hoạt động."
+                    )
 
-    target.location_access_mode = (
-        "ALL_LOCATIONS" if target.role == "admin" else payload.location_access_mode
+    prev_mode = target.location_access_mode
+    prev_loc_ids = set(
+        session.scalars(
+            select(UserLocationMembership.location_id).where(
+                UserLocationMembership.user_id == target.id,
+                UserLocationMembership.source_namespace == profile_meta.source_namespace,
+                UserLocationMembership.is_active.is_(True),
+            )
+        )
     )
-    target.updated_at = _utc_now()
+    next_mode = "ALL_LOCATIONS" if target.role == "admin" else payload.location_access_mode
+    next_loc_ids = {loc.id for loc in resolved_locs}
+    now = _utc_now()
+
+    target.location_access_mode = next_mode
+    target.updated_at = now
 
     session.execute(
         delete(UserLocationMembership).where(
@@ -1039,7 +1066,23 @@ def update_user_memberships(
         )
         if pref is not None and pref.selected_location_public_id not in allowed_pubs:
             pref.selected_location_public_id = None
-            pref.updated_at = _utc_now()
+            pref.updated_at = now
+
+    # Revoke active sessions if previously granted access is removed/switched or a branch role changes branches
+    scope_narrowed_or_switched = (
+        prev_mode != next_mode
+        or bool(prev_loc_ids - next_loc_ids)
+        or (is_branch_role and prev_loc_ids != next_loc_ids)
+    )
+    if scope_narrowed_or_switched:
+        from sqlalchemy import update as sa_update
+        from app.modules.auth.models import AuthSession
+
+        session.execute(
+            sa_update(AuthSession)
+            .where(AuthSession.user_id == target.id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
 
     record_central_audit_event_safe(
         session,
@@ -1289,6 +1332,158 @@ def _aggregate_sales_by_channel(
     )
 
 
+def _aggregate_sales_by_direct_location(
+    settings: Settings,
+    *,
+    start_date: date | None,
+    end_date: date | None,
+) -> tuple[
+    str,
+    dict[str, tuple[int, int, int, int | None, int | None, int]],
+    tuple[int, int, int, int | None, int | None, int],
+    bool,
+] | None:
+    """Aggregate sales directly by Silver/Gold location_id when populated.
+
+    Returns None when the active snapshot does not carry direct location_id values,
+    so callers seamlessly fall back to legacy channel mapping.
+    """
+    repo = resolve_analytics_repository(settings)
+    if not isinstance(repo, GoldDuckDbAnalyticsRepository):
+        return None
+    snap = repo._load_snapshot()  # noqa: SLF001
+
+    # Fast path: unfiltered query can read Gold branch_summary.parquet directly.
+    if (
+        start_date is None
+        and end_date is None
+        and snap.branch_summary_parquet is not None
+        and snap.branch_summary_parquet.is_file()
+    ):
+        b_lit = "'" + snap.branch_summary_parquet.as_posix().replace("'", "''") + "'"
+        conn = duckdb.connect(":memory:")
+        try:
+            rows = conn.execute(
+                f"""
+                SELECT
+                    CAST(location_id AS VARCHAR),
+                    CAST(COALESCE(revenue, 0) AS BIGINT),
+                    CAST(COALESCE(orders_count, 0) AS BIGINT),
+                    CAST(COALESCE(units_sold, 0) AS BIGINT),
+                    CAST(total_cogs AS BIGINT),
+                    CAST(total_gross_profit AS BIGINT),
+                    CAST(COALESCE(cost_covered_revenue, 0) AS BIGINT)
+                FROM read_parquet({b_lit})
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+
+        has_direct = any(str(r[0]) not in ("__UNMAPPED__", "UNMAPPED", "") for r in rows)
+        if not has_direct:
+            return None
+        by_loc: dict[str, tuple[int, int, int, int | None, int | None, int]] = {}
+        unmapped = (0, 0, 0, None, None, 0)
+        has_cost = False
+        for r in rows:
+            lid = str(r[0])
+            cogs_v = int(r[4]) if r[4] is not None else None
+            gp_v = int(r[5]) if r[5] is not None else None
+            cov_rev = int(r[6])
+            if cogs_v is not None or gp_v is not None:
+                has_cost = True
+            entry = (int(r[1]), int(r[2]), int(r[3]), cogs_v, gp_v, cov_rev)
+            if lid in ("__UNMAPPED__", "UNMAPPED", ""):
+                unmapped = entry
+            else:
+                by_loc[lid] = entry
+        return snap.manifest.currency, by_loc, unmapped, has_cost
+
+    silver = snap.silver_valid_parquet
+    if silver is None or not silver.is_file():
+        return None
+    s_lit = "'" + silver.as_posix().replace("'", "''") + "'"
+    conn = duckdb.connect(":memory:")
+    try:
+        cols = {
+            str(c[0])
+            for c in conn.execute(f"DESCRIBE SELECT * FROM read_parquet({s_lit})").fetchall()
+        }
+        if "location_id" not in cols:
+            return None
+        has_loc_row = conn.execute(
+            f"""
+            SELECT 1 FROM read_parquet({s_lit})
+            WHERE location_id IS NOT NULL AND TRIM(CAST(location_id AS VARCHAR)) <> ''
+            LIMIT 1
+            """
+        ).fetchone()
+        if has_loc_row is None:
+            return None
+
+        has_cost_cols = {"line_cogs", "line_gross_profit"}.issubset(cols)
+        conds = ["1 = 1"]
+        params: list[object] = []
+        if start_date is not None:
+            conds.append("order_date >= ?")
+            params.append(start_date)
+        if end_date is not None:
+            conds.append("order_date <= ?")
+            params.append(end_date)
+        where_sql = " AND ".join(conds)
+
+        cogs_sql = (
+            "CASE WHEN COUNT(line_cogs) > 0 THEN CAST(SUM(line_cogs) AS BIGINT) ELSE NULL END"
+            if has_cost_cols
+            else "CAST(NULL AS BIGINT)"
+        )
+        gp_sql = (
+            "CASE WHEN COUNT(line_gross_profit) > 0 THEN CAST(SUM(line_gross_profit) AS BIGINT) ELSE NULL END"
+            if has_cost_cols
+            else "CAST(NULL AS BIGINT)"
+        )
+        cov_sql = (
+            "CAST(COALESCE(SUM(CASE WHEN line_cogs IS NOT NULL THEN line_revenue ELSE 0 END), 0) AS BIGINT)"
+            if has_cost_cols
+            else "CAST(0 AS BIGINT)"
+        )
+        rows = conn.execute(
+            f"""
+            SELECT
+                COALESCE(NULLIF(TRIM(CAST(location_id AS VARCHAR)), ''), 'UNMAPPED') AS loc_key,
+                CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT),
+                CAST(COUNT(DISTINCT order_id) AS BIGINT),
+                CAST(COALESCE(SUM(quantity), 0) AS BIGINT),
+                {cogs_sql},
+                {gp_sql},
+                {cov_sql}
+            FROM read_parquet({s_lit})
+            WHERE {where_sql}
+            GROUP BY loc_key
+            """,
+            params,
+        ).fetchall()
+    finally:
+        conn.close()
+
+    by_loc = {}
+    unmapped = (0, 0, 0, None, None, 0)
+    has_cost = False
+    for r in rows:
+        lid = str(r[0])
+        cogs_v = int(r[4]) if r[4] is not None else None
+        gp_v = int(r[5]) if r[5] is not None else None
+        cov_rev = int(r[6])
+        if cogs_v is not None or gp_v is not None:
+            has_cost = True
+        entry = (int(r[1]), int(r[2]), int(r[3]), cogs_v, gp_v, cov_rev)
+        if lid == "UNMAPPED":
+            unmapped = entry
+        else:
+            by_loc[lid] = entry
+    return snap.manifest.currency, by_loc, unmapped, has_cost
+
+
 def compute_branch_performance(
     session: Session,
     *,
@@ -1298,7 +1493,7 @@ def compute_branch_performance(
     end_date: date | None = None,
     location_id: str | None = None,
 ) -> BranchPerformanceResponse:
-    """Compute reconciled branch revenue breakdown from explicit VERIFIED mappings only."""
+    """Compute reconciled branch revenue and profit breakdown (direct location_id first, channel fallback)."""
     if start_date is not None and end_date is not None and start_date > end_date:
         raise OrgValidationError("Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.")
 
@@ -1316,8 +1511,9 @@ def compute_branch_performance(
     if not scope.has_all_access and not scope.allowed_location_ids:
         raise LocationAccessDeniedError()
 
-    if location_id is not None and location_id.strip():
-        assert_location_id_permitted(scope, location_id)
+    req_loc = location_id.strip() if location_id and location_id.strip() else None
+    if req_loc is not None:
+        assert_location_id_permitted(scope, req_loc)
 
     locs = {
         loc.id: loc
@@ -1327,6 +1523,159 @@ def compute_branch_performance(
             )
         )
     }
+    locs_by_pub = {loc.public_id: loc for loc in locs.values()}
+
+    direct_agg = _aggregate_sales_by_direct_location(
+        settings,
+        start_date=start_date,
+        end_date=end_date,
+    )
+    if direct_agg is not None:
+        currency, by_loc_pub, unmapped_tuple, _ = direct_agg
+        matched_entries: list[tuple[OrgLocation, tuple[int, int, int, int | None, int | None, int]]] = []
+        unmapped_rev, unmapped_orders, unmapped_units, unm_cogs, unm_gp, unm_cov = (
+            unmapped_tuple if (scope.has_all_access and req_loc is None) else (0, 0, 0, None, None, 0)
+        )
+
+        for pub_id, stats in by_loc_pub.items():
+            loc = locs_by_pub.get(pub_id)
+            if loc is None or loc.is_system_unknown:
+                if scope.has_all_access and req_loc is None:
+                    unmapped_rev += stats[0]
+                    unmapped_orders += stats[1]
+                    unmapped_units += stats[2]
+                    if stats[3] is not None:
+                        unm_cogs = (unm_cogs or 0) + stats[3]
+                    if stats[4] is not None:
+                        unm_gp = (unm_gp or 0) + stats[4]
+                    unm_cov += stats[5]
+                continue
+            if not scope.has_all_access and loc.id not in scope.allowed_location_ids:
+                continue
+            if req_loc is not None and loc.public_id != req_loc:
+                continue
+            matched_entries.append((loc, stats))
+
+        mapped_rev = sum(st[0] for _, st in matched_entries)
+        total_rev = mapped_rev + unmapped_rev
+        coverage_pct = round(mapped_rev * 100.0 / total_rev, 2) if total_rev > 0 else 0.0
+
+        all_cogs_vals = [st[3] for _, st in matched_entries if st[3] is not None]
+        if unm_cogs is not None:
+            all_cogs_vals.append(unm_cogs)
+        all_gp_vals = [st[4] for _, st in matched_entries if st[4] is not None]
+        if unm_gp is not None:
+            all_gp_vals.append(unm_gp)
+        total_cogs = sum(all_cogs_vals) if all_cogs_vals else None
+        total_gp = sum(all_gp_vals) if all_gp_vals else None
+        total_cov_rev = sum(st[5] for _, st in matched_entries) + unm_cov
+        overall_margin = (
+            round(total_gp * 100.0 / total_cov_rev, 2)
+            if total_gp is not None and total_cov_rev > 0
+            else None
+        )
+        overall_cost_cov = (
+            round(total_cov_rev * 100.0 / total_rev, 2)
+            if total_rev > 0 and total_cogs is not None
+            else (0.0 if total_rev > 0 else None)
+        )
+
+        branches: list[BranchPerformanceItem] = []
+        for loc, (rev, orders, units, cogs_v, gp_v, cov_rev) in sorted(
+            matched_entries,
+            key=lambda pair: (-pair[1][0], pair[0].location_name),
+        ):
+            margin_v = (
+                round(gp_v * 100.0 / cov_rev, 2)
+                if gp_v is not None and cov_rev > 0
+                else None
+            )
+            cost_cov_v = (
+                round(cov_rev * 100.0 / rev, 2)
+                if rev > 0 and cogs_v is not None
+                else (0.0 if rev > 0 else None)
+            )
+            profit_share_v = (
+                round(gp_v * 100.0 / total_gp, 2)
+                if gp_v is not None and total_gp not in (None, 0)
+                else None
+            )
+            branches.append(
+                BranchPerformanceItem(
+                    location_id=loc.public_id,
+                    location_code=loc.location_code,
+                    location_name=loc.location_name,
+                    location_type=loc.location_type,  # type: ignore[arg-type]
+                    revenue=rev,
+                    orders_count=orders,
+                    units_sold=units,
+                    share_pct=round(rev * 100.0 / total_rev, 2) if total_rev > 0 else 0.0,
+                    aov=int(round(rev / orders)) if orders > 0 else 0,
+                    cogs=cogs_v,
+                    gross_profit=gp_v,
+                    gross_margin_pct=margin_v,
+                    cost_coverage_pct=cost_cov_v,
+                    profit_share_pct=profit_share_v,
+                )
+            )
+
+        unknown_item = (
+            BranchPerformanceItem(
+                location_id=unknown_loc.public_id,
+                location_code=unknown_loc.location_code,
+                location_name=unknown_loc.location_name,
+                location_type="UNKNOWN",
+                revenue=unmapped_rev,
+                orders_count=unmapped_orders,
+                units_sold=unmapped_units,
+                share_pct=round(unmapped_rev * 100.0 / total_rev, 2) if total_rev > 0 else 0.0,
+                aov=int(round(unmapped_rev / unmapped_orders)) if unmapped_orders > 0 else 0,
+                cogs=unm_cogs,
+                gross_profit=unm_gp,
+                gross_margin_pct=(
+                    round(unm_gp * 100.0 / unm_cov, 2)
+                    if unm_gp is not None and unm_cov > 0
+                    else None
+                ),
+                cost_coverage_pct=(
+                    round(unm_cov * 100.0 / unmapped_rev, 2)
+                    if unmapped_rev > 0 and unm_cogs is not None
+                    else (0.0 if unmapped_rev > 0 else None)
+                ),
+                profit_share_pct=(
+                    round(unm_gp * 100.0 / total_gp, 2)
+                    if unm_gp is not None and total_gp not in (None, 0)
+                    else None
+                ),
+            )
+            if unmapped_rev > 0
+            else None
+        )
+
+        is_applicable = len(branches) > 0 and mapped_rev > 0
+        reason = (
+            f"Đã đối chiếu trực tiếp {coverage_pct:.1f}% doanh thu theo {len(branches)} chi nhánh."
+            if is_applicable
+            else "Chưa có giao dịch thuộc phạm vi chi nhánh và khoảng thời gian đã chọn."
+        )
+        return BranchPerformanceResponse(
+            status="APPLICABLE" if is_applicable else "NOT_APPLICABLE",
+            source_namespace=profile_meta.source_namespace,
+            currency=currency,
+            coverage_pct=coverage_pct,
+            mapped_revenue=mapped_rev,
+            unmapped_revenue=unmapped_rev,
+            total_revenue=total_rev,
+            total_cogs=total_cogs,
+            total_gross_profit=total_gp,
+            overall_gross_margin_pct=overall_margin,
+            overall_cost_coverage_pct=overall_cost_cov,
+            reconciliation_delta=(mapped_rev + unmapped_rev) - total_rev,
+            reason=reason,
+            branches=branches,
+            unknown_bucket=unknown_item,
+        )
+
     mappings = {
         m.legacy_channel: m
         for m in session.scalars(
@@ -1357,14 +1706,14 @@ def compute_branch_performance(
                 # Filter strictly to permitted locations when SCOPED
                 if not scope.has_all_access and loc.id not in scope.allowed_location_ids:
                     continue
-                if location_id and loc.public_id != location_id.strip():
+                if req_loc and loc.public_id != req_loc:
                     continue
                 bucket = verified_by_loc[loc.id]
                 bucket["rev"] += rev
                 bucket["orders"] += orders
                 bucket["units"] += units
                 continue
-        if scope.has_all_access and not (location_id and location_id.strip()):
+        if scope.has_all_access and req_loc is None:
             unmapped_rev += rev
             unmapped_orders += orders
             unmapped_units += units
@@ -1386,6 +1735,7 @@ def compute_branch_performance(
                 share_pct=round(vals["rev"] * 100.0 / total_rev, 2)
                 if total_rev > 0
                 else 0.0,
+                aov=int(round(vals["rev"] / vals["orders"])) if vals["orders"] > 0 else 0,
             )
             for loc_id, vals in verified_by_loc.items()
         ],
@@ -1404,6 +1754,7 @@ def compute_branch_performance(
             share_pct=round(unmapped_rev * 100.0 / total_rev, 2)
             if total_rev > 0
             else 0.0,
+            aov=int(round(unmapped_rev / unmapped_orders)) if unmapped_orders > 0 else 0,
         )
         if unmapped_rev > 0 or (scope.has_all_access and not branches)
         else None

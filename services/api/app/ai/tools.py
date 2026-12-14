@@ -36,14 +36,20 @@ from app.db.session import session_scope
 from app.ml.registry_service import get_forecast_monitoring
 from app.ml.scoped import ScopedForecastRepository
 from app.modules.alerts.service import get_inbox_summary
+from app.modules.analytics.branch_overview_service import get_dashboard_branch_overview
+from app.modules.analytics.branch_reports_builder import build_branch_profitability_report
 from app.modules.analytics.deep_service import query_deep_analytics
-from app.modules.analytics.reports_schemas import ReportType
+from app.modules.analytics.reports_schemas import ReportFilterState, ReportType
 from app.modules.analytics.reports_service import (
     build_report_preview,
     ensure_user_can_access_report,
 )
-from app.modules.analytics.repository import resolve_analytics_repository
+from app.modules.analytics.repository import (
+    repository_has_direct_location_ids,
+    resolve_analytics_repository,
+)
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.health.service import get_business_health_overview
 from app.modules.metrics.schemas import (
     ALL_METRIC_IDS,
     MetricCompareMode,
@@ -212,6 +218,24 @@ class CausalImpactToolArgs(BaseModel):
     location_id: str | None = Field(default=None, max_length=40)
 
 
+class ProfitabilityOverviewToolArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start_date: date | None = None
+    end_date: date | None = None
+    location_id: str | None = Field(default=None, max_length=40)
+    category: str | None = Field(default=None, max_length=120)
+
+
+class BusinessHealthToolArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    window_days: Literal[7, 30, 90] = 30
+    start_date: date | None = None
+    end_date: date | None = None
+    location_id: str | None = Field(default=None, max_length=40)
+
+
 @dataclass(frozen=True)
 class _ToolSpec:
     tool_id: AssistantToolId
@@ -332,6 +356,26 @@ ALLOWLISTED_TOOL_SPECS: dict[AssistantToolId, _ToolSpec] = {
         required_permissions=("experiments:view",),
         requires_all_locations_scope=False,
         args_model=CausalImpactToolArgs,
+    ),
+    "query_profitability_overview": _ToolSpec(
+        tool_id="query_profitability_overview",
+        display_name_vi="Phân tích giá vốn, lợi nhuận gộp & biên lãi theo chi nhánh/sản phẩm",
+        description_vi=(
+            "Đọc doanh thu, giá vốn, lợi nhuận gộp, biên lợi nhuận gộp theo từng chi nhánh và danh sách mặt hàng lãi cao, biên mỏng hoặc bán lỗ trong phạm vi được phân quyền."
+        ),
+        required_permissions=("analytics:view", "finance:view_cost"),
+        requires_all_locations_scope=False,
+        args_model=ProfitabilityOverviewToolArgs,
+    ),
+    "analyze_business_health": _ToolSpec(
+        tool_id="analyze_business_health",
+        display_name_vi="Chấm điểm sức khỏe doanh nghiệp & chi nhánh 6 trụ cột",
+        description_vi=(
+            "Đọc điểm sức khỏe định lượng 0–100, xếp hạng sức khỏe, điểm chi tiết 6 trụ cột bán lẻ, bảng so sánh sức khỏe chi nhánh và các tín hiệu rủi ro ưu tiên."
+        ),
+        required_permissions=("analytics:view",),
+        requires_all_locations_scope=False,
+        args_model=BusinessHealthToolArgs,
     ),
 }
 
@@ -573,6 +617,18 @@ class AllowlistedToolExecutor:
                 )
             elif isinstance(validated_args, CausalImpactToolArgs):
                 audit = self._run_causal_impact_overview(
+                    bundle,
+                    call_idx=call_idx,
+                    args=validated_args,
+                )
+            elif isinstance(validated_args, ProfitabilityOverviewToolArgs):
+                audit = self._run_profitability_overview(
+                    bundle,
+                    call_idx=call_idx,
+                    args=validated_args,
+                )
+            elif isinstance(validated_args, BusinessHealthToolArgs):
+                audit = self._run_business_health(
                     bundle,
                     call_idx=call_idx,
                     args=validated_args,
@@ -2954,6 +3010,501 @@ class AllowlistedToolExecutor:
             facts_emitted_count=emitted,
         )
 
+    def _run_profitability_overview(
+        self,
+        bundle: ToolExecutionBundle,
+        *,
+        call_idx: int,
+        args: ProfitabilityOverviewToolArgs,
+    ) -> AssistantToolCallAudit:
+        eff_loc = self._resolve_effective_location_id(args.location_id)
+        before_facts = len(bundle.ledger.facts)
+
+        if self._settings.database_url.strip():
+            with session_scope(self._settings) as session:
+                overview = get_dashboard_branch_overview(
+                    session,
+                    settings=self._settings,
+                    current_user=self._user,
+                    start_date=args.start_date,
+                    end_date=args.end_date,
+                    location_id=eff_loc,
+                    category=args.category,
+                    compare_mode="previous_period",
+                )
+        else:
+            overview = get_dashboard_branch_overview(
+                None,
+                settings=self._settings,
+                current_user=self._user,
+                start_date=args.start_date,
+                end_date=args.end_date,
+                location_id=eff_loc,
+                category=args.category,
+                compare_mode="previous_period",
+            )
+
+        if overview.summary.revenue == 0 and not overview.branches:
+            return AssistantToolCallAudit(
+                call_index=call_idx,
+                tool_id="query_profitability_overview",
+                tool_label_vi="Phân tích giá vốn, lợi nhuận gộp & biên lãi theo chi nhánh/sản phẩm",
+                status="EMPTY_DATA",
+                arguments_summary_vi="Không có doanh thu hoặc dữ liệu lợi nhuận trong phạm vi lọc.",
+            )
+
+        snap_id = overview.gold_snapshot_id or "profit_overview"
+        if bundle.pinned_snapshot_id is None:
+            bundle.pinned_snapshot_id = snap_id
+        bundle.data_classification = overview.data_classification
+        bundle.is_demo = overview.data_classification != "REAL_DATA"
+
+        period_str = (
+            _fmt_period(overview.effective_period.start_date, overview.effective_period.end_date)
+            if overview.effective_period
+            else _fmt_period(args.start_date, args.end_date)
+        )
+        scope_label = (
+            f"Chi nhánh: {overview.selected_location_name}"
+            if overview.selected_location_name
+            else "Toàn bộ chuỗi chi nhánh"
+        )
+        s = overview.summary
+
+        def _add_p_fact(
+            fid: str,
+            label_vi: str,
+            val: int | float | None,
+            kind: Literal["currency", "percent", "count"],
+            disp: str,
+        ) -> str | None:
+            if val is None:
+                return None
+            cid = bundle.next_cite_id()
+            bundle.ledger.add_fact(
+                fact_id=fid,
+                cite=AssistantCitationItem(
+                    cite_id=cid,
+                    fact_id=fid,
+                    source_tool="query_profitability_overview",
+                    source_tool_label_vi="Phân tích giá vốn & lợi nhuận gộp",
+                    label_vi=label_vi,
+                    formatted_value=disp,
+                    raw_value=float(val),
+                    unit="VND" if kind == "currency" else ("%" if kind == "percent" else "đơn vị"),
+                    currency="VND" if kind == "currency" else None,
+                    period_label=period_str,
+                    scope_label_vi=scope_label,
+                    snapshot_id=snap_id,
+                    deep_link_href="/reports?report_type=branch_profitability",
+                ),
+                value=val,
+                kind=kind,
+            )
+            return cid
+
+        c_rev = _add_p_fact("profit:revenue", "Tổng doanh thu", s.revenue, "currency", _fmt_vnd(s.revenue))
+        c_cogs = _add_p_fact("profit:cogs", "Tổng giá vốn hàng bán", s.cogs, "currency", _fmt_vnd(s.cogs))
+        c_gp = _add_p_fact("profit:gross_profit", "Tổng lợi nhuận gộp", s.gross_profit, "currency", _fmt_vnd(s.gross_profit))
+        c_gm = _add_p_fact("profit:gross_margin_pct", "Biên lợi nhuận gộp", s.gross_margin_pct, "percent", _fmt_pct(s.gross_margin_pct))
+        c_cov = _add_p_fact("profit:cost_coverage_pct", "Độ phủ dữ liệu giá vốn", s.cost_coverage_pct, "percent", _fmt_pct(s.cost_coverage_pct))
+
+        branch_rows_payload: list[dict[str, Any]] = []
+        for idx, b in enumerate(overview.branches[:12], start=1):
+            cid = bundle.next_cite_id()
+            bundle.ledger.add_entity_label(b.location_name)
+            bundle.ledger.add_entity_label(b.location_code)
+            disp = (
+                f"Doanh thu {_fmt_vnd(b.revenue)} · Lợi nhuận gộp {_fmt_vnd(b.gross_profit)} "
+                f"· Biên lãi {_fmt_pct(b.gross_margin_pct)}"
+            )
+            bundle.ledger.add_fact(
+                fact_id=f"profit:branch:{idx}",
+                cite=AssistantCitationItem(
+                    cite_id=cid,
+                    fact_id=f"profit:branch:{idx}",
+                    source_tool="query_profitability_overview",
+                    source_tool_label_vi="Lợi nhuận theo chi nhánh",
+                    label_vi=f"Lợi nhuận {b.location_name}",
+                    formatted_value=disp,
+                    raw_value=float(b.gross_profit if b.gross_profit is not None else b.revenue),
+                    unit="VND",
+                    currency="VND",
+                    period_label=period_str,
+                    scope_label_vi=b.location_name,
+                    snapshot_id=snap_id,
+                    deep_link_href=f"/reports?report_type=branch_profitability&location_id={b.location_id}",
+                ),
+                value=b.gross_profit if b.gross_profit is not None else b.revenue,
+                kind="currency",
+            )
+            for fk, fv, fkind in (
+                ("rev", b.revenue, "currency"),
+                ("cogs", b.cogs, "currency"),
+                ("gm", b.gross_margin_pct, "percent"),
+                ("share", b.revenue_share_pct, "percent"),
+                ("growth", b.growth_pct, "percent"),
+            ):
+                bundle.ledger.add_supporting_value(
+                    fact_id=f"profit:branch:{idx}:{fk}",
+                    cite_id=cid,
+                    label_vi=f"{b.location_name} {fk}",
+                    value=fv,
+                    kind=fkind,  # type: ignore[arg-type]
+                    source_tool="query_profitability_overview",
+                )
+            branch_rows_payload.append(
+                {
+                    "cite_id": cid,
+                    "location_name": b.location_name,
+                    "revenue": _fmt_vnd(b.revenue),
+                    "cogs": _fmt_vnd(b.cogs),
+                    "gross_profit": _fmt_vnd(b.gross_profit),
+                    "gross_margin_pct": _fmt_pct(b.gross_margin_pct),
+                    "revenue_share_pct": _fmt_pct(b.revenue_share_pct),
+                }
+            )
+
+        # Enrich with top high-profit & thin/loss-margin products
+        top_profit_prods: list[dict[str, Any]] = []
+        thin_loss_prods: list[dict[str, Any]] = []
+        try:
+            repo = resolve_analytics_repository(self._settings)
+            has_dir_loc = repository_has_direct_location_ids(repo)
+            allowed_loc_ids = (
+                self._scope.allowed_location_public_ids if self._is_scoped else None
+            )
+            prof_rows, _ = build_branch_profitability_report(
+                repository=repo,
+                settings=self._settings,
+                current_user=self._user,
+                filters=ReportFilterState(
+                    start_date=args.start_date,
+                    end_date=args.end_date,
+                    location_id=eff_loc,
+                    category=args.category,
+                ),
+                allowed_location_ids=allowed_loc_ids if has_dir_loc else None,
+                allowed_channels=None,
+                limit=80,
+            )
+            sorted_high = sorted(
+                (r for r in prof_rows if r.gross_profit is not None),
+                key=lambda r: -(r.gross_profit or 0),
+            )[:5]
+            sorted_low = sorted(
+                (r for r in prof_rows if r.margin_band in ("LOSS", "LOW_MARGIN")),
+                key=lambda r: (
+                    0 if r.margin_band == "LOSS" else 1,
+                    r.gross_margin_pct if r.gross_margin_pct is not None else 999.0,
+                ),
+            )[:5]
+            for tag, items, dest in (
+                ("top", sorted_high, top_profit_prods),
+                ("risk", sorted_low, thin_loss_prods),
+            ):
+                for p_idx, pr in enumerate(items, start=1):
+                    cid = bundle.next_cite_id()
+                    bundle.ledger.add_entity_label(pr.product_name)
+                    bundle.ledger.add_entity_label(pr.location_name)
+                    bundle.ledger.add_entity_label(pr.category)
+                    p_val = pr.gross_profit if pr.gross_profit is not None else pr.revenue
+                    bundle.ledger.add_fact(
+                        fact_id=f"profit:{tag}_prod:{p_idx}",
+                        cite=AssistantCitationItem(
+                            cite_id=cid,
+                            fact_id=f"profit:{tag}_prod:{p_idx}",
+                            source_tool="query_profitability_overview",
+                            source_tool_label_vi="Lợi nhuận theo mặt hàng",
+                            label_vi=f"{pr.product_name} ({pr.location_name})",
+                            formatted_value=(
+                                f"Lãi gộp {_fmt_vnd(pr.gross_profit)} · Biên {_fmt_pct(pr.gross_margin_pct)} · Doanh thu {_fmt_vnd(pr.revenue)}"
+                            ),
+                            raw_value=float(p_val),
+                            unit="VND",
+                            currency="VND",
+                            period_label=period_str,
+                            scope_label_vi=pr.location_name,
+                            snapshot_id=snap_id,
+                            deep_link_href="/products",
+                        ),
+                        value=p_val,
+                        kind="currency",
+                    )
+                    for fk, fv, fkind in (
+                        ("rev", pr.revenue, "currency"),
+                        ("cogs", pr.cogs, "currency"),
+                        ("gm", pr.gross_margin_pct, "percent"),
+                        ("qty", pr.quantity_sold, "count"),
+                    ):
+                        bundle.ledger.add_supporting_value(
+                            fact_id=f"profit:{tag}_prod:{p_idx}:{fk}",
+                            cite_id=cid,
+                            label_vi=f"{pr.product_name} {fk}",
+                            value=fv,
+                            kind=fkind,  # type: ignore[arg-type]
+                            source_tool="query_profitability_overview",
+                        )
+                    dest.append(
+                        {
+                            "cite_id": cid,
+                            "product_name": pr.product_name,
+                            "location_name": pr.location_name,
+                            "revenue": _fmt_vnd(pr.revenue),
+                            "gross_profit": _fmt_vnd(pr.gross_profit),
+                            "gross_margin_pct": _fmt_pct(pr.gross_margin_pct),
+                            "margin_band": pr.margin_band,
+                        }
+                    )
+        except Exception:
+            pass
+
+        bundle.facts_payloads.append(
+            {
+                "tool": "query_profitability_overview",
+                "scope_label": scope_label,
+                "period_label": period_str,
+                "summary": {
+                    "total_revenue": _fmt_vnd(s.revenue),
+                    "total_revenue_cite": c_rev,
+                    "total_cogs": _fmt_vnd(s.cogs),
+                    "total_cogs_cite": c_cogs,
+                    "total_gross_profit": _fmt_vnd(s.gross_profit),
+                    "total_gross_profit_cite": c_gp,
+                    "gross_margin_pct": _fmt_pct(s.gross_margin_pct),
+                    "gross_margin_pct_cite": c_gm,
+                    "cost_coverage_pct": _fmt_pct(s.cost_coverage_pct),
+                    "cost_coverage_pct_cite": c_cov,
+                },
+                "branches": branch_rows_payload,
+                "top_profitable_products": top_profit_prods,
+                "thin_or_loss_products": thin_loss_prods,
+            }
+        )
+        emitted = len(bundle.ledger.facts) - before_facts
+        return AssistantToolCallAudit(
+            call_index=call_idx,
+            tool_id="query_profitability_overview",
+            tool_label_vi="Phân tích giá vốn, lợi nhuận gộp & biên lãi theo chi nhánh/sản phẩm",
+            status="SUCCEEDED",
+            arguments_summary_vi=f"Phạm vi: {scope_label} · Kỳ: {period_str}",
+            snapshot_id=snap_id,
+            facts_emitted_count=emitted,
+        )
+
+    def _run_business_health(
+        self,
+        bundle: ToolExecutionBundle,
+        *,
+        call_idx: int,
+        args: BusinessHealthToolArgs,
+    ) -> AssistantToolCallAudit:
+        eff_loc = self._resolve_effective_location_id(args.location_id)
+        before_facts = len(bundle.ledger.facts)
+
+        if self._settings.database_url.strip():
+            with session_scope(self._settings) as session:
+                ov = get_business_health_overview(
+                    session,
+                    settings=self._settings,
+                    current_user=self._user,
+                    window_days=args.window_days,
+                    start_date=args.start_date,
+                    end_date=args.end_date,
+                    location_id=eff_loc,
+                )
+                session.commit()
+        else:
+            ov = get_business_health_overview(
+                None,
+                settings=self._settings,
+                current_user=self._user,
+                window_days=args.window_days,
+                start_date=args.start_date,
+                end_date=args.end_date,
+                location_id=eff_loc,
+            )
+
+        if bundle.pinned_snapshot_id is None:
+            bundle.pinned_snapshot_id = ov.snapshot_id
+        bundle.data_classification = ov.data_classification
+        bundle.is_demo = ov.data_classification != "REAL_DATA"
+
+        period_str = (
+            _fmt_period(ov.effective_period.start_date, ov.effective_period.end_date)
+            if ov.effective_period
+            else ov.as_of_date.strftime("%d/%m/%Y")
+        )
+        c_overall = bundle.next_cite_id()
+        bundle.ledger.add_fact(
+            fact_id="health:overall",
+            cite=AssistantCitationItem(
+                cite_id=c_overall,
+                fact_id="health:overall",
+                source_tool="analyze_business_health",
+                source_tool_label_vi="Sức khỏe doanh nghiệp 6 trụ cột",
+                label_vi=f"Điểm sức khỏe tổng thể ({ov.scope_label_vi})",
+                formatted_value=f"{ov.overall_score:.2f}/100 ({ov.health_grade_label_vi})",
+                raw_value=ov.overall_score,
+                unit="điểm",
+                period_label=period_str,
+                scope_label_vi=ov.scope_label_vi,
+                snapshot_id=ov.snapshot_id,
+                deep_link_href="/analytics?tab=health",
+            ),
+            value=ov.overall_score,
+            kind="count",
+        )
+        bundle.ledger.add_supporting_value(
+            fact_id="health:red_flags_count",
+            cite_id=c_overall,
+            label_vi="Số tín hiệu rủi ro",
+            value=len(ov.red_flags),
+            kind="count",
+            source_tool="analyze_business_health",
+        )
+
+        pillars_payload: list[dict[str, Any]] = []
+        for p in ov.pillars:
+            cid = bundle.next_cite_id()
+            bundle.ledger.add_fact(
+                fact_id=f"health:pillar:{p.pillar_key}",
+                cite=AssistantCitationItem(
+                    cite_id=cid,
+                    fact_id=f"health:pillar:{p.pillar_key}",
+                    source_tool="analyze_business_health",
+                    source_tool_label_vi="Sức khỏe doanh nghiệp 6 trụ cột",
+                    label_vi=f"Trụ cột {p.label_vi}",
+                    formatted_value=f"{p.score:.2f}/100 ({p.status_label_vi})",
+                    raw_value=p.score,
+                    unit="điểm",
+                    period_label=period_str,
+                    scope_label_vi=ov.scope_label_vi,
+                    snapshot_id=ov.snapshot_id,
+                    deep_link_href="/analytics?tab=health",
+                ),
+                value=p.score,
+                kind="count",
+            )
+            bundle.ledger.add_supporting_value(
+                fact_id=f"health:pillar:{p.pillar_key}:w",
+                cite_id=cid,
+                label_vi=f"Trọng số {p.label_vi}",
+                value=p.weight_pct,
+                kind="percent",
+                source_tool="analyze_business_health",
+            )
+            for m in p.metrics:
+                if m.available and m.raw_value is not None:
+                    mk: Literal["currency", "percent", "count"] = (
+                        "percent" if m.unit in ("%", "điểm %") else "count"
+                    )
+                    bundle.ledger.add_supporting_value(
+                        fact_id=f"health:m:{p.pillar_key}:{m.key}",
+                        cite_id=cid,
+                        label_vi=m.label_vi,
+                        value=m.raw_value,
+                        kind=mk,
+                        source_tool="analyze_business_health",
+                    )
+            pillars_payload.append(
+                {
+                    "cite_id": cid,
+                    "pillar_key": p.pillar_key,
+                    "label_vi": p.label_vi,
+                    "weight_pct": f"{p.weight_pct:.0f}%",
+                    "score": p.score,
+                    "status_label_vi": p.status_label_vi,
+                    "summary_vi": p.summary_vi,
+                }
+            )
+
+        branches_payload: list[dict[str, Any]] = []
+        for b in ov.branch_scorecard[:10]:
+            cid = bundle.next_cite_id()
+            bundle.ledger.add_entity_label(b.location_name)
+            bundle.ledger.add_fact(
+                fact_id=f"health:branch:{b.location_id}",
+                cite=AssistantCitationItem(
+                    cite_id=cid,
+                    fact_id=f"health:branch:{b.location_id}",
+                    source_tool="analyze_business_health",
+                    source_tool_label_vi="Điểm sức khỏe chi nhánh",
+                    label_vi=f"Sức khỏe {b.location_name}",
+                    formatted_value=f"{b.overall_score:.2f}/100 ({b.health_grade_label_vi}) · Doanh thu {_fmt_vnd(b.revenue)}",
+                    raw_value=b.overall_score,
+                    unit="điểm",
+                    period_label=period_str,
+                    scope_label_vi=b.location_name,
+                    snapshot_id=ov.snapshot_id,
+                    deep_link_href=f"/analytics?tab=health&location_id={b.location_id}",
+                ),
+                value=b.overall_score,
+                kind="count",
+            )
+            bundle.ledger.add_supporting_value(
+                fact_id=f"health:branch:{b.location_id}:rev",
+                cite_id=cid,
+                label_vi=f"Doanh thu {b.location_name}",
+                value=b.revenue,
+                kind="currency",
+                source_tool="analyze_business_health",
+            )
+            if b.gross_margin_pct is not None:
+                bundle.ledger.add_supporting_value(
+                    fact_id=f"health:branch:{b.location_id}:gm",
+                    cite_id=cid,
+                    label_vi=f"Biên lãi {b.location_name}",
+                    value=b.gross_margin_pct,
+                    kind="percent",
+                    source_tool="analyze_business_health",
+                )
+            branches_payload.append(
+                {
+                    "cite_id": cid,
+                    "location_name": b.location_name,
+                    "overall_score": b.overall_score,
+                    "health_grade_label_vi": b.health_grade_label_vi,
+                    "revenue": _fmt_vnd(b.revenue),
+                    "gross_margin_pct": _fmt_pct(b.gross_margin_pct) if b.gross_margin_pct is not None else None,
+                    "weakest_pillar_label_vi": b.weakest_pillar_label_vi,
+                    "weakest_pillar_score": b.weakest_pillar_score,
+                }
+            )
+
+        bundle.facts_payloads.append(
+            {
+                "tool": "analyze_business_health",
+                "scope_label": ov.scope_label_vi,
+                "window_days": ov.window_days,
+                "period_label": period_str,
+                "overall_score": ov.overall_score,
+                "overall_cite": c_overall,
+                "health_grade_label_vi": ov.health_grade_label_vi,
+                "summary_vi": ov.summary_vi,
+                "pillars": pillars_payload,
+                "red_flags": [
+                    {
+                        "severity": rf.severity,
+                        "title_vi": rf.title_vi,
+                        "evidence_vi": rf.evidence_vi,
+                    }
+                    for rf in ov.red_flags
+                ],
+                "branch_scorecard": branches_payload,
+            }
+        )
+        emitted = len(bundle.ledger.facts) - before_facts
+        return AssistantToolCallAudit(
+            call_index=call_idx,
+            tool_id="analyze_business_health",
+            tool_label_vi="Chấm điểm sức khỏe doanh nghiệp & chi nhánh 6 trụ cột",
+            status="SUCCEEDED",
+            arguments_summary_vi=f"Phạm vi: {ov.scope_label_vi} · Cửa sổ {ov.window_days} ngày",
+            snapshot_id=ov.snapshot_id,
+            facts_emitted_count=emitted,
+        )
+
 
 @dataclass(frozen=True)
 class PlannedToolInvocation:
@@ -3067,10 +3618,51 @@ def plan_initial_tool_calls(
             q_low,
         )
     )
+    asks_health = bool(
+        re.search(
+            r"\b(sức\s+khỏe(?:\s+doanh\s+nghiệp|\s+chi\s+nhánh|\s+kinh\s+doanh)?|điểm\s+sức\s+khỏe|trụ\s+cột\s+sức\s+khỏe|chẩn\s+đoán\s+sức\s+khỏe|tình\s+trạng\s+kinh\s+doanh|chi\s+nhánh\s+nào\s+yếu|chi\s+nhánh\s+nào\s+khỏe)\b",
+            q_low,
+        )
+    )
+    asks_profit = bool(
+        re.search(
+            r"\b(giá\s+vốn|cogs|lợi\s+nhuận\s+gộp|biên\s+lợi\s+nhuận|biên\s+lãi|lãi\s+gộp|bán\s+lỗ|biên\s+mỏng|lợi\s+nhuận\s+(?:tốt\s+nhất|cao\s+nhất|thấp\s+nhất|chi\s+nhánh|sản\s+phẩm|các\s+chi\s+nhánh))\b",
+            q_low,
+        )
+    )
 
     planned: list[PlannedToolInvocation] = []
 
-    if asks_causal:
+    if asks_health:
+        win_days: Literal[7, 30, 90] = (
+            7 if re.search(r"\b7\s*ngày\b", q_low) else (90 if re.search(r"\b90\s*ngày|quý\b", q_low) else 30)
+        )
+        planned.append(
+            PlannedToolInvocation(
+                tool_name="analyze_business_health",
+                arguments={
+                    "window_days": win_days,
+                    "start_date": scope.start_date,
+                    "end_date": scope.end_date,
+                    "location_id": scope.location_id,
+                },
+            )
+        )
+
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_profit:
+        planned.append(
+            PlannedToolInvocation(
+                tool_name="query_profitability_overview",
+                arguments={
+                    "start_date": scope.start_date,
+                    "end_date": scope.end_date,
+                    "location_id": scope.location_id,
+                    "category": scope.category,
+                },
+            )
+        )
+
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_causal:
         planned.append(
             PlannedToolInvocation(
                 tool_name="query_causal_impact_overview",

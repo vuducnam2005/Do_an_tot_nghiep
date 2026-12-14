@@ -318,7 +318,7 @@ class AiRequestTrace(Base):
     __tablename__ = "ai_request_traces"
     __table_args__ = (
         CheckConstraint(
-            "surface IN ('CONVERSATIONAL_BI', 'INSIGHT_SUMMARY', 'EVAL_HARNESS')",
+            "surface IN ('CONVERSATIONAL_BI', 'INSIGHT_SUMMARY', 'EVAL_HARNESS', 'REPORT_TREND_AI', 'BUSINESS_HEALTH_AI', 'CONTEXTUAL_PAGE_AI')",
             name="ck_ai_traces_surface",
         ),
         CheckConstraint(

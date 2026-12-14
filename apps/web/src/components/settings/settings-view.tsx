@@ -16,6 +16,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  MapPin,
   Plus,
   RefreshCw,
   Search,
@@ -26,6 +27,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import { BranchOwnStaffPanel } from "@/components/branch-ops/branch-ops-panels";
 import { getAuthMethodLabelVi } from "@/components/settings/identity-helpers";
 import {
   AccessRequestsPanel,
@@ -37,6 +39,8 @@ import {
   getRoleBadgeVariant,
   getRoleDescription,
   getRoleLabel,
+  getRoleScopeSummary,
+  isBranchScopedRole,
   USER_ROLE_OPTIONS,
   userHasPermission,
 } from "@/components/settings/user-role-helpers";
@@ -49,6 +53,7 @@ import {
   createMemberUser,
   fetchIdentityAdminWorkspace,
   fetchIdentityMeWorkspace,
+  fetchOrgLocations,
   fetchOwnSessions,
   fetchSaasCapabilities,
   fetchUsersDirectory,
@@ -66,8 +71,10 @@ import type {
   AuthUserPublic,
   AuthUserListResponse,
   AuthUserSummary,
+  LocationAccessMode,
   UserRole,
 } from "@/types/auth";
+import type { OrgLocationItem } from "@/types/organization";
 import type {
   AdminRecoveryHandoffResponse,
   IdentityAdminWorkspaceResponse,
@@ -86,7 +93,13 @@ interface SettingsViewProps {
   user: AuthUserPublic;
 }
 
-type SettingsTab = "account" | "sessions" | "requests" | "users" | "policies";
+type SettingsTab =
+  | "account"
+  | "sessions"
+  | "requests"
+  | "branch-staff"
+  | "users"
+  | "policies";
 
 function formatSettingActionError(error: unknown, fallback: string): string {
   if (error instanceof ApiClientError) {
@@ -112,6 +125,7 @@ function formatSettingActionError(error: unknown, fallback: string): string {
 export function SettingsView({ user }: SettingsViewProps) {
   const router = useRouter();
   const canManageUsers = userHasPermission(user, "users:manage");
+  const canManageOwnBranchStaff = userHasPermission(user, "branch_users:manage_own");
   const [activeTab, setActiveTab] = useState<SettingsTab>("account");
 
   // IDENTITY-68 personal & admin identity governance workspaces
@@ -140,6 +154,7 @@ export function SettingsView({ user }: SettingsViewProps) {
   const [usersQueryInput, setUsersQueryInput] = useState("");
   const [usersQueryApplied, setUsersQueryApplied] = useState("");
   const [usersRoleFilter, setUsersRoleFilter] = useState<UserRole | "">("");
+  const [usersLocationFilter, setUsersLocationFilter] = useState("");
   const [usersActiveFilter, setUsersActiveFilter] = useState<"all" | "active" | "locked">("all");
   const [usersPage, setUsersPage] = useState(1);
   const [usersStatus, setUsersStatus] = useState<"loading" | "success" | "error">("loading");
@@ -149,11 +164,19 @@ export function SettingsView({ user }: SettingsViewProps) {
   const [usersActionNotice, setUsersActionNotice] = useState("");
   const [busyUserId, setBusyUserId] = useState<number | null>(null);
 
+  // Active branches for 1-step provisioning & quick branch reassignment
+  const [activeBranches, setActiveBranches] = useState<OrgLocationItem[]>([]);
+  const [editingBranchUserId, setEditingBranchUserId] = useState<number | null>(null);
+  const [editBranchMode, setEditBranchMode] = useState<LocationAccessMode>("SCOPED");
+  const [editBranchIds, setEditBranchIds] = useState<string[]>([]);
+
   // Create member dialog/panel state
   const [createOpen, setCreateOpen] = useState(false);
   const [newUsername, setNewUsername] = useState("");
   const [newDisplayName, setNewDisplayName] = useState("");
-  const [newRole, setNewRole] = useState<UserRole>("viewer");
+  const [newRole, setNewRole] = useState<UserRole>("branch_manager");
+  const [newScopeMode, setNewScopeMode] = useState<LocationAccessMode>("SCOPED");
+  const [newLocationIds, setNewLocationIds] = useState<string[]>([]);
   const [tempPassword, setTempPassword] = useState("");
   const [showTempPassword, setShowTempPassword] = useState(false);
   const [createError, setCreateError] = useState("");
@@ -163,6 +186,7 @@ export function SettingsView({ user }: SettingsViewProps) {
     displayName: string;
     role: UserRole;
     temporaryPassword: string;
+    branchNames: string[];
   } | null>(null);
 
   const loadSessions = useCallback(async (signal?: AbortSignal) => {
@@ -198,6 +222,7 @@ export function SettingsView({ user }: SettingsViewProps) {
           {
             q: usersQueryApplied,
             role: usersRoleFilter,
+            locationId: usersLocationFilter,
             is_active:
               usersActiveFilter === "all"
                 ? null
@@ -222,7 +247,14 @@ export function SettingsView({ user }: SettingsViewProps) {
         setUsersStatus("error");
       }
     },
-    [canManageUsers, usersQueryApplied, usersRoleFilter, usersActiveFilter, usersPage],
+    [
+      canManageUsers,
+      usersQueryApplied,
+      usersRoleFilter,
+      usersLocationFilter,
+      usersActiveFilter,
+      usersPage,
+    ],
   );
 
   const loadIdentityWorkspaces = useCallback(
@@ -281,6 +313,48 @@ export function SettingsView({ user }: SettingsViewProps) {
       controller.abort();
     };
   }, [canManageUsers, loadUsers]);
+
+  useEffect(() => {
+    if (!canManageUsers) {
+      return;
+    }
+    const controller = new AbortController();
+    fetchOrgLocations(false, controller.signal)
+      .then((res) => {
+        const usable = res.items.filter(
+          (loc) => !loc.is_system_unknown && loc.status === "ACTIVE",
+        );
+        setActiveBranches(usable);
+      })
+      .catch(() => {
+        // Non-blocking lookup
+      });
+    return () => controller.abort();
+  }, [canManageUsers]);
+
+  useEffect(() => {
+    if (!canManageUsers || typeof window === "undefined") {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get("tab");
+      const createParam = params.get("create");
+      const locParam = params.get("location_id");
+      if (tabParam === "users" || createParam === "1") {
+        setActiveTab("users");
+      }
+      if (createParam === "1") {
+        setCreateOpen(true);
+        setNewRole("branch_manager");
+        setNewScopeMode("SCOPED");
+        if (locParam && locParam.trim()) {
+          setNewLocationIds([locParam.trim()]);
+        }
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [canManageUsers]);
 
   const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -395,6 +469,19 @@ export function SettingsView({ user }: SettingsViewProps) {
       return;
     }
 
+    const effectiveScopeMode: LocationAccessMode =
+      newRole === "admin"
+        ? "ALL_LOCATIONS"
+        : isBranchScopedRole(newRole)
+          ? "SCOPED"
+          : newScopeMode;
+    if (effectiveScopeMode === "SCOPED" && newLocationIds.length === 0) {
+      setCreateError(
+        "Vui lòng chọn ít nhất một chi nhánh hoạt động để phân công cho tài khoản này.",
+      );
+      return;
+    }
+
     setIsCreatingUser(true);
     try {
       const created = await createMemberUser({
@@ -402,20 +489,25 @@ export function SettingsView({ user }: SettingsViewProps) {
         display_name: cleanedDisplay,
         role: newRole,
         temporary_password: tempPassword,
+        location_access_mode: effectiveScopeMode,
+        location_ids: effectiveScopeMode === "SCOPED" ? newLocationIds : [],
       });
       setCreatedCredentialOnce({
         username: created.username,
         displayName: created.display_name,
         role: created.role,
         temporaryPassword: tempPassword,
+        branchNames: created.assigned_locations.map((loc) => loc.location_name),
       });
       setNewUsername("");
       setNewDisplayName("");
-      setNewRole("viewer");
+      setNewRole("branch_manager");
+      setNewScopeMode("SCOPED");
+      setNewLocationIds([]);
       setTempPassword("");
       setShowTempPassword(false);
       setCreateOpen(false);
-      setUsersActionNotice(`Đã tạo tài khoản @${created.username}.`);
+      setUsersActionNotice(`Đã tạo tài khoản @${created.username} và phân công chi nhánh.`);
       setUsersActionError("");
       await loadUsers();
     } catch (error) {
@@ -427,6 +519,56 @@ export function SettingsView({ user }: SettingsViewProps) {
       );
     } finally {
       setIsCreatingUser(false);
+    }
+  };
+
+  const handleOpenBranchEditor = (member: AuthUserSummary) => {
+    setEditingBranchUserId(member.id);
+    setEditBranchMode(
+      isBranchScopedRole(member.role) ? "SCOPED" : member.location_access_mode,
+    );
+    setEditBranchIds(member.assigned_locations.map((loc) => loc.location_id));
+    setUsersActionError("");
+  };
+
+  const handleSaveBranchAssignment = async (member: AuthUserSummary) => {
+    if (!canManageUsers || busyUserId !== null) {
+      return;
+    }
+    const modeToSave: LocationAccessMode =
+      member.role === "admin"
+        ? "ALL_LOCATIONS"
+        : isBranchScopedRole(member.role)
+          ? "SCOPED"
+          : editBranchMode;
+    if (modeToSave === "SCOPED" && editBranchIds.length === 0) {
+      setUsersActionError(
+        "Vui lòng chọn ít nhất một chi nhánh hoạt động cho tài khoản giới hạn chi nhánh.",
+      );
+      return;
+    }
+    setBusyUserId(member.id);
+    setUsersActionError("");
+    setUsersActionNotice("");
+    try {
+      await updateMemberUser(member.id, {
+        location_access_mode: modeToSave,
+        location_ids: modeToSave === "SCOPED" ? editBranchIds : [],
+      });
+      setEditingBranchUserId(null);
+      setUsersActionNotice(
+        `Đã cập nhật chi nhánh phụ trách cho @${member.username} và thu hồi các phiên đăng nhập cũ.`,
+      );
+      await loadUsers();
+    } catch (error) {
+      setUsersActionError(
+        formatSettingActionError(
+          error,
+          "Không thể cập nhật phạm vi chi nhánh cho tài khoản này.",
+        ),
+      );
+    } finally {
+      setBusyUserId(null);
     }
   };
 
@@ -600,6 +742,25 @@ export function SettingsView({ user }: SettingsViewProps) {
             <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Yêu cầu quyền</span>
           </button>
+
+          {canManageOwnBranchStaff ? (
+            <button
+              type="button"
+              role="tab"
+              id="settings-tab-branch-staff"
+              aria-selected={activeTab === "branch-staff"}
+              onClick={() => setActiveTab("branch-staff")}
+              className={cn(
+                "inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                activeTab === "branch-staff"
+                  ? "bg-primary text-white shadow-2xs"
+                  : "text-text-secondary hover:bg-neutral hover:text-on-surface",
+              )}
+            >
+              <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Nhân viên chi nhánh tôi</span>
+            </button>
+          ) : null}
 
           {canManageUsers ? (
             <>
@@ -1017,6 +1178,9 @@ export function SettingsView({ user }: SettingsViewProps) {
                 <div className="space-y-1">
                   <p className="text-sm font-semibold">
                     Đã tạo tài khoản @{createdCredentialOnce.username} ({getRoleLabel(createdCredentialOnce.role)})
+                    {createdCredentialOnce.branchNames.length > 0
+                      ? ` · ${createdCredentialOnce.branchNames.join(", ")}`
+                      : ""}
                   </p>
                   <p>
                     Mật khẩu tạm dưới đây chỉ hiển thị một lần. Thành viên bắt buộc đổi mật khẩu mới ngay trong lần đăng nhập đầu tiên.
@@ -1158,7 +1322,19 @@ export function SettingsView({ user }: SettingsViewProps) {
                           id="create-user-role"
                           value={newRole}
                           disabled={isCreatingUser}
-                          onChange={(e) => setNewRole(e.target.value as UserRole)}
+                          onChange={(e) => {
+                            const nextRole = e.target.value as UserRole;
+                            setNewRole(nextRole);
+                            if (nextRole === "admin") {
+                              setNewScopeMode("ALL_LOCATIONS");
+                              setNewLocationIds([]);
+                            } else if (isBranchScopedRole(nextRole)) {
+                              setNewScopeMode("SCOPED");
+                              if (newLocationIds.length === 0 && activeBranches[0]) {
+                                setNewLocationIds([activeBranches[0].location_id]);
+                              }
+                            }
+                          }}
                           className="h-10 w-full appearance-none rounded-lg border border-border-strong bg-surface pl-3 pr-8 text-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         >
                           {USER_ROLE_OPTIONS.map((opt) => (
@@ -1172,9 +1348,12 @@ export function SettingsView({ user }: SettingsViewProps) {
                           aria-hidden="true"
                         />
                       </div>
-                      <p className="text-[11px] text-text-muted">
-                        {getRoleDescription(newRole)}
-                      </p>
+                      <div className="rounded-lg border border-border bg-surface px-3 py-2 text-[11px] leading-relaxed text-text-secondary">
+                        <p className="font-semibold text-on-surface">
+                          Phạm vi quyền: {getRoleScopeSummary(newRole)}
+                        </p>
+                        <p className="mt-0.5">{getRoleDescription(newRole)}</p>
+                      </div>
                     </div>
 
                     <div className="space-y-1.5">
@@ -1224,6 +1403,94 @@ export function SettingsView({ user }: SettingsViewProps) {
                     </div>
                   </div>
 
+                  {/* Step-1 Branch Scope Assignment */}
+                  {newRole !== "admin" ? (
+                    <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 font-semibold text-on-surface">
+                          <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                          <span>
+                            {isBranchScopedRole(newRole)
+                              ? "Chi nhánh phụ trách (bắt buộc chọn ít nhất 1 chi nhánh)"
+                              : "Phạm vi chi nhánh được phép xem"}
+                          </span>
+                        </span>
+                        {!isBranchScopedRole(newRole) ? (
+                          <div className="flex items-center gap-3">
+                            <label className="inline-flex cursor-pointer items-center gap-1.5">
+                              <input
+                                type="radio"
+                                name="create-scope-mode"
+                                checked={newScopeMode === "ALL_LOCATIONS"}
+                                onChange={() => {
+                                  setNewScopeMode("ALL_LOCATIONS");
+                                  setNewLocationIds([]);
+                                }}
+                              />
+                              <span>Toàn bộ chuỗi</span>
+                            </label>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5">
+                              <input
+                                type="radio"
+                                name="create-scope-mode"
+                                checked={newScopeMode === "SCOPED"}
+                                onChange={() => setNewScopeMode("SCOPED")}
+                              />
+                              <span>Giới hạn chi nhánh</span>
+                            </label>
+                          </div>
+                        ) : (
+                          <Badge variant="teal">Khóa chặt theo chi nhánh</Badge>
+                        )}
+                      </div>
+
+                      {isBranchScopedRole(newRole) || newScopeMode === "SCOPED" ? (
+                        activeBranches.length === 0 ? (
+                          <p className="text-danger-text">
+                            Chưa có chi nhánh hoạt động nào để gán. Vui lòng tạo chi nhánh tại mục Chi nhánh &amp; Cửa hàng trước.
+                          </p>
+                        ) : (
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                            {activeBranches.map((branch) => {
+                              const checked = newLocationIds.includes(branch.location_id);
+                              return (
+                                <label
+                                  key={branch.location_id}
+                                  className={cn(
+                                    "flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 transition-colors",
+                                    checked
+                                      ? "border-primary bg-primary-soft/60 text-on-surface"
+                                      : "border-border bg-neutral/40 text-text-secondary hover:bg-neutral",
+                                  )}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    disabled={isCreatingUser}
+                                    onChange={() =>
+                                      setNewLocationIds((prev) =>
+                                        prev.includes(branch.location_id)
+                                          ? prev.filter((id) => id !== branch.location_id)
+                                          : [...prev, branch.location_id],
+                                      )
+                                    }
+                                  />
+                                  <span className="truncate font-medium">
+                                    {branch.location_name}
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )
+                      ) : (
+                        <p className="text-text-muted">
+                          Tài khoản này sẽ được phép xem dữ liệu của toàn bộ các chi nhánh hiện có.
+                        </p>
+                      )}
+                    </div>
+                  ) : null}
+
                   <div className="flex justify-end gap-2">
                     <Button
                       type="button"
@@ -1250,7 +1517,7 @@ export function SettingsView({ user }: SettingsViewProps) {
                 onSubmit={handleUsersSearchSubmit}
                 className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-neutral p-3.5 sm:grid-cols-12"
               >
-                <div className="relative sm:col-span-5">
+                <div className="relative sm:col-span-3">
                   <label htmlFor="users-search-input" className="sr-only">
                     Tìm theo tên đăng nhập hoặc tên hiển thị
                   </label>
@@ -1285,6 +1552,32 @@ export function SettingsView({ user }: SettingsViewProps) {
                     {USER_ROLE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted"
+                    aria-hidden="true"
+                  />
+                </div>
+
+                <div className="relative sm:col-span-2">
+                  <label htmlFor="users-location-filter" className="sr-only">
+                    Lọc theo chi nhánh phụ trách
+                  </label>
+                  <select
+                    id="users-location-filter"
+                    value={usersLocationFilter}
+                    onChange={(e) => {
+                      setUsersPage(1);
+                      setUsersLocationFilter(e.target.value);
+                    }}
+                    className="h-9 w-full appearance-none rounded-lg border border-border-strong bg-surface pl-2.5 pr-8 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <option value="">Tất cả chi nhánh</option>
+                    {activeBranches.map((branch) => (
+                      <option key={branch.location_id} value={branch.location_id}>
+                        {branch.location_name}
                       </option>
                     ))}
                   </select>
@@ -1380,6 +1673,9 @@ export function SettingsView({ user }: SettingsViewProps) {
                             Vai trò
                           </th>
                           <th scope="col" className="py-3 px-3">
+                            Chi nhánh phụ trách
+                          </th>
+                          <th scope="col" className="py-3 px-3">
                             Trạng thái
                           </th>
                           <th scope="col" className="py-3 px-3 text-right">
@@ -1442,6 +1738,118 @@ export function SettingsView({ user }: SettingsViewProps) {
                                     aria-hidden="true"
                                   />
                                 </div>
+                              </td>
+                              <td className="py-3 px-3">
+                                {editingBranchUserId === member.id ? (
+                                  <div className="min-w-[230px] space-y-2 rounded-lg border border-primary/30 bg-neutral p-2.5">
+                                    {!isBranchScopedRole(member.role) &&
+                                    member.role !== "admin" ? (
+                                      <div className="flex gap-2 text-[11px]">
+                                        <label className="inline-flex cursor-pointer items-center gap-1">
+                                          <input
+                                            type="radio"
+                                            checked={editBranchMode === "ALL_LOCATIONS"}
+                                            onChange={() => {
+                                              setEditBranchMode("ALL_LOCATIONS");
+                                              setEditBranchIds([]);
+                                            }}
+                                          />
+                                          <span>Toàn chuỗi</span>
+                                        </label>
+                                        <label className="inline-flex cursor-pointer items-center gap-1">
+                                          <input
+                                            type="radio"
+                                            checked={editBranchMode === "SCOPED"}
+                                            onChange={() => setEditBranchMode("SCOPED")}
+                                          />
+                                          <span>Theo chi nhánh</span>
+                                        </label>
+                                      </div>
+                                    ) : null}
+                                    {editBranchMode === "SCOPED" ||
+                                    isBranchScopedRole(member.role) ? (
+                                      <div className="max-h-28 space-y-1 overflow-y-auto">
+                                        {activeBranches.map((branch) => {
+                                          const checked = editBranchIds.includes(
+                                            branch.location_id,
+                                          );
+                                          return (
+                                            <label
+                                              key={branch.location_id}
+                                              className="flex cursor-pointer items-center gap-1.5 text-[11px]"
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                onChange={() =>
+                                                  setEditBranchIds((prev) =>
+                                                    prev.includes(branch.location_id)
+                                                      ? prev.filter(
+                                                          (id) =>
+                                                            id !== branch.location_id,
+                                                        )
+                                                      : [...prev, branch.location_id],
+                                                  )
+                                                }
+                                              />
+                                              <span className="truncate">
+                                                {branch.location_name}
+                                              </span>
+                                            </label>
+                                          );
+                                        })}
+                                      </div>
+                                    ) : null}
+                                    <p className="text-[10px] leading-snug text-warning-text">
+                                      Đổi chi nhánh sẽ tự động đăng xuất toàn bộ phiên cũ của tài khoản này.
+                                    </p>
+                                    <div className="flex items-center gap-1.5">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="primary"
+                                        disabled={isBusy}
+                                        onClick={() =>
+                                          void handleSaveBranchAssignment(member)
+                                        }
+                                      >
+                                        Lưu
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => setEditingBranchUserId(null)}
+                                      >
+                                        Hủy
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {member.location_access_mode === "ALL_LOCATIONS" ? (
+                                      <Badge variant="neutral">Toàn bộ chuỗi</Badge>
+                                    ) : member.assigned_locations.length > 0 ? (
+                                      member.assigned_locations.map((loc) => (
+                                        <Badge key={loc.location_id} variant="teal">
+                                          {loc.location_name}
+                                        </Badge>
+                                      ))
+                                    ) : (
+                                      <Badge variant="warning">Chưa gán chi nhánh</Badge>
+                                    )}
+                                    {member.role !== "admin" ? (
+                                      <button
+                                        type="button"
+                                        disabled={isBusy}
+                                        onClick={() => handleOpenBranchEditor(member)}
+                                        className="cursor-pointer text-[11px] font-medium text-primary hover:underline disabled:opacity-50"
+                                      >
+                                        Đổi chi nhánh
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                )}
                               </td>
                               <td className="py-3 px-3">
                                 <Badge variant={member.is_active ? "success" : "danger"}>
@@ -1626,6 +2034,13 @@ export function SettingsView({ user }: SettingsViewProps) {
               ) : null}
             </CardContent>
           </Card>
+        </div>
+      ) : null}
+
+      {/* TAB 3B: BRANCH MANAGER OWN STAFF */}
+      {activeTab === "branch-staff" && canManageOwnBranchStaff ? (
+        <div role="tabpanel" aria-labelledby="settings-tab-branch-staff">
+          <BranchOwnStaffPanel user={user} />
         </div>
       ) : null}
 

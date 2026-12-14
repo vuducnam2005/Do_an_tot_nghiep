@@ -5,8 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.core.config import Settings, get_settings
-from app.core.errors import InvalidMetricQueryError
-from app.modules.analytics.repository import resolve_analytics_repository
+from app.core.errors import InvalidMetricQueryError, LocationAccessDeniedError
+from app.modules.analytics.repository import (
+    repository_has_direct_location_ids,
+    resolve_analytics_repository,
+)
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.metrics.schemas import (
@@ -19,6 +22,7 @@ from app.modules.metrics.service import (
     get_metric_definitions_catalog,
 )
 from app.modules.organization.access import (
+    assert_location_id_permitted,
     resolve_sales_channels_for_scope,
     resolve_user_location_scope,
 )
@@ -73,24 +77,38 @@ def query_metrics_endpoint(
         current_user=current_user,
         source_namespace=profile.source_namespace,
     )
-    allowed_channels = resolve_sales_channels_for_scope(
-        scope,
-        settings=settings,
-        source_namespace=profile.source_namespace,
-        requested_channel=payload.filters.channel,
-        requested_location_id=payload.filters.location_id,
-    )
-    if (
-        payload.filters.location_id
-        and allowed_channels is not None
-        and len(allowed_channels) == 0
-    ):
-        raise InvalidMetricQueryError(
-            "Đơn vị đã chọn chưa có dữ liệu bán hàng gắn kết để truy vấn chỉ số."
-        )
+    if payload.filters.location_id:
+        assert_location_id_permitted(scope, payload.filters.location_id)
     repository = resolve_analytics_repository(settings)
+    has_direct_loc = repository_has_direct_location_ids(repository)
+    allowed_location_ids = (
+        scope.allowed_location_public_ids
+        if (scope.enforced and not scope.has_all_access)
+        else None
+    )
+    if has_direct_loc:
+        if scope.enforced and not scope.has_all_access and not scope.allowed_location_ids:
+            raise LocationAccessDeniedError()
+        allowed_channels = None
+    else:
+        allowed_channels = resolve_sales_channels_for_scope(
+            scope,
+            settings=settings,
+            source_namespace=profile.source_namespace,
+            requested_channel=payload.filters.channel,
+            requested_location_id=payload.filters.location_id,
+        )
+        if (
+            payload.filters.location_id
+            and allowed_channels is not None
+            and len(allowed_channels) == 0
+        ):
+            raise InvalidMetricQueryError(
+                "Đơn vị đã chọn chưa có dữ liệu bán hàng gắn kết để truy vấn chỉ số."
+            )
     return execute_metric_query(
         repository,
         payload,
         allowed_channels=allowed_channels,
+        allowed_location_ids=allowed_location_ids,
     )

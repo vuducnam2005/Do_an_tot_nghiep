@@ -1,0 +1,11 @@
+﻿{
+    "Machine":  "PAC-PC",
+    "CapturedAt":  "2026-12-14T16:38:36.8432332+07:00",
+    "ProtectedListeners":  [
+                               {
+                                   "LocalAddress":  "127.0.0.1",
+                                   "LocalPort":  20128,
+                                   "OwningProcess":  3816
+                               }
+                           ]
+}

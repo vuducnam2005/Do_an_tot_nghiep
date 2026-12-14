@@ -36,6 +36,7 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "identity/admin/abac/evaluate": ["POST"],
   "dashboard/summary": ["GET"],
   "dashboard/revenue-trend": ["GET"],
+  "dashboard/branch-overview": ["GET"],
   "dashboard/workspace": ["GET"],
   "dashboard/preferences": ["PUT"],
   "dashboard/preferences/reset": ["POST"],
@@ -45,6 +46,16 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "analytics/deep-dive": ["GET"],
   "analytics/targets": ["GET", "POST"],
   "analytics/saved-views": ["GET", "POST"],
+  "health-analytics/overview": ["GET"],
+  "health-analytics/ai-diagnosis": ["POST"],
+  "advisor/overview": ["GET"],
+  "advisor/sales-trend": ["GET"],
+  "advisor/inventory-expiry": ["GET"],
+  "advisor/profitability": ["GET"],
+  "advisor/actions": ["GET"],
+  "advisor/actions/handoff": ["POST"],
+  "advisor/export.csv": ["GET"],
+  "advisor/ai-explain": ["POST"],
   "metrics/definitions": ["GET"],
   "metrics/query": ["POST"],
   "reports/preview": ["GET"],
@@ -84,6 +95,7 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "ai/conversations": ["GET", "POST"],
   "ai/chat": ["POST"],
   "ai/insights": ["POST"],
+  "ai/report-trend-analysis": ["POST"],
   "ai/llmops/workspace": ["GET"],
   "ai/llmops/prompts": ["POST"],
   "ai/llmops/pricing": ["POST"],
@@ -200,6 +212,9 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "inventory/stocktakes": ["GET", "POST"],
   "inventory/transfers": ["GET", "POST"],
   "inventory/documents": ["GET", "POST"],
+  "inventory/lots": ["GET", "POST"],
+  "inventory/lots/import/preview": ["POST"],
+  "inventory/lots/import/commit": ["POST"],
   "inventory/adjustments": ["POST"],
   "inventory/imports/preview": ["POST"],
   "purchasing/workspace": ["GET"],
@@ -222,6 +237,10 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "org/memberships": ["GET"],
   "org/preference": ["GET", "PUT"],
   "org/branch-performance": ["GET"],
+  "branch-ops/closings": ["GET", "POST"],
+  "branch-ops/closings/preview": ["POST"],
+  "branch-ops/requests": ["GET", "POST"],
+  "branch-ops/staff": ["GET", "POST"],
   "tenant/context": ["GET"],
   "tenant/context/switch": ["POST"],
   "tenant/admin/workspace": ["GET"],
@@ -377,6 +396,14 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
+    pattern: /^inventory\/lots\/lot_[0-9a-f]{16,24}\/status$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^advisor\/items\/[A-Za-z0-9._:-]{1,128}$/,
+    methods: ["GET"],
+  },
+  {
     pattern: /^inventory\/(?!(?:imports|balances|cutover|stocktakes|transfers|documents)\/)[A-Za-z0-9._:-]{1,128}\/history$/,
     methods: ["GET"],
   },
@@ -475,6 +502,18 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
   {
     pattern: /^org\/memberships\/[1-9]\d{0,17}$/,
     methods: ["PUT"],
+  },
+  {
+    pattern: /^branch-ops\/closings\/bdc_[0-9a-f]{16,24}\/review$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^branch-ops\/requests\/breq_[0-9a-f]{16,24}\/decide$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^branch-ops\/staff\/[1-9]\d{0,17}$/,
+    methods: ["PATCH"],
   },
   {
     pattern: /^sources\/src_[0-9a-f]{16,24}$/,
@@ -959,7 +998,12 @@ export function resolveEffectiveRequestOrigin(options: {
 }
 
 export function getUpstreamTimeoutMsForPath(upstreamPath: string): number {
-  if (upstreamPath === "/api/v1/ai" || upstreamPath.startsWith("/api/v1/ai/")) {
+  if (
+    upstreamPath === "/api/v1/ai" ||
+    upstreamPath.startsWith("/api/v1/ai/") ||
+    upstreamPath === "/api/v1/health-analytics/ai-diagnosis" ||
+    upstreamPath === "/api/v1/advisor/ai-explain"
+  ) {
     return AI_BFF_UPSTREAM_TIMEOUT_MS;
   }
   return DEFAULT_BFF_UPSTREAM_TIMEOUT_MS;
@@ -1151,6 +1195,8 @@ export function getMaxBodyBytesForPath(upstreamPath: string): number {
     upstreamPath === "/api/v1/sales/imports/inspect" ||
     upstreamPath === "/api/v1/products/preview" ||
     upstreamPath === "/api/v1/inventory/imports/preview" ||
+    upstreamPath === "/api/v1/inventory/lots/import/preview" ||
+    upstreamPath === "/api/v1/inventory/lots/import/commit" ||
     upstreamPath === "/api/v1/customers/imports/links" ||
     upstreamPath === "/api/v1/marketing/imports/attributions" ||
     /^\/api\/v1\/experiments\/cexp_[0-9a-f]{16,24}\/units\/import$/.test(
@@ -1276,6 +1322,7 @@ export function isBinaryCsvDownloadRoute(upstreamPath: string): boolean {
   return (
     upstreamPath === "/api/v1/reports/export.csv" ||
     upstreamPath === "/api/v1/products/export.csv" ||
+    upstreamPath === "/api/v1/advisor/export.csv" ||
     upstreamPath === "/api/v1/audit/events/export" ||
     /^\/api\/v1\/sales\/imports\/imp_[0-9a-f]{16,24}\/errors\.csv$/.test(upstreamPath) ||
     /^\/api\/v1\/jobs\/pjob_[0-9a-f]{16,24}\/artifact\.csv$/.test(upstreamPath)

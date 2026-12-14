@@ -207,3 +207,44 @@ Lưu trạng thái rà soát nội bộ thủ công do `manager` hoặc `admin` 
 | `candidate_metrics` | Metrics Validation/Test cho 5 ứng viên cùng split, gồm MAPE zero-safe/số mẫu và chỉ số h=1..7 |
 
 Snapshot hiện tại giữ `DEMO_SYNTHETIC_DATA`, `is_demo=true`. Những trường nội bộ này không dùng làm nhãn UI; không đổi classification để vượt guard.
+
+---
+
+## 9. Bảng Vận Hành Lô Hàng & Hạn Sử Dụng (PostgreSQL — Alembic `20261216_0048`)
+
+### 9.1. `inventory_lots`
+Lưu thông tin từng lô hàng hóa theo chi nhánh và sản phẩm, đối soát không vượt tồn kho hiện tại (`StockBalance.on_hand_quantity`).
+
+| Cột | Kiểu dữ liệu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` (PK) | Có | Khóa nội bộ tăng tự động. |
+| `public_id` | `VARCHAR(48)` (UNIQUE) | Có | Định danh công khai `ilot_<hex>`. |
+| `source_namespace` | `VARCHAR(64)` | Có | Không gian dữ liệu (`student_retail_v2_1`, `default_retail`, ...). |
+| `location_id` | `BIGINT` (FK `org_locations.id`) | Có | Chi nhánh/kho chứa lô hàng. |
+| `product_id` | `BIGINT` (FK `products.id`) | Có | Sản phẩm thuộc danh mục. |
+| `lot_code` | `VARCHAR(80)` | Có | Mã lô (duy nhất trên `(source_namespace, location_id, product_id, lot_code)`). |
+| `manufactured_date` | `DATE` | Không | Ngày sản xuất (nếu có, bắt buộc `<= expiry_date`). |
+| `expiry_date` | `DATE` | Không | Ngày hết hạn hoặc dùng tốt nhất trước ngày (`NULL` nếu không có hạn). |
+| `expiry_date_type` | `VARCHAR(20)` | Có | `EXPIRY` \| `BEST_BEFORE` \| `NONE`. |
+| `received_date` | `DATE` | Có | Ngày nhập/ghi nhận lô. |
+| `initial_quantity` | `INTEGER (> 0)` | Có | Số lượng ban đầu khi ghi nhận lô. |
+| `remaining_quantity` | `INTEGER (>= 0)` | Có | Số lượng còn lại hiện tại của lô (`<= initial_quantity`). |
+| `quarantined_quantity` | `INTEGER (>= 0)` | Có | Số lượng đang cách ly/tạm khóa bán (`<= remaining_quantity`). |
+| `status` | `VARCHAR(24)` | Có | `ACTIVE` \| `QUARANTINED` \| `EXPIRED_BLOCKED` \| `DEPLETED`. |
+| `source_type` | `VARCHAR(32)` | Có | `PURCHASE_RECEIPT` \| `OPENING_ASSIGNMENT` \| `MANUAL_ENTRY` \| `CSV_IMPORT` \| `TRANSFER_RECEIPT`. |
+| `idempotency_key` | `VARCHAR(80)` | Không | Khóa chống gửi trùng duy nhất theo `(source_namespace, idempotency_key)`. |
+| `last_inspected_at` | `TIMESTAMPTZ` | Không | Thời điểm quản lý ghi nhận kiểm tra lô gần nhất. |
+
+### 9.2. `inventory_lot_movements`
+Nhật ký biến động bất biến của từng lô (chỉ thêm mới), liên kết tùy chọn với `stock_ledger_entries.id` khi phân bổ xuất kho FEFO.
+
+| Cột | Kiểu dữ liệu | Bắt buộc | Mô tả |
+| --- | --- | --- | --- |
+| `id` | `BIGINT` (PK) | Có | Khóa nội bộ. |
+| `public_id` | `VARCHAR(48)` (UNIQUE) | Có | Định danh công khai `lmv_<hex>`. |
+| `lot_id` | `BIGINT` (FK `inventory_lots.id`) | Có | Lô hàng bị tác động. |
+| `stock_ledger_entry_id` | `BIGINT` (FK `stock_ledger_entries.id`) | Không | Bút toán sổ kho tương ứng (FEFO xuất bán/chuyển kho/hao hụt). |
+| `movement_type` | `VARCHAR(32)` | Có | `LOT_RECEIPT` \| `LOT_ASSIGN_EXISTING` \| `FEFO_SALE_ALLOCATION` \| `LOT_TRANSFER_OUT` \| `LOT_ADJUSTMENT` \| `LOT_QUARANTINE` \| `LOT_UNQUARANTINE` \| `LOT_INSPECTION`. |
+| `quantity_delta` | `INTEGER` | Có | Biến động số lượng của lô (âm khi xuất FEFO, `0` khi kiểm tra/cách ly). |
+| `remaining_after` | `INTEGER (>= 0)` | Có | Số dư lô ngay sau bút toán. |
+| `created_at` | `TIMESTAMPTZ` | Có | Thời điểm ghi nhận (UTC). |

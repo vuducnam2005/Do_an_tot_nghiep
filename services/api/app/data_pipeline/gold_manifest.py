@@ -23,6 +23,9 @@ class ResolvedGoldSnapshot:
     forecasting_parquet: Path | None
     silver_valid_parquet: Path | None
     silver_rejected_parquet: Path | None
+    branch_summary_parquet: Path | None = None
+    branch_daily_parquet: Path | None = None
+    branch_product_parquet: Path | None = None
 
 
 def compute_file_sha256(file_path: Path) -> str:
@@ -169,6 +172,30 @@ def load_active_gold_snapshot(
         verify_checksums=verify_checksums,
         required=False,
     )
+    branch_summary_parquet = _resolve_artifact_path(
+        paths=paths,
+        artifact=artifacts_by_name.get("branch_summary"),
+        manifest=manifest,
+        version_dir=version_dir,
+        verify_checksums=verify_checksums,
+        required=False,
+    )
+    branch_daily_parquet = _resolve_artifact_path(
+        paths=paths,
+        artifact=artifacts_by_name.get("branch_daily_revenue"),
+        manifest=manifest,
+        version_dir=version_dir,
+        verify_checksums=verify_checksums,
+        required=False,
+    )
+    branch_product_parquet = _resolve_artifact_path(
+        paths=paths,
+        artifact=artifacts_by_name.get("branch_product_performance"),
+        manifest=manifest,
+        version_dir=version_dir,
+        verify_checksums=verify_checksums,
+        required=False,
+    )
 
     silver_rel = (
         manifest.silver_valid_parquet_relpath
@@ -205,4 +232,7 @@ def load_active_gold_snapshot(
         forecasting_parquet=forecasting_parquet,
         silver_valid_parquet=silver_valid_parquet,
         silver_rejected_parquet=silver_rejected_parquet,
+        branch_summary_parquet=branch_summary_parquet,
+        branch_daily_parquet=branch_daily_parquet,
+        branch_product_parquet=branch_product_parquet,
     )

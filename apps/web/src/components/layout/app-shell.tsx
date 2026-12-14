@@ -10,6 +10,7 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  MapPin,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -778,6 +779,26 @@ export function AppShell({
           </div>
 
           <div className="flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
+            {user.location_access_mode === "SCOPED" &&
+            user.assigned_locations &&
+            user.assigned_locations.length > 0 ? (
+              <div
+                data-testid="header-scoped-branch-badge"
+                title={user.assigned_locations
+                  .map((loc) => loc.location_name)
+                  .join(" · ")}
+                className="inline-flex h-8 max-w-[220px] shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary-soft/80 px-2.5 text-xs font-semibold text-primary sm:max-w-[280px]"
+              >
+                <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">
+                  Chi nhánh: {user.assigned_locations[0].location_name}
+                  {user.assigned_locations.length > 1
+                    ? ` (+${user.assigned_locations.length - 1})`
+                    : ""}
+                </span>
+              </div>
+            ) : null}
+
             {tenantCtx && tenantCtx.accessible_tenants.length > 1 ? (
               <div
                 data-testid="header-tenant-switcher"

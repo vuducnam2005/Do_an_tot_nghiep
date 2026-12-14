@@ -25,6 +25,7 @@ from app.modules.analytics.reports_schemas import (
     ReportDeliveryLogItem,
     ReportDeliveryPolicyPublic,
     ReportExportRunItem,
+    ReportMarginBandFilter,
     ReportPeriodGrain,
     ReportPreviewResponse,
     ReportProductStatusFilter,
@@ -78,7 +79,7 @@ def get_report_preview(
     settings: Annotated[Settings, Depends(get_settings)],
     report_type: Annotated[
         ReportType,
-        Query(description="Loại báo cáo kinh doanh (8 loại có nguồn kiểm chứng)"),
+        Query(description="Loại báo cáo kinh doanh (10 loại có nguồn kiểm chứng)"),
     ],
     start_date: Annotated[date | None, Query(description="Ngày bắt đầu lọc (YYYY-MM-DD)")] = None,
     end_date: Annotated[date | None, Query(description="Ngày kết thúc lọc (YYYY-MM-DD)")] = None,
@@ -91,12 +92,13 @@ def get_report_preview(
     compare_mode: Annotated[MetricCompareMode, Query(description="Chế độ đối chiếu kỳ")] = "none",
     stock_level: Annotated[ReportStockLevelFilter, Query(description="Mức tồn kho")] = "ALL",
     status: Annotated[ReportProductStatusFilter, Query(description="Trạng thái sản phẩm")] = "ALL",
+    margin_band: Annotated[ReportMarginBandFilter, Query(description="Phân nhóm biên lợi nhuận")] = "ALL",
     q: Annotated[str | None, Query(max_length=100, description="Tìm theo mã hoặc tên sản phẩm")] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
     include_all_rows: Annotated[bool, Query(description="Trả đủ toàn bộ kết quả sau lọc để chuẩn bị in")] = False,
 ) -> ReportPreviewResponse:
-    """Return read-only structured preview data for any of the 8 supported reports."""
+    """Return read-only structured preview data for any of the supported reports."""
     ensure_user_can_access_report(current_user, report_type)
     return build_report_preview(
         settings,
@@ -112,6 +114,7 @@ def get_report_preview(
         compare_mode=compare_mode,
         stock_level=stock_level,
         status=status,
+        margin_band=margin_band,
         q=q,
         page=page,
         page_size=page_size,
@@ -142,6 +145,7 @@ def export_report_csv(
     compare_mode: Annotated[MetricCompareMode, Query()] = "none",
     stock_level: Annotated[ReportStockLevelFilter, Query()] = "ALL",
     status: Annotated[ReportProductStatusFilter, Query()] = "ALL",
+    margin_band: Annotated[ReportMarginBandFilter, Query()] = "ALL",
     q: Annotated[str | None, Query(max_length=100)] = None,
     expected_snapshot_token: Annotated[
         str | None,
@@ -167,6 +171,7 @@ def export_report_csv(
         compare_mode=compare_mode,
         stock_level=stock_level,
         status=status,
+        margin_band=margin_band,
         q=q,
         expected_snapshot_token=expected_snapshot_token,
         current_user=current_user,
@@ -221,6 +226,7 @@ def export_report_xlsx(
     compare_mode: Annotated[MetricCompareMode, Query()] = "none",
     stock_level: Annotated[ReportStockLevelFilter, Query()] = "ALL",
     status: Annotated[ReportProductStatusFilter, Query()] = "ALL",
+    margin_band: Annotated[ReportMarginBandFilter, Query()] = "ALL",
     q: Annotated[str | None, Query(max_length=100)] = None,
     expected_snapshot_token: Annotated[
         str | None,
@@ -246,6 +252,7 @@ def export_report_xlsx(
         compare_mode=compare_mode,
         stock_level=stock_level,
         status=status,
+        margin_band=margin_band,
         q=q,
         expected_snapshot_token=expected_snapshot_token,
         current_user=current_user,

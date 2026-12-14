@@ -124,6 +124,9 @@ SURFACE_LABELS_VI: dict[str, str] = {
     "CONVERSATIONAL_BI": "Hội thoại đa lượt",
     "INSIGHT_SUMMARY": "Tóm tắt nhanh",
     "EVAL_HARNESS": "Lượt kiểm định chất lượng",
+    "REPORT_TREND_AI": "Phân tích xu hướng báo cáo",
+    "BUSINESS_HEALTH_AI": "Chẩn đoán sức khỏe doanh nghiệp",
+    "CONTEXTUAL_PAGE_AI": "Phân tích ngữ cảnh tại trang",
 }
 OUTCOME_LABELS_VI: dict[str, str] = {
     "ANSWERED": "Đã trả lời có đối chiếu",
@@ -823,7 +826,14 @@ def record_request_trace_in_tx(
     *,
     source_namespace: str,
     owner_user_id: int | None,
-    surface: Literal["CONVERSATIONAL_BI", "INSIGHT_SUMMARY", "EVAL_HARNESS"],
+    surface: Literal[
+        "CONVERSATIONAL_BI",
+        "INSIGHT_SUMMARY",
+        "EVAL_HARNESS",
+        "REPORT_TREND_AI",
+        "BUSINESS_HEALTH_AI",
+        "CONTEXTUAL_PAGE_AI",
+    ],
     conversation_public_id: str | None = None,
     message_public_id: str | None = None,
     prompt_version: AiPromptVersion | None = None,

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import json
 import math
 import secrets
@@ -18,11 +19,13 @@ from app.core.errors import (
 )
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.inventory.models import StockBalance
 from app.modules.organization.access import (
+    UserLocationScope,
     assert_location_id_permitted,
     resolve_user_location_scope_from_session,
 )
-from app.modules.organization.models import OrgLocation
+from app.modules.organization.models import OrgChannelLocationMapping, OrgLocation
 from app.modules.products.inventory_parser import (
     ExistingInventoryCatalogTarget,
     ExistingSnapshotEntry,
@@ -44,6 +47,13 @@ from app.modules.products.models import (
     ProductVariant,
 )
 from app.modules.products.parser import ExistingProductSnapshot, normalize_category_key
+from app.modules.products.profitability import (
+    CostVisibility,
+    MarginBandFilter,
+    compute_product_profitability,
+    format_signed_decimal_amount,
+    user_can_view_cost,
+)
 from app.modules.products.schemas import (
     AttentionReason,
     CategoryTreeItem,
@@ -79,9 +89,33 @@ from app.modules.products.schemas import (
 from app.modules.sales.models import SalesOrder, SalesOrderItem
 
 
+@dataclass(frozen=True)
+class ProductPeriodSalesStats:
+    """Aggregated sales revenue, COGS, and gross profit for a product within active branch scope."""
+
+    units_sold: int
+    revenue: Decimal
+    cogs: Decimal | None
+    gross_profit: Decimal | None
+
+
+@dataclass(frozen=True)
+class ProductLocationContext:
+    """Resolved branch filter and ORG-45 scope context for catalog queries."""
+
+    scope: UserLocationScope | None
+    is_scoped_restricted: bool
+    location_filter_active: bool
+    location_db_ids: tuple[int, ...] | None
+    inventory_location_names: tuple[str, ...] | None
+    sales_channels: tuple[str, ...] | None
+
+
 def compute_attention_reasons(
     product: Product,
     on_hand_quantity: int,
+    *,
+    can_view_cost: bool = True,
 ) -> list[AttentionReason]:
     """Compute transparent, deterministic review flags for catalog managers."""
     reasons: list[AttentionReason] = []
@@ -91,9 +125,247 @@ def compute_attention_reasons(
         reasons.append("LOW_STOCK")
     if product.selling_price is None:
         reasons.append("MISSING_SELLING_PRICE")
-    if product.cost_price is None:
-        reasons.append("MISSING_COST_PRICE")
+    if can_view_cost:
+        if product.cost_price is None:
+            reasons.append("MISSING_COST_PRICE")
+        prof = compute_product_profitability(product.selling_price, product.cost_price)
+        if prof.margin_band == "LOSS":
+            reasons.append("SELLING_BELOW_COST")
+        elif prof.margin_band == "LOW_MARGIN":
+            reasons.append("LOW_MARGIN_ALERT")
     return reasons
+
+
+def _resolve_product_location_context(
+    session: Session,
+    *,
+    source_namespace: str,
+    current_user: AuthUserPublic | None,
+    location_id: str | None = None,
+) -> ProductLocationContext:
+    scope = (
+        resolve_user_location_scope_from_session(
+            session,
+            current_user=current_user,
+            source_namespace=source_namespace,
+        )
+        if current_user is not None
+        else None
+    )
+    is_scoped_restricted = bool(
+        scope is not None and scope.enforced and not scope.has_all_access
+    )
+    if is_scoped_restricted and scope is not None and not scope.allowed_location_ids:
+        raise LocationAccessDeniedError()
+
+    clean_location_id = location_id.strip() if location_id and location_id.strip() else None
+    if clean_location_id is not None:
+        if scope is not None:
+            assert_location_id_permitted(scope, clean_location_id)
+        loc_obj = session.execute(
+            select(OrgLocation).where(
+                OrgLocation.source_namespace == source_namespace,
+                OrgLocation.public_id == clean_location_id,
+            )
+        ).scalar_one_or_none()
+        if loc_obj is None:
+            raise LocationAccessDeniedError("Không tìm thấy chi nhánh được chọn.")
+        channels = tuple(
+            sorted(
+                set(
+                    session.scalars(
+                        select(OrgChannelLocationMapping.legacy_channel).where(
+                            OrgChannelLocationMapping.source_namespace == source_namespace,
+                            OrgChannelLocationMapping.mapping_status == "VERIFIED",
+                            OrgChannelLocationMapping.location_id == loc_obj.id,
+                        )
+                    )
+                )
+            )
+        )
+        inv_names = tuple(
+            dict.fromkeys(
+                name
+                for name in (loc_obj.location_name, loc_obj.legacy_inventory_location)
+                if name and name.strip()
+            )
+        )
+        return ProductLocationContext(
+            scope=scope,
+            is_scoped_restricted=is_scoped_restricted,
+            location_filter_active=True,
+            location_db_ids=(loc_obj.id,),
+            inventory_location_names=inv_names,
+            sales_channels=channels,
+        )
+
+    if is_scoped_restricted and scope is not None:
+        return ProductLocationContext(
+            scope=scope,
+            is_scoped_restricted=True,
+            location_filter_active=True,
+            location_db_ids=scope.allowed_location_ids,
+            inventory_location_names=scope.allowed_inventory_location_names,
+            sales_channels=scope.allowed_sales_channels,
+        )
+
+    return ProductLocationContext(
+        scope=scope,
+        is_scoped_restricted=False,
+        location_filter_active=False,
+        location_db_ids=None,
+        inventory_location_names=None,
+        sales_channels=None,
+    )
+
+
+def _load_branch_stock_map(
+    session: Session,
+    *,
+    source_namespace: str,
+    product_ids: Sequence[int],
+    loc_ctx: ProductLocationContext,
+) -> dict[int, int] | None:
+    if not loc_ctx.location_filter_active or not product_ids:
+        return None
+    sb_map: dict[int, int] = {}
+    if loc_ctx.location_db_ids:
+        for pid, qty_sum in session.execute(
+            select(
+                StockBalance.product_id,
+                func.coalesce(func.sum(StockBalance.on_hand_quantity), 0),
+            )
+            .where(
+                StockBalance.source_namespace == source_namespace,
+                StockBalance.location_id.in_(loc_ctx.location_db_ids),
+                StockBalance.product_id.in_(product_ids),
+            )
+            .group_by(StockBalance.product_id)
+        ).all():
+            sb_map[int(pid)] = int(qty_sum or 0)
+
+    ils_map: dict[int, int] = {}
+    if loc_ctx.inventory_location_names:
+        for pid, qty_sum in session.execute(
+            select(
+                InventoryLocationStock.product_id,
+                func.coalesce(func.sum(InventoryLocationStock.quantity_on_hand), 0),
+            )
+            .where(
+                InventoryLocationStock.source_namespace == source_namespace,
+                InventoryLocationStock.location.in_(loc_ctx.inventory_location_names),
+                InventoryLocationStock.product_id.in_(product_ids),
+            )
+            .group_by(InventoryLocationStock.product_id)
+        ).all():
+            ils_map[int(pid)] = int(qty_sum or 0)
+
+    return {
+        int(pid): sb_map[int(pid)] if int(pid) in sb_map else ils_map.get(int(pid), 0)
+        for pid in product_ids
+    }
+
+
+def _build_sales_location_condition(loc_ctx: ProductLocationContext):
+    if not loc_ctx.location_filter_active:
+        return None
+    loc_ids = loc_ctx.location_db_ids or ()
+    channels = loc_ctx.sales_channels or ()
+    if loc_ids and channels:
+        return or_(
+            SalesOrder.location_id.in_(loc_ids),
+            and_(SalesOrder.location_id.is_(None), SalesOrder.channel.in_(channels)),
+        )
+    if loc_ids:
+        return SalesOrder.location_id.in_(loc_ids)
+    if channels:
+        return SalesOrder.channel.in_(channels)
+    return sa.false()
+
+
+def _load_period_sales_stats_by_product(
+    session: Session,
+    *,
+    source_namespace: str,
+    external_product_ids: Sequence[str],
+    loc_ctx: ProductLocationContext,
+) -> dict[str, ProductPeriodSalesStats]:
+    unique_ids = list({pid for pid in external_product_ids if pid})
+    if not unique_ids:
+        return {}
+    sales_conditions = [
+        SalesOrder.source_namespace == source_namespace,
+        SalesOrderItem.product_id.in_(unique_ids),
+    ]
+    loc_cond = _build_sales_location_condition(loc_ctx)
+    if loc_cond is not None:
+        sales_conditions.append(loc_cond)
+
+    stmt = (
+        select(
+            SalesOrderItem.product_id,
+            func.coalesce(func.sum(SalesOrderItem.quantity), 0),
+            func.coalesce(func.sum(SalesOrderItem.line_revenue), 0),
+            func.sum(SalesOrderItem.line_cogs),
+            func.sum(SalesOrderItem.line_gross_profit),
+            func.count(SalesOrderItem.line_cogs),
+        )
+        .select_from(SalesOrderItem)
+        .join(SalesOrder, SalesOrder.id == SalesOrderItem.order_id)
+        .where(*sales_conditions)
+        .group_by(SalesOrderItem.product_id)
+    )
+    stats: dict[str, ProductPeriodSalesStats] = {}
+    for ext_pid, qty, rev, cogs_sum, gp_sum, cogs_count in session.execute(stmt).all():
+        has_cogs = int(cogs_count or 0) > 0
+        stats[str(ext_pid)] = ProductPeriodSalesStats(
+            units_sold=int(qty or 0),
+            revenue=Decimal(rev or 0),
+            cogs=Decimal(cogs_sum) if has_cogs and cogs_sum is not None else None,
+            gross_profit=Decimal(gp_sum) if has_cogs and gp_sum is not None else None,
+        )
+    return stats
+
+
+def _load_verified_ledger_wac_by_product(
+    session: Session,
+    *,
+    source_namespace: str,
+    product_ids: Sequence[int],
+    loc_ctx: ProductLocationContext,
+) -> dict[int, Decimal]:
+    if not product_ids:
+        return {}
+    conditions = [
+        StockBalance.source_namespace == source_namespace,
+        StockBalance.product_id.in_(product_ids),
+    ]
+    if loc_ctx.location_filter_active and loc_ctx.location_db_ids:
+        conditions.append(StockBalance.location_id.in_(loc_ctx.location_db_ids))
+    stmt = (
+        select(
+            StockBalance.product_id,
+            func.coalesce(func.sum(StockBalance.verified_cost_pool_amount), 0),
+            func.coalesce(func.sum(StockBalance.verified_costed_quantity), 0),
+            func.max(StockBalance.latest_verified_unit_cost),
+        )
+        .where(*conditions)
+        .group_by(StockBalance.product_id)
+    )
+    result: dict[int, Decimal] = {}
+    for pid, pool_sum, qty_sum, latest_unit in session.execute(stmt).all():
+        qty_int = int(qty_sum or 0)
+        if qty_int > 0:
+            result[int(pid)] = (Decimal(pool_sum) / Decimal(qty_int)).quantize(
+                Decimal("0.01"),
+                rounding=ROUND_HALF_UP,
+            )
+        elif latest_unit is not None:
+            result[int(pid)] = Decimal(latest_unit).quantize(
+                Decimal("0.01"),
+                rounding=ROUND_HALF_UP,
+            )
+    return result
 
 
 def _resolve_stock_qty(product: Product) -> int:
@@ -230,9 +502,17 @@ def product_to_summary(
     *,
     category_meta: dict[int, tuple[str | None, int, str]] | None = None,
     variants_count: int | None = None,
+    can_view_cost: bool = True,
+    period_stats: ProductPeriodSalesStats | None = None,
+    verified_ledger_wac: Decimal | None = None,
+    override_on_hand_quantity: int | None = None,
 ) -> ProductSummaryItem:
-    qty = _resolve_stock_qty(product)
-    reasons = compute_attention_reasons(product, qty)
+    qty = (
+        override_on_hand_quantity
+        if override_on_hand_quantity is not None
+        else _resolve_stock_qty(product)
+    )
+    reasons = compute_attention_reasons(product, qty, can_view_cost=can_view_cost)
     parent_name: str | None = None
     path_label: str | None = None
     if category_meta is not None and product.category_id in category_meta:
@@ -245,6 +525,36 @@ def product_to_summary(
             else product.category.name
         )
     v_count = variants_count if variants_count is not None else len(getattr(product, "variants", []) or [])
+
+    cost_visibility: CostVisibility = "VISIBLE" if can_view_cost else "RESTRICTED"
+    if can_view_cost:
+        prof = compute_product_profitability(product.selling_price, product.cost_price)
+        cost_price_str = format_decimal_amount(product.cost_price)
+        unit_profit_str = format_signed_decimal_amount(prof.unit_profit)
+        gross_margin_pct = float(prof.gross_margin_pct) if prof.gross_margin_pct is not None else None
+        markup_pct = float(prof.markup_pct) if prof.markup_pct is not None else None
+        margin_band = prof.margin_band
+        period_cogs_str = (
+            format_signed_decimal_amount(period_stats.cogs)
+            if period_stats is not None and period_stats.cogs is not None
+            else None
+        )
+        period_gp_str = (
+            format_signed_decimal_amount(period_stats.gross_profit)
+            if period_stats is not None and period_stats.gross_profit is not None
+            else None
+        )
+        wac_str = format_decimal_amount(verified_ledger_wac)
+    else:
+        cost_price_str = None
+        unit_profit_str = None
+        gross_margin_pct = None
+        markup_pct = None
+        margin_band = None
+        period_cogs_str = None
+        period_gp_str = None
+        wac_str = None
+
     return ProductSummaryItem(
         product_id=product.public_id,
         external_product_id=product.external_product_id,
@@ -256,7 +566,21 @@ def product_to_summary(
         purchase_unit=product.purchase_unit,
         unit_conversion_factor=format_conversion_factor(product.unit_conversion_factor),
         selling_price=format_decimal_amount(product.selling_price),
-        cost_price=format_decimal_amount(product.cost_price),
+        cost_price=cost_price_str,
+        unit_profit=unit_profit_str,
+        gross_margin_pct=gross_margin_pct,
+        markup_pct=markup_pct,
+        margin_band=margin_band,
+        period_units_sold=period_stats.units_sold if period_stats is not None else 0,
+        period_revenue=(
+            format_signed_decimal_amount(period_stats.revenue)
+            if period_stats is not None
+            else "0"
+        ),
+        period_cogs=period_cogs_str,
+        period_gross_profit=period_gp_str,
+        verified_ledger_wac=wac_str,
+        cost_visibility=cost_visibility,
         currency=product.currency,
         reorder_point=product.reorder_point,
         status=product.status,  # type: ignore[arg-type]
@@ -277,6 +601,7 @@ def variant_to_item(
     variant: ProductVariant,
     *,
     product_public_id: str,
+    can_view_cost: bool = True,
 ) -> ProductVariantItem:
     return ProductVariantItem(
         variant_id=variant.public_id,
@@ -288,7 +613,7 @@ def variant_to_item(
         purchase_unit=variant.purchase_unit,
         unit_conversion_factor=format_conversion_factor(variant.unit_conversion_factor),
         selling_price=format_decimal_amount(variant.selling_price),
-        cost_price=format_decimal_amount(variant.cost_price),
+        cost_price=format_decimal_amount(variant.cost_price) if can_view_cost else None,
         currency=variant.currency,
         status=variant.status,  # type: ignore[arg-type]
         created_at=variant.created_at,
@@ -513,63 +838,154 @@ def _load_namespace_summary(
     session: Session,
     *,
     source_namespace: str,
+    can_view_cost: bool = True,
+    loc_ctx: ProductLocationContext | None = None,
 ) -> tuple[ProductCatalogSummaryMetrics, list[str]]:
     qty_expr = func.coalesce(InventoryItem.on_hand_quantity, 0)
-    summary_stmt = (
+    rows = session.execute(
         select(
-            func.count(Product.id),
-            func.sum(case((Product.status == "ACTIVE", 1), else_=0)),
-            func.sum(case((Product.status == "INACTIVE", 1), else_=0)),
-            func.sum(case((qty_expr <= 0, 1), else_=0)),
-            func.sum(
-                case(
-                    (
-                        and_(
-                            qty_expr > 0,
-                            Product.reorder_point.is_not(None),
-                            qty_expr <= Product.reorder_point,
-                        ),
-                        1,
-                    ),
-                    else_=0,
-                )
-            ),
-            func.sum(case((Product.selling_price.is_(None), 1), else_=0)),
-            func.sum(case((Product.cost_price.is_(None), 1), else_=0)),
-            func.sum(
-                case(
-                    (
-                        or_(
-                            qty_expr <= 0,
-                            and_(
-                                Product.reorder_point.is_not(None),
-                                qty_expr <= Product.reorder_point,
-                            ),
-                            Product.selling_price.is_(None),
-                            Product.cost_price.is_(None),
-                        ),
-                        1,
-                    ),
-                    else_=0,
-                )
-            ),
-            func.coalesce(func.sum(qty_expr), 0),
+            Product.id,
+            Product.status,
+            Product.selling_price,
+            Product.cost_price,
+            Product.reorder_point,
+            qty_expr,
         )
         .select_from(Product)
         .outerjoin(InventoryItem, InventoryItem.product_id == Product.id)
         .where(Product.source_namespace == source_namespace)
-    )
-    row = session.execute(summary_stmt).one()
+    ).all()
+
+    branch_stock_map: dict[int, int] | None = None
+    if loc_ctx is not None and loc_ctx.location_filter_active and rows:
+        branch_stock_map = _load_branch_stock_map(
+            session,
+            source_namespace=source_namespace,
+            product_ids=[int(r[0]) for r in rows],
+            loc_ctx=loc_ctx,
+        )
+
+    total_products = len(rows)
+    active_count = 0
+    inactive_count = 0
+    out_of_stock_count = 0
+    low_stock_count = 0
+    missing_price_count = 0
+    missing_cost_count = 0
+    attention_count = 0
+    total_on_hand_units = 0
+
+    retail_val = Decimal("0")
+    cost_val = Decimal("0")
+    potential_gp = Decimal("0")
+    has_any_cost = False
+    has_any_full_pricing = False
+    products_with_full_pricing_count = 0
+    margin_sum = Decimal("0")
+    margin_count = 0
+    loss_count = 0
+    low_margin_count = 0
+    healthy_margin_count = 0
+    high_margin_count = 0
+
+    for pid, status_val, selling_price, cost_price, reorder_point, raw_qty in rows:
+        qty = (
+            branch_stock_map.get(int(pid), 0)
+            if branch_stock_map is not None
+            else int(raw_qty or 0)
+        )
+        total_on_hand_units += qty
+        if status_val == "ACTIVE":
+            active_count += 1
+        elif status_val == "INACTIVE":
+            inactive_count += 1
+
+        is_out = qty <= 0
+        is_low = qty > 0 and reorder_point is not None and qty <= reorder_point
+        if is_out:
+            out_of_stock_count += 1
+        elif is_low:
+            low_stock_count += 1
+
+        is_missing_sell = selling_price is None
+        if is_missing_sell:
+            missing_price_count += 1
+
+        if qty > 0 and selling_price is not None:
+            retail_val += Decimal(qty) * Decimal(selling_price)
+
+        needs_attn = is_out or is_low or is_missing_sell
+
+        if can_view_cost:
+            if cost_price is None:
+                missing_cost_count += 1
+                needs_attn = True
+            else:
+                has_any_cost = True
+                if qty > 0:
+                    cost_val += Decimal(qty) * Decimal(cost_price)
+
+            prof = compute_product_profitability(selling_price, cost_price)
+            if selling_price is not None and cost_price is not None:
+                has_any_full_pricing = True
+                products_with_full_pricing_count += 1
+                if qty > 0 and prof.unit_profit is not None:
+                    potential_gp += Decimal(qty) * prof.unit_profit
+            if prof.gross_margin_pct is not None:
+                margin_sum += prof.gross_margin_pct
+                margin_count += 1
+            if prof.margin_band == "LOSS":
+                loss_count += 1
+                needs_attn = True
+            elif prof.margin_band == "LOW_MARGIN":
+                low_margin_count += 1
+                needs_attn = True
+            elif prof.margin_band == "HEALTHY_MARGIN":
+                healthy_margin_count += 1
+            elif prof.margin_band == "HIGH_MARGIN":
+                high_margin_count += 1
+
+        if needs_attn:
+            attention_count += 1
+
+    avg_margin_pct: float | None = None
+    if can_view_cost and margin_count > 0:
+        avg_margin_pct = float(
+            (margin_sum / Decimal(margin_count)).quantize(
+                Decimal("0.01"),
+                rounding=ROUND_HALF_UP,
+            )
+        )
+
+    cost_visibility: CostVisibility = "VISIBLE" if can_view_cost else "RESTRICTED"
     summary = ProductCatalogSummaryMetrics(
-        total_products=int(row[0] or 0),
-        active_count=int(row[1] or 0),
-        inactive_count=int(row[2] or 0),
-        out_of_stock_count=int(row[3] or 0),
-        low_stock_count=int(row[4] or 0),
-        missing_price_count=int(row[5] or 0),
-        missing_cost_count=int(row[6] or 0),
-        attention_count=int(row[7] or 0),
-        total_on_hand_units=int(row[8] or 0),
+        total_products=total_products,
+        active_count=active_count,
+        inactive_count=inactive_count,
+        out_of_stock_count=out_of_stock_count,
+        low_stock_count=low_stock_count,
+        missing_price_count=missing_price_count,
+        missing_cost_count=missing_cost_count if can_view_cost else 0,
+        attention_count=attention_count,
+        total_on_hand_units=total_on_hand_units,
+        total_inventory_retail_value=format_decimal_amount(retail_val) or "0",
+        total_inventory_cost_value=(
+            (format_decimal_amount(cost_val) or "0")
+            if can_view_cost and (has_any_cost or total_products == 0)
+            else None
+        ),
+        potential_inventory_gross_profit=(
+            format_signed_decimal_amount(potential_gp)
+            if can_view_cost and has_any_full_pricing
+            else None
+        ),
+        products_with_full_pricing_count=products_with_full_pricing_count if can_view_cost else 0,
+        average_gross_margin_pct=avg_margin_pct,
+        loss_making_products_count=loss_count if can_view_cost else 0,
+        low_margin_products_count=low_margin_count if can_view_cost else 0,
+        healthy_margin_products_count=healthy_margin_count if can_view_cost else 0,
+        high_margin_products_count=high_margin_count if can_view_cost else 0,
+        cost_visibility=cost_visibility,
     )
 
     cat_stmt = (
@@ -681,6 +1097,11 @@ def _build_product_filter_conditions(
     return conditions
 
 
+_COST_SENSITIVE_SORTS: frozenset[str] = frozenset(
+    {"margin_desc", "margin_asc", "unit_profit_desc", "period_profit_desc"}
+)
+
+
 def list_products(
     session: Session,
     *,
@@ -689,64 +1110,219 @@ def list_products(
     category: str | None = None,
     status_filter: ProductStatus | None = None,
     attention_only: bool = False,
+    margin_band: MarginBandFilter = "ALL",
+    location_id: str | None = None,
     sort: ProductSortOption = "name_asc",
     page: int = 1,
     page_size: int = 20,
+    current_user: AuthUserPublic | None = None,
 ) -> ProductListResponse:
+    can_view_cost = user_can_view_cost(current_user)
+    loc_ctx = _resolve_product_location_context(
+        session,
+        source_namespace=source_namespace,
+        current_user=current_user,
+        location_id=location_id,
+    )
+
+    # Neutralize cost-derived filter/sort params for restricted callers (anti side-channel).
+    effective_margin_band: MarginBandFilter = margin_band if can_view_cost else "ALL"
+    effective_sort: ProductSortOption = sort
+    if not can_view_cost and effective_sort in _COST_SENSITIVE_SORTS:
+        effective_sort = "name_asc"
+
     conditions = _build_product_filter_conditions(
         session,
         source_namespace=source_namespace,
         q=q,
         category=category,
         status_filter=status_filter,
-        attention_only=attention_only,
+        attention_only=False,
     )
 
-    base_join = (
-        select(Product)
-        .join(ProductCategory, ProductCategory.id == Product.category_id)
-        .outerjoin(InventoryItem, InventoryItem.product_id == Product.id)
-        .where(*conditions)
+    use_sql_fast_path = (
+        not loc_ctx.location_filter_active
+        and effective_margin_band == "ALL"
+        and not attention_only
+        and effective_sort not in _COST_SENSITIVE_SORTS
     )
 
-    total = int(
-        session.execute(
-            select(func.count(Product.id))
-            .select_from(Product)
+    branch_stock_map: dict[int, int] | None = None
+    period_stats_map: dict[str, ProductPeriodSalesStats] = {}
+    if use_sql_fast_path:
+        base_join = (
+            select(Product)
             .join(ProductCategory, ProductCategory.id == Product.category_id)
             .outerjoin(InventoryItem, InventoryItem.product_id == Product.id)
             .where(*conditions)
-        ).scalar_one()
-    )
+        )
+        total = int(
+            session.execute(
+                select(func.count(Product.id))
+                .select_from(Product)
+                .join(ProductCategory, ProductCategory.id == Product.category_id)
+                .outerjoin(InventoryItem, InventoryItem.product_id == Product.id)
+                .where(*conditions)
+            ).scalar_one()
+        )
+        qty_expr = func.coalesce(InventoryItem.on_hand_quantity, 0)
+        if effective_sort == "name_desc":
+            order_by = (Product.product_name.desc(), Product.id.desc())
+        elif effective_sort == "updated_at_desc":
+            order_by = (Product.updated_at.desc(), Product.id.desc())
+        elif effective_sort == "selling_price_desc":
+            order_by = (Product.selling_price.desc().nullslast(), Product.product_name.asc())
+        elif effective_sort == "stock_asc":
+            order_by = (qty_expr.asc(), Product.product_name.asc())
+        elif effective_sort == "stock_desc":
+            order_by = (qty_expr.desc(), Product.product_name.asc())
+        else:
+            order_by = (Product.product_name.asc(), Product.id.asc())
 
-    qty_expr = func.coalesce(InventoryItem.on_hand_quantity, 0)
-    if sort == "name_desc":
-        order_by = (Product.product_name.desc(), Product.id.desc())
-    elif sort == "updated_at_desc":
-        order_by = (Product.updated_at.desc(), Product.id.desc())
-    elif sort == "selling_price_desc":
-        order_by = (Product.selling_price.desc().nullslast(), Product.product_name.asc())
-    elif sort == "stock_asc":
-        order_by = (qty_expr.asc(), Product.product_name.asc())
-    elif sort == "stock_desc":
-        order_by = (qty_expr.desc(), Product.product_name.asc())
+        offset = (page - 1) * page_size
+        stmt = (
+            base_join.options(joinedload(Product.category), joinedload(Product.inventory))
+            .order_by(*order_by)
+            .offset(offset)
+            .limit(page_size)
+        )
+        rows = list(session.execute(stmt).scalars().unique().all())
+        if rows:
+            period_stats_map = _load_period_sales_stats_by_product(
+                session,
+                source_namespace=source_namespace,
+                external_product_ids=[row.external_product_id for row in rows],
+                loc_ctx=loc_ctx,
+            )
     else:
-        order_by = (Product.product_name.asc(), Product.id.asc())
+        all_candidates = list(
+            session.execute(
+                select(Product)
+                .join(ProductCategory, ProductCategory.id == Product.category_id)
+                .outerjoin(InventoryItem, InventoryItem.product_id == Product.id)
+                .options(joinedload(Product.category), joinedload(Product.inventory))
+                .where(*conditions)
+                .order_by(Product.product_name.asc(), Product.id.asc())
+            )
+            .scalars()
+            .unique()
+            .all()
+        )
+        if loc_ctx.location_filter_active and all_candidates:
+            branch_stock_map = _load_branch_stock_map(
+                session,
+                source_namespace=source_namespace,
+                product_ids=[p.id for p in all_candidates],
+                loc_ctx=loc_ctx,
+            )
 
-    offset = (page - 1) * page_size
-    stmt = (
-        base_join.options(joinedload(Product.category), joinedload(Product.inventory))
-        .order_by(*order_by)
-        .offset(offset)
-        .limit(page_size)
-    )
-    rows = session.execute(stmt).scalars().unique().all()
+        filtered: list[Product] = []
+        for prod in all_candidates:
+            qty = (
+                branch_stock_map.get(prod.id, 0)
+                if branch_stock_map is not None
+                else _resolve_stock_qty(prod)
+            )
+            if effective_margin_band != "ALL":
+                prof = compute_product_profitability(prod.selling_price, prod.cost_price)
+                if prof.margin_band != effective_margin_band:
+                    continue
+            if attention_only:
+                reasons = compute_attention_reasons(prod, qty, can_view_cost=can_view_cost)
+                if not reasons:
+                    continue
+            filtered.append(prod)
+
+        if effective_sort == "period_profit_desc" and filtered:
+            period_stats_map = _load_period_sales_stats_by_product(
+                session,
+                source_namespace=source_namespace,
+                external_product_ids=[p.external_product_id for p in filtered],
+                loc_ctx=loc_ctx,
+            )
+
+        def _qty_of(prod: Product) -> int:
+            return (
+                branch_stock_map.get(prod.id, 0)
+                if branch_stock_map is not None
+                else _resolve_stock_qty(prod)
+            )
+
+        if effective_sort == "name_desc":
+            filtered.sort(key=lambda p: (p.product_name.casefold(), p.id), reverse=True)
+        elif effective_sort == "updated_at_desc":
+            filtered.sort(key=lambda p: (p.updated_at, p.id), reverse=True)
+        elif effective_sort == "selling_price_desc":
+            filtered.sort(
+                key=lambda p: (
+                    0 if p.selling_price is not None else 1,
+                    -(p.selling_price or Decimal("0")),
+                    p.product_name.casefold(),
+                    p.id,
+                )
+            )
+        elif effective_sort == "stock_asc":
+            filtered.sort(key=lambda p: (_qty_of(p), p.product_name.casefold(), p.id))
+        elif effective_sort == "stock_desc":
+            filtered.sort(key=lambda p: (-_qty_of(p), p.product_name.casefold(), p.id))
+        elif effective_sort == "margin_desc":
+            filtered.sort(
+                key=lambda p: (
+                    0 if compute_product_profitability(p.selling_price, p.cost_price).gross_margin_pct is not None else 1,
+                    -(compute_product_profitability(p.selling_price, p.cost_price).gross_margin_pct or Decimal("0")),
+                    p.product_name.casefold(),
+                    p.id,
+                )
+            )
+        elif effective_sort == "margin_asc":
+            filtered.sort(
+                key=lambda p: (
+                    0 if compute_product_profitability(p.selling_price, p.cost_price).gross_margin_pct is not None else 1,
+                    compute_product_profitability(p.selling_price, p.cost_price).gross_margin_pct or Decimal("0"),
+                    p.product_name.casefold(),
+                    p.id,
+                )
+            )
+        elif effective_sort == "unit_profit_desc":
+            filtered.sort(
+                key=lambda p: (
+                    0 if compute_product_profitability(p.selling_price, p.cost_price).unit_profit is not None else 1,
+                    -(compute_product_profitability(p.selling_price, p.cost_price).unit_profit or Decimal("0")),
+                    p.product_name.casefold(),
+                    p.id,
+                )
+            )
+        elif effective_sort == "period_profit_desc":
+            def _period_gp_key(p: Product):
+                st = period_stats_map.get(p.external_product_id)
+                gp = st.gross_profit if st is not None else None
+                return (
+                    0 if gp is not None else 1,
+                    -(gp or Decimal("0")),
+                    p.product_name.casefold(),
+                    p.id,
+                )
+            filtered.sort(key=_period_gp_key)
+        else:
+            filtered.sort(key=lambda p: (p.product_name.casefold(), p.id))
+
+        total = len(filtered)
+        offset = (page - 1) * page_size
+        rows = filtered[offset : offset + page_size]
+        if rows and not period_stats_map:
+            period_stats_map = _load_period_sales_stats_by_product(
+                session,
+                source_namespace=source_namespace,
+                external_product_ids=[row.external_product_id for row in rows],
+                loc_ctx=loc_ctx,
+            )
 
     _, category_meta, _ = _build_category_meta_map(
         session,
         source_namespace=source_namespace,
     )
     variant_counts: dict[int, int] = {}
+    wac_by_product: dict[int, Decimal] = {}
     if rows:
         product_ids = [row.id for row in rows]
         for pid, vcnt in session.execute(
@@ -755,8 +1331,20 @@ def list_products(
             .group_by(ProductVariant.product_id)
         ).all():
             variant_counts[int(pid)] = int(vcnt or 0)
+        if can_view_cost:
+            wac_by_product = _load_verified_ledger_wac_by_product(
+                session,
+                source_namespace=source_namespace,
+                product_ids=product_ids,
+                loc_ctx=loc_ctx,
+            )
 
-    summary, categories = _load_namespace_summary(session, source_namespace=source_namespace)
+    summary, categories = _load_namespace_summary(
+        session,
+        source_namespace=source_namespace,
+        can_view_cost=can_view_cost,
+        loc_ctx=loc_ctx,
+    )
     unmatched_count, unmatched_items = _load_unmatched_sales_products(
         session,
         source_namespace=source_namespace,
@@ -777,6 +1365,14 @@ def list_products(
                 row,
                 category_meta=category_meta,
                 variants_count=variant_counts.get(row.id, 0),
+                can_view_cost=can_view_cost,
+                period_stats=period_stats_map.get(row.external_product_id),
+                verified_ledger_wac=wac_by_product.get(row.id),
+                override_on_hand_quantity=(
+                    branch_stock_map.get(row.id, 0)
+                    if branch_stock_map is not None
+                    else None
+                ),
             )
             for row in rows
         ],
@@ -791,14 +1387,26 @@ def load_products_for_csv_export(
     category: str | None = None,
     status_filter: ProductStatus | None = None,
     attention_only: bool = False,
+    margin_band: MarginBandFilter = "ALL",
+    location_id: str | None = None,
+    current_user: AuthUserPublic | None = None,
 ) -> tuple[list[Product], dict[int, tuple[str | None, int, str]]]:
+    can_view_cost = user_can_view_cost(current_user)
+    loc_ctx = _resolve_product_location_context(
+        session,
+        source_namespace=source_namespace,
+        current_user=current_user,
+        location_id=location_id,
+    )
+    effective_margin_band: MarginBandFilter = margin_band if can_view_cost else "ALL"
+
     conditions = _build_product_filter_conditions(
         session,
         source_namespace=source_namespace,
         q=q,
         category=category,
         status_filter=status_filter,
-        attention_only=attention_only,
+        attention_only=False,
     )
     stmt = (
         select(Product)
@@ -808,12 +1416,40 @@ def load_products_for_csv_export(
         .where(*conditions)
         .order_by(Product.external_product_id.asc(), Product.id.asc())
     )
-    rows = session.execute(stmt).scalars().unique().all()
+    rows = list(session.execute(stmt).scalars().unique().all())
+    branch_stock_map = (
+        _load_branch_stock_map(
+            session,
+            source_namespace=source_namespace,
+            product_ids=[p.id for p in rows],
+            loc_ctx=loc_ctx,
+        )
+        if loc_ctx.location_filter_active and rows
+        else None
+    )
+    if effective_margin_band != "ALL" or attention_only:
+        filtered: list[Product] = []
+        for prod in rows:
+            qty = (
+                branch_stock_map.get(prod.id, 0)
+                if branch_stock_map is not None
+                else _resolve_stock_qty(prod)
+            )
+            if effective_margin_band != "ALL":
+                prof = compute_product_profitability(prod.selling_price, prod.cost_price)
+                if prof.margin_band != effective_margin_band:
+                    continue
+            if attention_only:
+                reasons = compute_attention_reasons(prod, qty, can_view_cost=can_view_cost)
+                if not reasons:
+                    continue
+            filtered.append(prod)
+        rows = filtered
     _, category_meta, _ = _build_category_meta_map(
         session,
         source_namespace=source_namespace,
     )
-    return list(rows), category_meta
+    return rows, category_meta
 
 
 def _to_price_list_item_entry(
@@ -852,6 +1488,7 @@ def get_product_detail(
     *,
     source_namespace: str,
     product_ref: str,
+    location_id: str | None = None,
     current_user: AuthUserPublic | None = None,
 ) -> ProductDetailResponse:
     product = resolve_product_by_identifier(
@@ -859,20 +1496,15 @@ def get_product_detail(
         source_namespace=source_namespace,
         product_ref=product_ref,
     )
-    scope = (
-        resolve_user_location_scope_from_session(
-            session,
-            current_user=current_user,
-            source_namespace=source_namespace,
-        )
-        if current_user is not None
-        else None
+    can_view_cost = user_can_view_cost(current_user)
+    loc_ctx = _resolve_product_location_context(
+        session,
+        source_namespace=source_namespace,
+        current_user=current_user,
+        location_id=location_id,
     )
-    is_scoped_restricted = bool(
-        scope is not None and scope.enforced and not scope.has_all_access
-    )
-    if is_scoped_restricted and scope is not None and not scope.allowed_location_ids:
-        raise LocationAccessDeniedError()
+    scope = loc_ctx.scope
+    is_scoped_restricted = loc_ctx.is_scoped_restricted
 
     all_loc_rows = (
         session.execute(
@@ -886,10 +1518,10 @@ def get_product_detail(
         .scalars()
         .all()
     )
-    if is_scoped_restricted and scope is not None:
-        allowed_inv_names = set(scope.allowed_inventory_location_names)
+    if loc_ctx.location_filter_active:
+        allowed_inv_names = set(loc_ctx.inventory_location_names or ())
         loc_rows = [loc for loc in all_loc_rows if loc.location in allowed_inv_names]
-        if all_loc_rows and not loc_rows:
+        if is_scoped_restricted and all_loc_rows and not loc_rows:
             raise LocationAccessDeniedError(
                 "Sản phẩm không thuộc đơn vị/kho được cấp quyền cho tài khoản này."
             )
@@ -901,55 +1533,56 @@ def get_product_detail(
         if scope is not None and scope.enforced and not scope.has_all_access
         else None
     )
-    if is_scoped_restricted and not allowed_channels:
-        sales_link = ProductSalesLinkSummary(
-            linked_orders_count=0,
-            linked_quantity_sold=0,
-            linked_revenue="0",
-            last_sold_date=None,
-            historical_names=[],
-            historical_name_mismatch=False,
-        )
-    else:
-        sales_conditions = [
-            SalesOrder.source_namespace == source_namespace,
-            SalesOrderItem.product_id == product.external_product_id,
-        ]
-        if allowed_channels:
-            sales_conditions.append(SalesOrder.channel.in_(allowed_channels))
+    loc_sales_cond = _build_sales_location_condition(loc_ctx)
+    sales_conditions = [
+        SalesOrder.source_namespace == source_namespace,
+        SalesOrderItem.product_id == product.external_product_id,
+    ]
+    if loc_sales_cond is not None:
+        sales_conditions.append(loc_sales_cond)
 
-        sales_agg_stmt = (
-            select(
-                func.count(func.distinct(SalesOrder.id)),
-                func.coalesce(func.sum(SalesOrderItem.quantity), 0),
-                func.coalesce(func.sum(SalesOrderItem.line_revenue), 0),
-                func.max(SalesOrder.order_date),
-            )
-            .select_from(SalesOrderItem)
-            .join(SalesOrder, SalesOrder.id == SalesOrderItem.order_id)
-            .where(*sales_conditions)
+    sales_agg_stmt = (
+        select(
+            func.count(func.distinct(SalesOrder.id)),
+            func.coalesce(func.sum(SalesOrderItem.quantity), 0),
+            func.coalesce(func.sum(SalesOrderItem.line_revenue), 0),
+            func.max(SalesOrder.order_date),
+            func.sum(SalesOrderItem.line_cogs),
+            func.sum(SalesOrderItem.line_gross_profit),
+            func.count(SalesOrderItem.line_cogs),
         )
-        sales_row = session.execute(sales_agg_stmt).one()
+        .select_from(SalesOrderItem)
+        .join(SalesOrder, SalesOrder.id == SalesOrderItem.order_id)
+        .where(*sales_conditions)
+    )
+    sales_row = session.execute(sales_agg_stmt).one()
 
-        names_stmt = (
-            select(SalesOrderItem.product_name)
-            .join(SalesOrder, SalesOrder.id == SalesOrderItem.order_id)
-            .where(*sales_conditions)
-            .distinct()
-            .order_by(SalesOrderItem.product_name.asc())
-            .limit(10)
-        )
-        historical_names = [str(name) for name in session.execute(names_stmt).scalars().all()]
-        mismatch = any(name != product.product_name for name in historical_names)
+    names_stmt = (
+        select(SalesOrderItem.product_name)
+        .join(SalesOrder, SalesOrder.id == SalesOrderItem.order_id)
+        .where(*sales_conditions)
+        .distinct()
+        .order_by(SalesOrderItem.product_name.asc())
+        .limit(10)
+    )
+    historical_names = [str(name) for name in session.execute(names_stmt).scalars().all()]
+    mismatch = any(name != product.product_name for name in historical_names)
 
-        sales_link = ProductSalesLinkSummary(
-            linked_orders_count=int(sales_row[0] or 0),
-            linked_quantity_sold=int(sales_row[1] or 0),
-            linked_revenue=format_decimal_amount(Decimal(sales_row[2] or 0)) or "0",
-            last_sold_date=sales_row[3] if isinstance(sales_row[3], date) else None,
-            historical_names=historical_names,
-            historical_name_mismatch=mismatch,
-        )
+    sales_link = ProductSalesLinkSummary(
+        linked_orders_count=int(sales_row[0] or 0),
+        linked_quantity_sold=int(sales_row[1] or 0),
+        linked_revenue=format_decimal_amount(Decimal(sales_row[2] or 0)) or "0",
+        last_sold_date=sales_row[3] if isinstance(sales_row[3], date) else None,
+        historical_names=historical_names,
+        historical_name_mismatch=mismatch,
+    )
+    has_cogs = int(sales_row[6] or 0) > 0
+    period_stats = ProductPeriodSalesStats(
+        units_sold=int(sales_row[1] or 0),
+        revenue=Decimal(sales_row[2] or 0),
+        cogs=Decimal(sales_row[4]) if has_cogs and sales_row[4] is not None else None,
+        gross_profit=Decimal(sales_row[5]) if has_cogs and sales_row[5] is not None else None,
+    )
 
     adj_stmt = (
         select(InventoryAdjustment, AuthUser)
@@ -977,19 +1610,28 @@ def get_product_detail(
         .all()
     )
     variants = [
-        variant_to_item(variant, product_public_id=product.public_id)
+        variant_to_item(
+            variant,
+            product_public_id=product.public_id,
+            can_view_cost=can_view_cost,
+        )
         for variant in variant_rows
     ]
 
+    audit_conditions = [
+        ProductPriceAudit.source_namespace == source_namespace,
+        ProductPriceAudit.product_id == product.id,
+    ]
+    if not can_view_cost:
+        audit_conditions.append(
+            ProductPriceAudit.price_field.notin_(("BASE_COST_PRICE", "VARIANT_COST_PRICE"))
+        )
     audit_stmt = (
         select(ProductPriceAudit, AuthUser, ProductVariant, ProductPriceList)
         .outerjoin(AuthUser, AuthUser.id == ProductPriceAudit.changed_by_user_id)
         .outerjoin(ProductVariant, ProductVariant.id == ProductPriceAudit.variant_id)
         .outerjoin(ProductPriceList, ProductPriceList.id == ProductPriceAudit.price_list_id)
-        .where(
-            ProductPriceAudit.source_namespace == source_namespace,
-            ProductPriceAudit.product_id == product.id,
-        )
+        .where(*audit_conditions)
         .order_by(ProductPriceAudit.created_at.desc(), ProductPriceAudit.id.desc())
         .limit(30)
     )
@@ -1052,21 +1694,38 @@ def get_product_detail(
         session,
         source_namespace=source_namespace,
     )
+    wac_val = (
+        _load_verified_ledger_wac_by_product(
+            session,
+            source_namespace=source_namespace,
+            product_ids=[product.id],
+            loc_ctx=loc_ctx,
+        ).get(product.id)
+        if can_view_cost
+        else None
+    )
+    override_qty: int | None = None
+    if loc_ctx.location_filter_active:
+        branch_map = _load_branch_stock_map(
+            session,
+            source_namespace=source_namespace,
+            product_ids=[product.id],
+            loc_ctx=loc_ctx,
+        )
+        override_qty = (
+            branch_map.get(product.id, 0)
+            if branch_map is not None
+            else sum(int(loc.quantity_on_hand) for loc in loc_rows)
+        )
     summary_item = product_to_summary(
         product,
         category_meta=category_meta,
         variants_count=len(variants),
+        can_view_cost=can_view_cost,
+        period_stats=period_stats,
+        verified_ledger_wac=wac_val,
+        override_on_hand_quantity=override_qty,
     )
-    if is_scoped_restricted:
-        scoped_qty = sum(int(loc.quantity_on_hand) for loc in loc_rows)
-        scoped_reasons = compute_attention_reasons(product, scoped_qty)
-        summary_item = summary_item.model_copy(
-            update={
-                "on_hand_quantity": scoped_qty,
-                "needs_attention": len(scoped_reasons) > 0,
-                "attention_reasons": scoped_reasons,
-            }
-        )
 
     return ProductDetailResponse(
         product=summary_item,
@@ -1505,13 +2164,18 @@ def list_inventory(
         for pid, ord_cnt, qty_sold in session.execute(sales_stmt).all():
             sales_map[str(pid)] = (int(ord_cnt or 0), int(qty_sold or 0))
 
-    _, categories = _load_namespace_summary(session, source_namespace=source_namespace)
+    can_view_cost = user_can_view_cost(current_user)
+    _, categories = _load_namespace_summary(
+        session,
+        source_namespace=source_namespace,
+        can_view_cost=can_view_cost,
+    )
     total_pages = math.ceil(total / page_size) if total > 0 else 0
 
     items: list[InventoryListItem] = []
     for row in rows:
         qty = scoped_qty_map.get(row.id, 0) if is_scoped_restricted else _resolve_stock_qty(row)
-        reasons = compute_attention_reasons(row, qty)
+        reasons = compute_attention_reasons(row, qty, can_view_cost=can_view_cost)
         ord_cnt, qty_sold = sales_map.get(row.external_product_id, (0, 0))
         items.append(
             InventoryListItem(
@@ -1521,7 +2185,7 @@ def list_inventory(
                 category=row.category.name if row.category else "Chưa phân loại",
                 status=row.status,  # type: ignore[arg-type]
                 selling_price=format_decimal_amount(row.selling_price),
-                cost_price=format_decimal_amount(row.cost_price),
+                cost_price=format_decimal_amount(row.cost_price) if can_view_cost else None,
                 currency=row.currency,
                 on_hand_quantity=qty,
                 reorder_point=row.reorder_point,

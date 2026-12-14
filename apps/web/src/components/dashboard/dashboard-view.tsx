@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
@@ -17,10 +18,12 @@ import {
   ReceiptText,
   RefreshCw,
   ShoppingBag,
+  Sparkles,
   Target,
   TrendingUp,
   Warehouse,
 } from "lucide-react";
+import { buildAdvisorHref } from "@/components/advisor/advisor-helpers";
 import { BranchPerformanceCard } from "@/components/dashboard/branch-performance-card";
 import { CategoryBreakdownCard } from "@/components/dashboard/category-breakdown-card";
 import {
@@ -3816,6 +3819,41 @@ export function DashboardView({
           )}
         >
           {exportFeedback.text}
+        </div>
+      ) : null}
+
+      {/* Compact Business Advisor Entry Strip preserving current scope */}
+      {canViewAnalytics ? (
+        <div
+          className="flex flex-col gap-2.5 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+          data-testid="dashboard-advisor-strip"
+        >
+          <div className="flex items-start gap-2.5 text-xs">
+            <Sparkles
+              className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+              aria-hidden="true"
+            />
+            <div>
+              <p className="font-semibold text-on-surface">
+                Cố vấn kinh doanh trực quan — xem mặt hàng bán tốt/chậm, tồn kho, hạn dùng, lãi gộp &amp; việc nên làm
+              </p>
+              <p className="mt-0.5 text-text-secondary">
+                Giữ nguyên phạm vi chi nhánh, danh mục và kỳ thời gian bạn đang lọc trên trang Tổng quan.
+              </p>
+            </div>
+          </div>
+          <Link
+            href={buildAdvisorHref({
+              locationId: appliedFilters.locationId,
+              category: appliedFilters.category,
+              startDate: appliedFilters.startDate,
+              endDate: appliedFilters.endDate,
+            })}
+            data-testid="dashboard-open-advisor-link"
+            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span>Xem Cố vấn kinh doanh</span>
+          </Link>
         </div>
       ) : null}
 

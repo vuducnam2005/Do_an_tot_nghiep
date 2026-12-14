@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 import io
@@ -13,6 +14,15 @@ XLSX_MEDIA_TYPE = (
 )
 
 XlsxCellValue = Union[str, int, float, Decimal, date, datetime, None]
+
+
+@dataclass(frozen=True)
+class WorkbookSheetSpec:
+    """Single worksheet definition for multi-sheet OpenXML (.xlsx) workbook generation."""
+
+    title: str
+    headers: Sequence[str]
+    rows: Sequence[Sequence[XlsxCellValue]]
 
 _ILLEGAL_XML_CHARS_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _FORMULA_PREFIX_CHARS = ("=", "+", "-", "@")
@@ -155,24 +165,33 @@ def _render_worksheet_xml(
     return xml_str.encode("utf-8")
 
 
-def build_openxml_workbook_bytes(
-    *,
-    data_sheet_title: str = "Báo cáo chi tiết",
-    headers: Sequence[str],
-    rows: Sequence[Sequence[XlsxCellValue]],
-    metadata_rows: Sequence[tuple[str, XlsxCellValue]] | None = None,
+def build_multi_sheet_workbook_bytes(
+    sheets: Sequence[WorkbookSheetSpec],
 ) -> bytes:
-    """Generate a valid 2-sheet OpenXML (.xlsx) workbook in memory using Python stdlib."""
-    sheet1_title = xml_escape(_sanitize_sheet_title(data_sheet_title, "Bao cao chi tiet"))
-    sheet2_title = xml_escape("Thông tin đối chiếu")
+    """Generate a valid N-sheet OpenXML (.xlsx) workbook in memory using Python stdlib."""
+    if not sheets:
+        raise ValueError("Workbook requires at least one sheet.")
 
-    sheet1_bytes = _render_worksheet_xml(headers, rows)
-    meta_pairs = list(metadata_rows or ())
-    sheet2_bytes = _render_worksheet_xml(
-        ("Thuộc tính báo cáo", "Giá trị ghi nhận"),
-        [(k, v) for k, v in meta_pairs],
+    used_titles: set[str] = set()
+    rendered_sheets: list[tuple[str, bytes]] = []
+    for idx, spec in enumerate(sheets, start=1):
+        base_title = _sanitize_sheet_title(spec.title, f"Sheet_{idx}")
+        candidate = base_title
+        suffix = 2
+        while candidate.lower() in used_titles:
+            tail = f"_{suffix}"
+            candidate = f"{base_title[: max(1, 31 - len(tail))]}{tail}"
+            suffix += 1
+        used_titles.add(candidate.lower())
+        rendered_sheets.append(
+            (xml_escape(candidate), _render_worksheet_xml(spec.headers, spec.rows))
+        )
+
+    sheet_overrides = "".join(
+        f'<Override PartName="/xl/worksheets/sheet{idx}.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        for idx in range(1, len(rendered_sheets) + 1)
     )
-
     content_types_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
@@ -182,10 +201,7 @@ def build_openxml_workbook_bytes(
         'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
         '<Override PartName="/xl/styles.xml" '
         'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
-        '<Override PartName="/xl/worksheets/sheet1.xml" '
-        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
-        '<Override PartName="/xl/worksheets/sheet2.xml" '
-        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        f"{sheet_overrides}"
         "</Types>"
     ).encode("utf-8")
 
@@ -198,27 +214,30 @@ def build_openxml_workbook_bytes(
         "</Relationships>"
     ).encode("utf-8")
 
+    workbook_sheets_xml = "".join(
+        f'<sheet name="{title}" sheetId="{idx}" r:id="rId{idx}"/>'
+        for idx, (title, _) in enumerate(rendered_sheets, start=1)
+    )
     workbook_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        "<sheets>"
-        f'<sheet name="{sheet1_title}" sheetId="1" r:id="rId1"/>'
-        f'<sheet name="{sheet2_title}" sheetId="2" r:id="rId2"/>'
-        "</sheets>"
+        f"<sheets>{workbook_sheets_xml}</sheets>"
         "</workbook>"
     ).encode("utf-8")
 
+    sheet_rels_xml = "".join(
+        f'<Relationship Id="rId{idx}" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
+        f'Target="worksheets/sheet{idx}.xml"/>'
+        for idx in range(1, len(rendered_sheets) + 1)
+    )
+    style_rid = len(rendered_sheets) + 1
     workbook_rels_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
-        '<Relationship Id="rId1" '
-        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
-        'Target="worksheets/sheet1.xml"/>'
-        '<Relationship Id="rId2" '
-        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" '
-        'Target="worksheets/sheet2.xml"/>'
-        '<Relationship Id="rId3" '
+        f"{sheet_rels_xml}"
+        f'<Relationship Id="rId{style_rid}" '
         'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" '
         'Target="styles.xml"/>'
         "</Relationships>"
@@ -268,6 +287,31 @@ def build_openxml_workbook_bytes(
         zf.writestr("xl/workbook.xml", workbook_xml)
         zf.writestr("xl/_rels/workbook.xml.rels", workbook_rels_xml)
         zf.writestr("xl/styles.xml", styles_xml)
-        zf.writestr("xl/worksheets/sheet1.xml", sheet1_bytes)
-        zf.writestr("xl/worksheets/sheet2.xml", sheet2_bytes)
+        for idx, (_, sheet_bytes) in enumerate(rendered_sheets, start=1):
+            zf.writestr(f"xl/worksheets/sheet{idx}.xml", sheet_bytes)
     return buf.getvalue()
+
+
+def build_openxml_workbook_bytes(
+    *,
+    data_sheet_title: str = "Báo cáo chi tiết",
+    headers: Sequence[str],
+    rows: Sequence[Sequence[XlsxCellValue]],
+    metadata_rows: Sequence[tuple[str, XlsxCellValue]] | None = None,
+) -> bytes:
+    """Generate a valid 2-sheet OpenXML (.xlsx) workbook in memory using Python stdlib."""
+    meta_pairs = list(metadata_rows or ())
+    return build_multi_sheet_workbook_bytes(
+        [
+            WorkbookSheetSpec(
+                title=data_sheet_title or "Bao cao chi tiet",
+                headers=headers,
+                rows=rows,
+            ),
+            WorkbookSheetSpec(
+                title="Thông tin đối chiếu",
+                headers=("Thuộc tính báo cáo", "Giá trị ghi nhận"),
+                rows=[(k, v) for k, v in meta_pairs],
+            ),
+        ]
+    )

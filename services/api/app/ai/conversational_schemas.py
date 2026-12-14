@@ -39,6 +39,8 @@ AssistantToolId = Literal[
     "query_marketing_campaigns_overview",
     "query_product_recommendations_overview",
     "query_causal_impact_overview",
+    "query_profitability_overview",
+    "analyze_business_health",
 ]
 
 AssistantToolCallStatus = Literal[

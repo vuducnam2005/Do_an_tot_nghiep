@@ -8,11 +8,13 @@ import re
 import pytest
 
 from app.core.config import Settings
-from app.core.errors import LakehouseIntegrityError, LakehouseValidationError
+from app.core.errors import AppServiceError, LakehouseIntegrityError, LakehouseValidationError
 from app.data_pipeline.config import PipelinePaths
 from app.data_pipeline.pipeline import run_medallion_pipeline
 from app.data_pipeline.schemas import LineageRecord
 from app.modules.lakehouse.dictionary import DATASET_DICTIONARY
+from app.modules.auth.schemas import AuthUserPublic
+from app.modules.lakehouse.router import _require_lakehouse_manage
 from app.modules.lakehouse.service import (
     get_lakehouse_catalog,
     get_lakehouse_lineage,
@@ -28,6 +30,38 @@ _BANNED_COPY_RE = re.compile(
     r"PostgreSQL|Argon2|\bHTTP\s*\d{3}\b",
     re.IGNORECASE,
 )
+
+
+@pytest.mark.parametrize(
+    ("role", "scope", "error_code"),
+    [
+        ("admin", "ALL_LOCATIONS", None),
+        ("manager", "ALL_LOCATIONS", None),
+        ("manager", "SCOPED", "LOCATION_ACCESS_DENIED"),
+        ("analyst", "ALL_LOCATIONS", "ROLE_PERMISSION_DENIED"),
+        ("viewer", "ALL_LOCATIONS", "ROLE_PERMISSION_DENIED"),
+        ("branch_manager", "SCOPED", "ROLE_PERMISSION_DENIED"),
+        ("branch_staff", "SCOPED", "ROLE_PERMISSION_DENIED"),
+    ],
+)
+def test_lakehouse_mutations_preserve_scope_denial_without_granting_permissions(
+    role: str, scope: str, error_code: str | None,
+) -> None:
+    user = AuthUserPublic(
+        id=1, username="lakehouse_guard", display_name="Lakehouse guard",
+        is_admin=role == "admin", role=role, location_access_mode=scope,
+        must_change_password=False,
+    )
+    original_permissions = user.permissions.copy()
+    if error_code is None:
+        assert _require_lakehouse_manage(user) is user
+    else:
+        assert "lakehouse:manage" not in user.permissions
+        with pytest.raises(AppServiceError) as error:
+            _require_lakehouse_manage(user)
+        assert error.value.status_code == 403
+        assert error.value.error_code == error_code
+    assert user.permissions == original_permissions
 
 
 def _write_sample_csv(target: Path, days: int = 35) -> None:

@@ -49,6 +49,7 @@ from app.modules.products.schemas import (
     InventoryImportPreviewRequest,
     InventoryImportPreviewResponse,
     InventoryListResponse,
+    MarginBandFilter,
     PriceListCollectionResponse,
     PriceListItemEntry,
     PriceListSummary,
@@ -170,15 +171,17 @@ async def _read_bounded_json(
 @products_router.get(
     "",
     response_model=ProductListResponse,
-    summary="Danh sách sản phẩm theo tìm kiếm, danh mục, trạng thái và phân trang",
+    summary="Danh sách sản phẩm theo tìm kiếm, danh mục, nhóm biên lợi nhuận, chi nhánh và phân trang",
 )
 def get_products_endpoint(
-    _: Annotated[AuthUserPublic, Depends(_require_products_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     q: str | None = Query(default=None, max_length=120),
     category: str | None = Query(default=None, max_length=120),
     status_filter: ProductStatus | None = Query(default=None, alias="status"),
     attention_only: bool = Query(default=False),
+    margin_band: MarginBandFilter = Query(default="ALL"),
+    location_id: str | None = Query(default=None, max_length=32),
     sort: ProductSortOption = Query(default="name_asc"),
     page: int = Query(default=1, ge=1, le=5000),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -192,9 +195,12 @@ def get_products_endpoint(
             category=category,
             status_filter=status_filter,
             attention_only=attention_only,
+            margin_band=margin_band,
+            location_id=location_id,
             sort=sort,
             page=page,
             page_size=page_size,
+            current_user=current_user,
         )
 
 
@@ -300,12 +306,14 @@ def get_product_preview_errors_endpoint(
     summary="Xuất danh mục sản phẩm ra tệp CSV chuẩn UTF-8 BOM (admin/manager/analyst/viewer)",
 )
 def export_products_csv_endpoint(
-    _: Annotated[AuthUserPublic, Depends(_require_products_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     q: str | None = Query(default=None, max_length=120),
     category: str | None = Query(default=None, max_length=120),
     status_filter: ProductStatus | None = Query(default=None, alias="status"),
     attention_only: bool = Query(default=False),
+    margin_band: MarginBandFilter = Query(default="ALL"),
+    location_id: str | None = Query(default=None, max_length=32),
 ) -> Response:
     profile = resolve_sales_source_profile(settings, None)
     with session_scope(settings) as session:
@@ -316,6 +324,9 @@ def export_products_csv_endpoint(
             category=category,
             status_filter=status_filter,
             attention_only=attention_only,
+            margin_band=margin_band,
+            location_id=location_id,
+            current_user=current_user,
         )
     return Response(
         content=csv_bytes,
@@ -460,12 +471,13 @@ async def upsert_price_list_item_endpoint(
 @products_router.get(
     "/{product_id}",
     response_model=ProductDetailResponse,
-    summary="Chi tiết sản phẩm, tồn kho hiện tại, lịch sử điều chỉnh và liên kết bán hàng",
+    summary="Chi tiết sản phẩm, tồn kho hiện tại, lợi nhuận và liên kết bán hàng",
 )
 def get_product_detail_endpoint(
     product_id: Annotated[str, FastApiPath(pattern=_PRODUCT_REF_PATTERN)],
     current_user: Annotated[AuthUserPublic, Depends(_require_products_view)],
     settings: Annotated[Settings, Depends(get_settings)],
+    location_id: str | None = Query(default=None, max_length=32),
 ) -> ProductDetailResponse:
     profile = resolve_sales_source_profile(settings, None)
     with session_scope(settings) as session:
@@ -473,6 +485,7 @@ def get_product_detail_endpoint(
             session,
             source_namespace=profile.source_namespace,
             product_ref=product_id,
+            location_id=location_id,
             current_user=current_user,
         )
 

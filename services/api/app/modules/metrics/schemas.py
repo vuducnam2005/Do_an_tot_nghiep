@@ -16,11 +16,19 @@ MetricId = Literal[
     "distinct_orders",
     "units_sold",
     "average_order_value",
+    "total_cogs",
+    "gross_profit",
+    "gross_margin_pct",
+    "cost_coverage_pct",
 ]
 MetricGrain = Literal["day", "week", "month", "year"]
 MetricCompareMode = Literal["none", "previous_period", "same_period_last_year"]
-MetricNullPolicy = Literal["ZERO_WHEN_EMPTY", "NULL_WHEN_ZERO_DENOMINATOR"]
-MetricNullReason = Literal["ZERO_DENOMINATOR"]
+MetricNullPolicy = Literal[
+    "ZERO_WHEN_EMPTY",
+    "NULL_WHEN_ZERO_DENOMINATOR",
+    "NULL_WHEN_COST_UNAVAILABLE",
+]
+MetricNullReason = Literal["ZERO_DENOMINATOR", "COST_UNAVAILABLE"]
 ComparisonStatus = Literal[
     "READY",
     "PARTIAL_COVERAGE",
@@ -36,6 +44,13 @@ ALL_METRIC_IDS: tuple[MetricId, ...] = (
     "units_sold",
     "average_order_value",
 )
+PROFIT_METRIC_IDS: tuple[MetricId, ...] = (
+    "total_cogs",
+    "gross_profit",
+    "gross_margin_pct",
+    "cost_coverage_pct",
+)
+ALL_EXTENDED_METRIC_IDS: tuple[MetricId, ...] = ALL_METRIC_IDS + PROFIT_METRIC_IDS
 
 
 def _normalize_filter_text(raw: str | None, max_len: int, field_label: str) -> str | None:

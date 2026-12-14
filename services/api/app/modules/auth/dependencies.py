@@ -53,9 +53,15 @@ def get_current_session_context(
 ) -> tuple[AuthUserPublic, str]:
     """Verify Bearer token against PostgreSQL, enforce IP-lock policy if enabled, and return (user, raw_token)."""
     from sqlalchemy import inspect, select, text
+    from app.modules.sales.profiles import resolve_sales_source_profile
 
+    active_ns = resolve_sales_source_profile(settings, None).source_namespace
     with session_scope(settings) as session:
-        user, auth_session = verify_bearer_token(session, raw_token=token)
+        user, auth_session = verify_bearer_token(
+            session,
+            raw_token=token,
+            source_namespace=active_ns,
+        )
         bind = session.get_bind()
         schema = session.execute(text("SELECT current_schema()")).scalar() if bind is not None else None
         has_pol_table = bool(

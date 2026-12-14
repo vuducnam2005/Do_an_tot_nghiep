@@ -5,6 +5,42 @@ from typing import Literal
 
 CatalogLayer = Literal["OPERATIONAL", "BRONZE", "SILVER", "GOLD"]
 
+OPTIONAL_ADDITIVE_COLUMNS: dict[str, tuple[str, ...]] = {
+    "silver_valid_sales": (
+        "location_id",
+        "location_code",
+        "location_name",
+        "unit_cost",
+        "line_cogs",
+        "line_gross_profit",
+        "cost_basis_source",
+    ),
+    "daily_revenue": (
+        "total_cogs",
+        "total_gross_profit",
+        "cost_covered_revenue",
+        "cost_coverage_pct",
+    ),
+    "product_performance": (
+        "total_cogs",
+        "total_gross_profit",
+        "cost_covered_revenue",
+        "cost_coverage_pct",
+    ),
+    "category_performance": (
+        "total_cogs",
+        "total_gross_profit",
+        "cost_covered_revenue",
+        "cost_coverage_pct",
+    ),
+    "sales_summary": (
+        "total_cogs",
+        "total_gross_profit",
+        "cost_covered_revenue",
+        "cost_coverage_pct",
+    ),
+}
+
 
 @dataclass(frozen=True)
 class ColumnDictionaryEntry:

@@ -1309,7 +1309,9 @@ def build_recommendations_overview(
     alert_filter: AlertFilter = "ALL",
     inventory_ctx: InventoryDecisionContext | None = None,
     settings: Settings | None = None,
+    location_id: str | None = None,
     allowed_channels: tuple[str, ...] | None = None,
+    allowed_location_ids: tuple[str, ...] | None = None,
 ) -> RecommendationsOverviewResponse:
     """Evaluate grounded decision-support rules combining Sales, Inventory, and verified Forecast."""
     normalized_category = normalize_category_filter(category)
@@ -1317,9 +1319,16 @@ def build_recommendations_overview(
     if as_of_date is not None:
         ensure_valid_window_bounds(as_of_date, window_days)
 
+    meta_kwargs: dict[str, object] = {}
+    if location_id is not None:
+        meta_kwargs["location_id"] = location_id
+    if allowed_channels is not None:
+        meta_kwargs["allowed_channels"] = allowed_channels
+    if allowed_location_ids is not None:
+        meta_kwargs["allowed_location_ids"] = allowed_location_ids
     metadata = (
-        repository.get_business_analytics(allowed_channels=allowed_channels)
-        if allowed_channels is not None
+        repository.get_business_analytics(**meta_kwargs)  # type: ignore[arg-type]
+        if meta_kwargs
         else repository.get_business_analytics()
     )
     _validate_analytics_consistency(metadata)
@@ -1332,6 +1341,8 @@ def build_recommendations_overview(
     )
     if (
         allowed_channels is not None
+        or allowed_location_ids is not None
+        or location_id is not None
         or normalized_category
         or normalized_q
         or (
@@ -1428,9 +1439,15 @@ def build_recommendations_overview(
         "end_date": previous_end,
         "category": normalized_category,
     }
+    if location_id is not None:
+        curr_kwargs["location_id"] = location_id
+        prev_kwargs["location_id"] = location_id
     if allowed_channels is not None:
         curr_kwargs["allowed_channels"] = allowed_channels
         prev_kwargs["allowed_channels"] = allowed_channels
+    if allowed_location_ids is not None:
+        curr_kwargs["allowed_location_ids"] = allowed_location_ids
+        prev_kwargs["allowed_location_ids"] = allowed_location_ids
 
     current_analytics = repository.get_business_analytics(**curr_kwargs)  # type: ignore[arg-type]
     previous_analytics = repository.get_business_analytics(**prev_kwargs)  # type: ignore[arg-type]

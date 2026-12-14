@@ -10,9 +10,34 @@ _USERNAME_PATTERN = re.compile(r"^[a-z0-9._@-]{3,64}$")
 MIN_NEW_PASSWORD_LENGTH = 12
 MAX_PASSWORD_LENGTH = 128
 
-UserRole = Literal["admin", "manager", "analyst", "viewer"]
-VALID_USER_ROLES: tuple[UserRole, ...] = ("admin", "manager", "analyst", "viewer")
+UserRole = Literal[
+    "admin",
+    "manager",
+    "branch_manager",
+    "branch_staff",
+    "analyst",
+    "viewer",
+]
+VALID_USER_ROLES: tuple[UserRole, ...] = (
+    "admin",
+    "manager",
+    "branch_manager",
+    "branch_staff",
+    "analyst",
+    "viewer",
+)
+BRANCH_SCOPED_ONLY_ROLES: tuple[UserRole, ...] = ("branch_manager", "branch_staff")
 LocationAccessMode = Literal["ALL_LOCATIONS", "SCOPED"]
+
+SCOPED_MANAGER_REVOKED_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "org:manage",
+        "sources:manage",
+        "jobs:manage",
+        "lakehouse:manage",
+        "assistant:manage",
+    }
+)
 
 ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
     "admin": (
@@ -58,11 +83,15 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "experiments:manage",
         "products:view",
         "products:write",
+        "finance:view_cost",
         "inventory:view",
         "inventory:adjust",
         "decisions:acknowledge",
         "org:view",
         "org:manage",
+        "branch_closing:view",
+        "branch_closing:review",
+        "branch_requests:approve",
         "sources:view",
         "sources:manage",
         "jobs:view",
@@ -121,11 +150,15 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "experiments:manage",
         "products:view",
         "products:write",
+        "finance:view_cost",
         "inventory:view",
         "inventory:adjust",
         "decisions:acknowledge",
         "org:view",
         "org:manage",
+        "branch_closing:view",
+        "branch_closing:submit",
+        "branch_requests:create",
         "sources:view",
         "sources:manage",
         "jobs:view",
@@ -135,6 +168,52 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "audit:view",
         "ops:view",
         "saas:view",
+    ),
+    "branch_manager": (
+        "dashboard:view",
+        "dashboard:share",
+        "analytics:view",
+        "reports:manage",
+        "forecasting:view",
+        "anomalies:view",
+        "anomalies:feedback",
+        "alerts:view",
+        "alerts:triage",
+        "decisions:view",
+        "decisions:propose",
+        "decisions:acknowledge",
+        "scenarios:view",
+        "scenarios:simulate",
+        "data_quality:view",
+        "assistant:use",
+        "agent_workflows:use",
+        "knowledge:view",
+        "sales:view",
+        "sales:import",
+        "sales:operate",
+        "customers:view",
+        "customers:manage",
+        "marketing:view",
+        "recommender:view",
+        "products:view",
+        "products:write",
+        "finance:view_cost",
+        "inventory:view",
+        "inventory:adjust",
+        "org:view",
+        "branch_closing:view",
+        "branch_closing:submit",
+        "branch_requests:create",
+        "branch_users:manage_own",
+    ),
+    "branch_staff": (
+        "dashboard:view",
+        "sales:view",
+        "sales:operate",
+        "products:view",
+        "inventory:view",
+        "org:view",
+        "branch_closing:view",
     ),
     "analyst": (
         "dashboard:view",
@@ -159,8 +238,10 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "recommender:view",
         "experiments:view",
         "products:view",
+        "finance:view_cost",
         "inventory:view",
         "org:view",
+        "branch_closing:view",
         "sources:view",
         "jobs:view",
         "lakehouse:view",
@@ -181,9 +262,27 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
 }
 
 
-def get_permissions_for_role(role: UserRole) -> list[str]:
-    """Return deterministic ordered list of permissions granted to a role."""
-    return list(ROLE_PERMISSIONS[role])
+def get_permissions_for_role(
+    role: UserRole,
+    *,
+    location_access_mode: LocationAccessMode = "ALL_LOCATIONS",
+) -> list[str]:
+    """Return deterministic ordered permissions for a role, narrowing system rights for SCOPED managers."""
+    perms = ROLE_PERMISSIONS[role]
+    if role == "manager" and location_access_mode == "SCOPED":
+        return [p for p in perms if p not in SCOPED_MANAGER_REVOKED_PERMISSIONS]
+    return list(perms)
+
+
+class AssignedLocationSummary(BaseModel):
+    """Compact branch reference attached to authenticated user profiles and admin directories."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str
+    location_code: str
+    location_name: str
+    location_type: str
 
 
 def normalize_display_name(raw_value: str) -> str:
@@ -238,6 +337,7 @@ class AuthUserPublic(BaseModel):
     is_active: bool = True
     must_change_password: bool
     location_access_mode: LocationAccessMode = "ALL_LOCATIONS"
+    assigned_locations: list[AssignedLocationSummary] = Field(default_factory=list)
     permissions: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
@@ -259,8 +359,15 @@ class AuthUserPublic(BaseModel):
             self.role = "admin"
         elif self.role == "admin" and not self.is_admin:
             self.is_admin = True
+        if self.role in BRANCH_SCOPED_ONLY_ROLES:
+            self.location_access_mode = "SCOPED"
+        elif self.role == "admin":
+            self.location_access_mode = "ALL_LOCATIONS"
         if not self.permissions:
-            self.permissions = get_permissions_for_role(self.role)
+            self.permissions = get_permissions_for_role(
+                self.role,
+                location_access_mode=self.location_access_mode,
+            )
         return self
 
 
@@ -367,6 +474,7 @@ class AuthUserSummary(BaseModel):
     is_active: bool
     must_change_password: bool
     location_access_mode: LocationAccessMode = "SCOPED"
+    assigned_locations: list[AssignedLocationSummary] = Field(default_factory=list)
     active_sessions_count: int = Field(ge=0)
     created_at: datetime
     updated_at: datetime
@@ -385,7 +493,7 @@ class AuthUserListResponse(BaseModel):
 
 
 class CreateUserRequest(BaseModel):
-    """Payload for POST /api/v1/auth/users (admin-only member provisioning)."""
+    """Payload for POST /api/v1/auth/users (admin-only member provisioning with 1-step branch assignment)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -396,6 +504,8 @@ class CreateUserRequest(BaseModel):
         min_length=MIN_NEW_PASSWORD_LENGTH,
         max_length=MAX_PASSWORD_LENGTH,
     )
+    location_access_mode: LocationAccessMode | None = None
+    location_ids: list[str] = Field(default_factory=list, max_length=50)
 
     @field_validator("username")
     @classmethod
@@ -416,6 +526,26 @@ class CreateUserRequest(BaseModel):
             min_len=MIN_NEW_PASSWORD_LENGTH,
         )
 
+    @model_validator(mode="after")
+    def _validate_branch_scope(self) -> CreateUserRequest:
+        cleaned_ids = list(dict.fromkeys(pid.strip() for pid in self.location_ids if pid and pid.strip()))
+        self.location_ids = cleaned_ids
+        if self.role == "admin":
+            if self.location_access_mode == "SCOPED":
+                raise ValueError("Quản trị viên hệ thống luôn có phạm vi truy cập toàn bộ chi nhánh.")
+            self.location_access_mode = "ALL_LOCATIONS"
+        elif self.role in BRANCH_SCOPED_ONLY_ROLES:
+            if self.location_access_mode == "ALL_LOCATIONS":
+                raise ValueError("Tài khoản chi nhánh bắt buộc giới hạn trong chi nhánh được phân công.")
+            self.location_access_mode = "SCOPED"
+            if not cleaned_ids:
+                raise ValueError(
+                    "Vui lòng chọn ít nhất một chi nhánh đang hoạt động cho tài khoản chi nhánh."
+                )
+        elif self.location_access_mode is None:
+            self.location_access_mode = "SCOPED"
+        return self
+
 
 class UpdateUserRequest(BaseModel):
     """Payload for PATCH /api/v1/auth/users/{user_id}."""
@@ -425,6 +555,8 @@ class UpdateUserRequest(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=120)
     role: UserRole | None = None
     is_active: bool | None = None
+    location_access_mode: LocationAccessMode | None = None
+    location_ids: list[str] | None = Field(default=None, max_length=50)
 
     @field_validator("display_name")
     @classmethod
@@ -435,7 +567,17 @@ class UpdateUserRequest(BaseModel):
 
     @model_validator(mode="after")
     def _require_any_field(self) -> UpdateUserRequest:
-        if self.display_name is None and self.role is None and self.is_active is None:
+        if self.location_ids is not None:
+            self.location_ids = list(
+                dict.fromkeys(pid.strip() for pid in self.location_ids if pid and pid.strip())
+            )
+        if (
+            self.display_name is None
+            and self.role is None
+            and self.is_active is None
+            and self.location_access_mode is None
+            and self.location_ids is None
+        ):
             raise ValueError("Cần cung cấp ít nhất một thông tin cần cập nhật.")
         return self
 

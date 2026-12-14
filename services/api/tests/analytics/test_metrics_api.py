@@ -112,9 +112,14 @@ def test_metric_definitions_and_auth_guards(gold_client: tuple[TestClient, Setti
         "distinct_orders",
         "units_sold",
         "average_order_value",
+        "total_cogs",
+        "gross_profit",
+        "gross_margin_pct",
+        "cost_coverage_pct",
     }
     assert defs["gross_revenue"]["null_policy"] == "ZERO_WHEN_EMPTY"
     assert defs["average_order_value"]["null_policy"] == "NULL_WHEN_ZERO_DENOMINATOR"
+    assert defs["gross_profit"]["null_policy"] == "NULL_WHEN_COST_UNAVAILABLE"
 
     # Unauthenticated access must fail closed with 401
     app.dependency_overrides.pop(require_business_user, None)

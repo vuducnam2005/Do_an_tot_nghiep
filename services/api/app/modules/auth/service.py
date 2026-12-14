@@ -5,16 +5,18 @@ import hashlib
 import math
 import re
 import secrets
-from typing import Literal
+from typing import Literal, Sequence
 
 from argon2 import PasswordHasher, Type as Argon2Type
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-from sqlalchemy import func, or_, select, update
+from fastapi import status
+from sqlalchemy import delete, func, inspect as sa_inspect, or_, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError, IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import (
+    AppServiceError,
     AuthenticationRequiredError,
     InvalidCredentialsError,
     LastAdminProtectedError,
@@ -24,13 +26,18 @@ from app.core.errors import (
 )
 from app.modules.auth.models import AuthSession, AuthUser
 from app.modules.auth.schemas import (
+    AssignedLocationSummary,
     AuthSessionItem,
     AuthSessionListResponse,
     AuthUserListResponse,
     AuthUserPublic,
     AuthUserSummary,
+    BRANCH_SCOPED_ONLY_ROLES,
+    LocationAccessMode,
     RevokeSessionsResponse,
     UserRole,
+    VALID_USER_ROLES,
+    get_permissions_for_role,
     normalize_display_name,
     normalize_username,
 )
@@ -193,6 +200,161 @@ def bootstrap_admin_user(
     return new_user, "CREATED"
 
 
+def _has_org_membership_tables(session: Session) -> bool:
+    bind = session.get_bind()
+    if bind is None:
+        return False
+    cur_schema = session.execute(text("SELECT current_schema()")).scalar()
+    inspector = sa_inspect(session.connection())
+    return bool(
+        inspector.has_table("org_locations", schema=cur_schema)
+        and inspector.has_table("user_location_memberships", schema=cur_schema)
+    )
+
+
+def load_assigned_locations_map(
+    session: Session,
+    *,
+    user_ids: Sequence[int],
+    source_namespace: str | None = None,
+) -> dict[int, list[AssignedLocationSummary]]:
+    """Load active non-UNKNOWN assigned branches for a set of users (safe on pre-0018 schemas)."""
+    clean_ids = list({int(uid) for uid in user_ids})
+    if not clean_ids or not _has_org_membership_tables(session):
+        return {}
+    from app.modules.organization.models import OrgLocation, UserLocationMembership
+
+    conditions = [
+        UserLocationMembership.user_id.in_(clean_ids),
+        UserLocationMembership.is_active.is_(True),
+        OrgLocation.is_system_unknown.is_(False),
+    ]
+    if source_namespace and source_namespace.strip():
+        conditions.append(UserLocationMembership.source_namespace == source_namespace.strip())
+        conditions.append(OrgLocation.source_namespace == source_namespace.strip())
+
+    rows = session.execute(
+        select(UserLocationMembership.user_id, OrgLocation)
+        .join(OrgLocation, OrgLocation.id == UserLocationMembership.location_id)
+        .where(*conditions)
+        .order_by(OrgLocation.location_name.asc(), OrgLocation.id.asc())
+    ).all()
+
+    result: dict[int, list[AssignedLocationSummary]] = {}
+    seen: dict[int, set[str]] = {}
+    for uid, loc in rows:
+        uid_int = int(uid)
+        seen_set = seen.setdefault(uid_int, set())
+        if loc.public_id in seen_set:
+            continue
+        seen_set.add(loc.public_id)
+        result.setdefault(uid_int, []).append(
+            AssignedLocationSummary(
+                location_id=loc.public_id,
+                location_code=loc.location_code,
+                location_name=loc.location_name,
+                location_type=loc.location_type,
+            )
+        )
+    return result
+
+
+def build_auth_user_public(
+    session: Session,
+    user: AuthUser,
+    *,
+    source_namespace: str | None = None,
+) -> AuthUserPublic:
+    """Build AuthUserPublic with exact role permissions and assigned branch summaries."""
+    role_val: UserRole = (
+        user.role if user.role in VALID_USER_ROLES else ("admin" if user.is_admin else "analyst")
+    )  # type: ignore[assignment]
+    raw_mode = getattr(user, "location_access_mode", None)
+    if role_val == "admin":
+        access_mode: LocationAccessMode = "ALL_LOCATIONS"
+    elif role_val in BRANCH_SCOPED_ONLY_ROLES:
+        access_mode = "SCOPED"
+    else:
+        access_mode = "ALL_LOCATIONS" if raw_mode == "ALL_LOCATIONS" else "SCOPED"
+
+    assigned = load_assigned_locations_map(
+        session,
+        user_ids=[user.id],
+        source_namespace=source_namespace,
+    ).get(user.id, [])
+
+    return AuthUserPublic(
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        is_admin=bool(user.is_admin),
+        role=role_val,
+        is_active=bool(user.is_active),
+        must_change_password=bool(user.must_change_password),
+        location_access_mode=access_mode,
+        assigned_locations=assigned,
+        permissions=get_permissions_for_role(role_val, location_access_mode=access_mode),
+    )
+
+
+def _resolve_validated_branch_locations(
+    session: Session,
+    *,
+    source_namespace: str,
+    location_ids: Sequence[str],
+    require_non_empty_active: bool,
+):
+    from app.modules.organization.models import OrgLocation
+
+    requested = list(dict.fromkeys(pid.strip() for pid in location_ids if pid and pid.strip()))
+    if require_non_empty_active and not requested:
+        raise AppServiceError(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            error_code="VALIDATION_ERROR",
+            message="Vui lòng chọn ít nhất một chi nhánh đang hoạt động cho tài khoản chi nhánh.",
+        )
+    if not requested:
+        return []
+    if not _has_org_membership_tables(session):
+        raise AppServiceError(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            error_code="VALIDATION_ERROR",
+            message="Danh mục chi nhánh chưa sẵn sàng để phân công.",
+        )
+
+    found = list(
+        session.scalars(
+            select(OrgLocation).where(
+                OrgLocation.source_namespace == source_namespace,
+                OrgLocation.public_id.in_(requested),
+            )
+        )
+    )
+    by_pub = {loc.public_id: loc for loc in found}
+    missing = [pid for pid in requested if pid not in by_pub]
+    if missing:
+        raise AppServiceError(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            error_code="VALIDATION_ERROR",
+            message="Một hoặc nhiều chi nhánh được chọn không tồn tại trong hệ thống.",
+        )
+    resolved = [by_pub[pid] for pid in requested]
+    for loc in resolved:
+        if loc.is_system_unknown:
+            raise AppServiceError(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                error_code="VALIDATION_ERROR",
+                message="Không thể phân công tài khoản vào nhóm đơn vị hệ thống 'Chưa xác định đơn vị'.",
+            )
+        if require_non_empty_active and loc.status != "ACTIVE":
+            raise AppServiceError(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                error_code="VALIDATION_ERROR",
+                message=f"Chi nhánh '{loc.location_name}' hiện không ở trạng thái hoạt động.",
+            )
+    return resolved
+
+
 def authenticate_user(
     session: Session,
     *,
@@ -228,7 +390,7 @@ def authenticate_user(
     )
     session.add(auth_session)
     session.commit()
-    return AuthUserPublic.model_validate(user), raw_token, expires_at
+    return build_auth_user_public(session, user), raw_token, expires_at
 
 
 def verify_bearer_token(
@@ -236,6 +398,7 @@ def verify_bearer_token(
     *,
     raw_token: str,
     now: datetime | None = None,
+    source_namespace: str | None = None,
 ) -> tuple[AuthUserPublic, AuthSession]:
     """Resolve an active, unexpired DB session and active user from a raw Bearer token."""
     if not raw_token or len(raw_token) > 512 or any(ch.isspace() for ch in raw_token):
@@ -257,7 +420,14 @@ def verify_bearer_token(
     if auth_session.user is None or not auth_session.user.is_active:
         raise AuthenticationRequiredError()
 
-    return AuthUserPublic.model_validate(auth_session.user), auth_session
+    return (
+        build_auth_user_public(
+            session,
+            auth_session.user,
+            source_namespace=source_namespace,
+        ),
+        auth_session,
+    )
 
 
 def revoke_session(
@@ -372,7 +542,7 @@ def change_user_password(
         )
     session.commit()
     session.refresh(user)
-    return AuthUserPublic.model_validate(user), raw_token, expires_at
+    return build_auth_user_public(session, user), raw_token, expires_at
 
 
 def _escape_like_pattern(raw_query: str) -> str:
@@ -403,16 +573,22 @@ def _count_active_sessions_map(
     return {int(uid): int(cnt) for uid, cnt in rows}
 
 
-def _to_user_summary(user: AuthUser, *, active_sessions_count: int) -> AuthUserSummary:
+def _to_user_summary(
+    user: AuthUser,
+    *,
+    active_sessions_count: int,
+    assigned_locations: list[AssignedLocationSummary] | None = None,
+) -> AuthUserSummary:
     role_val: UserRole = (
-        user.role if user.role in ("admin", "manager", "analyst", "viewer") else ("admin" if user.is_admin else "analyst")
+        user.role if user.role in VALID_USER_ROLES else ("admin" if user.is_admin else "analyst")
     )  # type: ignore[assignment]
     raw_mode = getattr(user, "location_access_mode", None)
-    access_mode = (
-        "ALL_LOCATIONS"
-        if role_val == "admin" or raw_mode == "ALL_LOCATIONS"
-        else "SCOPED"
-    )
+    if role_val == "admin":
+        access_mode: LocationAccessMode = "ALL_LOCATIONS"
+    elif role_val in BRANCH_SCOPED_ONLY_ROLES:
+        access_mode = "SCOPED"
+    else:
+        access_mode = "ALL_LOCATIONS" if raw_mode == "ALL_LOCATIONS" else "SCOPED"
     return AuthUserSummary(
         id=user.id,
         username=user.username,
@@ -422,6 +598,7 @@ def _to_user_summary(user: AuthUser, *, active_sessions_count: int) -> AuthUserS
         is_active=bool(user.is_active),
         must_change_password=bool(user.must_change_password),
         location_access_mode=access_mode,
+        assigned_locations=list(assigned_locations or []),
         active_sessions_count=active_sessions_count,
         created_at=user.created_at,
         updated_at=user.updated_at,
@@ -434,11 +611,13 @@ def list_users(
     q: str | None = None,
     role: UserRole | None = None,
     is_active: bool | None = None,
+    location_id: str | None = None,
+    source_namespace: str | None = None,
     page: int = 1,
     page_size: int = 20,
     now: datetime | None = None,
 ) -> AuthUserListResponse:
-    """Return paginated directory of users with active session counts (no secrets/hashes)."""
+    """Return paginated directory of users with active session counts and assigned branches."""
     current_time = _as_utc(now or utc_now())
     filters = []
     if q and q.strip():
@@ -453,6 +632,22 @@ def list_users(
         filters.append(AuthUser.role == role)
     if is_active is not None:
         filters.append(AuthUser.is_active.is_(is_active))
+    if location_id and location_id.strip() and _has_org_membership_tables(session):
+        from app.modules.organization.models import OrgLocation, UserLocationMembership
+
+        mem_conditions = [
+            UserLocationMembership.user_id == AuthUser.id,
+            UserLocationMembership.is_active.is_(True),
+            OrgLocation.public_id == location_id.strip(),
+        ]
+        if source_namespace and source_namespace.strip():
+            mem_conditions.append(OrgLocation.source_namespace == source_namespace.strip())
+        filters.append(
+            select(UserLocationMembership.id)
+            .join(OrgLocation, OrgLocation.id == UserLocationMembership.location_id)
+            .where(*mem_conditions)
+            .exists()
+        )
 
     total = int(
         session.scalar(select(func.count(AuthUser.id)).where(*filters)) or 0
@@ -469,14 +664,24 @@ def list_users(
             .limit(page_size)
         )
     )
+    user_ids = [u.id for u in rows]
     counts_map = _count_active_sessions_map(
         session,
-        user_ids=[u.id for u in rows],
+        user_ids=user_ids,
         now=current_time,
+    )
+    assigned_map = load_assigned_locations_map(
+        session,
+        user_ids=user_ids,
+        source_namespace=source_namespace,
     )
     return AuthUserListResponse(
         items=[
-            _to_user_summary(u, active_sessions_count=counts_map.get(u.id, 0))
+            _to_user_summary(
+                u,
+                active_sessions_count=counts_map.get(u.id, 0),
+                assigned_locations=assigned_map.get(u.id, []),
+            )
             for u in rows
         ],
         total=total,
@@ -493,12 +698,41 @@ def create_member_user(
     display_name: str,
     role: UserRole,
     temporary_password: str,
+    location_access_mode: LocationAccessMode | None = None,
+    location_ids: Sequence[str] | None = None,
+    source_namespace: str | None = None,
+    actor_user_id: int | None = None,
     now: datetime | None = None,
 ) -> AuthUserSummary:
-    """Create a new member user with Argon2id temporary password and must_change_password=True."""
+    """Create a member user + branch memberships atomically in 1 transaction."""
     normalized_username = normalize_username(username)
     cleaned_display_name = normalize_display_name(display_name)
     current_time = _as_utc(now or utc_now())
+
+    is_branch_role = role in BRANCH_SCOPED_ONLY_ROLES
+    if role == "admin":
+        effective_mode: LocationAccessMode = "ALL_LOCATIONS"
+    elif is_branch_role:
+        if location_access_mode == "ALL_LOCATIONS":
+            raise AppServiceError(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                error_code="VALIDATION_ERROR",
+                message="Tài khoản chi nhánh bắt buộc giới hạn trong chi nhánh được phân công.",
+            )
+        effective_mode = "SCOPED"
+    else:
+        effective_mode = location_access_mode or "SCOPED"
+
+    requested_loc_ids = list(dict.fromkeys(pid.strip() for pid in (location_ids or []) if pid and pid.strip()))
+    resolved_locs = []
+    if is_branch_role or (effective_mode == "SCOPED" and requested_loc_ids):
+        ns = (source_namespace or "").strip() or "default_retail"
+        resolved_locs = _resolve_validated_branch_locations(
+            session,
+            source_namespace=ns,
+            location_ids=requested_loc_ids,
+            require_non_empty_active=is_branch_role,
+        )
 
     new_user = AuthUser(
         username=normalized_username,
@@ -507,19 +741,47 @@ def create_member_user(
         is_active=True,
         is_admin=(role == "admin"),
         role=role,
-        location_access_mode="ALL_LOCATIONS" if role == "admin" else "SCOPED",
+        location_access_mode=effective_mode,
         must_change_password=True,
         created_at=current_time,
         updated_at=current_time,
     )
     session.add(new_user)
     try:
+        session.flush()
+        if resolved_locs:
+            from app.modules.organization.models import UserLocationMembership
+
+            ns = (source_namespace or "").strip() or "default_retail"
+            for loc in resolved_locs:
+                session.add(
+                    UserLocationMembership(
+                        user_id=new_user.id,
+                        location_id=loc.id,
+                        source_namespace=ns,
+                        is_active=True,
+                        granted_by_user_id=actor_user_id,
+                    )
+                )
         session.commit()
     except IntegrityError:
         session.rollback()
         raise UsernameAlreadyExistsError() from None
     session.refresh(new_user)
-    return _to_user_summary(new_user, active_sessions_count=0)
+    assigned = [
+        AssignedLocationSummary(
+            location_id=loc.public_id,
+            location_code=loc.location_code,
+            location_name=loc.location_name,
+            location_type=loc.location_type,
+        )
+        for loc in sorted(resolved_locs, key=lambda item: item.location_name)
+    ]
+    return _to_user_summary(
+        new_user,
+        active_sessions_count=0,
+        assigned_locations=assigned,
+    )
 
 
 def update_member_user(
@@ -529,9 +791,13 @@ def update_member_user(
     display_name: str | None = None,
     role: UserRole | None = None,
     is_active: bool | None = None,
+    location_access_mode: LocationAccessMode | None = None,
+    location_ids: Sequence[str] | None = None,
+    source_namespace: str | None = None,
+    actor_user_id: int | None = None,
     now: datetime | None = None,
 ) -> AuthUserSummary:
-    """Update display_name/role/active state while strictly protecting the last active admin."""
+    """Update member profile/role/branch assignments atomically, revoking sessions on scope change."""
     current_time = _as_utc(now or utc_now())
     locked_users = list(
         session.scalars(
@@ -565,17 +831,109 @@ def update_member_user(
     if target_user.is_active and target_user.role == "admin" and remaining_active_admins == 0:
         raise LastAdminProtectedError()
 
+    ns = (source_namespace or "").strip() or "default_retail"
+    is_next_branch_role = next_role in BRANCH_SCOPED_ONLY_ROLES
+
+    prev_mode: LocationAccessMode = (
+        "ALL_LOCATIONS"
+        if target_user.role == "admin" or target_user.location_access_mode == "ALL_LOCATIONS"
+        else "SCOPED"
+    )
+    if next_role == "admin":
+        if location_access_mode == "SCOPED":
+            raise AppServiceError(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                error_code="VALIDATION_ERROR",
+                message="Quản trị viên hệ thống luôn có phạm vi truy cập toàn bộ chi nhánh.",
+            )
+        next_mode: LocationAccessMode = "ALL_LOCATIONS"
+    elif is_next_branch_role:
+        if location_access_mode == "ALL_LOCATIONS":
+            raise AppServiceError(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                error_code="VALIDATION_ERROR",
+                message="Tài khoản chi nhánh bắt buộc giới hạn trong chi nhánh được phân công.",
+            )
+        next_mode = "SCOPED"
+    elif location_access_mode is not None:
+        next_mode = location_access_mode
+    else:
+        next_mode = prev_mode
+
+    existing_assigned = load_assigned_locations_map(
+        session,
+        user_ids=[target_user.id],
+        source_namespace=ns,
+    ).get(target_user.id, [])
+    existing_pub_ids = {item.location_id for item in existing_assigned}
+
+    resolved_locs = None
+    memberships_changed = False
+    if location_ids is not None:
+        resolved_locs = _resolve_validated_branch_locations(
+            session,
+            source_namespace=ns,
+            location_ids=location_ids,
+            require_non_empty_active=is_next_branch_role,
+        )
+        new_pub_ids = {loc.public_id for loc in resolved_locs}
+        memberships_changed = new_pub_ids != existing_pub_ids
+    elif is_next_branch_role and not existing_pub_ids:
+        raise AppServiceError(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            error_code="VALIDATION_ERROR",
+            message="Vui lòng chọn ít nhất một chi nhánh đang hoạt động cho tài khoản chi nhánh.",
+        )
+
     was_active = bool(target_user.is_active)
+    role_changed = target_user.role != next_role
+    mode_changed = prev_mode != next_mode
+
     target_user.display_name = next_display
     target_user.role = next_role
     target_user.is_admin = next_role == "admin"
-    if next_role == "admin":
-        target_user.location_access_mode = "ALL_LOCATIONS"
+    target_user.location_access_mode = next_mode
     target_user.is_active = next_active
     target_user.updated_at = current_time
 
-    # Revoke every active session immediately whenever a user is deactivated.
-    if was_active and not next_active:
+    if resolved_locs is not None and _has_org_membership_tables(session):
+        from app.modules.organization.models import UserLocationMembership, UserOrgPreference
+
+        session.execute(
+            delete(UserLocationMembership).where(
+                UserLocationMembership.user_id == target_user.id,
+                UserLocationMembership.source_namespace == ns,
+            )
+        )
+        for loc in resolved_locs:
+            session.add(
+                UserLocationMembership(
+                    user_id=target_user.id,
+                    location_id=loc.id,
+                    source_namespace=ns,
+                    is_active=True,
+                    granted_by_user_id=actor_user_id,
+                )
+            )
+        if next_mode == "SCOPED":
+            allowed_pubs = {loc.public_id for loc in resolved_locs}
+            pref = session.scalar(
+                select(UserOrgPreference).where(
+                    UserOrgPreference.user_id == target_user.id,
+                    UserOrgPreference.source_namespace == ns,
+                )
+            )
+            if pref is not None and pref.selected_location_public_id not in allowed_pubs:
+                pref.selected_location_public_id = None
+                pref.updated_at = current_time
+
+    # Revoke every active session immediately on deactivation or branch-scope/role change.
+    should_revoke_sessions = (
+        (was_active and not next_active)
+        or mode_changed
+        or memberships_changed
+    )
+    if should_revoke_sessions:
         session.execute(
             update(AuthSession)
             .where(AuthSession.user_id == target_user.id, AuthSession.revoked_at.is_(None))
@@ -589,9 +947,15 @@ def update_member_user(
         user_ids=[target_user.id],
         now=current_time,
     )
+    assigned_after = load_assigned_locations_map(
+        session,
+        user_ids=[target_user.id],
+        source_namespace=ns,
+    ).get(target_user.id, [])
     return _to_user_summary(
         target_user,
         active_sessions_count=counts_map.get(target_user.id, 0),
+        assigned_locations=assigned_after,
     )
 
 

@@ -11,6 +11,8 @@ import type {
   ReportDeliveryProviderStatus,
   ReportFilterState,
   ReportInventoryStatusCode,
+  ReportMarginBandCode,
+  ReportMarginBandFilter,
   ReportPeriodGrain,
   ReportProductStatusFilter,
   ReportStockLevelFilter,
@@ -24,6 +26,18 @@ export interface ReportTypeMeta {
 }
 
 export const REPORT_TYPE_DEFINITIONS: readonly ReportTypeMeta[] = [
+  {
+    type: "multi_branch_consolidated",
+    label: "Tổng hợp đa chi nhánh",
+    shortDescription:
+      "Đối chiếu doanh thu, giá vốn, lợi nhuận gộp, tỷ trọng và chốt sổ giữa các chi nhánh.",
+  },
+  {
+    type: "branch_profitability",
+    label: "Lợi nhuận theo chi nhánh",
+    shortDescription:
+      "Phân tích giá bán, giá gốc, lợi nhuận gộp và dải biên lợi nhuận từng mặt hàng theo chi nhánh.",
+  },
   {
     type: "daily_revenue",
     label: "Doanh thu theo ngày",
@@ -110,6 +124,37 @@ export const INVENTORY_PRODUCT_STATUS_OPTIONS: readonly {
   { value: "INACTIVE", label: "Ngừng kinh doanh" },
 ] as const;
 
+export const REPORT_MARGIN_BAND_OPTIONS: readonly {
+  value: ReportMarginBandFilter;
+  label: string;
+}[] = [
+  { value: "ALL", label: "Tất cả dải biên lợi nhuận" },
+  { value: "HIGH_MARGIN", label: "Biên cao (≥ 30%)" },
+  { value: "HEALTHY_MARGIN", label: "Biên ổn định (10% – < 30%)" },
+  { value: "LOW_MARGIN", label: "Biên mỏng (0% – < 10%)" },
+  { value: "LOSS", label: "Bán dưới giá vốn (< 0%)" },
+  { value: "MISSING_COST", label: "Chưa có giá gốc" },
+] as const;
+
+export function getMarginBandDisplay(band: ReportMarginBandCode): {
+  label: string;
+  variant: "success" | "teal" | "warning" | "danger" | "neutral";
+} {
+  switch (band) {
+    case "HIGH_MARGIN":
+      return { label: "Biên cao", variant: "success" };
+    case "HEALTHY_MARGIN":
+      return { label: "Biên ổn định", variant: "teal" };
+    case "LOW_MARGIN":
+      return { label: "Biên mỏng", variant: "warning" };
+    case "LOSS":
+      return { label: "Dưới giá vốn", variant: "danger" };
+    case "MISSING_COST":
+    default:
+      return { label: "Chưa có giá gốc", variant: "neutral" };
+  }
+}
+
 export function getInventoryStatusBadgeVariant(
   code: ReportInventoryStatusCode,
 ): "danger" | "warning" | "teal" | "neutral" {
@@ -128,6 +173,8 @@ export function getInventoryStatusBadgeVariant(
 
 export function isSalesScopedReportType(reportType: ReportType): boolean {
   return (
+    reportType === "multi_branch_consolidated" ||
+    reportType === "branch_profitability" ||
     reportType === "daily_revenue" ||
     reportType === "period_revenue" ||
     reportType === "product_performance" ||
@@ -172,7 +219,8 @@ export function buildFilterSummaryText(
       parts.push(filters.grain === "week" ? "Gộp theo tuần" : "Gộp theo tháng");
     }
     if (
-      (reportType === "period_revenue" ||
+      (reportType === "multi_branch_consolidated" ||
+        reportType === "period_revenue" ||
         reportType === "store_performance" ||
         reportType === "variance_comparison") &&
       filters.compare_mode !== "none"
@@ -182,6 +230,16 @@ export function buildFilterSummaryText(
           ? "So sánh: Cùng kỳ năm trước"
           : "So sánh: Kỳ liền trước",
       );
+    }
+    if (
+      reportType === "branch_profitability" &&
+      filters.margin_band &&
+      filters.margin_band !== "ALL"
+    ) {
+      const bandLabel =
+        REPORT_MARGIN_BAND_OPTIONS.find((o) => o.value === filters.margin_band)
+          ?.label ?? filters.margin_band;
+      parts.push(`Biên lợi nhuận: ${bandLabel}`);
     }
     if (filters.location_id) {
       const locName =
@@ -197,7 +255,11 @@ export function buildFilterSummaryText(
     if (filters.product_id) {
       parts.push(`Mã mặt hàng: ${filters.product_id}`);
     }
-    if (reportType === "product_performance" && filters.q) {
+    if (
+      (reportType === "product_performance" ||
+        reportType === "branch_profitability") &&
+      filters.q
+    ) {
       parts.push(`Tìm kiếm: "${filters.q}"`);
     }
     return parts.join(" • ");
@@ -231,6 +293,10 @@ export function buildFilterSummaryText(
 
 export function getDefaultReportSummaryQuestion(reportType: ReportType): string {
   switch (reportType) {
+    case "multi_branch_consolidated":
+      return "Hãy phân tích xu hướng doanh thu, lợi nhuận gộp và mức đóng góp giữa các chi nhánh trong báo cáo.";
+    case "branch_profitability":
+      return "Hãy phân tích nhóm sản phẩm có biên lợi nhuận cao nhất và các mặt hàng biên mỏng cần lưu ý theo chi nhánh.";
     case "daily_revenue":
       return "Hãy tóm tắt xu hướng doanh thu theo ngày và các điểm nổi bật trong kỳ báo cáo.";
     case "period_revenue":

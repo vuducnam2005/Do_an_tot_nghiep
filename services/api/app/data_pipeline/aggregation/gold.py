@@ -60,6 +60,9 @@ def _verify_staged_gold_invariants(
     category_path: Path,
     summary_path: Path,
     expected_totals: tuple[int, int, int] | None = None,
+    branch_summary_path: Path | None = None,
+    branch_daily_path: Path | None = None,
+    branch_product_path: Path | None = None,
 ) -> tuple[date, date, str, int, int, int]:
     d_lit = _sql_literal(daily_path.as_posix())
     p_lit = _sql_literal(product_path.as_posix())
@@ -74,14 +77,16 @@ def _verify_staged_gold_invariants(
             total_revenue,
             total_orders,
             total_quantity_sold,
-            currency
+            currency,
+            total_cogs,
+            total_gross_profit
         FROM read_parquet({s_lit})
         """
     ).fetchone()
     if summary_row is None:
         raise ValueError("Gold quality check failed: sales_summary.parquet rỗng.")
 
-    period_start, period_end, sum_rev, sum_orders, sum_qty, currency = summary_row
+    period_start, period_end, sum_rev, sum_orders, sum_qty, currency, sum_cogs, sum_profit = summary_row
     if sum_rev is None or sum_orders is None or sum_qty is None:
         raise ValueError("Gold quality check failed: tổng hợp summary chứa giá trị null.")
 
@@ -93,7 +98,7 @@ def _verify_staged_gold_invariants(
 
     if expected_totals is not None:
         exp_rev, exp_orders, exp_qty = expected_totals
-        if (rev_int, orders_int, qty_int) != (exp_rev, exp_orders, exp_qty):
+        if (rev_int, orders_int, exp_qty) != (exp_rev, exp_orders, qty_int):
             raise ValueError(
                 "Gold quality check failed: tổng Gold không khớp snapshot vận hành PostgreSQL."
             )
@@ -125,6 +130,54 @@ def _verify_staged_gold_invariants(
         raise ValueError(
             "Gold quality check failed: category_performance không khớp tổng sales_summary."
         )
+
+    if branch_summary_path is not None and branch_summary_path.is_file():
+        bs_lit = _sql_literal(branch_summary_path.as_posix())
+        bs_agg = conn.execute(
+            f"""
+            SELECT
+                COALESCE(SUM(revenue), 0),
+                COALESCE(SUM(units_sold), 0),
+                SUM(total_cogs),
+                SUM(total_gross_profit)
+            FROM read_parquet({bs_lit})
+            """
+        ).fetchone()
+        assert bs_agg is not None
+        if int(bs_agg[0]) != rev_int or int(bs_agg[1]) != qty_int:
+            raise ValueError(
+                "Gold quality check failed: branch_summary không khớp tổng sales_summary."
+            )
+        if sum_cogs is not None and bs_agg[2] is not None and int(bs_agg[2]) != int(sum_cogs):
+            raise ValueError(
+                "Gold quality check failed: tổng giá vốn branch_summary không khớp sales_summary."
+            )
+        if sum_profit is not None and bs_agg[3] is not None and int(bs_agg[3]) != int(sum_profit):
+            raise ValueError(
+                "Gold quality check failed: tổng lợi nhuận gộp branch_summary không khớp sales_summary."
+            )
+
+    if branch_daily_path is not None and branch_daily_path.is_file():
+        bd_lit = _sql_literal(branch_daily_path.as_posix())
+        bd_agg = conn.execute(
+            f"SELECT COALESCE(SUM(revenue), 0), COALESCE(SUM(quantity_sold), 0) FROM read_parquet({bd_lit})"
+        ).fetchone()
+        assert bd_agg is not None
+        if int(bd_agg[0]) != rev_int or int(bd_agg[1]) != qty_int:
+            raise ValueError(
+                "Gold quality check failed: branch_daily_revenue không khớp tổng sales_summary."
+            )
+
+    if branch_product_path is not None and branch_product_path.is_file():
+        bp_lit = _sql_literal(branch_product_path.as_posix())
+        bp_agg = conn.execute(
+            f"SELECT COALESCE(SUM(total_revenue), 0), COALESCE(SUM(total_quantity_sold), 0) FROM read_parquet({bp_lit})"
+        ).fetchone()
+        assert bp_agg is not None
+        if int(bp_agg[0]) != rev_int or int(bp_agg[1]) != qty_int:
+            raise ValueError(
+                "Gold quality check failed: branch_product_performance không khớp tổng sales_summary."
+            )
 
     return period_start, period_end, str(currency or "VND"), rev_int, orders_int, qty_int
 
@@ -200,10 +253,61 @@ def build_and_publish_gold(
     product_stage = staging_dir / "product_performance.parquet"
     category_stage = staging_dir / "category_performance.parquet"
     summary_stage = staging_dir / "sales_summary.parquet"
+    branch_summary_stage = staging_dir / "branch_summary.parquet"
+    branch_daily_stage = staging_dir / "branch_daily_revenue.parquet"
+    branch_product_stage = staging_dir / "branch_product_performance.parquet"
     forecast_stage = staging_dir / "forecasting_dataset.parquet"
 
     conn = duckdb.connect(":memory:")
     try:
+        silver_cols = {
+            str(r[0])
+            for r in conn.execute(f"DESCRIBE SELECT * FROM read_parquet({silver_lit})").fetchall()
+        }
+        has_cost_cols = "line_cogs" in silver_cols and "line_gross_profit" in silver_cols
+        has_loc_cols = "location_id" in silver_cols
+
+        cogs_expr = "CAST(SUM(line_cogs) AS BIGINT)" if has_cost_cols else "CAST(NULL AS BIGINT)"
+        profit_expr = (
+            "CAST(SUM(line_gross_profit) AS BIGINT)"
+            if has_cost_cols
+            else "CAST(NULL AS BIGINT)"
+        )
+        covered_rev_expr = (
+            "CAST(COALESCE(SUM(CASE WHEN line_cogs IS NOT NULL THEN line_revenue ELSE 0 END), 0) AS BIGINT)"
+            if has_cost_cols
+            else "CAST(0 AS BIGINT)"
+        )
+        cov_pct_expr = (
+            "CASE WHEN SUM(line_revenue) > 0 "
+            "THEN ROUND(CAST(COALESCE(SUM(CASE WHEN line_cogs IS NOT NULL THEN line_revenue ELSE 0 END), 0) AS DOUBLE) * 100.0 / CAST(SUM(line_revenue) AS DOUBLE), 2) "
+            "ELSE 0.0 END"
+            if has_cost_cols
+            else "CAST(0.0 AS DOUBLE)"
+        )
+        margin_pct_expr = (
+            "CASE WHEN COALESCE(SUM(CASE WHEN line_cogs IS NOT NULL THEN line_revenue ELSE 0 END), 0) > 0 "
+            "THEN ROUND(CAST(SUM(line_gross_profit) AS DOUBLE) * 100.0 / CAST(SUM(CASE WHEN line_cogs IS NOT NULL THEN line_revenue ELSE 0 END) AS DOUBLE), 2) "
+            "ELSE NULL END"
+            if has_cost_cols
+            else "CAST(NULL AS DOUBLE)"
+        )
+        loc_id_expr = (
+            "COALESCE(NULLIF(TRIM(CAST(location_id AS VARCHAR)), ''), '__UNMAPPED__')"
+            if has_loc_cols
+            else "'__UNMAPPED__'"
+        )
+        loc_code_expr = (
+            "COALESCE(NULLIF(MAX(TRIM(CAST(location_code AS VARCHAR))), ''), 'UNKNOWN')"
+            if "location_code" in silver_cols
+            else "'UNKNOWN'"
+        )
+        loc_name_expr = (
+            "COALESCE(NULLIF(MAX(TRIM(CAST(location_name AS VARCHAR))), ''), 'Chưa xác định đơn vị')"
+            if "location_name" in silver_cols
+            else "'Chưa xác định đơn vị'"
+        )
+
         conn.execute(
             f"""
             COPY (
@@ -212,6 +316,10 @@ def build_and_publish_gold(
                     CAST(SUM(line_revenue) AS BIGINT) AS revenue,
                     CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count,
                     CAST(SUM(quantity) AS BIGINT) AS quantity_sold,
+                    {cogs_expr} AS total_cogs,
+                    {profit_expr} AS total_gross_profit,
+                    {covered_rev_expr} AS cost_covered_revenue,
+                    {cov_pct_expr} AS cost_coverage_pct,
                     {cls_lit} AS data_classification,
                     {silver_id_lit} AS silver_run_id,
                     {bronze_id_lit} AS bronze_batch_id
@@ -232,6 +340,10 @@ def build_and_publish_gold(
                     CAST(SUM(quantity) AS BIGINT) AS total_quantity_sold,
                     CAST(SUM(line_revenue) AS BIGINT) AS total_revenue,
                     CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count,
+                    {cogs_expr} AS total_cogs,
+                    {profit_expr} AS total_gross_profit,
+                    {covered_rev_expr} AS cost_covered_revenue,
+                    {cov_pct_expr} AS cost_coverage_pct,
                     {cls_lit} AS data_classification,
                     {silver_id_lit} AS silver_run_id,
                     {bronze_id_lit} AS bronze_batch_id
@@ -260,6 +372,10 @@ def build_and_publish_gold(
                         THEN ROUND(CAST(SUM(line_revenue) AS DOUBLE) * 100.0 / MAX(totals.grand_total), 2)
                         ELSE 0.0
                     END AS revenue_share_pct,
+                    {cogs_expr} AS total_cogs,
+                    {profit_expr} AS total_gross_profit,
+                    {covered_rev_expr} AS cost_covered_revenue,
+                    {cov_pct_expr} AS cost_coverage_pct,
                     MAX(currency) AS currency,
                     {cls_lit} AS data_classification,
                     {silver_id_lit} AS silver_run_id,
@@ -282,6 +398,10 @@ def build_and_publish_gold(
                     CAST(COUNT(DISTINCT order_id) AS BIGINT) AS total_orders,
                     CAST(SUM(quantity) AS BIGINT) AS total_quantity_sold,
                     CAST(COUNT(*) AS BIGINT) AS total_valid_records,
+                    {cogs_expr} AS total_cogs,
+                    {profit_expr} AS total_gross_profit,
+                    {covered_rev_expr} AS cost_covered_revenue,
+                    {cov_pct_expr} AS cost_coverage_pct,
                     MAX(currency) AS currency,
                     {cls_lit} AS data_classification,
                     {silver_id_lit} AS silver_run_id,
@@ -289,6 +409,109 @@ def build_and_publish_gold(
                     {published_lit} AS published_at
                 FROM read_parquet({silver_lit})
             ) TO {_sql_literal(summary_stage.as_posix())} (FORMAT PARQUET)
+            """
+        )
+
+        # V5-P1: Branch-first Gold datasets (branch_summary, branch_daily_revenue, branch_product_performance)
+        grand_profit_expr = (
+            "CAST(COALESCE(SUM(line_gross_profit), 0) AS DOUBLE)"
+            if has_cost_cols
+            else "CAST(0.0 AS DOUBLE)"
+        )
+        conn.execute(
+            f"""
+            COPY (
+                WITH totals AS (
+                    SELECT
+                        CAST(SUM(line_revenue) AS DOUBLE) AS grand_rev,
+                        {grand_profit_expr} AS grand_profit
+                    FROM read_parquet({silver_lit})
+                )
+                SELECT
+                    {loc_id_expr} AS location_id,
+                    {loc_code_expr} AS location_code,
+                    {loc_name_expr} AS location_name,
+                    CAST(SUM(line_revenue) AS BIGINT) AS revenue,
+                    {cogs_expr} AS total_cogs,
+                    {profit_expr} AS total_gross_profit,
+                    {covered_rev_expr} AS cost_covered_revenue,
+                    {cov_pct_expr} AS cost_coverage_pct,
+                    {margin_pct_expr} AS gross_margin_pct,
+                    CAST(COUNT(DISTINCT order_id) AS BIGINT) AS orders_count,
+                    CAST(SUM(quantity) AS BIGINT) AS units_sold,
+                    CASE
+                        WHEN COUNT(DISTINCT order_id) > 0
+                        THEN CAST(ROUND(CAST(SUM(line_revenue) AS DOUBLE) / CAST(COUNT(DISTINCT order_id) AS DOUBLE)) AS BIGINT)
+                        ELSE 0
+                    END AS aov,
+                    CASE
+                        WHEN MAX(totals.grand_rev) > 0
+                        THEN ROUND(CAST(SUM(line_revenue) AS DOUBLE) * 100.0 / MAX(totals.grand_rev), 2)
+                        ELSE 0.0
+                    END AS share_of_revenue_pct,
+                    CASE
+                        WHEN MAX(totals.grand_profit) <> 0 AND {profit_expr} IS NOT NULL
+                        THEN ROUND(CAST({profit_expr} AS DOUBLE) * 100.0 / MAX(totals.grand_profit), 2)
+                        ELSE NULL
+                    END AS share_of_profit_pct,
+                    MAX(currency) AS currency,
+                    {cls_lit} AS data_classification,
+                    {silver_id_lit} AS silver_run_id,
+                    {bronze_id_lit} AS bronze_batch_id
+                FROM read_parquet({silver_lit})
+                CROSS JOIN totals
+                GROUP BY {loc_id_expr}
+                ORDER BY revenue DESC, location_name ASC
+            ) TO {_sql_literal(branch_summary_stage.as_posix())} (FORMAT PARQUET)
+            """
+        )
+
+        conn.execute(
+            f"""
+            COPY (
+                SELECT
+                    {loc_id_expr} AS location_id,
+                    {loc_code_expr} AS location_code,
+                    {loc_name_expr} AS location_name,
+                    order_date AS date,
+                    CAST(SUM(line_revenue) AS BIGINT) AS revenue,
+                    {cogs_expr} AS total_cogs,
+                    {profit_expr} AS total_gross_profit,
+                    {covered_rev_expr} AS cost_covered_revenue,
+                    CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count,
+                    CAST(SUM(quantity) AS BIGINT) AS quantity_sold,
+                    {cls_lit} AS data_classification,
+                    {silver_id_lit} AS silver_run_id,
+                    {bronze_id_lit} AS bronze_batch_id
+                FROM read_parquet({silver_lit})
+                GROUP BY {loc_id_expr}, order_date
+                ORDER BY location_id ASC, order_date ASC
+            ) TO {_sql_literal(branch_daily_stage.as_posix())} (FORMAT PARQUET)
+            """
+        )
+
+        conn.execute(
+            f"""
+            COPY (
+                SELECT
+                    {loc_id_expr} AS location_id,
+                    {loc_code_expr} AS location_code,
+                    {loc_name_expr} AS location_name,
+                    product_id,
+                    MAX(product_name) AS product_name,
+                    MAX(category) AS category,
+                    CAST(SUM(quantity) AS BIGINT) AS total_quantity_sold,
+                    CAST(SUM(line_revenue) AS BIGINT) AS total_revenue,
+                    {cogs_expr} AS total_cogs,
+                    {profit_expr} AS total_gross_profit,
+                    CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count,
+                    {cls_lit} AS data_classification,
+                    {silver_id_lit} AS silver_run_id,
+                    {bronze_id_lit} AS bronze_batch_id
+                FROM read_parquet({silver_lit})
+                GROUP BY {loc_id_expr}, product_id
+                ORDER BY location_id ASC, total_revenue DESC, product_name ASC
+            ) TO {_sql_literal(branch_product_stage.as_posix())} (FORMAT PARQUET)
             """
         )
 
@@ -300,6 +523,9 @@ def build_and_publish_gold(
                 category_stage,
                 summary_stage,
                 expected_totals=expected_totals,
+                branch_summary_path=branch_summary_stage,
+                branch_daily_path=branch_daily_stage,
+                branch_product_path=branch_product_stage,
             )
         )
 
@@ -336,6 +562,9 @@ def build_and_publish_gold(
             ("product_performance", product_stage),
             ("category_performance", category_stage),
             ("sales_summary", summary_stage),
+            ("branch_summary", branch_summary_stage),
+            ("branch_daily_revenue", branch_daily_stage),
+            ("branch_product_performance", branch_product_stage),
         ):
             row_count, columns = _describe_parquet(conn, stage_path)
             sha = compute_file_sha256(stage_path)

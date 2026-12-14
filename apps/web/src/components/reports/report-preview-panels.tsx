@@ -1,9 +1,20 @@
 "use client";
 
 import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
   buildFilterSummaryText,
   formatReportSnapshotLabelVi,
   getInventoryStatusBadgeVariant,
+  getMarginBandDisplay,
 } from "@/components/reports/report-helpers";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,13 +26,15 @@ import {
   formatNumberVi,
 } from "@/lib/formatters/retail";
 import { cn } from "@/lib/utils";
-import type { AiInsightResponse } from "@/types/ai";
+import type { AiInsightResponse, ReportTrendAiResponse } from "@/types/ai";
 import type {
+  ReportBranchProfitabilityRow,
   ReportBrandProfilePublic,
   ReportDailyRevenueRow,
   ReportDataQualityRow,
   ReportForecastRow,
   ReportInventoryRow,
+  ReportMultiBranchRow,
   ReportPeriodRevenueRow,
   ReportPreviewResponse,
   ReportProductPerformanceRow,
@@ -91,6 +104,109 @@ export function ReportSummaryStrip({
 }) {
   const s = report.summary;
   const c = report.currency;
+
+  if (report.report_type === "multi_branch_consolidated") {
+    const canShowCost = s.cost_visibility !== "RESTRICTED";
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          label="Tổng doanh thu phạm vi"
+          value={formatCurrency(s.total_revenue ?? 0, c)}
+          hint={
+            s.pct_change !== null
+              ? `So kỳ trước: ${formatSignedPctVi(s.pct_change)}`
+              : `${formatNumberVi(s.total_distinct_orders ?? 0)} đơn hàng duy nhất`
+          }
+        />
+        {canShowCost ? (
+          <SummaryCard
+            label="Tổng lợi nhuận gộp"
+            value={
+              s.total_gross_profit !== null && s.total_gross_profit !== undefined
+                ? formatCurrency(s.total_gross_profit, c)
+                : "Chưa có dữ liệu"
+            }
+            hint={
+              s.total_cogs !== null && s.total_cogs !== undefined
+                ? `Giá vốn: ${formatCurrency(s.total_cogs, c)}`
+                : "Chưa có dữ liệu giá vốn"
+            }
+          />
+        ) : (
+          <SummaryCard
+            label="Tổng sản lượng bán"
+            value={formatNumberVi(s.total_units_sold ?? 0)}
+            hint={`${formatNumberVi(s.total_distinct_orders ?? 0)} đơn hàng`}
+          />
+        )}
+        {canShowCost ? (
+          <SummaryCard
+            label="Biên lợi nhuận gộp"
+            value={formatPctVi(s.gross_margin_pct ?? null)}
+            hint={
+              s.cost_coverage_pct !== null && s.cost_coverage_pct !== undefined
+                ? `Độ phủ giá vốn: ${formatPctVi(s.cost_coverage_pct)}`
+                : undefined
+            }
+          />
+        ) : (
+          <SummaryCard
+            label="Giá trị đơn trung bình"
+            value={formatCurrency(s.average_order_value ?? 0, c)}
+            hint="Tính trên tổng doanh thu và số đơn"
+          />
+        )}
+        <SummaryCard
+          label="Số chi nhánh đối chiếu"
+          value={formatNumberVi(s.total_locations ?? s.total_rows)}
+          hint={
+            s.reconciliation_delta_vnd === 0
+              ? "Khớp tổng toàn chuỗi (chênh lệch 0 ₫)"
+              : `Chênh lệch đối soát: ${formatSignedCurrencyVi(s.reconciliation_delta_vnd ?? null, c)}`
+          }
+        />
+      </div>
+    );
+  }
+
+  if (report.report_type === "branch_profitability") {
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          label="Tổng doanh thu"
+          value={formatCurrency(s.total_revenue ?? 0, c)}
+          hint={`${formatNumberVi(s.total_units_sold ?? 0)} sản phẩm bán ra`}
+        />
+        <SummaryCard
+          label="Tổng giá vốn"
+          value={
+            s.total_cogs !== null && s.total_cogs !== undefined
+              ? formatCurrency(s.total_cogs, c)
+              : "Chưa có dữ liệu"
+          }
+          hint={
+            s.cost_coverage_pct !== null && s.cost_coverage_pct !== undefined
+              ? `Độ phủ giá gốc: ${formatPctVi(s.cost_coverage_pct)}`
+              : undefined
+          }
+        />
+        <SummaryCard
+          label="Tổng lợi nhuận gộp"
+          value={
+            s.total_gross_profit !== null && s.total_gross_profit !== undefined
+              ? formatCurrency(s.total_gross_profit, c)
+              : "Chưa có dữ liệu"
+          }
+          hint={`Biên lợi nhuận bình quân: ${formatPctVi(s.gross_margin_pct ?? null)}`}
+        />
+        <SummaryCard
+          label="Số dòng sản phẩm × chi nhánh"
+          value={formatNumberVi(s.total_rows)}
+          hint={`${formatNumberVi(s.total_products ?? 0)} mặt hàng tại ${formatNumberVi(s.total_locations ?? 0)} chi nhánh`}
+        />
+      </div>
+    );
+  }
 
   if (report.report_type === "daily_revenue") {
     return (
@@ -336,6 +452,133 @@ export function ReportSummaryStrip({
   );
 }
 
+function formatCompactVndAxis(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000_000) {
+    return `${(value / 1_000_000_000).toFixed(1)} tỷ`;
+  }
+  if (abs >= 1_000_000) {
+    return `${(value / 1_000_000).toFixed(0)} tr`;
+  }
+  if (abs >= 1_000) {
+    return `${(value / 1_000).toFixed(0)} k`;
+  }
+  return String(value);
+}
+
+export function MultiBranchReportChart({
+  report,
+}: {
+  report: ReportPreviewResponse;
+}) {
+  if (report.report_type !== "multi_branch_consolidated") {
+    return null;
+  }
+  const branchRows = report.rows.filter(
+    (r): r is ReportMultiBranchRow => r.row_kind === "multi_branch_consolidated",
+  );
+  if (branchRows.length === 0) {
+    return null;
+  }
+  const canShowProfit = report.summary.cost_visibility !== "RESTRICTED";
+  const chartData = branchRows.map((row) => ({
+    name:
+      row.location_name.length > 22
+        ? `${row.location_name.slice(0, 20)}…`
+        : row.location_name,
+    fullName: row.location_name,
+    revenue: row.revenue,
+    grossProfit: canShowProfit ? (row.gross_profit ?? 0) : undefined,
+  }));
+
+  return (
+    <Card
+      data-testid="multi-branch-report-chart"
+      className="border-border bg-surface shadow-xs print:hidden"
+    >
+      <CardContent className="p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-on-surface">
+              So sánh doanh thu{canShowProfit ? " & lợi nhuận gộp" : ""} theo chi
+              nhánh
+            </p>
+            <p className="text-xs text-text-secondary">
+              Trực quan hóa nhanh mức đóng góp doanh thu
+              {canShowProfit ? " và biên sinh lời thực tế" : ""} giữa các chi
+              nhánh trong kỳ lọc.
+            </p>
+          </div>
+          <span className="text-xs text-text-muted">Đơn vị: VND</span>
+        </div>
+
+        <div className="h-[260px] w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={chartData}
+              margin={{ top: 8, right: 16, left: 8, bottom: 8 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+              <XAxis
+                dataKey="name"
+                tick={{ fontSize: 12, fill: "#475569" }}
+                axisLine={{ stroke: "#CBD5E1" }}
+                tickLine={false}
+              />
+              <YAxis
+                tickFormatter={formatCompactVndAxis}
+                tick={{ fontSize: 11, fill: "#64748B" }}
+                axisLine={false}
+                tickLine={false}
+                width={66}
+              />
+              <Tooltip
+                formatter={(val, name) => [
+                  formatCurrency(Number(val ?? 0), report.currency),
+                  name === "revenue" ? "Doanh thu" : "Lợi nhuận gộp",
+                ]}
+                labelFormatter={(_label, payload) => {
+                  const first = payload?.[0]?.payload as
+                    | { fullName?: string }
+                    | undefined;
+                  return first?.fullName ?? String(_label ?? "");
+                }}
+                contentStyle={{
+                  borderRadius: "8px",
+                  borderColor: "#CBD5E1",
+                  fontSize: "12px",
+                }}
+              />
+              <Legend
+                formatter={(val) =>
+                  val === "revenue" ? "Doanh thu" : "Lợi nhuận gộp"
+                }
+                wrapperStyle={{ fontSize: "12px" }}
+              />
+              <Bar
+                dataKey="revenue"
+                name="revenue"
+                fill="#2457D6"
+                radius={[4, 4, 0, 0]}
+                maxBarSize={44}
+              />
+              {canShowProfit ? (
+                <Bar
+                  dataKey="grossProfit"
+                  name="grossProfit"
+                  fill="#0F766E"
+                  radius={[4, 4, 0, 0]}
+                  maxBarSize={44}
+                />
+              ) : null}
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function ReportDataTable({
   report,
   rows,
@@ -366,6 +609,138 @@ export function ReportDataTable({
         </thead>
         <tbody className="divide-y divide-border/70">
           {rows.map((row, index) => {
+            if (row.row_kind === "multi_branch_consolidated") {
+              const r = row as ReportMultiBranchRow;
+              const canShowCost = report.summary.cost_visibility !== "RESTRICTED";
+              return (
+                <tr
+                  key={`${r.location_id}-${index}`}
+                  className="hover:bg-surface-subtle/40"
+                >
+                  <td className="px-3.5 py-2.5 text-center font-medium text-text-muted tabular-nums">
+                    {r.rank}
+                  </td>
+                  <td className="px-3.5 py-2.5">
+                    <p className="font-medium text-on-surface">
+                      {r.location_name}
+                    </p>
+                    <p className="font-mono text-[11px] text-text-muted">
+                      {r.location_code}
+                    </p>
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">
+                    {formatCurrency(r.revenue, report.currency)}
+                  </td>
+                  {canShowCost ? (
+                    <>
+                      <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                        {r.cogs !== null
+                          ? formatCurrency(r.cogs, report.currency)
+                          : "—"}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-semibold text-teal-700 tabular-nums whitespace-nowrap">
+                        {r.gross_profit !== null
+                          ? formatCurrency(r.gross_profit, report.currency)
+                          : "—"}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-medium text-on-surface tabular-nums whitespace-nowrap">
+                        {formatPctVi(r.gross_margin_pct)}
+                      </td>
+                    </>
+                  ) : null}
+                  <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                    {formatNumberVi(r.orders_count)}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                    {r.aov !== null
+                      ? formatCurrency(r.aov, report.currency)
+                      : "—"}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                    {formatPctVi(r.revenue_share_pct)}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-medium text-on-surface tabular-nums whitespace-nowrap">
+                    {formatSignedPctVi(r.revenue_growth_pct)}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-xs text-text-secondary whitespace-nowrap">
+                    <span>{r.latest_closing_status}</span>
+                    {r.latest_closing_date ? (
+                      <span className="ml-1 text-text-muted">
+                        ({formatDateVi(r.latest_closing_date)})
+                      </span>
+                    ) : null}
+                  </td>
+                </tr>
+              );
+            }
+
+            if (row.row_kind === "branch_profitability") {
+              const r = row as ReportBranchProfitabilityRow;
+              const bandMeta = getMarginBandDisplay(r.margin_band);
+              return (
+                <tr
+                  key={`${r.location_id}-${r.product_id}-${index}`}
+                  className="hover:bg-surface-subtle/40"
+                >
+                  <td className="px-3.5 py-2.5 text-center font-medium text-text-muted tabular-nums">
+                    {r.rank}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-text-secondary whitespace-nowrap">
+                    {r.location_name}
+                  </td>
+                  <td className="px-3.5 py-2.5">
+                    <p className="font-medium text-on-surface">
+                      {r.product_name}
+                    </p>
+                    <p className="font-mono text-[11px] text-text-muted">
+                      {r.product_id}
+                    </p>
+                  </td>
+                  <td className="px-3.5 py-2.5 text-text-secondary whitespace-nowrap">
+                    {r.category}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                    {r.avg_cost_price !== null
+                      ? formatCurrency(r.avg_cost_price, report.currency)
+                      : "—"}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                    {r.avg_selling_price !== null
+                      ? formatCurrency(r.avg_selling_price, report.currency)
+                      : "—"}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                    {formatNumberVi(r.quantity_sold)}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">
+                    {formatCurrency(r.revenue, report.currency)}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                    {r.cogs !== null
+                      ? formatCurrency(r.cogs, report.currency)
+                      : "—"}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold text-teal-700 tabular-nums whitespace-nowrap">
+                    {r.gross_profit !== null
+                      ? formatCurrency(r.gross_profit, report.currency)
+                      : "—"}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-medium text-on-surface tabular-nums whitespace-nowrap">
+                    {formatPctVi(r.gross_margin_pct)}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-center whitespace-nowrap">
+                    {isPrintMode ? (
+                      <span className="text-xs font-medium">
+                        {bandMeta.label}
+                      </span>
+                    ) : (
+                      <Badge variant={bandMeta.variant}>{bandMeta.label}</Badge>
+                    )}
+                  </td>
+                </tr>
+              );
+            }
+
             if (row.row_kind === "daily_revenue") {
               const r = row as ReportDailyRevenueRow;
               return (
@@ -646,11 +1021,15 @@ export function ReportDataTable({
 export function PrintableReportDocument({
   printSource,
   aiResult,
+  trendAiResult,
+  includeTrendAiInPrint = false,
   locationNameById,
   brandProfile,
 }: {
   printSource: ReportPreviewResponse;
   aiResult: AiInsightResponse | null;
+  trendAiResult?: ReportTrendAiResponse | null;
+  includeTrendAiInPrint?: boolean;
   locationNameById?: ReadonlyMap<string, string>;
   brandProfile?: ReportBrandProfilePublic | null;
 }) {
@@ -709,7 +1088,66 @@ export function PrintableReportDocument({
 
       <ReportSummaryStrip report={printSource} />
 
-      {aiResult ? (
+      {includeTrendAiInPrint &&
+      trendAiResult &&
+      trendAiResult.status === "OK" &&
+      trendAiResult.verification_status === "VERIFIED_GROUNDED" ? (
+        <div className="space-y-2 rounded border border-neutral-400 p-3 text-xs leading-relaxed">
+          <div className="flex items-center justify-between gap-2 border-b border-neutral-300 pb-1.5">
+            <p className="font-bold text-black">
+              Nhận định xu hướng AI (đã đối chiếu số liệu nguồn)
+            </p>
+            <p className="text-[11px] text-neutral-600">
+              {trendAiResult.scope_label_vi} ·{" "}
+              {formatDateTimeVi(trendAiResult.generated_at)}
+            </p>
+          </div>
+          <p className="font-semibold text-black">{trendAiResult.headline_vi}</p>
+          {trendAiResult.key_trends.length > 0 ? (
+            <div>
+              <p className="font-semibold">Xu hướng chính:</p>
+              <ul className="list-disc pl-4">
+                {trendAiResult.key_trends.map((t, i) => (
+                  <li key={`pt-${i}`}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {trendAiResult.branch_highlights.length > 0 ? (
+            <div>
+              <p className="font-semibold">Điểm sáng & cảnh báo chi nhánh:</p>
+              <ul className="list-disc pl-4">
+                {trendAiResult.branch_highlights.map((t, i) => (
+                  <li key={`pb-${i}`}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {trendAiResult.margin_and_risk_notes.length > 0 ? (
+            <div>
+              <p className="font-semibold">Biên lợi nhuận & lưu ý rủi ro:</p>
+              <ul className="list-disc pl-4">
+                {trendAiResult.margin_and_risk_notes.map((t, i) => (
+                  <li key={`pm-${i}`}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {trendAiResult.recommended_actions.length > 0 ? (
+            <div>
+              <p className="font-semibold">Hành động đề xuất:</p>
+              <ul className="list-disc pl-4">
+                {trendAiResult.recommended_actions.map((t, i) => (
+                  <li key={`pa-${i}`}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          <p className="text-[10px] text-neutral-600">
+            {trendAiResult.disclaimer}
+          </p>
+        </div>
+      ) : aiResult ? (
         <div className="rounded border border-neutral-300 p-3 text-xs leading-relaxed">
           <p className="font-semibold">Tóm tắt diễn giải số liệu:</p>
           <p className="mt-1 whitespace-pre-line">{aiResult.answer_text}</p>

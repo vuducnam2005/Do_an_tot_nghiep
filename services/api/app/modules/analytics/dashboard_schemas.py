@@ -6,6 +6,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.data_pipeline.schemas import DataClassification
+from app.modules.analytics.schemas import DateRange
 from app.modules.auth.schemas import UserRole, VALID_USER_ROLES
 from app.modules.metrics.schemas import MetricCompareMode, MetricGrain
 
@@ -382,3 +383,94 @@ class DashboardWorkspaceResponse(BaseModel):
     saved_layouts: list[DashboardLayoutItem]
     snapshots: list[DashboardSnapshotSummaryItem]
     shareable_users: list[DashboardShareRecipientOption]
+
+
+DashboardBranchScopeMode = Literal["ALL_BRANCHES", "SINGLE_BRANCH"]
+
+
+class DashboardBranchOptionItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str
+    location_code: str
+    location_name: str
+    location_type: str
+
+
+class DashboardBranchSummaryTotals(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    revenue: int = Field(ge=0)
+    orders_count: int = Field(ge=0)
+    units_sold: int = Field(ge=0)
+    aov: int = Field(ge=0)
+    cogs: int | None = None
+    gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    cost_coverage_pct: float | None = None
+    previous_revenue: int | None = None
+    revenue_delta_vnd: int | None = None
+    revenue_growth_pct: float | None = None
+    previous_orders_count: int | None = None
+    orders_growth_pct: float | None = None
+    previous_gross_profit: int | None = None
+    gross_profit_delta_vnd: int | None = None
+    gross_profit_growth_pct: float | None = None
+
+
+class DashboardBranchOverviewItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    rank: int = Field(ge=1)
+    location_id: str
+    location_code: str
+    location_name: str
+    location_type: str
+    revenue: int = Field(ge=0)
+    orders_count: int = Field(ge=0)
+    units_sold: int = Field(ge=0)
+    aov: int = Field(ge=0)
+    cogs: int | None = None
+    gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    cost_coverage_pct: float | None = None
+    revenue_share_pct: float = Field(ge=0.0, le=100.0)
+    profit_share_pct: float | None = None
+    previous_revenue: int | None = None
+    growth_pct: float | None = None
+
+
+class DashboardBranchOverviewResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_namespace: str
+    scope_mode: DashboardBranchScopeMode
+    location_access_mode: Literal["ALL_LOCATIONS", "SCOPED"]
+    selected_location_id: str | None = None
+    selected_location_name: str | None = None
+    currency: str = "VND"
+    data_classification: DataClassification = "DEMO_SYNTHETIC_DATA"
+    is_demo: bool = True
+    gold_snapshot_id: str | None = None
+    updated_at: datetime | None = None
+    available_date_range: DateRange | None = None
+    effective_period: DateRange | None = None
+    comparison_period: DateRange | None = None
+    compare_mode: MetricCompareMode = "none"
+    grain: MetricGrain = "day"
+    comparison_status: Literal[
+        "COMPUTED",
+        "PARTIAL_COMPARISON_WARNING",
+        "INSUFFICIENT_HISTORY",
+        "NOT_REQUESTED",
+    ] = "NOT_REQUESTED"
+    coverage_pct: float = Field(ge=0.0, le=100.0)
+    mapped_revenue: int = Field(ge=0)
+    unmapped_revenue: int = Field(ge=0)
+    reconciliation_delta: int = 0
+    summary: DashboardBranchSummaryTotals
+    branches: list[DashboardBranchOverviewItem] = Field(default_factory=list)
+    unknown_bucket: DashboardBranchOverviewItem | None = None
+    available_branches: list[DashboardBranchOptionItem] = Field(default_factory=list)
+    available_categories: list[str] = Field(default_factory=list)
+    available_channels: list[str] = Field(default_factory=list)

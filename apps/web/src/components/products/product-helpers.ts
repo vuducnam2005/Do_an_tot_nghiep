@@ -3,6 +3,7 @@ import type {
   AttentionReason,
   InventoryRowAction,
   ManualAdjustmentType,
+  MarginBand,
   PriceAuditField,
   PriceListScopeType,
   ProductRowAction,
@@ -10,6 +11,11 @@ import type {
 } from "@/types/products";
 
 const vndFormatter = new Intl.NumberFormat("vi-VN", {
+  maximumFractionDigits: 2,
+});
+
+const pctFormatter = new Intl.NumberFormat("vi-VN", {
+  minimumFractionDigits: 1,
   maximumFractionDigits: 2,
 });
 
@@ -22,6 +28,131 @@ export function formatCatalogPriceVi(amount: string | null | undefined): string 
     return "Chưa khai báo";
   }
   return `${vndFormatter.format(numeric)} ₫`;
+}
+
+export function formatSignedVndVi(
+  amount: string | number | null | undefined,
+  fallback = "—",
+): string {
+  if (amount === null || amount === undefined) {
+    return fallback;
+  }
+  const raw = typeof amount === "number" ? amount : Number(amount.trim());
+  if (!Number.isFinite(raw)) {
+    return fallback;
+  }
+  if (raw > 0) {
+    return `+${vndFormatter.format(raw)} ₫`;
+  }
+  if (raw < 0) {
+    return `−${vndFormatter.format(Math.abs(raw))} ₫`;
+  }
+  return "0 ₫";
+}
+
+export function formatMarginPctVi(
+  pct: number | null | undefined,
+  fallback = "—",
+): string {
+  if (pct === null || pct === undefined || !Number.isFinite(pct)) {
+    return fallback;
+  }
+  const sign = pct < 0 ? "−" : "";
+  return `${sign}${pctFormatter.format(Math.abs(pct))}%`;
+}
+
+export function getMarginBandMeta(band: MarginBand | null | undefined): {
+  label: string;
+  shortLabel: string;
+  variant: "danger" | "warning" | "teal" | "success" | "neutral";
+} {
+  switch (band) {
+    case "LOSS":
+      return { label: "Bán dưới giá gốc", shortLabel: "Bán lỗ", variant: "danger" };
+    case "LOW_MARGIN":
+      return { label: "Biên mỏng (< 15%)", shortLabel: "Biên mỏng", variant: "warning" };
+    case "HEALTHY_MARGIN":
+      return { label: "Biên ổn định (15%–30%)", shortLabel: "Ổn định", variant: "teal" };
+    case "HIGH_MARGIN":
+      return { label: "Biên lãi cao (≥ 30%)", shortLabel: "Lãi cao", variant: "success" };
+    default:
+      return { label: "Chưa đủ giá gốc", shortLabel: "Thiếu giá gốc", variant: "neutral" };
+  }
+}
+
+export interface LiveProductMarginPreview {
+  isComplete: boolean;
+  isLoss: boolean;
+  unitProfit: number | null;
+  grossMarginPct: number | null;
+  markupPct: number | null;
+  marginBand: MarginBand;
+}
+
+function roundHalfAwayFromZero2(numerator: number, denominator: number): number {
+  const raw = (Math.abs(numerator) * 10000) / denominator;
+  const rounded = Math.round(raw) / 100;
+  return numerator < 0 ? -rounded : rounded;
+}
+
+export function computeLiveProductMarginPreview(
+  sellingPriceRaw: string,
+  costPriceRaw: string,
+): LiveProductMarginPreview {
+  const sellTrim = sellingPriceRaw.trim();
+  const costTrim = costPriceRaw.trim();
+  const validPattern = /^\d+(\.\d{1,2})?$/;
+  if (!sellTrim || !costTrim || !validPattern.test(sellTrim) || !validPattern.test(costTrim)) {
+    return {
+      isComplete: false,
+      isLoss: false,
+      unitProfit: null,
+      grossMarginPct: null,
+      markupPct: null,
+      marginBand: "MISSING_COST",
+    };
+  }
+  const sellNum = Number(sellTrim);
+  const costNum = Number(costTrim);
+  if (!Number.isFinite(sellNum) || !Number.isFinite(costNum)) {
+    return {
+      isComplete: false,
+      isLoss: false,
+      unitProfit: null,
+      grossMarginPct: null,
+      markupPct: null,
+      marginBand: "MISSING_COST",
+    };
+  }
+
+  const sellCents = Math.round(sellNum * 100);
+  const costCents = Math.round(costNum * 100);
+  const profitCents = sellCents - costCents;
+  const unitProfit = profitCents / 100;
+  const grossMarginPct =
+    sellCents > 0 ? roundHalfAwayFromZero2(profitCents, sellCents) : null;
+  const markupPct =
+    costCents > 0 ? roundHalfAwayFromZero2(profitCents, costCents) : null;
+
+  let marginBand: MarginBand;
+  if (profitCents < 0) {
+    marginBand = "LOSS";
+  } else if (grossMarginPct === null || grossMarginPct < 15) {
+    marginBand = "LOW_MARGIN";
+  } else if (grossMarginPct < 30) {
+    marginBand = "HEALTHY_MARGIN";
+  } else {
+    marginBand = "HIGH_MARGIN";
+  }
+
+  return {
+    isComplete: true,
+    isLoss: profitCents < 0,
+    unitProfit,
+    grossMarginPct,
+    markupPct,
+    marginBand,
+  };
 }
 
 export function getProductStatusMeta(status: ProductStatus): {
@@ -47,6 +178,10 @@ export function getAttentionReasonMeta(reason: AttentionReason): {
       return { label: "Chưa có giá bán", variant: "warning" };
     case "MISSING_COST_PRICE":
       return { label: "Chưa có giá vốn", variant: "neutral" };
+    case "SELLING_BELOW_COST":
+      return { label: "Bán dưới giá gốc", variant: "danger" };
+    case "LOW_MARGIN_ALERT":
+      return { label: "Biên lãi mỏng", variant: "warning" };
   }
 }
 

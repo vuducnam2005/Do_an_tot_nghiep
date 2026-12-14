@@ -1,3 +1,4 @@
+import type { UserRole } from "@/types/auth";
 import type {
   AnalyticsFilterState,
   DataMode,
@@ -5,6 +6,7 @@ import type {
 } from "@/types/dashboard";
 import type { MetricCompareMode, MetricGrain } from "@/types/metrics";
 import type {
+  ReportMarginBandFilter,
   ReportPeriodGrain,
   ReportProductStatusFilter,
   ReportSourceLayer,
@@ -141,6 +143,60 @@ export interface AiInsightResponse {
   grounded_metrics: AiContextSummary;
 }
 
+export type ReportTrendAnalysisMode =
+  | "trend_overview"
+  | "branch_comparison"
+  | "margin_drivers"
+  | "executive_pdf_brief"
+  | "custom";
+
+export type ReportTrendAiStatus =
+  | "OK"
+  | "NO_DATA"
+  | "ABSTAINED"
+  | "PROVIDER_UNAVAILABLE";
+
+export interface ReportTrendAiRequestPayload {
+  report_type: ReportType;
+  start_date?: string | null;
+  end_date?: string | null;
+  location_id?: string | null;
+  category?: string | null;
+  channel?: string | null;
+  product_id?: string | null;
+  location?: string | null;
+  grain?: ReportPeriodGrain | null;
+  compare_mode?: MetricCompareMode;
+  stock_level?: ReportStockLevelFilter;
+  status?: ReportProductStatusFilter;
+  margin_band?: ReportMarginBandFilter;
+  q?: string | null;
+  analysis_mode: ReportTrendAnalysisMode;
+  custom_question?: string | null;
+}
+
+export interface ReportTrendAiResponse {
+  status: ReportTrendAiStatus;
+  analysis_surface: "REPORT_TREND_AI";
+  analysis_mode: ReportTrendAnalysisMode;
+  report_type: ReportType;
+  report_title: string;
+  scope_label_vi: string;
+  headline_vi: string;
+  key_trends: string[];
+  branch_highlights: string[];
+  margin_and_risk_notes: string[];
+  recommended_actions: string[];
+  verification_status: AssistantVerificationStatus;
+  verification_summary_vi: string;
+  citations: AssistantCitationItem[];
+  disclaimer: string;
+  snapshot_id: string;
+  snapshot_token: string;
+  cached: boolean;
+  generated_at: string;
+}
+
 
 export type AssistantOriginSurface =
   | "assistant"
@@ -157,7 +213,13 @@ export type AssistantToolId =
   | "query_scoped_forecast"
   | "query_data_quality_and_source_trust"
   | "search_governed_knowledge_docs"
-  | "query_forecast_and_anomaly_monitoring";
+  | "query_forecast_and_anomaly_monitoring"
+  | "query_customer_segments_overview"
+  | "query_marketing_campaigns_overview"
+  | "query_product_recommendations_overview"
+  | "query_causal_impact_overview"
+  | "query_profitability_overview"
+  | "analyze_business_health";
 
 export type AssistantToolCallStatus =
   | "SUCCEEDED"
@@ -828,7 +890,7 @@ export interface KnowledgeDocumentSummaryItem {
   is_verified_academic_source: boolean;
   acl_mode: KnowledgeAclMode;
   acl_summary_vi: string;
-  allowed_roles: ("admin" | "manager" | "analyst" | "viewer")[];
+  allowed_roles: UserRole[];
   allowed_user_ids: number[];
   required_permission: string;
   location_id: string | null;
@@ -862,7 +924,7 @@ export interface CreateKnowledgeDocumentPayload {
   trust_tier?: KnowledgeTrustTier | null;
   is_verified_academic_source?: boolean;
   acl_mode?: KnowledgeAclMode;
-  allowed_roles?: ("admin" | "manager" | "analyst" | "viewer")[];
+  allowed_roles?: UserRole[];
   allowed_user_ids?: number[];
   required_permission?:
     | "knowledge:view"
@@ -891,7 +953,7 @@ export interface CreateKnowledgeVersionPayload {
 
 export interface UpdateKnowledgeGovernancePayload {
   acl_mode: KnowledgeAclMode;
-  allowed_roles?: ("admin" | "manager" | "analyst" | "viewer")[];
+  allowed_roles?: UserRole[];
   allowed_user_ids?: number[];
   required_permission?:
     | "knowledge:view"

@@ -425,7 +425,7 @@ def revoke_own_session_endpoint(
 @auth_router.get(
     "/users",
     response_model=AuthUserListResponse,
-    summary="Danh sách tài khoản thành viên (chỉ quản trị viên)",
+    summary="Danh sách tài khoản thành viên theo vai trò, trạng thái và chi nhánh (chỉ quản trị viên)",
     responses={403: {"model": ErrorResponse}},
 )
 def get_users_directory(
@@ -434,16 +434,20 @@ def get_users_directory(
     q: Annotated[str | None, Query(max_length=100)] = None,
     role: UserRole | None = None,
     is_active: bool | None = None,
+    location_id: Annotated[str | None, Query(max_length=32)] = None,
     page: Annotated[int, Query(ge=1, le=1000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> AuthUserListResponse:
-    """List accounts with search/filter/pagination for admin user management."""
+    """List accounts with search/filter/branch filter/pagination for admin user management."""
+    profile = resolve_sales_source_profile(settings, None)
     with session_scope(settings) as session:
         return list_users(
             session,
             q=q,
             role=role,
             is_active=is_active,
+            location_id=location_id,
+            source_namespace=profile.source_namespace,
             page=page,
             page_size=page_size,
         )
@@ -453,7 +457,7 @@ def get_users_directory(
     "/users",
     response_model=AuthUserSummary,
     status_code=status.HTTP_201_CREATED,
-    summary="Tạo tài khoản thành viên mới với mật khẩu tạm (chỉ quản trị viên)",
+    summary="Tạo tài khoản thành viên mới kèm gán chi nhánh trong 1 bước (chỉ quản trị viên)",
     responses={403: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
 )
 def create_user_endpoint(
@@ -461,8 +465,9 @@ def create_user_endpoint(
     admin_user: Annotated[AuthUserPublic, Depends(require_admin_business_user)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthUserSummary:
-    """Provision a member account with role and must_change_password=True."""
-    auth_ns = settings.sales_default_namespace.strip() or "default_retail"
+    """Provision a member account + branch memberships atomically with must_change_password=True."""
+    profile = resolve_sales_source_profile(settings, None)
+    auth_ns = profile.source_namespace
     with session_scope(settings) as session:
         created = create_member_user(
             session,
@@ -470,6 +475,10 @@ def create_user_endpoint(
             display_name=payload.display_name,
             role=payload.role,
             temporary_password=payload.temporary_password,
+            location_access_mode=payload.location_access_mode,
+            location_ids=payload.location_ids,
+            source_namespace=auth_ns,
+            actor_user_id=admin_user.id,
         )
         record_central_audit_event_safe(
             session,
@@ -484,7 +493,11 @@ def create_user_endpoint(
             target_id=created.username,
             outcome="SUCCEEDED",
             summary_vi=f"Tạo tài khoản mới {created.username} với vai trò {created.role}.",
-            details={"created_role": created.role, "location_access_mode": created.location_access_mode},
+            details={
+                "created_role": created.role,
+                "location_access_mode": created.location_access_mode,
+                "assigned_location_ids": [loc.location_id for loc in created.assigned_locations],
+            },
         )
         session.commit()
         return created
@@ -493,7 +506,7 @@ def create_user_endpoint(
 @auth_router.patch(
     "/users/{user_id}",
     response_model=AuthUserSummary,
-    summary="Cập nhật tên hiển thị, vai trò hoặc trạng thái khóa/mở tài khoản (chỉ quản trị viên)",
+    summary="Cập nhật tên hiển thị, vai trò, chi nhánh hoặc trạng thái khóa/mở tài khoản (chỉ quản trị viên)",
     responses={
         403: {"model": ErrorResponse},
         404: {"model": ErrorResponse},
@@ -506,8 +519,9 @@ def update_user_endpoint(
     admin_user: Annotated[AuthUserPublic, Depends(require_admin_business_user)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> AuthUserSummary:
-    """Update a user account while preventing last-admin deactivation/demotion."""
-    auth_ns = settings.sales_default_namespace.strip() or "default_retail"
+    """Update a user account and branch scope atomically, revoking sessions on scope change."""
+    profile = resolve_sales_source_profile(settings, None)
+    auth_ns = profile.source_namespace
     with session_scope(settings) as session:
         updated = update_member_user(
             session,
@@ -515,6 +529,10 @@ def update_user_endpoint(
             display_name=payload.display_name,
             role=payload.role,
             is_active=payload.is_active,
+            location_access_mode=payload.location_access_mode,
+            location_ids=payload.location_ids,
+            source_namespace=auth_ns,
+            actor_user_id=admin_user.id,
         )
         record_central_audit_event_safe(
             session,
@@ -528,8 +546,17 @@ def update_user_endpoint(
             target_type="AUTH_USER",
             target_id=updated.username,
             outcome="SUCCEEDED",
-            summary_vi=f"Cập nhật tài khoản {updated.username} (vai trò {updated.role}, hoạt động={updated.is_active}).",
-            details={"role": updated.role, "is_active": updated.is_active},
+            summary_vi=(
+                f"Cập nhật tài khoản {updated.username} "
+                f"(vai trò {updated.role}, hoạt động={updated.is_active}, "
+                f"phạm vi={updated.location_access_mode})."
+            ),
+            details={
+                "role": updated.role,
+                "is_active": updated.is_active,
+                "location_access_mode": updated.location_access_mode,
+                "assigned_location_ids": [loc.location_id for loc in updated.assigned_locations],
+            },
         )
         session.commit()
         return updated

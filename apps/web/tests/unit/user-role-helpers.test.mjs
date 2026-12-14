@@ -5,15 +5,21 @@ import {
   getRoleBadgeVariant,
   getRoleDescription,
   getRoleLabel,
+  getRoleScopeSummary,
+  isBranchScopedRole,
   USER_ROLE_OPTIONS,
   userHasPermission,
 } from "../../src/components/settings/user-role-helpers.ts";
 
 test("role labels and descriptions use plain Vietnamese without technical terms", () => {
   const banned = /(API|Backend|PostgreSQL|Argon2|endpoint|JSON|demo|mock|token)/i;
+  assert.equal(isBranchScopedRole("branch_manager"), true);
+  assert.equal(isBranchScopedRole("branch_staff"), true);
+  assert.equal(isBranchScopedRole("admin"), false);
   for (const item of USER_ROLE_OPTIONS) {
     assert.ok(getRoleLabel(item.value).length > 0);
     assert.ok(getRoleDescription(item.value).length > 0);
+    assert.ok(getRoleScopeSummary(item.value).length > 0);
     assert.ok(["default", "teal", "warning", "neutral"].includes(getRoleBadgeVariant(item.value)));
     assert.doesNotMatch(getRoleLabel(item.value), banned);
     assert.doesNotMatch(getRoleDescription(item.value), banned);

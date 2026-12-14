@@ -281,7 +281,7 @@ Do_an_tot_nghiep/
 ### 1. Clone dự án
 
 ```powershell
-git clone https://github.com/vuducnam2005/Do_an_tot_nghiep.git
+git clone https://github.com/OWNER/Do_an_tot_nghiep.git
 cd Do_an_tot_nghiep
 ```
 
@@ -408,6 +408,6 @@ Chi tiết các giới hạn nghiên cứu xem tại [docs/acceptance/RESEARCH_L
 
 <div align="center">
 
-**Đồ án tốt nghiệp** · Thực hiện bởi [vuducnam2005](https://github.com/vuducnam2005)
+**Đồ án tốt nghiệp** · Thực hiện bởi **Vũ Đức Nam**
 
 </div>

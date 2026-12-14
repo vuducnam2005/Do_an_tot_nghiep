@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends, Path as FastApiPath, Query, Request
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.errors import ErrorResponse
+from app.core.errors import ErrorResponse, LocationAccessDeniedError
 from app.db.session import get_db_session
-from app.modules.auth.dependencies import require_permission
+from app.modules.auth.dependencies import require_business_user, require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.lakehouse.dictionary import CatalogLayer
 from app.modules.lakehouse.schemas import (
@@ -66,8 +66,18 @@ from app.modules.sales.parser import MAX_JSON_COMMAND_BODY_BYTES
 from app.modules.sales.router import read_bounded_json_model
 
 _require_lakehouse_view = require_permission("lakehouse:view")
-_require_lakehouse_manage = require_permission("lakehouse:manage")
+_require_lakehouse_manage_permission = require_permission("lakehouse:manage")
 _require_analytics_view = require_permission("analytics:view")
+
+
+def _require_lakehouse_manage(
+    current_user: Annotated[AuthUserPublic, Depends(require_business_user)],
+) -> AuthUserPublic:
+    """Preserve the scope denial contract when manager system rights are narrowed."""
+    if current_user.role == "manager" and current_user.location_access_mode == "SCOPED":
+        raise LocationAccessDeniedError()
+    return _require_lakehouse_manage_permission(current_user)
+
 
 _SNAPSHOT_PATH_PATTERN = r"^(snap_[a-zA-Z0-9_-]{4,60}|gold_[0-9]{8}T[0-9]{6,15}Z_[0-9a-f]{6,16})$"
 _EVOLUTION_ID_PATTERN = r"^lsev_[0-9a-f]{16,24}$"

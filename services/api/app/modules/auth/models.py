@@ -19,7 +19,7 @@ class AuthUser(Base):
             name="ck_auth_users_username_normalized",
         ),
         CheckConstraint(
-            "role IN ('admin', 'manager', 'analyst', 'viewer')",
+            "role IN ('admin', 'manager', 'branch_manager', 'branch_staff', 'analyst', 'viewer')",
             name="ck_auth_users_valid_role",
         ),
         CheckConstraint(
@@ -29,6 +29,10 @@ class AuthUser(Base):
         CheckConstraint(
             "location_access_mode IN ('ALL_LOCATIONS', 'SCOPED')",
             name="ck_auth_users_location_access_mode",
+        ),
+        CheckConstraint(
+            "role NOT IN ('branch_manager', 'branch_staff') OR location_access_mode = 'SCOPED'",
+            name="ck_auth_users_branch_roles_scoped",
         ),
     )
 

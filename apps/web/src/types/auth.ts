@@ -1,4 +1,20 @@
-export type UserRole = "admin" | "manager" | "analyst" | "viewer";
+export type UserRole =
+  | "admin"
+  | "manager"
+  | "branch_manager"
+  | "branch_staff"
+  | "analyst"
+  | "viewer";
+
+export type LocationAccessMode = "ALL_LOCATIONS" | "SCOPED";
+
+export interface AssignedLocationSummary {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  location_type: string;
+  status: string;
+}
 
 export interface AuthUserPublic {
   id: number;
@@ -8,7 +24,8 @@ export interface AuthUserPublic {
   role: UserRole;
   is_active?: boolean;
   must_change_password: boolean;
-  location_access_mode?: "ALL_LOCATIONS" | "SCOPED";
+  location_access_mode?: LocationAccessMode;
+  assigned_locations?: readonly AssignedLocationSummary[];
   permissions: readonly string[];
 }
 
@@ -48,6 +65,8 @@ export interface AuthUserSummary {
   is_admin: boolean;
   is_active: boolean;
   must_change_password: boolean;
+  location_access_mode: LocationAccessMode;
+  assigned_locations: AssignedLocationSummary[];
   active_sessions_count: number;
   created_at: string;
   updated_at: string;
@@ -66,12 +85,16 @@ export interface CreateUserRequestPayload {
   display_name: string;
   role: UserRole;
   temporary_password: string;
+  location_access_mode?: LocationAccessMode;
+  location_ids?: string[];
 }
 
 export interface UpdateUserRequestPayload {
   display_name?: string;
   role?: UserRole;
   is_active?: boolean;
+  location_access_mode?: LocationAccessMode;
+  location_ids?: string[];
 }
 
 export interface AuthSessionItem {

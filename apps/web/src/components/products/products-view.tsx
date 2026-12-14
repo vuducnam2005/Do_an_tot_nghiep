@@ -35,7 +35,10 @@ import {
 import {
   formatCatalogActionError,
   formatCatalogPriceVi,
+  formatMarginPctVi,
+  formatSignedVndVi,
   getAttentionReasonMeta,
+  getMarginBandMeta,
   getProductStatusMeta,
 } from "@/components/products/product-helpers";
 import { ProductImportWizard } from "@/components/products/product-import-wizard";
@@ -43,11 +46,18 @@ import { InventoryImportWizard } from "@/components/products/inventory-import-wi
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { downloadProductsCsv, fetchInventory, fetchProducts } from "@/lib/api/client";
+import {
+  downloadProductsCsv,
+  fetchInventory,
+  fetchOrgLocations,
+  fetchProducts,
+} from "@/lib/api/client";
 import { formatNumberVi } from "@/lib/formatters/retail";
 import { cn } from "@/lib/utils";
+import type { OrgLocationItem } from "@/types/organization";
 import type {
   InventoryListResponse,
+  MarginBandFilter,
   ProductListResponse,
   ProductSortOption,
   ProductStatus,
@@ -57,11 +67,12 @@ import type {
 
 interface ProductsViewProps {
   canWrite: boolean;
+  canViewCost?: boolean;
 }
 
 type ActiveTab = "catalog" | "inventory" | "categories" | "pricing";
 
-export function ProductsView({ canWrite }: ProductsViewProps) {
+export function ProductsView({ canWrite, canViewCost = true }: ProductsViewProps) {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q")?.trim() ?? "";
   const rawTab = searchParams.get("tab")?.trim();
@@ -76,6 +87,9 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
   const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [selectedCategory, setSelectedCategory] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<ProductStatus | "ALL">("ALL");
+  const [selectedMarginBand, setSelectedMarginBand] = useState<MarginBandFilter>("ALL");
+  const [selectedLocationId, setSelectedLocationId] = useState("");
+  const [locations, setLocations] = useState<OrgLocationItem[]>([]);
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [sortOption, setSortOption] = useState<ProductSortOption>("name_asc");
   const [stockLevel, setStockLevel] = useState<StockLevelFilter>("ALL");
@@ -97,6 +111,23 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
   const [inventoryImportOpen, setInventoryImportOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchOrgLocations(false, controller.signal)
+      .then((resp) => {
+        if (!controller.signal.aborted) {
+          const activeBranches = resp.items.filter(
+            (loc) => !loc.is_system_unknown && loc.status === "ACTIVE",
+          );
+          setLocations(activeBranches);
+        }
+      })
+      .catch(() => {
+        // Non-blocking: branch dropdown simply stays hidden if user lacks org view or no branches exist
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -124,7 +155,14 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
               },
               signal,
             ),
-            fetchProducts({ page: 1, pageSize: 1 }, signal),
+            fetchProducts(
+              {
+                locationId: selectedLocationId || undefined,
+                page: 1,
+                pageSize: 1,
+              },
+              signal,
+            ),
           ]);
           if (!signal?.aborted) {
             setInventoryData(invResp);
@@ -137,6 +175,8 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
               category: selectedCategory,
               status: selectedStatus,
               attentionOnly,
+              marginBand: canViewCost ? selectedMarginBand : "ALL",
+              locationId: selectedLocationId || undefined,
               sort: sortOption,
               page,
               pageSize: 20,
@@ -165,6 +205,9 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
       selectedCategory,
       selectedStatus,
       attentionOnly,
+      canViewCost,
+      selectedMarginBand,
+      selectedLocationId,
       sortOption,
       stockLevel,
       page,
@@ -212,6 +255,8 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
         category: selectedCategory,
         status: selectedStatus,
         attentionOnly,
+        marginBand: canViewCost ? selectedMarginBand : "ALL",
+        locationId: selectedLocationId || undefined,
       });
       const blobUrl = window.URL.createObjectURL(blob);
       const anchor = document.createElement("a");
@@ -232,6 +277,7 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
   };
 
   const summary = catalogData?.summary;
+  const showCost = canViewCost && summary?.cost_visibility !== "RESTRICTED";
   const categories = catalogData?.categories ?? inventoryData?.categories ?? [];
   const totalPages =
     activeTab === "catalog"
@@ -239,6 +285,12 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
       : activeTab === "inventory"
         ? (inventoryData?.total_pages ?? 0)
         : 0;
+
+  const toggleQuickMarginBand = (band: MarginBandFilter) => {
+    setActiveTab("catalog");
+    setSelectedMarginBand((prev) => (prev === band ? "ALL" : band));
+    setPage(1);
+  };
 
   return (
     <div className="min-w-0 space-y-4">
@@ -414,73 +466,172 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
         ) : null}
       </div>
 
-      {/* Compact 4 KPI Summary Cards */}
-      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+      {/* 4 Executive Profitability & Inventory KPI Cards (V5-P2) */}
+      <div
+        data-testid="products-kpi-grid"
+        className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+      >
         <div className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
-          <p className="text-xs font-medium text-text-muted">Tổng sản phẩm</p>
+          <p className="text-xs font-medium text-text-muted">
+            Tổng sản phẩm &amp; Tồn khả dụng
+          </p>
           {summary ? (
             <>
               <p className="mt-1.5 text-2xl font-bold text-on-surface tabular-nums whitespace-nowrap">
-                {formatNumberVi(summary.total_products)}
+                {formatNumberVi(summary.total_products)} SP
               </p>
               <p className="mt-1 text-xs text-text-secondary tabular-nums">
-                {formatNumberVi(summary.active_count)} đang bán ·{" "}
-                {formatNumberVi(summary.inactive_count)} ngừng bán
+                {formatNumberVi(summary.active_count)} đang bán · Tồn{" "}
+                <strong className="font-semibold text-on-surface">
+                  {formatNumberVi(summary.total_on_hand_units)}
+                </strong>{" "}
+                đv ({formatNumberVi(summary.out_of_stock_count)} hết hàng)
               </p>
             </>
           ) : (
-            <Skeleton className="mt-2 h-9 w-24" />
+            <Skeleton className="mt-2 h-9 w-28" />
           )}
         </div>
 
+        {showCost ? (
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
+            <p className="text-xs font-medium text-text-muted">
+              Giá trị tồn theo Giá gốc
+            </p>
+            {summary ? (
+              <>
+                <p className="mt-1.5 text-2xl font-bold text-on-surface tabular-nums whitespace-nowrap">
+                  {summary.total_inventory_cost_value
+                    ? formatCatalogPriceVi(summary.total_inventory_cost_value)
+                    : "Chưa đủ giá gốc"}
+                </p>
+                <p className="mt-1 text-xs text-text-secondary tabular-nums">
+                  Đủ giá trên {formatNumberVi(summary.products_with_full_pricing_count ?? 0)}/
+                  {formatNumberVi(summary.total_products)} sản phẩm
+                </p>
+              </>
+            ) : (
+              <Skeleton className="mt-2 h-9 w-36" />
+            )}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
+            <p className="text-xs font-medium text-text-muted">Tình trạng tồn kho</p>
+            {summary ? (
+              <>
+                <p className="mt-1.5 text-2xl font-bold text-on-surface tabular-nums whitespace-nowrap">
+                  {formatNumberVi(summary.total_on_hand_units)} đv
+                </p>
+                <p className="mt-1 text-xs text-text-secondary tabular-nums">
+                  {formatNumberVi(summary.out_of_stock_count)} hết hàng ·{" "}
+                  {formatNumberVi(summary.low_stock_count)} sắp hết hàng
+                </p>
+              </>
+            ) : (
+              <Skeleton className="mt-2 h-9 w-28" />
+            )}
+          </div>
+        )}
+
         <div className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
-          <p className="text-xs font-medium text-text-muted">Tổng tồn kho</p>
+          <p className="text-xs font-medium text-text-muted">
+            Giá trị tồn theo Giá bán
+          </p>
           {summary ? (
             <>
               <p className="mt-1.5 text-2xl font-bold text-on-surface tabular-nums whitespace-nowrap">
-                {formatNumberVi(summary.total_on_hand_units)}
+                {formatCatalogPriceVi(summary.total_inventory_retail_value ?? "0")}
               </p>
-              <p className="mt-1 text-xs text-text-secondary tabular-nums">
-                {formatNumberVi(summary.out_of_stock_count)} sản phẩm đang hết hàng
-              </p>
+              {showCost ? (
+                <p className="mt-1 text-xs text-text-secondary tabular-nums">
+                  Lãi gộp tiềm năng:{" "}
+                  <strong
+                    className={cn(
+                      "font-semibold",
+                      summary.potential_inventory_gross_profit &&
+                        Number(summary.potential_inventory_gross_profit) < 0
+                        ? "text-danger-text"
+                        : "text-secondary",
+                    )}
+                  >
+                    {formatSignedVndVi(summary.potential_inventory_gross_profit, "Chưa đủ dữ liệu")}
+                  </strong>
+                </p>
+              ) : (
+                <p className="mt-1 text-xs text-text-secondary">
+                  Tính theo giá bán niêm yết hiện hành
+                </p>
+              )}
             </>
           ) : (
-            <Skeleton className="mt-2 h-9 w-24" />
+            <Skeleton className="mt-2 h-9 w-36" />
           )}
         </div>
 
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
-          <p className="text-xs font-medium text-text-muted">Cần xem xét</p>
-          {summary ? (
-            <>
-              <p className="mt-1.5 text-2xl font-bold text-warning-text tabular-nums whitespace-nowrap">
-                {formatNumberVi(summary.attention_count)}
-              </p>
-              <p className="mt-1 text-xs text-text-secondary">
-                Hết hàng, sắp hết hoặc thiếu giá
-              </p>
-            </>
-          ) : (
-            <Skeleton className="mt-2 h-9 w-24" />
-          )}
-        </div>
-
-        <div className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
-          <p className="text-xs font-medium text-text-muted">Chưa khai báo giá</p>
-          {summary ? (
-            <>
-              <p className="mt-1.5 text-2xl font-bold text-on-surface tabular-nums whitespace-nowrap">
-                {formatNumberVi(summary.missing_price_count)} /{" "}
-                {formatNumberVi(summary.missing_cost_count)}
-              </p>
-              <p className="mt-1 text-xs text-text-secondary">
-                Thiếu giá bán / thiếu giá vốn
-              </p>
-            </>
-          ) : (
-            <Skeleton className="mt-2 h-9 w-24" />
-          )}
-        </div>
+        {showCost ? (
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
+            <p className="text-xs font-medium text-text-muted">
+              Biên lợi nhuận gộp TB &amp; Cảnh báo
+            </p>
+            {summary ? (
+              <>
+                <p className="mt-1.5 text-2xl font-bold text-secondary tabular-nums whitespace-nowrap">
+                  {formatMarginPctVi(summary.average_gross_margin_pct, "Chưa đủ dữ liệu")}
+                </p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="quick-filter-loss"
+                    onClick={() => toggleQuickMarginBand("LOSS")}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                      selectedMarginBand === "LOSS"
+                        ? "border-danger-text bg-danger-text text-white"
+                        : (summary.loss_making_products_count ?? 0) > 0
+                          ? "border-danger-border bg-danger-bg text-danger-text hover:bg-danger-border/40"
+                          : "border-border bg-neutral text-text-secondary hover:bg-surface-subtle",
+                    )}
+                  >
+                    Bán lỗ ({formatNumberVi(summary.loss_making_products_count ?? 0)})
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="quick-filter-low-margin"
+                    onClick={() => toggleQuickMarginBand("LOW_MARGIN")}
+                    className={cn(
+                      "inline-flex cursor-pointer items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                      selectedMarginBand === "LOW_MARGIN"
+                        ? "border-warning-text bg-warning-text text-white"
+                        : (summary.low_margin_products_count ?? 0) > 0
+                          ? "border-warning-border bg-warning-bg text-warning-text hover:bg-warning-border/40"
+                          : "border-border bg-neutral text-text-secondary hover:bg-surface-subtle",
+                    )}
+                  >
+                    Biên mỏng &lt;15% ({formatNumberVi(summary.low_margin_products_count ?? 0)})
+                  </button>
+                </div>
+              </>
+            ) : (
+              <Skeleton className="mt-2 h-9 w-32" />
+            )}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
+            <p className="text-xs font-medium text-text-muted">Cần xem xét</p>
+            {summary ? (
+              <>
+                <p className="mt-1.5 text-2xl font-bold text-warning-text tabular-nums whitespace-nowrap">
+                  {formatNumberVi(summary.attention_count)}
+                </p>
+                <p className="mt-1 text-xs text-text-secondary">
+                  Hết hàng, sắp hết hoặc chưa có giá bán
+                </p>
+              </>
+            ) : (
+              <Skeleton className="mt-2 h-9 w-24" />
+            )}
+          </div>
+        )}
       </div>
 
       {feedbackMessage ? (
@@ -593,6 +744,44 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
 
             {activeTab === "catalog" ? (
               <>
+                {showCost ? (
+                  <select
+                    value={selectedMarginBand}
+                    onChange={(event) => {
+                      setSelectedMarginBand(event.target.value as MarginBandFilter);
+                      setPage(1);
+                    }}
+                    aria-label="Lọc theo nhóm biên lợi nhuận"
+                    className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto sm:min-w-[175px]"
+                  >
+                    <option value="ALL">Tất cả nhóm biên lãi</option>
+                    <option value="LOSS">Bán dưới giá gốc (lỗ)</option>
+                    <option value="LOW_MARGIN">Biên mỏng (&lt; 15%)</option>
+                    <option value="HEALTHY_MARGIN">Biên ổn định (15%–30%)</option>
+                    <option value="HIGH_MARGIN">Biên lãi cao (≥ 30%)</option>
+                    <option value="MISSING_COST">Thiếu giá gốc</option>
+                  </select>
+                ) : null}
+
+                {locations.length > 1 ? (
+                  <select
+                    value={selectedLocationId}
+                    onChange={(event) => {
+                      setSelectedLocationId(event.target.value);
+                      setPage(1);
+                    }}
+                    aria-label="Lọc theo chi nhánh"
+                    className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto sm:min-w-[175px]"
+                  >
+                    <option value="">Tất cả chi nhánh</option>
+                    {locations.map((loc) => (
+                      <option key={loc.location_id} value={loc.location_id}>
+                        {loc.location_name}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+
                 <select
                   value={sortOption}
                   onChange={(event) => {
@@ -600,10 +789,18 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
                     setPage(1);
                   }}
                   aria-label="Sắp xếp sản phẩm"
-                  className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto sm:min-w-[165px]"
+                  className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto sm:min-w-[180px]"
                 >
                   <option value="name_asc">Tên A → Z</option>
                   <option value="name_desc">Tên Z → A</option>
+                  {showCost ? (
+                    <>
+                      <option value="margin_desc">Biên lãi cao nhất</option>
+                      <option value="margin_asc">Biên lãi thấp nhất</option>
+                      <option value="unit_profit_desc">Lãi gộp/SP cao nhất</option>
+                      <option value="period_profit_desc">Lợi nhuận gộp kỳ cao nhất</option>
+                    </>
+                  ) : null}
                   <option value="stock_asc">Tồn kho tăng dần</option>
                   <option value="stock_desc">Tồn kho giảm dần</option>
                   <option value="selling_price_desc">Giá bán giảm dần</option>
@@ -689,14 +886,21 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
                   Chưa có sản phẩm
                 </p>
                 <p className="mt-1 max-w-md text-sm text-text-muted">
-                  {debouncedQuery || selectedCategory || selectedStatus !== "ALL" || attentionOnly
+                  {debouncedQuery ||
+                  selectedCategory ||
+                  selectedStatus !== "ALL" ||
+                  selectedMarginBand !== "ALL" ||
+                  selectedLocationId ||
+                  attentionOnly
                     ? "Không tìm thấy sản phẩm phù hợp với bộ lọc hiện tại."
-                    : "Bắt đầu bằng cách thêm từng sản phẩm hoặc nhập danh mục từ tệp CSV."}
+                    : "Bắt đầu bằng cách thêm từng sản phẩm hoặc nhập danh mục từ tệp bảng tính."}
                 </p>
                 {canWrite &&
                 !debouncedQuery &&
                 !selectedCategory &&
                 selectedStatus === "ALL" &&
+                selectedMarginBand === "ALL" &&
+                !selectedLocationId &&
                 !attentionOnly ? (
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
                     <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
@@ -716,18 +920,41 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
                   <table className="min-w-full divide-y divide-[#e2e8f0] text-left text-sm">
                     <thead className="bg-[#f8fafc] text-xs font-medium text-[#475569]">
                       <tr>
-                        <th className="px-3 py-3">Sản phẩm</th>
-                        <th className="px-3 py-3">Danh mục</th>
-                        <th className="px-3 py-3 text-right">Giá bán</th>
-                        <th className="px-3 py-3 text-right">Giá vốn</th>
-                        <th className="px-3 py-3 text-right">Tồn kho</th>
-                        <th className="px-3 py-3">Trạng thái</th>
-                        <th className="px-3 py-3">Ghi chú xem xét</th>
+                        <th className="px-3 py-3">Sản phẩm &amp; Danh mục</th>
+                        {showCost ? (
+                          <>
+                            <th className="border-l border-[#e2e8f0] bg-[#f1f5f9]/70 px-3 py-3 text-right whitespace-nowrap">
+                              Giá gốc
+                            </th>
+                            <th className="bg-[#f1f5f9]/70 px-3 py-3 text-right whitespace-nowrap">
+                              Giá bán
+                            </th>
+                            <th className="bg-[#f0fdfa]/80 px-3 py-3 text-right whitespace-nowrap text-[#0f766e]">
+                              Lãi gộp/SP
+                            </th>
+                            <th className="border-r border-[#e2e8f0] bg-[#f0fdfa]/80 px-3 py-3 text-right whitespace-nowrap text-[#0f766e]">
+                              Biên lãi %
+                            </th>
+                          </>
+                        ) : (
+                          <th className="px-3 py-3 text-right whitespace-nowrap">Giá bán</th>
+                        )}
+                        <th className="px-3 py-3 text-right whitespace-nowrap">Tồn kho</th>
+                        <th className="px-3 py-3 text-right whitespace-nowrap">
+                          {showCost ? "Doanh thu & Lãi gộp kỳ" : "Doanh thu kỳ"}
+                        </th>
+                        <th className="px-3 py-3 whitespace-nowrap">Trạng thái</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#e2e8f0]">
                       {catalogData.items.map((item) => {
                         const statusMeta = getProductStatusMeta(item.status);
+                        const itemShowsCost = showCost && item.cost_visibility !== "RESTRICTED";
+                        const bandMeta = getMarginBandMeta(item.margin_band);
+                        const unitProfitNum = item.unit_profit ? Number(item.unit_profit) : NaN;
+                        const periodProfitNum = item.period_gross_profit
+                          ? Number(item.period_gross_profit)
+                          : NaN;
                         return (
                           <tr
                             key={item.product_id}
@@ -743,44 +970,99 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
                           >
                             <td className="px-3 py-3">
                               <p className="font-medium text-[#0f172a]">{item.product_name}</p>
-                              <p className="text-xs text-text-muted">
-                                <span className="font-mono">{item.external_product_id}</span>
+                              <p className="mt-0.5 text-xs text-text-muted">
+                                <span className="font-mono">{item.external_product_id}</span> ·{" "}
+                                {item.category_path || item.category}
                                 {item.variants_count && item.variants_count > 0
                                   ? ` · ${formatNumberVi(item.variants_count)} biến thể`
                                   : ""}
                               </p>
                             </td>
-                            <td className="px-3 py-3 text-[#334155]">
-                              <p>{item.category_path || item.category}</p>
-                              {item.purchase_unit ? (
-                                <p className="text-xs text-text-muted tabular-nums">
-                                  1 {item.purchase_unit} = {item.unit_conversion_factor ?? "1"}{" "}
-                                  {item.unit || "đv bán"}
-                                </p>
-                              ) : null}
-                            </td>
-                            <td className="px-3 py-3 text-right text-on-surface tabular-nums whitespace-nowrap">
-                              {formatCatalogPriceVi(item.selling_price)}
-                            </td>
-                            <td className="px-3 py-3 text-right text-text-secondary tabular-nums whitespace-nowrap">
-                              {formatCatalogPriceVi(item.cost_price)}
-                            </td>
+
+                            {itemShowsCost ? (
+                              <>
+                                <td className="border-l border-[#e2e8f0]/80 bg-[#f8fafc]/60 px-3 py-3 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                                  {formatCatalogPriceVi(item.cost_price)}
+                                </td>
+                                <td className="bg-[#f8fafc]/60 px-3 py-3 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">
+                                  {formatCatalogPriceVi(item.selling_price)}
+                                </td>
+                                <td
+                                  className={cn(
+                                    "bg-[#f0fdfa]/35 px-3 py-3 text-right font-semibold tabular-nums whitespace-nowrap",
+                                    Number.isFinite(unitProfitNum) && unitProfitNum < 0
+                                      ? "text-danger-text"
+                                      : Number.isFinite(unitProfitNum) && unitProfitNum > 0
+                                        ? "text-secondary"
+                                        : "text-text-secondary",
+                                  )}
+                                >
+                                  {formatSignedVndVi(item.unit_profit)}
+                                </td>
+                                <td className="border-r border-[#e2e8f0]/80 bg-[#f0fdfa]/35 px-3 py-3 text-right whitespace-nowrap">
+                                  <Badge variant={bandMeta.variant} className="tabular-nums whitespace-nowrap">
+                                    {item.gross_margin_pct !== null &&
+                                    item.gross_margin_pct !== undefined
+                                      ? `${formatMarginPctVi(item.gross_margin_pct)} · ${bandMeta.shortLabel}`
+                                      : bandMeta.shortLabel}
+                                  </Badge>
+                                </td>
+                              </>
+                            ) : (
+                              <td className="px-3 py-3 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">
+                                {formatCatalogPriceVi(item.selling_price)}
+                              </td>
+                            )}
+
                             <td className="px-3 py-3 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">
                               {formatNumberVi(item.on_hand_quantity)}
                             </td>
-                            <td className="px-3 py-3">
-                              <Badge variant={statusMeta.variant} className="whitespace-nowrap">
-                                {statusMeta.label}
-                              </Badge>
+
+                            <td className="px-3 py-3 text-right tabular-nums whitespace-nowrap">
+                              {itemShowsCost ? (
+                                <>
+                                  <p
+                                    className={cn(
+                                      "font-semibold",
+                                      Number.isFinite(periodProfitNum) && periodProfitNum < 0
+                                        ? "text-danger-text"
+                                        : Number.isFinite(periodProfitNum) && periodProfitNum > 0
+                                          ? "text-secondary"
+                                          : "text-text-secondary",
+                                    )}
+                                  >
+                                    {item.period_gross_profit
+                                      ? formatSignedVndVi(item.period_gross_profit)
+                                      : "—"}
+                                  </p>
+                                  <p className="text-[11px] text-text-muted">
+                                    DT: {formatCatalogPriceVi(item.period_revenue ?? "0")} ·{" "}
+                                    {formatNumberVi(item.period_units_sold ?? 0)} đv
+                                  </p>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="font-medium text-on-surface">
+                                    {formatCatalogPriceVi(item.period_revenue ?? "0")}
+                                  </p>
+                                  <p className="text-[11px] text-text-muted">
+                                    {formatNumberVi(item.period_units_sold ?? 0)} đv bán
+                                  </p>
+                                </>
+                              )}
                             </td>
+
                             <td className="px-3 py-3">
-                              <div className="flex flex-wrap gap-1">
-                                {item.attention_reasons.length === 0 ? (
-                                  <span className="text-xs whitespace-nowrap text-success-text">
-                                    Đầy đủ
-                                  </span>
-                                ) : (
-                                  item.attention_reasons.map((reason) => {
+                              <div className="flex flex-wrap items-center gap-1">
+                                <Badge variant={statusMeta.variant} className="whitespace-nowrap">
+                                  {statusMeta.label}
+                                </Badge>
+                                {item.attention_reasons
+                                  .filter(
+                                    (r) =>
+                                      r !== "SELLING_BELOW_COST" && r !== "LOW_MARGIN_ALERT",
+                                  )
+                                  .map((reason) => {
                                     const meta = getAttentionReasonMeta(reason);
                                     return (
                                       <Badge
@@ -791,8 +1073,7 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
                                         {meta.label}
                                       </Badge>
                                     );
-                                  })
-                                )}
+                                  })}
                               </div>
                             </td>
                           </tr>
@@ -805,44 +1086,116 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
                 <div className="space-y-3 md:hidden">
                   {catalogData.items.map((item) => {
                     const statusMeta = getProductStatusMeta(item.status);
+                    const itemShowsCost = showCost && item.cost_visibility !== "RESTRICTED";
+                    const bandMeta = getMarginBandMeta(item.margin_band);
+                    const unitProfitNum = item.unit_profit ? Number(item.unit_profit) : NaN;
+                    const periodProfitNum = item.period_gross_profit
+                      ? Number(item.period_gross_profit)
+                      : NaN;
                     return (
                       <button
                         key={item.product_id}
                         type="button"
                         onClick={() => setSelectedProductId(item.product_id)}
-                        className="w-full cursor-pointer rounded-xl border border-[#e2e8f0] bg-white p-4 text-left transition-colors hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className="w-full cursor-pointer rounded-xl border border-[#e2e8f0] bg-white p-3.5 text-left transition-colors hover:bg-[#f8fafc] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="font-semibold text-[#0f172a]">{item.product_name}</p>
-                            <p className="mt-0.5 text-xs text-text-muted">
+                            <p className="mt-0.5 truncate text-xs text-text-muted">
                               <span className="font-mono">{item.external_product_id}</span> · {item.category}
                             </p>
                           </div>
-                          <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                          <Badge variant={statusMeta.variant} className="shrink-0 whitespace-nowrap">
+                            {statusMeta.label}
+                          </Badge>
                         </div>
-                        <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-                          <div>
-                            <p className="text-text-muted">Giá bán</p>
-                            <p className="mt-0.5 font-medium text-[#0f172a] tabular-nums">
-                              {formatCatalogPriceVi(item.selling_price)}
-                            </p>
+
+                        {itemShowsCost ? (
+                          <div className="mt-3 rounded-lg border border-border bg-neutral/60 p-2.5">
+                            <div className="grid grid-cols-2 gap-2 text-xs">
+                              <div>
+                                <p className="text-[11px] text-text-muted">Giá gốc</p>
+                                <p className="mt-0.5 font-medium text-[#475569] tabular-nums">
+                                  {formatCatalogPriceVi(item.cost_price)}
+                                </p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-[11px] text-text-muted">Giá bán</p>
+                                <p className="mt-0.5 font-semibold text-[#0f172a] tabular-nums">
+                                  {formatCatalogPriceVi(item.selling_price)}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="mt-2 grid grid-cols-2 items-center gap-2 border-t border-border/80 pt-2 text-xs">
+                              <div>
+                                <p className="text-[11px] text-text-muted">Lãi gộp/SP</p>
+                                <p
+                                  className={cn(
+                                    "mt-0.5 font-bold tabular-nums",
+                                    Number.isFinite(unitProfitNum) && unitProfitNum < 0
+                                      ? "text-danger-text"
+                                      : "text-secondary",
+                                  )}
+                                >
+                                  {formatSignedVndVi(item.unit_profit)}
+                                </p>
+                              </div>
+                              <div className="text-right">
+                                <Badge variant={bandMeta.variant} className="tabular-nums whitespace-nowrap">
+                                  {item.gross_margin_pct !== null &&
+                                  item.gross_margin_pct !== undefined
+                                    ? `${formatMarginPctVi(item.gross_margin_pct)} · ${bandMeta.shortLabel}`
+                                    : bandMeta.shortLabel}
+                                </Badge>
+                              </div>
+                            </div>
                           </div>
-                          <div>
-                            <p className="text-text-muted">Giá vốn</p>
-                            <p className="mt-0.5 font-medium text-[#475569] tabular-nums">
-                              {formatCatalogPriceVi(item.cost_price)}
-                            </p>
+                        ) : (
+                          <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                            <div>
+                              <p className="text-text-muted">Giá bán</p>
+                              <p className="mt-0.5 font-semibold text-[#0f172a] tabular-nums">
+                                {formatCatalogPriceVi(item.selling_price)}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-text-muted">Doanh thu kỳ</p>
+                              <p className="mt-0.5 font-medium text-[#0f172a] tabular-nums">
+                                {formatCatalogPriceVi(item.period_revenue ?? "0")}
+                              </p>
+                            </div>
                           </div>
-                          <div>
-                            <p className="text-text-muted">Tồn kho</p>
-                            <p className="mt-0.5 font-semibold text-[#0f172a] tabular-nums">
+                        )}
+
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-text-secondary tabular-nums">
+                          <span>
+                            Tồn kho:{" "}
+                            <strong className="font-semibold text-on-surface">
                               {formatNumberVi(item.on_hand_quantity)}
-                            </p>
-                          </div>
+                            </strong>
+                          </span>
+                          {itemShowsCost ? (
+                            <span>
+                              Lãi gộp kỳ:{" "}
+                              <strong
+                                className={cn(
+                                  "font-semibold",
+                                  Number.isFinite(periodProfitNum) && periodProfitNum < 0
+                                    ? "text-danger-text"
+                                    : "text-secondary",
+                                )}
+                              >
+                                {item.period_gross_profit
+                                  ? formatSignedVndVi(item.period_gross_profit)
+                                  : "—"}
+                              </strong>
+                            </span>
+                          ) : null}
                         </div>
+
                         {item.attention_reasons.length > 0 ? (
-                          <div className="mt-3 flex flex-wrap gap-1">
+                          <div className="mt-2.5 flex flex-wrap gap-1">
                             {item.attention_reasons.map((reason) => {
                               const meta = getAttentionReasonMeta(reason);
                               return (
@@ -1027,10 +1380,12 @@ export function ProductsView({ canWrite }: ProductsViewProps) {
 
       {selectedProductId ? (
         <ProductDetailDrawer
-          key={selectedProductId}
+          key={`${selectedProductId}:${selectedLocationId}`}
           productId={selectedProductId}
           refreshNonce={reloadNonce}
           canWrite={canWrite}
+          canViewCost={showCost}
+          locationId={selectedLocationId || undefined}
           onClose={() => setSelectedProductId(null)}
           onEditRequested={(prod) => openEditModal(prod)}
           onStockOrStatusUpdated={() => {

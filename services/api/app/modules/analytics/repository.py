@@ -46,6 +46,43 @@ from app.modules.analytics.service import (
 from app.modules.metrics.registry import compute_average_order_value_int
 
 
+def repository_has_direct_location_ids(repository: AnalyticsDataRepository) -> bool:
+    """Return True when the active Gold/Silver repository has populated physical location_id values."""
+    if not isinstance(repository, GoldDuckDbAnalyticsRepository):
+        return False
+    try:
+        snapshot = repository._load_snapshot()  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        return False
+    silver = snapshot.silver_valid_parquet
+    if silver is None or not silver.is_file():
+        return False
+    conn = duckdb.connect(":memory:")
+    try:
+        lit = _sql_literal(silver.as_posix())
+        cols = {
+            str(col[0])
+            for col in conn.execute(f"DESCRIBE SELECT * FROM read_parquet({lit})").fetchall()
+        }
+        if "location_id" not in cols:
+            return False
+        probe = conn.execute(
+            f"""
+            SELECT COUNT(*) FROM (
+                SELECT 1 FROM read_parquet({lit})
+                WHERE location_id IS NOT NULL
+                  AND TRIM(CAST(location_id AS VARCHAR)) <> ''
+                LIMIT 1
+            )
+            """
+        ).fetchone()
+        return bool(probe and int(probe[0]) > 0)
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
+        conn.close()
+
+
 class AnalyticsDataRepository(Protocol):
     """Analytics data access interface decoupling FastAPI from storage engine."""
 
@@ -64,6 +101,7 @@ class AnalyticsDataRepository(Protocol):
         channel: str | None = None,
         location_id: str | None = None,
         allowed_channels: tuple[str, ...] | None = None,
+        allowed_location_ids: tuple[str, ...] | None = None,
     ) -> BusinessAnalyticsResponse:
         ...
 
@@ -116,7 +154,9 @@ class CsvDemoAnalyticsRepository:
         channel: str | None = None,
         location_id: str | None = None,
         allowed_channels: tuple[str, ...] | None = None,
+        allowed_location_ids: tuple[str, ...] | None = None,
     ) -> BusinessAnalyticsResponse:
+        del allowed_location_ids
         _validate_date_range(start_date, end_date)
         records = load_sales_records(self.csv_path)
         normalized_cat = _normalize_filter_text(category)
@@ -470,6 +510,7 @@ class GoldDuckDbAnalyticsRepository:
         channel: str | None = None,
         location_id: str | None = None,
         allowed_channels: tuple[str, ...] | None = None,
+        allowed_location_ids: tuple[str, ...] | None = None,
     ) -> BusinessAnalyticsResponse:
         _validate_date_range(start_date, end_date)
         snapshot = self._load_snapshot()
@@ -489,6 +530,8 @@ class GoldDuckDbAnalyticsRepository:
         try:
             silver_columns: set[str] = set()
             available_channels: list[str] = []
+            has_direct_location_ids = False
+            has_cost_columns = False
             if silver_parquet is not None and silver_parquet.is_file():
                 silver_lit = _sql_literal(silver_parquet.as_posix())
                 silver_columns = {
@@ -497,6 +540,21 @@ class GoldDuckDbAnalyticsRepository:
                         f"DESCRIBE SELECT * FROM read_parquet({silver_lit})"
                     ).fetchall()
                 }
+                has_cost_columns = (
+                    "line_cogs" in silver_columns and "line_gross_profit" in silver_columns
+                )
+                if "location_id" in silver_columns:
+                    loc_probe = conn.execute(
+                        f"""
+                        SELECT COUNT(*) FROM (
+                            SELECT 1 FROM read_parquet({silver_lit})
+                            WHERE location_id IS NOT NULL
+                              AND TRIM(CAST(location_id AS VARCHAR)) <> ''
+                            LIMIT 1
+                        )
+                        """
+                    ).fetchone()
+                    has_direct_location_ids = bool(loc_probe and int(loc_probe[0]) > 0)
                 if "channel" in silver_columns:
                     chan_rows = conn.execute(
                         f"""
@@ -517,23 +575,66 @@ class GoldDuckDbAnalyticsRepository:
                     detail="Nguồn dữ liệu hiện tại chưa hỗ trợ lọc theo kênh bán hàng.",
                 )
 
-            s_row = conn.execute(
-                f"""
-                SELECT
-                    period_start,
-                    period_end,
-                    total_revenue,
-                    total_orders,
-                    total_quantity_sold,
-                    total_valid_records
-                FROM read_parquet({_sql_literal(summary_parquet.as_posix())})
-                LIMIT 1
-                """
-            ).fetchone()
+            summary_cols = {
+                str(col[0])
+                for col in conn.execute(
+                    f"DESCRIBE SELECT * FROM read_parquet({_sql_literal(summary_parquet.as_posix())})"
+                ).fetchall()
+            }
+            summary_has_profit = (
+                "total_cogs" in summary_cols and "total_gross_profit" in summary_cols
+            )
+            if summary_has_profit:
+                s_row = conn.execute(
+                    f"""
+                    SELECT
+                        period_start,
+                        period_end,
+                        total_revenue,
+                        total_orders,
+                        total_quantity_sold,
+                        total_valid_records,
+                        total_cogs,
+                        total_gross_profit,
+                        cost_covered_revenue,
+                        cost_coverage_pct
+                    FROM read_parquet({_sql_literal(summary_parquet.as_posix())})
+                    LIMIT 1
+                    """
+                ).fetchone()
+            else:
+                s_row = conn.execute(
+                    f"""
+                    SELECT
+                        period_start,
+                        period_end,
+                        total_revenue,
+                        total_orders,
+                        total_quantity_sold,
+                        total_valid_records,
+                        CAST(NULL AS BIGINT),
+                        CAST(NULL AS BIGINT),
+                        CAST(0 AS BIGINT),
+                        CAST(0.0 AS DOUBLE)
+                    FROM read_parquet({_sql_literal(summary_parquet.as_posix())})
+                    LIMIT 1
+                    """
+                ).fetchone()
             if s_row is None:
                 raise GoldDatasetNotReadyError()
 
-            p_start, p_end, full_rev, full_orders, full_qty, full_recs = s_row
+            (
+                p_start,
+                p_end,
+                full_rev,
+                full_orders,
+                full_qty,
+                full_recs,
+                full_cogs,
+                full_profit,
+                full_covered_rev,
+                full_cov_pct,
+            ) = s_row
             available_range = (
                 DateRange(start_date=p_start, end_date=p_end)
                 if p_start is not None and p_end is not None
@@ -541,19 +642,48 @@ class GoldDuckDbAnalyticsRepository:
             )
 
             if category_parquet is not None and category_parquet.is_file():
-                cat_rows = conn.execute(
-                    f"""
-                    SELECT
-                        category,
-                        total_revenue,
-                        total_quantity_sold,
-                        order_count,
-                        product_count,
-                        revenue_share_pct
-                    FROM read_parquet({_sql_literal(category_parquet.as_posix())})
-                    ORDER BY total_revenue DESC, total_quantity_sold DESC, category ASC
-                    """
-                ).fetchall()
+                cat_cols = {
+                    str(col[0])
+                    for col in conn.execute(
+                        f"DESCRIBE SELECT * FROM read_parquet({_sql_literal(category_parquet.as_posix())})"
+                    ).fetchall()
+                }
+                if "total_cogs" in cat_cols and "total_gross_profit" in cat_cols:
+                    cat_rows = conn.execute(
+                        f"""
+                        SELECT
+                            category,
+                            total_revenue,
+                            total_quantity_sold,
+                            order_count,
+                            product_count,
+                            revenue_share_pct,
+                            total_cogs,
+                            total_gross_profit,
+                            cost_covered_revenue,
+                            cost_coverage_pct
+                        FROM read_parquet({_sql_literal(category_parquet.as_posix())})
+                        ORDER BY total_revenue DESC, total_quantity_sold DESC, category ASC
+                        """
+                    ).fetchall()
+                else:
+                    cat_rows = conn.execute(
+                        f"""
+                        SELECT
+                            category,
+                            total_revenue,
+                            total_quantity_sold,
+                            order_count,
+                            product_count,
+                            revenue_share_pct,
+                            CAST(NULL AS BIGINT),
+                            CAST(NULL AS BIGINT),
+                            CAST(0 AS BIGINT),
+                            CAST(0.0 AS DOUBLE)
+                        FROM read_parquet({_sql_literal(category_parquet.as_posix())})
+                        ORDER BY total_revenue DESC, total_quantity_sold DESC, category ASC
+                        """
+                    ).fetchall()
                 available_categories = sorted(str(r[0]) for r in cat_rows)
             else:
                 cat_rows = []
@@ -565,34 +695,93 @@ class GoldDuckDbAnalyticsRepository:
                 and normalized_cat is None
                 and normalized_product_id is None
                 and normalized_channel is None
+                and normalized_location_id is None
                 and allowed_channels is None
+                and allowed_location_ids is None
             )
 
+            def _calc_margin(profit_val: int | None, covered_rev_val: int | None) -> float | None:
+                if profit_val is None or covered_rev_val is None or covered_rev_val <= 0:
+                    return None
+                return round(profit_val * 100.0 / covered_rev_val, 2)
+
             if is_unfiltered and category_parquet is not None and category_parquet.is_file():
-                daily_rows = conn.execute(
-                    f"""
-                    SELECT date, revenue, order_count, quantity_sold
-                    FROM read_parquet({_sql_literal(daily_parquet.as_posix())})
-                    ORDER BY date ASC
-                    """
-                ).fetchall()
-                prod_rows = conn.execute(
-                    f"""
-                    SELECT
-                        product_id,
-                        product_name,
-                        category,
-                        total_quantity_sold,
-                        total_revenue
-                    FROM read_parquet({_sql_literal(product_parquet.as_posix())})
-                    ORDER BY total_revenue DESC, total_quantity_sold DESC, product_name ASC
-                    """
-                ).fetchall()
+                daily_cols = {
+                    str(col[0])
+                    for col in conn.execute(
+                        f"DESCRIBE SELECT * FROM read_parquet({_sql_literal(daily_parquet.as_posix())})"
+                    ).fetchall()
+                }
+                if "total_cogs" in daily_cols and "total_gross_profit" in daily_cols:
+                    daily_rows = conn.execute(
+                        f"""
+                        SELECT date, revenue, order_count, quantity_sold, total_cogs, total_gross_profit, cost_coverage_pct
+                        FROM read_parquet({_sql_literal(daily_parquet.as_posix())})
+                        ORDER BY date ASC
+                        """
+                    ).fetchall()
+                else:
+                    daily_rows = conn.execute(
+                        f"""
+                        SELECT date, revenue, order_count, quantity_sold, CAST(NULL AS BIGINT), CAST(NULL AS BIGINT), CAST(NULL AS DOUBLE)
+                        FROM read_parquet({_sql_literal(daily_parquet.as_posix())})
+                        ORDER BY date ASC
+                        """
+                    ).fetchall()
+
+                prod_cols = {
+                    str(col[0])
+                    for col in conn.execute(
+                        f"DESCRIBE SELECT * FROM read_parquet({_sql_literal(product_parquet.as_posix())})"
+                    ).fetchall()
+                }
+                if "total_cogs" in prod_cols and "total_gross_profit" in prod_cols:
+                    prod_rows = conn.execute(
+                        f"""
+                        SELECT
+                            product_id,
+                            product_name,
+                            category,
+                            total_quantity_sold,
+                            total_revenue,
+                            total_cogs,
+                            total_gross_profit,
+                            cost_covered_revenue,
+                            cost_coverage_pct
+                        FROM read_parquet({_sql_literal(product_parquet.as_posix())})
+                        ORDER BY total_revenue DESC, total_quantity_sold DESC, product_name ASC
+                        """
+                    ).fetchall()
+                else:
+                    prod_rows = conn.execute(
+                        f"""
+                        SELECT
+                            product_id,
+                            product_name,
+                            category,
+                            total_quantity_sold,
+                            total_revenue,
+                            CAST(NULL AS BIGINT),
+                            CAST(NULL AS BIGINT),
+                            CAST(0 AS BIGINT),
+                            CAST(NULL AS DOUBLE)
+                        FROM read_parquet({_sql_literal(product_parquet.as_posix())})
+                        ORDER BY total_revenue DESC, total_quantity_sold DESC, product_name ASC
+                        """
+                    ).fetchall()
 
                 total_rev = int(full_rev)
                 total_orders = int(full_orders)
                 total_units = int(full_qty)
                 total_recs = int(full_recs)
+                total_cogs = int(full_cogs) if full_cogs is not None else None
+                total_gross_profit = int(full_profit) if full_profit is not None else None
+                gross_margin_pct = _calc_margin(
+                    total_gross_profit,
+                    int(full_covered_rev) if full_covered_rev is not None else 0,
+                )
+                cost_coverage_pct = float(full_cov_pct) if summary_has_profit else None
+
                 category_breakdown = [
                     CategoryBreakdownItem(
                         category=str(r[0]),
@@ -601,6 +790,13 @@ class GoldDuckDbAnalyticsRepository:
                         orders_count=int(r[3]),
                         product_count=int(r[4]),
                         share_percent=float(r[5]),
+                        total_cogs=int(r[6]) if r[6] is not None else None,
+                        total_gross_profit=int(r[7]) if r[7] is not None else None,
+                        gross_margin_pct=_calc_margin(
+                            int(r[7]) if r[7] is not None else None,
+                            int(r[8]) if r[8] is not None else 0,
+                        ),
+                        cost_coverage_pct=float(r[9]) if r[6] is not None else None,
                     )
                     for r in cat_rows
                 ]
@@ -632,7 +828,21 @@ class GoldDuckDbAnalyticsRepository:
                 if normalized_channel is not None:
                     conditions.append("TRIM(CAST(channel AS VARCHAR)) = ?")
                     params.append(normalized_channel)
-                if allowed_channels is not None:
+
+                if has_direct_location_ids:
+                    if allowed_location_ids is not None:
+                        if len(allowed_location_ids) == 0:
+                            conditions.append("1 = 0")
+                        else:
+                            placeholders = ", ".join("?" for _ in allowed_location_ids)
+                            conditions.append(
+                                f"TRIM(CAST(location_id AS VARCHAR)) IN ({placeholders})"
+                            )
+                            params.extend(allowed_location_ids)
+                    if normalized_location_id is not None:
+                        conditions.append("TRIM(CAST(location_id AS VARCHAR)) = ?")
+                        params.append(normalized_location_id)
+                elif allowed_channels is not None:
                     if len(allowed_channels) == 0:
                         conditions.append("1 = 0")
                     else:
@@ -641,13 +851,24 @@ class GoldDuckDbAnalyticsRepository:
                         params.extend(allowed_channels)
                 where_sql = " AND ".join(conditions)
 
+                cogs_sel = "CAST(SUM(line_cogs) AS BIGINT)" if has_cost_columns else "CAST(NULL AS BIGINT)"
+                profit_sel = "CAST(SUM(line_gross_profit) AS BIGINT)" if has_cost_columns else "CAST(NULL AS BIGINT)"
+                cov_rev_sel = (
+                    "CAST(COALESCE(SUM(CASE WHEN line_cogs IS NOT NULL THEN line_revenue ELSE 0 END), 0) AS BIGINT)"
+                    if has_cost_columns
+                    else "CAST(0 AS BIGINT)"
+                )
+
                 agg_row = conn.execute(
                     f"""
                     SELECT
                         CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT),
                         CAST(COUNT(DISTINCT order_id) AS BIGINT),
                         CAST(COALESCE(SUM(quantity), 0) AS BIGINT),
-                        CAST(COUNT(*) AS BIGINT)
+                        CAST(COUNT(*) AS BIGINT),
+                        {cogs_sel},
+                        {profit_sel},
+                        {cov_rev_sel}
                     FROM read_parquet({silver_lit})
                     WHERE {where_sql}
                     """,
@@ -658,6 +879,15 @@ class GoldDuckDbAnalyticsRepository:
                 total_orders = int(agg_row[1])
                 total_units = int(agg_row[2])
                 total_recs = int(agg_row[3])
+                total_cogs = int(agg_row[4]) if agg_row[4] is not None else None
+                total_gross_profit = int(agg_row[5]) if agg_row[5] is not None else None
+                cov_rev_int = int(agg_row[6]) if agg_row[6] is not None else 0
+                gross_margin_pct = _calc_margin(total_gross_profit, cov_rev_int)
+                cost_coverage_pct = (
+                    round(cov_rev_int * 100.0 / total_rev, 2)
+                    if (has_cost_columns and total_rev > 0)
+                    else (0.0 if has_cost_columns else None)
+                )
 
                 daily_rows = conn.execute(
                     f"""
@@ -665,7 +895,14 @@ class GoldDuckDbAnalyticsRepository:
                         order_date AS date,
                         CAST(SUM(line_revenue) AS BIGINT) AS revenue,
                         CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count,
-                        CAST(SUM(quantity) AS BIGINT) AS quantity_sold
+                        CAST(SUM(quantity) AS BIGINT) AS quantity_sold,
+                        {cogs_sel} AS total_cogs,
+                        {profit_sel} AS total_gross_profit,
+                        CASE
+                            WHEN SUM(line_revenue) > 0 AND {cov_rev_sel} > 0
+                            THEN ROUND(CAST({cov_rev_sel} AS DOUBLE) * 100.0 / CAST(SUM(line_revenue) AS DOUBLE), 2)
+                            ELSE NULL
+                        END AS cost_coverage_pct
                     FROM read_parquet({silver_lit})
                     WHERE {where_sql}
                     GROUP BY order_date
@@ -681,7 +918,10 @@ class GoldDuckDbAnalyticsRepository:
                         CAST(SUM(line_revenue) AS BIGINT) AS revenue,
                         CAST(SUM(quantity) AS BIGINT) AS units_sold,
                         CAST(COUNT(DISTINCT order_id) AS BIGINT) AS orders_count,
-                        CAST(COUNT(DISTINCT product_id) AS BIGINT) AS product_count
+                        CAST(COUNT(DISTINCT product_id) AS BIGINT) AS product_count,
+                        {cogs_sel} AS total_cogs,
+                        {profit_sel} AS total_gross_profit,
+                        {cov_rev_sel} AS cov_rev
                     FROM read_parquet({silver_lit})
                     WHERE {where_sql}
                     GROUP BY category
@@ -701,6 +941,17 @@ class GoldDuckDbAnalyticsRepository:
                             if total_rev > 0
                             else 0.0
                         ),
+                        total_cogs=int(r[5]) if r[5] is not None else None,
+                        total_gross_profit=int(r[6]) if r[6] is not None else None,
+                        gross_margin_pct=_calc_margin(
+                            int(r[6]) if r[6] is not None else None,
+                            int(r[7]) if r[7] is not None else 0,
+                        ),
+                        cost_coverage_pct=(
+                            round(int(r[7]) * 100.0 / int(r[1]), 2)
+                            if (r[5] is not None and int(r[1]) > 0)
+                            else None
+                        ),
                     )
                     for r in filtered_cats
                 ]
@@ -712,7 +963,15 @@ class GoldDuckDbAnalyticsRepository:
                         MAX(product_name) AS product_name,
                         MAX(category) AS category,
                         CAST(SUM(quantity) AS BIGINT) AS total_quantity_sold,
-                        CAST(SUM(line_revenue) AS BIGINT) AS total_revenue
+                        CAST(SUM(line_revenue) AS BIGINT) AS total_revenue,
+                        {cogs_sel} AS total_cogs,
+                        {profit_sel} AS total_gross_profit,
+                        {cov_rev_sel} AS cov_rev,
+                        CASE
+                            WHEN SUM(line_revenue) > 0 AND {cov_rev_sel} > 0
+                            THEN ROUND(CAST({cov_rev_sel} AS DOUBLE) * 100.0 / CAST(SUM(line_revenue) AS DOUBLE), 2)
+                            ELSE NULL
+                        END AS cost_coverage_pct
                     FROM read_parquet({silver_lit})
                     WHERE {where_sql}
                     GROUP BY product_id
@@ -730,6 +989,9 @@ class GoldDuckDbAnalyticsRepository:
                 revenue=int(r[1]),
                 orders_count=int(r[2]),
                 units_sold=int(r[3]),
+                total_cogs=int(r[4]) if r[4] is not None else None,
+                total_gross_profit=int(r[5]) if r[5] is not None else None,
+                cost_coverage_pct=float(r[6]) if r[6] is not None else None,
             )
             for r in daily_rows
         ]
@@ -741,6 +1003,14 @@ class GoldDuckDbAnalyticsRepository:
                 category=str(r[2]),
                 units_sold=int(r[3]),
                 revenue=int(r[4]),
+                total_cogs=int(r[5]) if r[5] is not None else None,
+                total_gross_profit=int(r[6]) if r[6] is not None else None,
+                gross_margin_pct=(
+                    round(int(r[6]) * 100.0 / int(r[7]), 2)
+                    if (r[6] is not None and r[7] is not None and int(r[7]) > 0)
+                    else None
+                ),
+                cost_coverage_pct=float(r[8]) if r[8] is not None else None,
             )
             for idx, r in enumerate(prod_rows, start=1)
         ]
@@ -770,6 +1040,10 @@ class GoldDuckDbAnalyticsRepository:
             total_units_sold=total_units,
             total_records=total_recs,
             average_order_value=aov,
+            total_cogs=total_cogs,
+            total_gross_profit=total_gross_profit,
+            gross_margin_pct=gross_margin_pct,
+            cost_coverage_pct=cost_coverage_pct,
             daily_trend=daily_trend,
             category_breakdown=category_breakdown,
             product_breakdown=product_breakdown,

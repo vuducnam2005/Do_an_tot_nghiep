@@ -1,5 +1,7 @@
 # Sổ Đăng Ký Agent Skills & Công Cụ (Skills Registry)
 
+> **whichllm trên PC Server — 2026-12-14:** Đã cài CLI `whichllm 0.6.10` tại `PAC-PC` (`server-pc`, `D:\AI-Tools\whichllm`), kiểm version/dependency/hardware và 6 lượt ranking JSON thành công. Upstream không có `SKILL.md`, không ghi nhận là agent skill đã nạp. Trạng thái `VERIFIED` chỉ áp dụng CLI nhận diện/xếp hạng từ xa; **chưa tải model, cài inference runtime hoặc benchmark LLM thực tế**. Xem [đánh giá AI local](LOCAL_AI_SERVER_ASSESSMENT.md) và giới hạn phép ước tính/bất thường catalog đã được loại khỏi shortlist; 9router giữ nguyên PID và HTTP200.
+
 > **Cập nhật ML-FE-02 (2026-11-22):** Đã sửa các quy tắc sai (ngưỡng 30 ngày, nội suy Seasonal Naive, chọn bằng Test, residual trên Train) trong 3 skill ML (`retail-ml-engineering`, `retail-forecast-validation`, `retail-ml-evaluation`) và 4 workflow ML để khớp chuẩn `target-aware-h7-v1` (ngưỡng 93 ngày, target-aware embargo, chọn bằng Validation, calibration riêng). Chi tiết xem [bàn giao ML-FE-02](orchestration/handovers/ML-FE-02.md).
 
 > **Phạm vi kiểm chứng bổ sung 2026-11-22:** [Audit hiện tại](orchestration/RULES_AND_SKILLS_AUDIT.md) kiểm kê 25 skill và 14 workflow. Các nhãn VERIFIED phía dưới lưu lịch sử sử dụng, không chứng minh toàn bộ phương pháp/feature đã đúng. Phiên này xác minh Graphify query/reflect0.9.101, Playwright CLI/browser0.1.23, uipro version2.15.0; các skill design khác chỉ kiểm kê. Ba skill ML có file đọc được nhưng gate split/baseline/metric còn CHANGES_REQUESTED theo [probe](orchestration/evidence/ML_PROBES.json); không coi VERIFIED là nghiệm thu Phase04. OmniRoute provider/global hooks và khả năng auto-load trên Claude/Antigravity vẫn NOT_VERIFIED/PENDING_USER_ACTION, không thay cấu hình trong audit.
@@ -14,6 +16,7 @@ Tài liệu này theo dõi chính xác nguồn gốc, phiên bản, phạm vi c�
 
 | Tên Skill / Tool | Loại | Repository / Nguồn chính thức | Phiên bản / Commit | Phạm vi | Đường dẫn thực tế | Trạng thái |
 |---|---|---|---|---|---|---|
+| `whichllm` | External CLI, upstream không có agent skill | `https://github.com/Andyyyy64/whichllm` | `0.6.10`, commit `0ef6bb9b155d8f45f710b2cf670cff856c00639d` | PC Server `PAC-PC`, Python/venv riêng | Remote: `D:\AI-Tools\whichllm\.venv\Scripts\whichllm.exe` | `VERIFIED` — hardware/ranking CLI, không phải inference benchmark |
 | `playwright-cli` | External CLI + Skill | `https://github.com/microsoft/playwright-cli` | `@playwright/cli@0.1.23` | Global CLI + Project Skill | `.agents/skills/playwright-cli/SKILL.md` | `VERIFIED` |
 | `ponytail` | External Skill | `https://github.com/DietrichGebert/ponytail` | commit `96608e078b2d5ea607c5c3b8b5a54d1c1fba6846` | Project Skill | `.agents/skills/ponytail/SKILL.md` | `INSTALLED` |
 | `ponytail` (Codex Plugin + Hooks) | External Plugin | `https://github.com/DietrichGebert/ponytail` | N/A | Global Codex (`~/.codex`) | N/A (chưa cài global plugin) | `PENDING_USER_ACTION` |

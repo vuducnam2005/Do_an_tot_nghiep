@@ -255,6 +255,13 @@ test("BFF route allowlist and fixed upstream origin block open proxy and SSRF", 
     ok: true,
     upstreamPath: "/api/v1/ai/insights",
   });
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["ai", "report-trend-analysis"]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/ai/report-trend-analysis",
+    },
+  );
   assert.deepEqual(resolveAllowedBffRoute("POST", ["recommendations", "reviews"]), {
     ok: true,
     upstreamPath: "/api/v1/recommendations/reviews",
@@ -2287,4 +2294,79 @@ test("resolveEffectiveRequestOrigin and getUpstreamTimeoutMsForPath handle Cloud
   assert.equal(getUpstreamTimeoutMsForPath("/api/v1/ai/insights"), 90_000);
   assert.equal(getUpstreamTimeoutMsForPath("/api/v1/dashboard/summary"), 60_000);
   assert.equal(getUpstreamTimeoutMsForPath("/api/v1/auth/login"), 60_000);
+});
+
+test("V5-P3 branch-ops BFF routes and /branch-ops redirect are allowlisted safely", () => {
+  assert.equal(sanitizeInternalRedirect("/branch-ops"), "/branch-ops");
+  assert.deepEqual(
+    resolveAllowedBffRoute("GET", ["branch-ops", "closings"]),
+    { ok: true, upstreamPath: "/api/v1/branch-ops/closings" },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["branch-ops", "closings", "preview"]),
+    { ok: true, upstreamPath: "/api/v1/branch-ops/closings/preview" },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", [
+      "branch-ops",
+      "closings",
+      "bdc_0123456789abcdef01",
+      "review",
+    ]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/branch-ops/closings/bdc_0123456789abcdef01/review",
+    },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", [
+      "branch-ops",
+      "requests",
+      "breq_0123456789abcdef01",
+      "decide",
+    ]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/branch-ops/requests/breq_0123456789abcdef01/decide",
+    },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["branch-ops", "staff"]),
+    { ok: true, upstreamPath: "/api/v1/branch-ops/staff" },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("PATCH", ["branch-ops", "staff", "42"]),
+    { ok: true, upstreamPath: "/api/v1/branch-ops/staff/42" },
+  );
+  assert.equal(
+    resolveAllowedBffRoute("DELETE", ["branch-ops", "staff", "42"]).ok,
+    false,
+  );
+});
+
+test("V5-P5 health-analytics BFF routes and AI diagnosis 90s timeout are allowlisted safely", () => {
+  assert.deepEqual(
+    resolveAllowedBffRoute("GET", ["health-analytics", "overview"]),
+    { ok: true, upstreamPath: "/api/v1/health-analytics/overview" },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["health-analytics", "ai-diagnosis"]),
+    { ok: true, upstreamPath: "/api/v1/health-analytics/ai-diagnosis" },
+  );
+  assert.equal(
+    resolveAllowedBffRoute("POST", ["health-analytics", "overview"]).ok,
+    false,
+  );
+  assert.equal(
+    resolveAllowedBffRoute("GET", ["health-analytics", "ai-diagnosis"]).ok,
+    false,
+  );
+  assert.equal(
+    getUpstreamTimeoutMsForPath("/api/v1/health-analytics/ai-diagnosis"),
+    AI_BFF_UPSTREAM_TIMEOUT_MS,
+  );
+  assert.equal(
+    getUpstreamTimeoutMsForPath("/api/v1/health-analytics/overview"),
+    DEFAULT_BFF_UPSTREAM_TIMEOUT_MS,
+  );
 });

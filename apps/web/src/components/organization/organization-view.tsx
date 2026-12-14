@@ -9,6 +9,7 @@ import {
   CalendarDays,
   CheckCircle2,
   ChevronDown,
+  ClipboardCheck,
   Clock,
   CreditCard,
   GitBranch,
@@ -23,10 +24,14 @@ import {
   Users,
   Warehouse,
 } from "lucide-react";
+import {
+  BranchClosingsPanel,
+  BranchRequestsPanel,
+} from "@/components/branch-ops/branch-ops-panels";
 import { SaasGovernancePanel } from "@/components/organization/saas-governance-panel";
 import { TenantGovernancePanel } from "@/components/organization/tenant-governance-panel";
 import { getRoleLabel } from "@/components/settings/user-role-helpers";
-import type { UserRole } from "@/types/auth";
+import type { AuthUserPublic, UserRole } from "@/types/auth";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,9 +72,10 @@ export interface OrganizationViewProps {
   canManageOrg?: boolean;
   canManageUsers?: boolean;
   currentUserRole?: UserRole;
+  currentUser?: AuthUserPublic | null;
 }
 
-type OrgTabKey = "locations" | "profile" | "access" | "tenant" | "saas";
+type OrgTabKey = "locations" | "branch-ops" | "profile" | "access" | "tenant" | "saas";
 
 const LOCATION_TYPE_LABELS: Readonly<Record<LocationType, string>> = {
   STORE: "Cửa hàng",
@@ -143,7 +149,12 @@ export function OrganizationView({
   canManageOrg = false,
   canManageUsers = false,
   currentUserRole = "viewer",
+  currentUser = null,
 }: OrganizationViewProps) {
+  const canReviewBranchOps =
+    currentUserRole === "admin" ||
+    Boolean(currentUser?.permissions.includes("branch_closing:review")) ||
+    Boolean(currentUser?.permissions.includes("branch_requests:approve"));
   const canViewTenantGovernance =
     currentUserRole !== "viewer" &&
     (canManageOrg ||
@@ -547,6 +558,15 @@ export function OrganizationView({
         >
           {[
             { key: "locations" as const, label: "Đơn vị & Kho hàng", icon: MapPin },
+            ...(canReviewBranchOps && currentUser
+              ? [
+                  {
+                    key: "branch-ops" as const,
+                    label: "Chốt sổ & Duyệt đề xuất",
+                    icon: ClipboardCheck,
+                  },
+                ]
+              : []),
             { key: "profile" as const, label: "Lịch kinh doanh", icon: CalendarDays },
             { key: "access" as const, label: "Ánh xạ & Phân quyền", icon: Shield },
             ...(canViewTenantGovernance
@@ -827,30 +847,75 @@ export function OrganizationView({
                             Khu vực: {loc.region_name}
                           </p>
                         ) : null}
+
+                        {!loc.is_system_unknown && members.length > 0 ? (
+                          <div className="space-y-1.5 rounded-lg border border-border/80 bg-neutral/50 p-2.5 text-[11px]">
+                            <p className="flex items-center gap-1 font-semibold text-on-surface">
+                              <Users className="h-3 w-3 text-primary" aria-hidden="true" />
+                              <span>Tài khoản phụ trách chi nhánh</span>
+                            </p>
+                            {(() => {
+                              const assignedToBranch = members.filter(
+                                (m) =>
+                                  m.location_access_mode === "SCOPED" &&
+                                  m.location_ids.includes(loc.location_id),
+                              );
+                              if (assignedToBranch.length === 0) {
+                                return (
+                                  <p className="text-text-muted">
+                                    Chưa có tài khoản riêng gán cho chi nhánh này.
+                                  </p>
+                                );
+                              }
+                              return (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {assignedToBranch.map((m) => (
+                                    <Badge key={m.user_id} variant="neutral">
+                                      {m.display_name} ({getRoleLabel(m.role)})
+                                    </Badge>
+                                  ))}
+                                </div>
+                              );
+                            })()}
+                          </div>
+                        ) : null}
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                        {!loc.is_system_unknown && loc.status === "ACTIVE" ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={isSelected ? "primary" : "outline"}
-                            disabled={isSavingPreference}
-                            onClick={() =>
-                              void handleSelectPreference(
-                                isSelected ? null : loc.location_id,
-                              )
-                            }
-                          >
-                            {isSelected ? "Đang chọn làm mặc định" : "Chọn làm việc"}
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-neutral-500">
-                            {loc.is_system_unknown
-                              ? "Nhóm tổng hợp đơn chưa gắn cửa hàng"
-                              : "Đơn vị đang tạm ngưng"}
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {!loc.is_system_unknown && loc.status === "ACTIVE" ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={isSelected ? "primary" : "outline"}
+                              disabled={isSavingPreference}
+                              onClick={() =>
+                                void handleSelectPreference(
+                                  isSelected ? null : loc.location_id,
+                                )
+                              }
+                            >
+                              {isSelected ? "Đang chọn làm mặc định" : "Chọn làm việc"}
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-neutral-500">
+                              {loc.is_system_unknown
+                                ? "Nhóm tổng hợp đơn chưa gắn cửa hàng"
+                                : "Đơn vị đang tạm ngưng"}
+                            </span>
+                          )}
+                          {canManageUsers &&
+                          !loc.is_system_unknown &&
+                          loc.status === "ACTIVE" ? (
+                            <Link
+                              href={`/settings?tab=users&create=1&location_id=${encodeURIComponent(loc.location_id)}`}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-primary/35 bg-primary-soft/60 px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Tạo tài khoản cho chi nhánh này</span>
+                            </Link>
+                          ) : null}
+                        </div>
 
                         {canManageOrg && !loc.is_system_unknown ? (
                           <Button
@@ -870,6 +935,21 @@ export function OrganizationView({
               })}
             </div>
           )}
+        </div>
+      ) : null}
+
+      {activeTab === "branch-ops" && canReviewBranchOps && currentUser ? (
+        <div className="space-y-6">
+          <BranchClosingsPanel
+            user={currentUser}
+            canSubmit={false}
+            canReview={true}
+          />
+          <BranchRequestsPanel
+            user={currentUser}
+            canCreate={false}
+            canApprove={true}
+          />
         </div>
       ) : null}
 

@@ -92,6 +92,11 @@ class SalesImportBatch(Base):
     )
     applied_mapping_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     batch_group_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    default_location_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("org_locations.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     total_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     valid_rows: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -186,9 +191,15 @@ class SalesOrder(Base):
         CheckConstraint("item_count > 0", name="ck_sales_orders_item_count_pos"),
         CheckConstraint("total_quantity > 0", name="ck_sales_orders_total_qty_pos"),
         CheckConstraint("total_revenue >= 0", name="ck_sales_orders_total_rev_nonneg"),
+        CheckConstraint(
+            "branch_attribution_basis IN ('EXPLICIT_ORDER', 'OPERATIONAL_POS', "
+            "'CHANNEL_MAPPING', 'HISTORICAL_SYNTHETIC_SPLIT', 'UNMAPPED')",
+            name="ck_sales_orders_branch_attribution",
+        ),
         Index("ix_sales_orders_date_id", "order_date", "id"),
         Index("ix_sales_orders_channel_date", "channel", "order_date"),
         Index("ix_sales_orders_import_batch_id", "import_batch_id"),
+        Index("ix_sales_orders_ns_loc_date", "source_namespace", "location_id", "order_date"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -197,6 +208,17 @@ class SalesOrder(Base):
     external_order_id: Mapped[str] = mapped_column(String(128), nullable=False)
     order_date: Mapped[date] = mapped_column(Date, nullable=False)
     channel: Mapped[str] = mapped_column(String(120), nullable=False)
+    location_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("org_locations.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    branch_attribution_basis: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="UNMAPPED",
+        server_default=sa.text("'UNMAPPED'"),
+    )
     currency: Mapped[str] = mapped_column(String(16), nullable=False)
     data_classification: Mapped[str] = mapped_column(String(32), nullable=False)
     item_count: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -237,6 +259,18 @@ class SalesOrderItem(Base):
         CheckConstraint("unit_price >= 0", name="ck_sales_order_items_price_nonneg"),
         CheckConstraint("line_revenue >= 0", name="ck_sales_order_items_rev_nonneg"),
         CheckConstraint("source_row_number >= 2", name="ck_sales_order_items_row_ge_2"),
+        CheckConstraint(
+            "unit_cost_snapshot IS NULL OR unit_cost_snapshot >= 0",
+            name="ck_sales_order_items_cost_nonneg",
+        ),
+        CheckConstraint(
+            "line_cogs IS NULL OR line_cogs >= 0",
+            name="ck_sales_order_items_cogs_nonneg",
+        ),
+        CheckConstraint(
+            "cost_basis_source IN ('VERIFIED_LEDGER_WAC', 'CATALOG_REFERENCE_COST', 'UNVERIFIED_MISSING_COST')",
+            name="ck_sales_order_items_cost_basis",
+        ),
         Index("ix_sales_order_items_product_id", "product_id"),
         Index("ix_sales_order_items_product_name", "product_name"),
     )
@@ -253,6 +287,15 @@ class SalesOrderItem(Base):
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(18, 0), nullable=False)
     line_revenue: Mapped[Decimal] = mapped_column(Numeric(18, 0), nullable=False)
+    unit_cost_snapshot: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    line_cogs: Mapped[Decimal | None] = mapped_column(Numeric(18, 0), nullable=True)
+    line_gross_profit: Mapped[Decimal | None] = mapped_column(Numeric(18, 0), nullable=True)
+    cost_basis_source: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="UNVERIFIED_MISSING_COST",
+        server_default=sa.text("'UNVERIFIED_MISSING_COST'"),
+    )
     source_row_number: Mapped[int] = mapped_column(Integer, nullable=False)
 
     order: Mapped[SalesOrder] = relationship(back_populates="items")

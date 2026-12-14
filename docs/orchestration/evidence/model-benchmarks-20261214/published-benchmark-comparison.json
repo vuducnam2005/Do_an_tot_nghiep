@@ -1,0 +1,59 @@
+{
+  "access_date_vietnam": "2026-12-14",
+  "sources": {
+    "gemini": {
+      "url": "https://artificialanalysis.ai/models/gemini-3-5-flash",
+      "benchmark_answer": "Artificial Analysis has evaluated Gemini 3.5 Flash (High) on the following benchmarks. AA-AnalystAgent (45.0%), AA-Briefcase v1.1 (880), AA-LCR v1.1 (73.3%), APEX-Agents-AA (47.1%), AutomationBench-AA (42.1%), CritPt (13.1%), EnterpriseOps-Gym-AA (50.1%), GDP.pdf (19.8%), GDPval-AA v2.1 (1214), GPQA Diamond (92.2%), Humanity's Last Exam (42.7%), IFBench (76.3%), ITBench-AA (40.3%), MLCR-AA (10.0%), MMMU-Pro (84%), SciCode (53.9%), Terminal-Bench 2.1 (78.7%), Terminal-Bench 4.0 (6.6%), Terminal-Bench 4.1 (6.6%), Terminal-Bench Hard (40.9%), 𝜏²-Bench Telecom (95.3%), 𝜏³-Banking (32.2%)"
+    },
+    "qwen": {
+      "url": "https://artificialanalysis.ai/models/qwen3-5-4b",
+      "benchmark_answer": "Artificial Analysis has evaluated Qwen3.5 4B (Reasoning) on the following benchmarks. AA-LCR v1.1 (63.0%), AA-PersonalityBench: Conviction Score (15), AA-PersonalityBench: Expressiveness Score (12), AA-PersonalityBench: Imagination Score (12), AA-PersonalityBench: Informativeness Score (21), AA-PersonalityBench: Organization Score (32), AA-PersonalityBench: Slop Score (93), AA-PersonalityBench: Transparency Score (7), AA-PersonalityBench: Warmth Score (6), CritPt (0.0%), GPQA Diamond (77.1%), Humanity's Last Exam (9.9%), IFBench (52.0%), MMMU-Pro (65%), Terminal-Bench 2.1 (25.8%), Terminal-Bench Hard (18.2%), 𝜏²-Bench Telecom (92.1%), 𝜏³-Banking (6.8%)"
+    }
+  },
+  "comparison": [
+    {
+      "benchmark": "GPQA Diamond",
+      "gemini_high": 92.2,
+      "qwen_reasoning": 77.1,
+      "difference_percentage_points": 15.1
+    },
+    {
+      "benchmark": "Humanity's Last Exam",
+      "gemini_high": 42.7,
+      "qwen_reasoning": 9.9,
+      "difference_percentage_points": 32.8
+    },
+    {
+      "benchmark": "IFBench",
+      "gemini_high": 76.3,
+      "qwen_reasoning": 52.0,
+      "difference_percentage_points": 24.3
+    },
+    {
+      "benchmark": "AA-LCR v1.1",
+      "gemini_high": 73.3,
+      "qwen_reasoning": 63.0,
+      "difference_percentage_points": 10.3
+    },
+    {
+      "benchmark": "𝜏²-Bench Telecom",
+      "gemini_high": 95.3,
+      "qwen_reasoning": 92.1,
+      "difference_percentage_points": 3.2
+    },
+    {
+      "benchmark": "𝜏³-Banking",
+      "gemini_high": 32.2,
+      "qwen_reasoning": 6.8,
+      "difference_percentage_points": 25.4
+    },
+    {
+      "benchmark": "Terminal-Bench 2.1",
+      "gemini_high": 78.7,
+      "qwen_reasoning": 25.8,
+      "difference_percentage_points": 52.9
+    }
+  ],
+  "quantized_local_model_benchmarked": false,
+  "gemini_new_api_benchmark_run": false
+}

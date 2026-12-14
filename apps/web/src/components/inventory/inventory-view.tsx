@@ -363,6 +363,15 @@ export function InventoryView({ canAdjust, isSystemScope }: InventoryViewProps) 
             </Button>
 
             <Link
+              href="/analytics?tab=advisor&advisor_tab=inventory"
+              data-testid="inventory-to-advisor-lots-link"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2.5 text-xs font-semibold whitespace-nowrap text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Boxes className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Lô &amp; hạn dùng</span>
+            </Link>
+
+            <Link
               href="/purchasing"
               data-testid="inventory-to-purchasing-link"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-on-surface hover:bg-neutral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"

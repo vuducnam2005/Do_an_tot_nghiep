@@ -91,6 +91,7 @@ from app.modules.organization.access import (
     assert_location_id_permitted,
     resolve_user_location_scope,
 )
+from app.modules.products.profitability import user_can_view_cost
 from app.modules.sales.profiles import resolve_sales_source_profile
 from app.modules.tenant.context import (
     enforce_tenant_quota,
@@ -913,7 +914,10 @@ def execute_assistant_chat_turn(
     )
 
     # Step 3: Pre-generation security / SQL / PII / unavailable-domain gate
-    pre_gate = evaluate_pre_generation_abstain(payload.question)
+    pre_gate = evaluate_pre_generation_abstain(
+        payload.question,
+        has_profit_evidence=user_can_view_cost(current_user),
+    )
     bundle = ToolExecutionBundle(max_calls=MAX_TOOL_CALLS_PER_TURN)
 
     outcome_status: str

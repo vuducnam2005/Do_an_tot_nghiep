@@ -1,0 +1,20 @@
+{
+  "checks": {
+    "right_server": true,
+    "version": true,
+    "gateway_process_unchanged": true,
+    "gateway_http200": true,
+    "no_inference_or_models": true,
+    "gpu_6gib": true,
+    "gpu_96bit": true,
+    "six_ranking_reports": true,
+    "eight_models_each": true,
+    "shortlist_qwen": true,
+    "q4_direct_evidence": true,
+    "all_strict_fullgpu_fit": true,
+    "report_link_exists": true,
+    "manifest_commit": true
+  },
+  "inference_benchmark": "NOT_RUN",
+  "application_tests": "NOT_RUN_NO_APP_SOURCE_CHANGES"
+}

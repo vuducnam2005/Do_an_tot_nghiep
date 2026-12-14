@@ -5,6 +5,7 @@ import {
   Bot,
   Boxes,
   Building2,
+  ClipboardCheck,
   Database,
   FileSpreadsheet,
   LayoutDashboard,
@@ -205,6 +206,22 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
 
   // 6) Quản trị
+  {
+    href: "/branch-ops",
+    label: "Vận hành chi nhánh",
+    pageTitle: "Vận hành chi nhánh",
+    description: "Chốt sổ doanh thu cuối ngày, đề xuất vận hành 2 cấp và quản lý nhân viên chi nhánh.",
+    icon: ClipboardCheck,
+    implemented: true,
+    group: "quan_tri",
+    section: "quan_tri",
+    requiredAnyPermissions: [
+      "branch_closing:submit",
+      "branch_closing:review",
+      "branch_requests:approve",
+      "branch_users:manage_own",
+    ],
+  },
   {
     href: "/settings",
     label: "Cài đặt & Tài khoản",

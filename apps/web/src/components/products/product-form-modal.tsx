@@ -1,14 +1,20 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
-import { Loader2, X } from "lucide-react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
+import { AlertTriangle, Loader2, TrendingUp, X } from "lucide-react";
 import {
+  computeLiveProductMarginPreview,
   formatCatalogActionError,
+  formatMarginPctVi,
+  formatSignedVndVi,
+  getMarginBandMeta,
   validateProductFormValues,
 } from "@/components/products/product-helpers";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDialogA11y } from "@/lib/a11y/use-dialog-a11y";
 import { createProductItem, updateProductItem } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 import type { ProductStatus, ProductSummaryItem } from "@/types/products";
 
 export interface ProductPrefillValues {
@@ -63,10 +69,18 @@ export function ProductFormModal({
   const [initialReason, setInitialReason] = useState("");
   const [priceChangeReason, setPriceChangeReason] = useState("");
   const [status, setStatus] = useState<ProductStatus>(isEdit ? product.status : "ACTIVE");
+  const [confirmBelowCost, setConfirmBelowCost] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useDialogA11y(true, onClose, dialogRef);
+
+  const livePreview = useMemo(
+    () => computeLiveProductMarginPreview(sellingPrice, costPrice),
+    [sellingPrice, costPrice],
+  );
+  const previewBandMeta = getMarginBandMeta(livePreview.marginBand);
+  const requiresLossConfirmation = livePreview.isLoss && !confirmBelowCost;
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -87,6 +101,12 @@ export function ProductFormModal({
     });
     if (validationError) {
       setErrorMessage(validationError);
+      return;
+    }
+    if (livePreview.isLoss && !confirmBelowCost) {
+      setErrorMessage(
+        "Vui lòng xác nhận đặt giá bán thấp hơn giá gốc trước khi lưu sản phẩm.",
+      );
       return;
     }
 
@@ -306,45 +326,170 @@ export function ProductFormModal({
             </div>
           </div>
 
+          <div className="space-y-3 rounded-xl border border-border bg-neutral/60 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-on-surface">
+                <TrendingUp className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
+                <span>Cấu trúc Giá gốc · Giá bán · Lợi nhuận</span>
+              </div>
+              {livePreview.isComplete ? (
+                <Badge variant={previewBandMeta.variant} className="whitespace-nowrap">
+                  {previewBandMeta.shortLabel}
+                </Badge>
+              ) : (
+                <span className="text-[11px] text-text-muted">
+                  Nhập cả 2 mức giá để tính lãi gộp
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="product-cost-price"
+                  className="mb-1.5 block text-xs font-medium text-[#334155]"
+                >
+                  Giá gốc (VND)
+                </label>
+                <input
+                  id="product-cost-price"
+                  type="text"
+                  inputMode="decimal"
+                  value={costPrice}
+                  onChange={(event) => {
+                    setCostPrice(event.target.value);
+                    setConfirmBelowCost(false);
+                  }}
+                  disabled={submitting}
+                  placeholder="Ví dụ: 120000"
+                  className="w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 font-mono text-sm text-[#0f172a] placeholder:font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af]"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="product-selling-price"
+                  className="mb-1.5 block text-xs font-medium text-[#334155]"
+                >
+                  Giá bán (VND)
+                </label>
+                <input
+                  id="product-selling-price"
+                  type="text"
+                  inputMode="decimal"
+                  value={sellingPrice}
+                  onChange={(event) => {
+                    setSellingPrice(event.target.value);
+                    setConfirmBelowCost(false);
+                  }}
+                  disabled={submitting}
+                  placeholder="Ví dụ: 185000"
+                  className="w-full rounded-lg border border-[#cbd5e1] bg-white px-3 py-2 font-mono text-sm text-[#0f172a] placeholder:font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af]"
+                />
+              </div>
+            </div>
+
+            <div
+              data-testid="live-margin-preview"
+              className={cn(
+                "grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-3",
+                livePreview.isLoss
+                  ? "border-danger-border bg-danger-bg/60"
+                  : livePreview.isComplete
+                    ? "border-[#99F6E4] bg-white"
+                    : "border-border bg-white/80",
+              )}
+            >
+              <div>
+                <p className="text-[11px] font-medium text-text-muted">Lãi gộp / SP</p>
+                <p
+                  className={cn(
+                    "mt-0.5 font-mono text-sm font-bold tabular-nums",
+                    livePreview.isLoss
+                      ? "text-danger-text"
+                      : livePreview.isComplete && (livePreview.unitProfit ?? 0) > 0
+                        ? "text-secondary"
+                        : "text-on-surface",
+                  )}
+                >
+                  {livePreview.isComplete
+                    ? formatSignedVndVi(livePreview.unitProfit)
+                    : "—"}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-medium text-text-muted">Biên lãi gộp</p>
+                <p
+                  className={cn(
+                    "mt-0.5 font-mono text-sm font-bold tabular-nums",
+                    livePreview.isLoss
+                      ? "text-danger-text"
+                      : livePreview.marginBand === "LOW_MARGIN"
+                        ? "text-warning-text"
+                        : livePreview.isComplete
+                          ? "text-secondary"
+                          : "text-on-surface",
+                  )}
+                >
+                  {livePreview.isComplete
+                    ? formatMarginPctVi(livePreview.grossMarginPct)
+                    : "—"}
+                </p>
+              </div>
+
+              <div>
+                <p className="text-[11px] font-medium text-text-muted">Lãi trên giá gốc</p>
+                <p className="mt-0.5 font-mono text-sm font-semibold text-on-surface tabular-nums">
+                  {livePreview.isComplete
+                    ? formatMarginPctVi(livePreview.markupPct)
+                    : "—"}
+                </p>
+              </div>
+            </div>
+
+            {livePreview.isLoss ? (
+              <div
+                role="alert"
+                data-testid="below-cost-warning"
+                className="rounded-lg border border-danger-border bg-danger-bg p-3 text-xs text-danger-text"
+              >
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <div className="space-y-1">
+                    <p className="font-semibold">
+                      Cảnh báo: Giá bán đang thấp hơn giá gốc
+                    </p>
+                    <p className="leading-relaxed">
+                      Mỗi đơn vị bán ra ước tính lỗ gộp{" "}
+                      <span className="font-mono font-semibold">
+                        {formatSignedVndVi(livePreview.unitProfit)}
+                      </span>{" "}
+                      ({formatMarginPctVi(livePreview.grossMarginPct)}). Chỉ lưu khi bạn chủ động xả tồn hoặc chạy khuyến mãi.
+                    </p>
+                  </div>
+                </div>
+                <label className="mt-2.5 flex cursor-pointer items-center gap-2 rounded-md border border-danger-border/70 bg-white px-2.5 py-2 font-semibold text-on-surface">
+                  <input
+                    type="checkbox"
+                    data-testid="confirm-below-cost-checkbox"
+                    checked={confirmBelowCost}
+                    onChange={(event) => {
+                      setConfirmBelowCost(event.target.checked);
+                      if (event.target.checked) {
+                        setErrorMessage("");
+                      }
+                    }}
+                    disabled={submitting}
+                    className="h-4 w-4 rounded border-danger-border text-danger-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger-text"
+                  />
+                  <span>Tôi xác nhận đặt giá bán thấp hơn giá gốc</span>
+                </label>
+              </div>
+            ) : null}
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="product-selling-price"
-                className="mb-1.5 block text-xs font-medium text-[#334155]"
-              >
-                Giá bán (VND)
-              </label>
-              <input
-                id="product-selling-price"
-                type="text"
-                inputMode="decimal"
-                value={sellingPrice}
-                onChange={(event) => setSellingPrice(event.target.value)}
-                disabled={submitting}
-                placeholder="Chưa có giá"
-                className="w-full rounded-lg border border-[#e2e8f0] bg-white px-3 py-2 font-mono text-sm text-[#0f172a] placeholder:font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="product-cost-price"
-                className="mb-1.5 block text-xs font-medium text-[#334155]"
-              >
-                Giá vốn (VND)
-              </label>
-              <input
-                id="product-cost-price"
-                type="text"
-                inputMode="decimal"
-                value={costPrice}
-                onChange={(event) => setCostPrice(event.target.value)}
-                disabled={submitting}
-                placeholder="Chưa có giá"
-                className="w-full rounded-lg border border-[#e2e8f0] bg-white px-3 py-2 font-mono text-sm text-[#0f172a] placeholder:font-sans focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af]"
-              />
-            </div>
-
             <div>
               <label
                 htmlFor="product-reorder-point"
@@ -363,9 +508,7 @@ export function ProductFormModal({
                 className="w-full rounded-lg border border-[#e2e8f0] bg-white px-3 py-2 font-mono text-sm text-[#0f172a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e40af]"
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="product-status-select"
@@ -459,7 +602,7 @@ export function ProductFormModal({
             <Button type="button" variant="outline" onClick={onClose} disabled={submitting}>
               Hủy
             </Button>
-            <Button type="submit" disabled={submitting}>
+            <Button type="submit" disabled={submitting || requiresLossConfirmation}>
               {submitting ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />

@@ -160,6 +160,7 @@ class ProductCsvParseResult:
     duplicate_products_count: int
     conflict_products_count: int
     can_commit: bool
+    has_cost_column: bool = True
 
 
 def _parse_optional_decimal(
@@ -271,17 +272,19 @@ def classify_existing_product_row(
     existing: ExistingProductSnapshot,
     *,
     profile_classification: str,
+    has_cost_column: bool = True,
 ) -> ProductRowAction:
     """Classify an imported product row against existing catalog safely (exact skip, controlled repair, or conflict)."""
     unit_matches = (row.unit is None and existing.unit is None) or (row.unit == existing.unit)
     purchase_unit_matches = (
         row.purchase_unit is None and existing.purchase_unit is None
     ) or (row.purchase_unit == existing.purchase_unit)
+    cost_matches = (not has_cost_column) or (row.cost_price == existing.cost_price)
     exact_match = (
         row.product_name == existing.product_name
         and row.category_normalized == existing.category_normalized
         and row.selling_price == existing.selling_price
-        and row.cost_price == existing.cost_price
+        and cost_matches
         and row.currency == existing.currency
         and row.reorder_point == existing.reorder_point
         and row.status == existing.status
@@ -311,7 +314,7 @@ def classify_existing_product_row(
 
     if existing.selling_price is not None and row.selling_price != existing.selling_price:
         return "CONFLICT"
-    if existing.cost_price is not None and row.cost_price != existing.cost_price:
+    if has_cost_column and existing.cost_price is not None and row.cost_price != existing.cost_price:
         return "CONFLICT"
     if existing.reorder_point is not None and row.reorder_point != existing.reorder_point:
         return "CONFLICT"
@@ -680,6 +683,7 @@ def parse_and_validate_product_csv(
     duplicate_count = 0
     conflict_count = 0
 
+    has_cost_column = "cost_price" in seen_canonical
     for item in parsed_valid:
         existing = existing_map.get(item.external_product_id)
         action: ProductRowAction
@@ -691,6 +695,7 @@ def parse_and_validate_product_csv(
                 item,
                 existing,
                 profile_classification=profile.data_classification,
+                has_cost_column=has_cost_column,
             )
             if action == "REPAIR_UPDATE":
                 repaired_count += 1
@@ -785,4 +790,5 @@ def parse_and_validate_product_csv(
         duplicate_products_count=duplicate_count,
         conflict_products_count=conflict_count,
         can_commit=can_commit,
+        has_cost_column=has_cost_column,
     )

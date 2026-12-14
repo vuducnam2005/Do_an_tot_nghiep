@@ -19,6 +19,7 @@ export const ALLOWED_INTERNAL_PATHS: ReadonlySet<string> = new Set([
   "/inventory",
   "/purchasing",
   "/organization",
+  "/branch-ops",
   "/sources",
   "/jobs",
   "/lakehouse",

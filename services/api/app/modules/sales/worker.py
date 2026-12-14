@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import logging
 from pathlib import Path
@@ -40,6 +40,8 @@ from app.modules.sales.profiles import SalesSourceProfile, resolve_sales_source_
 from app.modules.sales.repository import _decode_mapping_json, load_existing_orders_map
 from app.modules.sales.xlsx_parser import parse_xlsx_workbook
 from app.modules.jobs.policy import enforce_and_advance_watermark
+from app.modules.organization.models import OrgChannelLocationMapping, OrgLocation
+from app.modules.products.models import Product
 
 logger = logging.getLogger(__name__)
 
@@ -361,6 +363,40 @@ class SalesImportWorker:
                     session.commit()
                     return False
 
+            # Preload branch lookup, verified channel mappings, and product catalog cost prices
+            loc_by_key: dict[str, int] = {}
+            for loc in session.scalars(
+                select(OrgLocation).where(
+                    OrgLocation.source_namespace == batch.source_namespace,
+                    OrgLocation.status == "ACTIVE",
+                    OrgLocation.is_system_unknown.is_(False),
+                )
+            ).all():
+                loc_by_key[loc.location_code.strip().casefold()] = loc.id
+                loc_by_key[loc.location_name.strip().casefold()] = loc.id
+                loc_by_key[loc.public_id.strip().casefold()] = loc.id
+
+            valid_loc_ids = set(loc_by_key.values())
+            channel_loc_map: dict[str, int] = {
+                m.legacy_channel.strip(): m.location_id
+                for m in session.scalars(
+                    select(OrgChannelLocationMapping).where(
+                        OrgChannelLocationMapping.source_namespace == batch.source_namespace,
+                        OrgChannelLocationMapping.mapping_status == "VERIFIED",
+                    )
+                ).all()
+                if m.location_id in valid_loc_ids
+            }
+            catalog_cost_by_sku: dict[str, Decimal] = {
+                str(ext_pid): Decimal(c_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                for ext_pid, c_price in session.execute(
+                    select(Product.external_product_id, Product.cost_price).where(
+                        Product.source_namespace == batch.source_namespace,
+                        Product.cost_price.is_not(None),
+                    )
+                ).all()
+            }
+
             inserted_orders = 0
             inserted_items = 0
             skipped_duplicates = 0
@@ -369,12 +405,28 @@ class SalesImportWorker:
                     skipped_duplicates += 1
                     continue
                 order_data = entry.order
+                resolved_loc_id: int | None = None
+                attribution_basis = "UNMAPPED"
+                if order_data.branch_code:
+                    matched_id = loc_by_key.get(order_data.branch_code.strip().casefold())
+                    if matched_id is not None:
+                        resolved_loc_id = matched_id
+                        attribution_basis = "EXPLICIT_ORDER"
+                if resolved_loc_id is None and batch.default_location_id is not None:
+                    resolved_loc_id = batch.default_location_id
+                    attribution_basis = "EXPLICIT_ORDER"
+                if resolved_loc_id is None and order_data.channel.strip() in channel_loc_map:
+                    resolved_loc_id = channel_loc_map[order_data.channel.strip()]
+                    attribution_basis = "CHANNEL_MAPPING"
+
                 order_row = SalesOrder(
                     public_id=_generate_public_id("ord"),
                     source_namespace=batch.source_namespace,
                     external_order_id=order_data.external_order_id,
                     order_date=order_data.order_date,
                     channel=order_data.channel,
+                    location_id=resolved_loc_id,
+                    branch_attribution_basis=attribution_basis,
                     currency=order_data.currency,
                     data_classification=batch.data_classification,
                     item_count=order_data.item_count,
@@ -388,6 +440,17 @@ class SalesImportWorker:
                 inserted_orders += 1
 
                 for item in order_data.items:
+                    cat_cost = catalog_cost_by_sku.get(item.product_id)
+                    if cat_cost is not None:
+                        item_cogs: Decimal | None = (cat_cost * Decimal(item.quantity)).quantize(
+                            Decimal("1"), rounding=ROUND_HALF_UP
+                        )
+                        item_profit: Decimal | None = item.line_revenue - item_cogs
+                        c_basis = "CATALOG_REFERENCE_COST"
+                    else:
+                        item_cogs = None
+                        item_profit = None
+                        c_basis = "UNVERIFIED_MISSING_COST"
                     session.add(
                         SalesOrderItem(
                             order_id=order_row.id,
@@ -397,6 +460,10 @@ class SalesImportWorker:
                             quantity=item.quantity,
                             unit_price=item.unit_price,
                             line_revenue=item.line_revenue,
+                            unit_cost_snapshot=cat_cost,
+                            line_cogs=item_cogs,
+                            line_gross_profit=item_profit,
+                            cost_basis_source=c_basis,
                             source_row_number=item.source_row_number,
                         )
                     )
@@ -647,6 +714,21 @@ class SalesImportWorker:
                         .order_by(SalesOrder.order_date.asc(), SalesOrder.external_order_id.asc())
                     ).all()
 
+                    loc_meta_by_id: dict[int, tuple[str, str, str, str]] = {
+                        loc.id: (
+                            loc.public_id,
+                            loc.location_code,
+                            loc.location_name,
+                            loc.location_type,
+                        )
+                        for loc in snap_session.scalars(
+                            select(OrgLocation).where(
+                                OrgLocation.source_namespace == source_namespace
+                            )
+                        ).all()
+                        if not loc.is_system_unknown
+                    }
+
                     total_orders = len(orders)
                     total_qty = sum(o.total_quantity for o in orders)
                     total_rev = sum(int(o.total_revenue) for o in orders)
@@ -665,14 +747,42 @@ class SalesImportWorker:
                                 "line_revenue",
                                 "channel",
                                 "currency",
+                                "location_id",
+                                "location_code",
+                                "location_name",
+                                "location_type",
+                                "unit_cost",
+                                "line_cogs",
+                                "line_gross_profit",
+                                "cost_basis_source",
                             ]
                         )
                         for order in orders:
+                            loc_pub, loc_code, loc_name, loc_type = (
+                                loc_meta_by_id.get(order.location_id, ("", "", "", ""))
+                                if order.location_id is not None
+                                else ("", "", "", "")
+                            )
                             sorted_items = sorted(
                                 order.items,
                                 key=lambda item: (item.source_row_number, item.product_id),
                             )
                             for item in sorted_items:
+                                unit_cost_str = (
+                                    str(Decimal(item.unit_cost_snapshot).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+                                    if item.unit_cost_snapshot is not None
+                                    else ""
+                                )
+                                line_cogs_str = (
+                                    str(Decimal(item.line_cogs).quantize(Decimal("1")))
+                                    if item.line_cogs is not None
+                                    else ""
+                                )
+                                line_profit_str = (
+                                    str(Decimal(item.line_gross_profit).quantize(Decimal("1")))
+                                    if item.line_gross_profit is not None
+                                    else ""
+                                )
                                 writer.writerow(
                                     [
                                         order.external_order_id,
@@ -685,6 +795,14 @@ class SalesImportWorker:
                                         str(Decimal(item.line_revenue).quantize(Decimal("1"))),
                                         order.channel,
                                         order.currency,
+                                        loc_pub,
+                                        loc_code,
+                                        loc_name,
+                                        loc_type,
+                                        unit_cost_str,
+                                        line_cogs_str,
+                                        line_profit_str,
+                                        item.cost_basis_source or "UNVERIFIED_MISSING_COST",
                                     ]
                                 )
 

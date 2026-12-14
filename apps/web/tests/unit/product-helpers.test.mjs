@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  computeLiveProductMarginPreview,
   formatCatalogActionError,
   formatCatalogPriceVi,
+  formatMarginPctVi,
+  formatSignedVndVi,
   getAdjustmentTypeLabel,
   getAttentionReasonMeta,
   getInventoryRowActionMeta,
+  getMarginBandMeta,
   getPriceAuditFieldLabel,
   getPriceListScopeLabel,
   getProductRowActionMeta,
@@ -26,6 +30,8 @@ test("formatCatalogPriceVi and metadata helpers return plain Vietnamese labels",
   assert.equal(getAttentionReasonMeta("LOW_STOCK").label, "Sắp hết hàng");
   assert.equal(getAttentionReasonMeta("MISSING_SELLING_PRICE").label, "Chưa có giá bán");
   assert.equal(getAttentionReasonMeta("MISSING_COST_PRICE").label, "Chưa có giá vốn");
+  assert.equal(getAttentionReasonMeta("SELLING_BELOW_COST").label, "Bán dưới giá gốc");
+  assert.equal(getAttentionReasonMeta("LOW_MARGIN_ALERT").label, "Biên lãi mỏng");
 
   assert.equal(getAdjustmentTypeLabel("INITIAL_IMPORT"), "Nhập tồn ban đầu");
   assert.equal(getAdjustmentTypeLabel("RESTOCK"), "Nhập thêm hàng");
@@ -159,4 +165,45 @@ test("formatCatalogActionError maps error codes to plain Vietnamese without leak
     }) ?? "",
     /lớn hơn 0/,
   );
+});
+
+test("computeLiveProductMarginPreview and margin band helpers compute exact VND profit & bands", () => {
+  const loss = computeLiveProductMarginPreview("90000", "100000");
+  assert.equal(loss.isComplete, true);
+  assert.equal(loss.isLoss, true);
+  assert.equal(loss.unitProfit, -10000);
+  assert.equal(loss.grossMarginPct, -11.11);
+  assert.equal(loss.markupPct, -10);
+  assert.equal(loss.marginBand, "LOSS");
+  assert.equal(formatSignedVndVi(loss.unitProfit), "−10.000 ₫");
+  assert.equal(formatMarginPctVi(loss.grossMarginPct), "−11,11%");
+  assert.equal(getMarginBandMeta("LOSS").shortLabel, "Bán lỗ");
+
+  const low = computeLiveProductMarginPreview("100000", "90000");
+  assert.equal(low.isLoss, false);
+  assert.equal(low.unitProfit, 10000);
+  assert.equal(low.grossMarginPct, 10);
+  assert.equal(low.marginBand, "LOW_MARGIN");
+  assert.equal(getMarginBandMeta("LOW_MARGIN").variant, "warning");
+
+  const healthy = computeLiveProductMarginPreview("200000", "150000");
+  assert.equal(healthy.unitProfit, 50000);
+  assert.equal(healthy.grossMarginPct, 25);
+  assert.equal(healthy.marginBand, "HEALTHY_MARGIN");
+  assert.equal(getMarginBandMeta("HEALTHY_MARGIN").variant, "teal");
+
+  const high = computeLiveProductMarginPreview("300000", "180000");
+  assert.equal(high.unitProfit, 120000);
+  assert.equal(high.grossMarginPct, 40);
+  assert.equal(high.markupPct, 66.67);
+  assert.equal(high.marginBand, "HIGH_MARGIN");
+  assert.equal(formatSignedVndVi(high.unitProfit), "+120.000 ₫");
+  assert.equal(getMarginBandMeta("HIGH_MARGIN").variant, "success");
+
+  const missing = computeLiveProductMarginPreview("250000", "");
+  assert.equal(missing.isComplete, false);
+  assert.equal(missing.isLoss, false);
+  assert.equal(missing.unitProfit, null);
+  assert.equal(missing.marginBand, "MISSING_COST");
+  assert.equal(getMarginBandMeta("MISSING_COST").variant, "neutral");
 });

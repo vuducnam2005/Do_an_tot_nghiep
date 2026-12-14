@@ -21,6 +21,8 @@ from app.core.errors import (
 from app.data_pipeline.gold_manifest import resolve_safe_lakehouse_path
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.jobs.policy import enforce_and_advance_watermark
+from app.modules.organization.access import resolve_user_location_scope_from_session
+from app.modules.organization.models import OrgLocation
 from app.modules.sales.models import (
     SalesImportBatch,
     SalesImportError,
@@ -52,6 +54,7 @@ from app.modules.sales.schemas import (
     FormulaPolicy,
     MappingProfileItem,
     SalesImportCommitResponse,
+    SalesImportErrorItem,
     SalesImportInspectRequest,
     SalesImportInspectResponse,
     SalesImportPreviewRequest,
@@ -425,17 +428,94 @@ def create_import_preview(
         extra_warnings=extra_warnings,
     )
 
+    # Validate branch_code column and enforce SCOPED user branch isolation during preview
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
+    default_location_id: int | None = None
+    if scope.enforced and not scope.has_all_access and len(scope.allowed_location_ids) == 1:
+        default_location_id = scope.allowed_location_ids[0]
+
+    branch_errors: list[SalesImportErrorItem] = []
+    has_any_branch_code = any(
+        entry.order.branch_code for entry in parsed.classified_orders
+    )
+    if has_any_branch_code:
+        active_locs = list(
+            session.scalars(
+                select(OrgLocation).where(
+                    OrgLocation.source_namespace == profile.source_namespace,
+                    OrgLocation.status == "ACTIVE",
+                    OrgLocation.is_system_unknown.is_(False),
+                )
+            )
+        )
+        loc_by_key: dict[str, OrgLocation] = {}
+        for loc in active_locs:
+            loc_by_key[loc.location_code.strip().casefold()] = loc
+            loc_by_key[loc.location_name.strip().casefold()] = loc
+            loc_by_key[loc.public_id.strip().casefold()] = loc
+        for entry in parsed.classified_orders:
+            bcode = entry.order.branch_code
+            if not bcode:
+                continue
+            matched_loc = loc_by_key.get(bcode.strip().casefold())
+            if matched_loc is None:
+                branch_errors.append(
+                    SalesImportErrorItem(
+                        row_number=entry.order.first_row_number,
+                        field_name="branch_code",
+                        error_code="UNKNOWN_BRANCH_CODE",
+                        message=f"Mã/tên chi nhánh '{bcode}' không tồn tại hoặc không hoạt động.",
+                        order_id_ref=entry.order.external_order_id,
+                        product_id_ref=None,
+                    )
+                )
+            elif (
+                scope.enforced
+                and not scope.has_all_access
+                and matched_loc.id not in scope.allowed_location_ids
+            ):
+                branch_errors.append(
+                    SalesImportErrorItem(
+                        row_number=entry.order.first_row_number,
+                        field_name="branch_code",
+                        error_code="CROSS_BRANCH_IMPORT_FORBIDDEN",
+                        message=(
+                            f"Tài khoản không được phép nhập đơn hàng thuộc chi nhánh '{matched_loc.location_name}'."
+                        ),
+                        order_id_ref=entry.order.external_order_id,
+                        product_id_ref=None,
+                    )
+                )
+
+    combined_errors = sorted(
+        [*parsed.errors, *branch_errors],
+        key=lambda item: (item.row_number, item.error_code),
+    )
+    combined_error_rows = len({e.row_number for e in combined_errors})
+    is_preview_valid = (
+        parsed.is_valid and len(branch_errors) == 0 and combined_error_rows == 0
+    )
+
     public_id = _generate_public_id("imp")
     raw_ext = "xlsx" if file_format == "XLSX" else "csv"
     relpath = f"bronze/sales_uploads/batch={public_id}/raw.{raw_ext}"
     artifact_abs = resolve_safe_lakehouse_path(settings.lakehouse_dir, relpath)
     _atomic_write_bytes(artifact_abs, parsed.raw_utf8_bytes)
 
-    import_status = "PREVIEW_VALID" if parsed.is_valid else "PREVIEW_INVALID"
+    import_status = "PREVIEW_VALID" if is_preview_valid else "PREVIEW_INVALID"
     err_code: str | None = None
     err_message: str | None = None
-    if not parsed.is_valid:
-        if parsed.conflict_orders_count > 0:
+    if not is_preview_valid:
+        if any(e.error_code == "CROSS_BRANCH_IMPORT_FORBIDDEN" for e in branch_errors):
+            err_code = "CROSS_BRANCH_IMPORT_FORBIDDEN"
+            err_message = (
+                "Tệp chứa đơn hàng thuộc chi nhánh ngoài phạm vi tài khoản; không thể xác nhận nhập."
+            )
+        elif parsed.conflict_orders_count > 0:
             err_code = "ORDER_CONFLICT"
             err_message = (
                 f"Phát hiện {parsed.conflict_orders_count} đơn hàng xung đột nội dung với dữ liệu đã lưu."
@@ -443,7 +523,7 @@ def create_import_preview(
         else:
             err_code = "CSV_VALIDATION_FAILED"
             err_message = (
-                f"Phát hiện {parsed.error_rows} dòng không hợp lệ. Tệp không thể xác nhận nhập."
+                f"Phát hiện {combined_error_rows} dòng không hợp lệ. Tệp không thể xác nhận nhập."
             )
 
     batch = SalesImportBatch(
@@ -459,6 +539,7 @@ def create_import_preview(
         mapping_profile_id=mp_db_id,
         applied_mapping_json=json.dumps(parsed.applied_mapping, ensure_ascii=False),
         batch_group_id=payload.batch_group_id,
+        default_location_id=default_location_id,
         original_filename=parsed.sanitized_filename,
         file_checksum_sha256=parsed.file_checksum_sha256,
         file_size_bytes=parsed.file_size_bytes,
@@ -467,7 +548,7 @@ def create_import_preview(
         publish_status="NOT_STARTED",
         total_rows=parsed.total_rows,
         valid_rows=parsed.valid_rows,
-        error_rows=parsed.error_rows,
+        error_rows=combined_error_rows,
         warning_count=parsed.warning_count,
         total_orders_in_file=parsed.total_orders_in_file,
         new_orders_count=parsed.new_orders_count,
@@ -491,7 +572,7 @@ def create_import_preview(
     session.add(batch)
     session.flush()
 
-    if parsed.errors:
+    if combined_errors:
         session.add_all(
             [
                 SalesImportError(
@@ -503,7 +584,7 @@ def create_import_preview(
                     order_id_ref=err.order_id_ref,
                     product_id_ref=err.product_id_ref,
                 )
-                for err in parsed.errors
+                for err in combined_errors
             ]
         )
 
@@ -515,13 +596,13 @@ def create_import_preview(
         created_by_username=current_user.username,
         mapping_profile_public_id=mp_public_id,
     )
-    preview_errors = list(parsed.errors[:PREVIEW_ERRORS_SLICE_LIMIT])
+    preview_errors = list(combined_errors[:PREVIEW_ERRORS_SLICE_LIMIT])
     return SalesImportPreviewResponse(
         **summary.model_dump(),
         warnings=list(parsed.warnings),
         preview_rows=list(parsed.preview_rows),
         errors_preview=preview_errors,
-        has_more_errors=len(parsed.errors) > len(preview_errors),
+        has_more_errors=len(combined_errors) > len(preview_errors),
     )
 
 

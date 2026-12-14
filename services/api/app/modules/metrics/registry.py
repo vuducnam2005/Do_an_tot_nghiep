@@ -24,6 +24,7 @@ _STANDARD_DIMENSIONS: list[str] = [
     "category",
     "product_id",
     "channel",
+    "location_id",
 ]
 
 METRIC_DEFINITIONS: dict[MetricId, MetricDefinition] = {
@@ -110,6 +111,80 @@ METRIC_DEFINITIONS: dict[MetricId, MetricDefinition] = {
         effective_date=date(2026, 11, 24),
         required_permission="analytics:view",
     ),
+    "total_cogs": MetricDefinition(
+        metric_id="total_cogs",
+        version="1.0.0",
+        display_name="Tổng giá vốn hàng bán",
+        description=(
+            "Tổng giá vốn hàng bán theo các dòng giao dịch có dữ liệu giá vốn xác thực hoặc giá gốc tham chiếu danh mục. "
+            "Các dòng thiếu giá vốn giữ nguyên trống, không tự gán bằng 0."
+        ),
+        formula_summary="Tổng (Số lượng × Giá vốn đơn vị) làm tròn đồng VND trên các dòng có giá gốc/giá vốn",
+        unit="VND",
+        currency="VND",
+        supported_grains=list(_STANDARD_GRAINS),
+        supported_dimensions=list(_STANDARD_DIMENSIONS),
+        null_policy="NULL_WHEN_COST_UNAVAILABLE",
+        missing_day_policy="Ngày không có dòng nào có giá vốn trả trống thay vì 0 giả.",
+        scope_note="Ghi rõ tỷ lệ độ phủ giá vốn; ưu tiên giá vốn bình quân thực tế (WAC), sau đó giá gốc danh mục.",
+        owner="Tầng phân tích bán lẻ",
+        effective_date=date(2026, 12, 13),
+        required_permission="analytics:view",
+    ),
+    "gross_profit": MetricDefinition(
+        metric_id="gross_profit",
+        version="1.0.0",
+        display_name="Lợi nhuận gộp",
+        description=(
+            "Chênh lệch giữa doanh thu các dòng có dữ liệu giá vốn và tổng giá vốn hàng bán trong phạm vi lọc. "
+            "Đây là lợi nhuận gộp trước chi phí vận hành, không phải lợi nhuận ròng."
+        ),
+        formula_summary="Tổng (Doanh thu dòng có giá vốn − Giá vốn dòng) làm tròn đồng VND",
+        unit="VND",
+        currency="VND",
+        supported_grains=list(_STANDARD_GRAINS),
+        supported_dimensions=list(_STANDARD_DIMENSIONS),
+        null_policy="NULL_WHEN_COST_UNAVAILABLE",
+        missing_day_policy="Ngày thiếu dữ liệu giá vốn trả trống, không suy diễn bằng 0.",
+        scope_note="Lợi nhuận gộp vận hành trước chi phí quản lý, mặt bằng, nhân sự và thuế.",
+        owner="Tầng phân tích bán lẻ",
+        effective_date=date(2026, 12, 13),
+        required_permission="analytics:view",
+    ),
+    "gross_margin_pct": MetricDefinition(
+        metric_id="gross_margin_pct",
+        version="1.0.0",
+        display_name="Biên lợi nhuận gộp",
+        description="Tỷ lệ phần trăm lợi nhuận gộp trên doanh thu có độ phủ giá vốn.",
+        formula_summary="(Lợi nhuận gộp ÷ Doanh thu có giá vốn) × 100%, làm tròn 2 chữ số thập phân",
+        unit="%",
+        currency=None,
+        supported_grains=list(_STANDARD_GRAINS),
+        supported_dimensions=list(_STANDARD_DIMENSIONS),
+        null_policy="NULL_WHEN_ZERO_DENOMINATOR",
+        missing_day_policy="Trả trống khi doanh thu có giá vốn bằng 0.",
+        scope_note="Tính đúng trên phần doanh thu có dữ liệu giá vốn để không làm méo tỷ suất lợi nhuận.",
+        owner="Tầng phân tích bán lẻ",
+        effective_date=date(2026, 12, 13),
+        required_permission="analytics:view",
+    ),
+    "cost_coverage_pct": MetricDefinition(
+        metric_id="cost_coverage_pct",
+        version="1.0.0",
+        display_name="Độ phủ dữ liệu giá vốn",
+        description="Tỷ trọng doanh thu đã có giá vốn thực tế hoặc giá gốc tham chiếu danh mục trên tổng doanh thu kỳ.",
+        formula_summary="(Doanh thu có giá vốn ÷ Tổng doanh thu) × 100%",
+        unit="%",
+        currency=None,
+        supported_grains=list(_STANDARD_GRAINS),
+        supported_dimensions=list(_STANDARD_DIMENSIONS),
+        null_policy="ZERO_WHEN_EMPTY",
+        missing_day_policy="Trả 0% khi không có dòng nào có dữ liệu giá vốn.",
+        scope_note="Chỉ số minh bạch giúp đánh giá mức độ đầy đủ của dữ liệu lợi nhuận gộp.",
+        owner="Tầng phân tích bán lẻ",
+        effective_date=date(2026, 12, 13),
+        required_permission="analytics:view",
+    ),
 }
 
 
@@ -160,6 +235,10 @@ def build_metric_references(
     period_start: date | None,
     period_end: date | None,
     scope: str,
+    total_cogs: int | None = None,
+    gross_profit: int | None = None,
+    gross_margin_pct: float | None = None,
+    cost_coverage_pct: float | None = None,
     metric_ids: tuple[MetricId, ...] = (
         "gross_revenue",
         "distinct_orders",
@@ -173,6 +252,10 @@ def build_metric_references(
         "distinct_orders": total_orders,
         "units_sold": total_units_sold,
         "average_order_value": average_order_value,
+        "total_cogs": total_cogs,
+        "gross_profit": gross_profit,
+        "gross_margin_pct": gross_margin_pct,
+        "cost_coverage_pct": cost_coverage_pct,
     }
     references: list[MetricReference] = []
     for idx, metric_id in enumerate(metric_ids, start=1):

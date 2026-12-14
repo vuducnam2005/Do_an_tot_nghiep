@@ -19,6 +19,7 @@ CanonicalSalesField = Literal[
     "quantity",
     "unit_price",
     "channel",
+    "branch_code",
     "currency",
     "order_status",
 ]
@@ -123,6 +124,7 @@ class SalesPreviewRow(BaseModel):
     product_name: str
     category: str
     channel: str
+    branch_code: str | None = None
     currency: str
     quantity: int = Field(ge=1)
     unit_price: str
@@ -270,6 +272,7 @@ class SalesOrderSummaryItem(BaseModel):
     operational_sale_id: str | None = None
     order_date: date
     channel: str
+    branch_code: str | None = None
     currency: str
     item_count: int = Field(ge=1)
     total_quantity: int = Field(ge=1)
@@ -321,6 +324,7 @@ class SalesOrderDetailResponse(BaseModel):
     source_namespace: str
     order_date: date
     channel: str
+    branch_code: str | None = None
     currency: str
     data_classification: DataClassification
     item_count: int = Field(ge=1)

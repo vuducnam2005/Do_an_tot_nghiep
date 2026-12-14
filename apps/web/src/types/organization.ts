@@ -155,6 +155,13 @@ export interface BranchPerformanceItem {
   orders_count: number;
   units_sold: number;
   share_pct: number;
+  aov?: number;
+  cogs?: number | null;
+  gross_profit?: number | null;
+  gross_margin_pct?: number | null;
+  cost_coverage_pct?: number | null;
+  profit_share_pct?: number | null;
+  growth_pct?: number | null;
 }
 
 export interface BranchPerformanceResponse {
@@ -165,6 +172,10 @@ export interface BranchPerformanceResponse {
   mapped_revenue: number;
   unmapped_revenue: number;
   total_revenue: number;
+  total_cogs?: number | null;
+  total_gross_profit?: number | null;
+  overall_gross_margin_pct?: number | null;
+  overall_cost_coverage_pct?: number | null;
   reconciliation_delta: number;
   reason: string;
   branches: BranchPerformanceItem[];

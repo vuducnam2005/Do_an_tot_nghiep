@@ -40,6 +40,10 @@ async function AnalyticsContent() {
       canViewOrg={permissions.includes("org:view")}
       canViewSales={permissions.includes("sales:view")}
       canViewProducts={permissions.includes("products:view")}
+      canViewCost={permissions.includes("finance:view_cost")}
+      canViewInventory={permissions.includes("inventory:view")}
+      canAdjustInventory={permissions.includes("inventory:adjust")}
+      canUseAi={permissions.includes("assistant:use")}
     />
   );
 }

@@ -35,7 +35,7 @@ from app.modules.ops.schemas import (
     ReadinessStatus,
 )
 
-EXPECTED_ALEMBIC_HEAD = "20261128_0044"
+EXPECTED_ALEMBIC_HEAD = "20261216_0048"
 _REQUEST_ID_SAFE_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 _SENSITIVE_LOG_QUERY_KEYS = ("token", "key", "secret", "password", "pass", "auth")
 _HTTP_LOGGER = logging.getLogger("retail_ai.ops.http")

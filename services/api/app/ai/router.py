@@ -79,6 +79,11 @@ from app.ai.llmops_service import (
 from app.ai.providers.base import AiProvider
 from app.ai.providers.gemini import GeminiProvider
 from app.ai.rate_limiter import LocalAiRateLimiter, get_ai_rate_limiter
+from app.ai.report_trend_schemas import (
+    ReportTrendAiRequest,
+    ReportTrendAiResponse,
+)
+from app.ai.report_trend_service import execute_report_trend_analysis
 from app.ai.schemas import (
     AiDecisionContextSummary,
     AiDecisionForecastSummary,
@@ -88,15 +93,20 @@ from app.ai.schemas import (
 )
 from app.ai.service import AiInsightService
 from app.core.config import Settings, get_settings
+from app.core.errors import LocationAccessDeniedError
 from app.db.session import session_scope
 from app.modules.analytics.reports_service import (
     build_report_preview,
     ensure_user_can_access_report,
 )
-from app.modules.analytics.repository import resolve_analytics_repository
+from app.modules.analytics.repository import (
+    repository_has_direct_location_ids,
+    resolve_analytics_repository,
+)
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.organization.access import (
+    assert_location_id_permitted,
     resolve_sales_channels_for_scope,
     resolve_user_location_scope,
 )
@@ -565,6 +575,28 @@ def post_reject_agent_action(
 
 
 @ai_router.post(
+    "/report-trend-analysis",
+    response_model=ReportTrendAiResponse,
+    summary="Phân tích xu hướng AI nhúng trực tiếp trong trang Báo cáo (có dẫn chứng & hậu kiểm số liệu)",
+)
+def post_ai_report_trend_analysis(
+    payload: ReportTrendAiRequest,
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("assistant:use"))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    provider: Annotated[AiProvider, Depends(get_ai_provider)],
+    rate_limiter: Annotated[LocalAiRateLimiter, Depends(get_ai_rate_limiter)],
+) -> ReportTrendAiResponse:
+    """Analyze active report trends, branch performance, and gross margin drivers with full verification."""
+    return execute_report_trend_analysis(
+        settings=settings,
+        current_user=current_user,
+        provider=provider,
+        rate_limiter=rate_limiter,
+        payload=payload,
+    )
+
+
+@ai_router.post(
     "/insights",
     response_model=AiInsightResponse,
     summary="Diễn giải chỉ số phân tích kinh doanh có căn cứ qua Gemini AI",
@@ -696,12 +728,30 @@ def generate_ai_insight(
         current_user=current_user,
         source_namespace=profile.source_namespace,
     )
-    allowed_channels = resolve_sales_channels_for_scope(
-        scope,
-        settings=settings,
-        source_namespace=profile.source_namespace,
+    req_loc = (
+        payload.location_id.strip()
+        if payload.location_id and payload.location_id.strip()
+        else None
     )
+    if req_loc:
+        assert_location_id_permitted(scope, req_loc)
+
     is_scoped_restricted = scope.enforced and not scope.has_all_access
+    has_direct_loc = repository_has_direct_location_ids(repository)
+    allowed_location_ids = (
+        scope.allowed_location_public_ids if is_scoped_restricted else None
+    )
+    if has_direct_loc:
+        if is_scoped_restricted and not scope.allowed_location_ids:
+            raise LocationAccessDeniedError()
+        allowed_channels = None
+    else:
+        allowed_channels = resolve_sales_channels_for_scope(
+            scope,
+            settings=settings,
+            source_namespace=profile.source_namespace,
+            requested_location_id=req_loc,
+        )
     decision_summary: AiDecisionContextSummary | None = None
 
     if payload.context_scope == "decisions":
@@ -724,21 +774,27 @@ def generate_ai_insight(
             category=payload.category,
             inventory_ctx=inventory_ctx,
             settings=settings,
+            location_id=req_loc if has_direct_loc else None,
             allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids if has_direct_loc else None,
         )
         decision_summary = build_ai_decision_context(overview)
         analytics = repository.get_business_analytics(
             start_date=payload.start_date or overview.current_period.start_date,
             end_date=payload.end_date or overview.current_period.end_date,
             category=payload.category,
+            location_id=req_loc if has_direct_loc else None,
             allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids if has_direct_loc else None,
         )
     else:
         analytics = repository.get_business_analytics(
             start_date=payload.start_date,
             end_date=payload.end_date,
             category=payload.category,
+            location_id=req_loc if has_direct_loc else None,
             allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids if has_direct_loc else None,
         )
 
     forecast_summary = None

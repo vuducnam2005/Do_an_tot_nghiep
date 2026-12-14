@@ -158,6 +158,7 @@ def _validate_and_normalize_template_filters(
         compare_mode=raw_filters.compare_mode,
         stock_level=raw_filters.stock_level,
         status=raw_filters.status,
+        margin_band=raw_filters.margin_band,
         q=raw_filters.q,
     )
 

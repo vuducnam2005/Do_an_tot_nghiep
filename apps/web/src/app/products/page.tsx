@@ -30,7 +30,11 @@ async function ProductsContent() {
       ? auth.user.permissions.includes("products:write") &&
         auth.user.permissions.includes("inventory:adjust")
       : false;
-  return <ProductsView canWrite={canWrite} />;
+  const canViewCost =
+    auth.status === "authenticated"
+      ? auth.user.is_admin || auth.user.permissions.includes("finance:view_cost")
+      : false;
+  return <ProductsView canWrite={canWrite} canViewCost={canViewCost} />;
 }
 
 export default function ProductsPage() {

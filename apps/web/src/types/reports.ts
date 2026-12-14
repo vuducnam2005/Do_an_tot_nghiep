@@ -2,6 +2,8 @@ import type { DataMode, DateRange } from "@/types/dashboard";
 import type { MetricCompareMode } from "@/types/metrics";
 
 export type ReportType =
+  | "multi_branch_consolidated"
+  | "branch_profitability"
   | "daily_revenue"
   | "period_revenue"
   | "product_performance"
@@ -10,6 +12,16 @@ export type ReportType =
   | "data_quality_governance"
   | "current_inventory"
   | "revenue_forecast_7d";
+
+export type ReportMarginBandFilter =
+  | "ALL"
+  | "LOSS"
+  | "LOW_MARGIN"
+  | "HEALTHY_MARGIN"
+  | "HIGH_MARGIN"
+  | "MISSING_COST";
+
+export type ReportMarginBandCode = Exclude<ReportMarginBandFilter, "ALL">;
 
 export type ReportExportFormat = "xlsx" | "csv";
 export type ReportPeriodGrain = "week" | "month";
@@ -69,6 +81,7 @@ export interface ReportFilterState {
   compare_mode: MetricCompareMode;
   stock_level: ReportStockLevelFilter;
   status: ReportProductStatusFilter;
+  margin_band?: ReportMarginBandFilter;
   q: string | null;
 }
 
@@ -111,6 +124,12 @@ export interface ReportSummaryMetrics {
   interval_status: string | null;
   confidence_level: number | null;
   model_id: string | null;
+  total_cogs?: number | null;
+  total_gross_profit?: number | null;
+  gross_margin_pct?: number | null;
+  cost_coverage_pct?: number | null;
+  reconciliation_delta_vnd?: number | null;
+  cost_visibility?: "VISIBLE" | "RESTRICTED" | null;
 }
 
 export interface ReportDailyRevenueRow {
@@ -214,7 +233,52 @@ export interface ReportForecastRow {
   confidence_level: number | null;
 }
 
+export interface ReportMultiBranchRow {
+  row_kind: "multi_branch_consolidated";
+  rank: number;
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  location_type: string;
+  orders_count: number;
+  units_sold: number;
+  revenue: number;
+  cogs: number | null;
+  gross_profit: number | null;
+  gross_margin_pct: number | null;
+  cost_coverage_pct: number | null;
+  aov: number | null;
+  revenue_share_pct: number;
+  profit_share_pct: number | null;
+  previous_revenue: number | null;
+  revenue_growth_pct: number | null;
+  profit_growth_pct: number | null;
+  latest_closing_status: string;
+  latest_closing_date: string | null;
+}
+
+export interface ReportBranchProfitabilityRow {
+  row_kind: "branch_profitability";
+  rank: number;
+  location_id: string;
+  location_name: string;
+  product_id: string;
+  product_name: string;
+  category: string;
+  avg_cost_price: number | null;
+  avg_selling_price: number | null;
+  quantity_sold: number;
+  revenue: number;
+  cogs: number | null;
+  gross_profit: number | null;
+  gross_margin_pct: number | null;
+  margin_band: ReportMarginBandCode;
+  cost_basis_source: string;
+}
+
 export type ReportRowItem =
+  | ReportMultiBranchRow
+  | ReportBranchProfitabilityRow
   | ReportDailyRevenueRow
   | ReportPeriodRevenueRow
   | ReportProductPerformanceRow

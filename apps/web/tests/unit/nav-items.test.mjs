@@ -45,7 +45,7 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
     );
   }
 
-  assert.equal(NAV_ITEMS.length, 13);
+  assert.equal(NAV_ITEMS.length, 14);
   assert.equal(EXTENSION_ROUTE_ITEMS.length, 5);
   assert.equal(NAV_GROUPS.length, 6);
   for (const group of NAV_GROUPS) {
@@ -117,4 +117,27 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
   assert.ok(opsNav);
   assert.equal(canUserAccessNavItem(["jobs:view"], opsNav), true);
   assert.equal(canUserAccessNavItem(["analytics:view"], opsNav), false);
+
+  // V5-P3 branch_manager sees /branch-ops and NEVER sees /organization, /ops, /audit
+  const branchMgrPerms = [
+    "dashboard:view",
+    "analytics:view",
+    "forecasting:view",
+    "decisions:view",
+    "assistant:use",
+    "sales:view",
+    "products:view",
+    "inventory:view",
+    "data_quality:view",
+    "branch_closing:submit",
+    "branch_requests:create",
+    "branch_users:manage_own",
+  ];
+  const bmHrefs = NAV_ITEMS.filter((item) =>
+    canUserAccessNavItem(branchMgrPerms, item),
+  ).map((i) => i.href);
+  assert.equal(bmHrefs.includes("/branch-ops"), true);
+  assert.equal(bmHrefs.includes("/organization"), false);
+  assert.equal(bmHrefs.includes("/ops"), false);
+  assert.equal(bmHrefs.includes("/audit"), false);
 });

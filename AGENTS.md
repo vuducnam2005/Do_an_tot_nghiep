@@ -41,6 +41,11 @@ tuyệt đối ko được tắt tiến trình chạy của 9 router http://loca
 6. **AI tích hợp trong Python:** Khi triển khai AI ở phase sau, giữ trong tầng Python (Pandas/Scikit-learn) cùng Backend chính; chỉ tách service riêng khi có lý do kỹ thuật rõ ràng.
 7. **Không triển khai Mobile App** trong Phase 01.
 8. **Cổng chạy local đã chốt theo người dùng:** giao diện duy nhất tại `http://127.0.0.1:3000`, FastAPI nội bộ tại `127.0.0.1:8000`. Không tự đổi sang 3001/3002 hoặc đưa link preview khác cổng cho người dùng. Khi cổng bận, xác định đúng tiến trình dự án để dùng lại/khởi chạy lại, không tự kill ứng dụng khác và không mở thêm một bản song song. Kiểm thử tự động có thể dùng cổng tạm cô lập nhưng không dùng cổng đó làm địa chỉ giao diện bàn giao.
+9. **Địa chỉ triển khai công khai đã chốt (2026-12-14): `https://retail.ducnamdev.site`.** Mọi prompt có yêu cầu triển khai/deploy phải ghi rõ tên miền này làm đích bàn giao.
+   - Triển khai ứng dụng bằng Docker trên **PC Server** (SSH alias `server-pc`), qua Cloudflare named tunnel `retail`; laptop là máy phát triển và điều khiển.
+   - Tái sử dụng hạ tầng đang có. Không tự thay subdomain hoặc tạo link Quick Tunnel mới để thay địa chỉ chính thức, trừ khi người dùng yêu cầu.
+   - Sau mỗi lần deploy, kiểm tra HTTPS tại `/login`, chuyển hướng bảo vệ `/dashboard`, trạng thái web/API và các luồng bị ảnh hưởng. Chỉ báo thành công đối với những kiểm tra thực sự đã chạy; ghi rõ nếu chưa xác minh được sau đăng nhập.
+   - Giữ dữ liệu, khóa bí mật, dịch vụ khác và tiến trình 9router. Đọc `docs/RETAIL_DOMAIN_SETUP.md` để biết cấu hình máy chủ, tunnel, kết quả đã xác minh và cách khôi phục; kiểm tra trạng thái thực tế trước khi áp dụng thay đổi.
 
 ---
 

@@ -282,6 +282,13 @@ class BranchPerformanceItem(BaseModel):
     orders_count: int = Field(ge=0)
     units_sold: int = Field(ge=0)
     share_pct: float = Field(ge=0.0, le=100.0)
+    aov: int = Field(default=0, ge=0)
+    cogs: int | None = None
+    gross_profit: int | None = None
+    gross_margin_pct: float | None = None
+    cost_coverage_pct: float | None = None
+    profit_share_pct: float | None = None
+    growth_pct: float | None = None
 
 
 class BranchPerformanceResponse(BaseModel):
@@ -294,6 +301,10 @@ class BranchPerformanceResponse(BaseModel):
     mapped_revenue: int = Field(ge=0)
     unmapped_revenue: int = Field(ge=0)
     total_revenue: int = Field(ge=0)
+    total_cogs: int | None = None
+    total_gross_profit: int | None = None
+    overall_gross_margin_pct: float | None = None
+    overall_cost_coverage_pct: float | None = None
     reconciliation_delta: int = 0
     reason: str
     branches: list[BranchPerformanceItem] = Field(default_factory=list)

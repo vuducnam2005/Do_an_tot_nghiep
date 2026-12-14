@@ -30,6 +30,8 @@ export type TargetPacingStatus =
   | "UNMAPPED_LOCATION";
 
 export type AnalyticsWorkspaceTab =
+  | "advisor"
+  | "health"
   | "overview"
   | "abc_xyz"
   | "decomposition"

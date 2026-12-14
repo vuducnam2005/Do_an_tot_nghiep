@@ -40,6 +40,13 @@ SILVER_VALID_SCHEMA = pa.schema(
         ("bronze_batch_id", pa.string()),
         ("data_classification", pa.string()),
         ("source_row_number", pa.int64()),
+        ("location_id", pa.string()),
+        ("location_code", pa.string()),
+        ("location_name", pa.string()),
+        ("unit_cost", pa.decimal128(18, 2)),
+        ("line_cogs", pa.int64()),
+        ("line_gross_profit", pa.int64()),
+        ("cost_basis_source", pa.string()),
     ]
 )
 
@@ -80,6 +87,13 @@ def _write_valid_parquet(rows: list[CleanSalesRow], target: Path) -> None:
         "bronze_batch_id": [row.bronze_batch_id for row in rows],
         "data_classification": [row.data_classification for row in rows],
         "source_row_number": [row.source_row_number for row in rows],
+        "location_id": [row.location_id for row in rows],
+        "location_code": [row.location_code for row in rows],
+        "location_name": [row.location_name for row in rows],
+        "unit_cost": [row.unit_cost for row in rows],
+        "line_cogs": [row.line_cogs for row in rows],
+        "line_gross_profit": [row.line_gross_profit for row in rows],
+        "cost_basis_source": [row.cost_basis_source for row in rows],
     }
     table = pa.Table.from_pydict(payload, schema=SILVER_VALID_SCHEMA)
     tmp_path = target.with_suffix(".parquet.tmp")

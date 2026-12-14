@@ -221,7 +221,7 @@ def test_alembic_0031_roundtrip_preserves_historical_tables(
             tables_up = set(insp_up.get_table_names(schema=sales_pg_env.schema_name))
             assert expected_tables.issubset(tables_up)
 
-            so_cols_before = [
+            so_cols_at_head = [
                 c["name"]
                 for c in insp_up.get_columns("sales_orders", schema=sales_pg_env.schema_name)
             ]
@@ -231,7 +231,14 @@ def test_alembic_0031_roundtrip_preserves_historical_tables(
                     "operational_sale_orders", schema=sales_pg_env.schema_name
                 )
             ]
-            assert "customer_id" not in so_cols_before
+            assert "customer_id" not in so_cols_at_head
+
+            command.downgrade(cfg, "20261126_0031")
+            conn.commit()
+            so_cols_at_0031 = [
+                c["name"]
+                for c in inspect(conn).get_columns("sales_orders", schema=sales_pg_env.schema_name)
+            ]
 
             command.downgrade(cfg, "20261126_0030")
             conn.commit()
@@ -241,7 +248,7 @@ def test_alembic_0031_roundtrip_preserves_historical_tables(
             assert [
                 c["name"]
                 for c in insp_down.get_columns("sales_orders", schema=sales_pg_env.schema_name)
-            ] == so_cols_before
+            ] == so_cols_at_0031
             assert [
                 c["name"]
                 for c in insp_down.get_columns(
@@ -251,8 +258,13 @@ def test_alembic_0031_roundtrip_preserves_historical_tables(
 
             command.upgrade(cfg, "head")
             conn.commit()
-            tables_reup = set(inspect(conn).get_table_names(schema=sales_pg_env.schema_name))
+            insp_reup = inspect(conn)
+            tables_reup = set(insp_reup.get_table_names(schema=sales_pg_env.schema_name))
             assert expected_tables.issubset(tables_reup)
+            assert [
+                c["name"]
+                for c in insp_reup.get_columns("sales_orders", schema=sales_pg_env.schema_name)
+            ] == so_cols_at_head
     finally:
         engine.dispose()
 

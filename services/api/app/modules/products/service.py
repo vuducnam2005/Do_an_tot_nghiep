@@ -56,6 +56,12 @@ from app.modules.products.parser import (
     normalize_category_key,
     parse_and_validate_product_csv,
 )
+from app.modules.products.profitability import (
+    MarginBandFilter,
+    compute_product_profitability,
+    format_signed_decimal_amount,
+    user_can_view_cost,
+)
 from app.modules.products.repository import (
     _build_category_meta_map,
     adjustment_to_item,
@@ -291,7 +297,12 @@ def create_product(
         session,
         source_namespace=profile.source_namespace,
     )
-    return product_to_summary(reloaded, category_meta=category_meta, variants_count=0)
+    return product_to_summary(
+        reloaded,
+        category_meta=category_meta,
+        variants_count=0,
+        can_view_cost=user_can_view_cost(current_user),
+    )
 
 
 def update_product(
@@ -390,6 +401,7 @@ def update_product(
         reloaded,
         category_meta=category_meta,
         variants_count=variants_cnt,
+        can_view_cost=user_can_view_cost(current_user),
     )
 
 
@@ -606,6 +618,7 @@ def create_product_import_preview(
             "reorder_point": entry.item.reorder_point,
             "status": entry.item.status,
             "action": entry.action,
+            "has_cost_column": bool(parsed.has_cost_column),
         }
         for entry in parsed.classified_rows
     ]
@@ -773,6 +786,7 @@ def commit_product_import_preview(
                 parsed_row,
                 existing,
                 profile_classification=batch.data_classification,
+                has_cost_column=bool(row.get("has_cost_column", True)),
             )
             if action == "DUPLICATE_SKIP":
                 duplicate_skips += 1
@@ -1667,7 +1681,11 @@ def create_product_variant(
         )
 
     session.commit()
-    return variant_to_item(variant, product_public_id=product.public_id)
+    return variant_to_item(
+        variant,
+        product_public_id=product.public_id,
+        can_view_cost=user_can_view_cost(current_user),
+    )
 
 
 def update_product_variant(
@@ -1750,7 +1768,11 @@ def update_product_variant(
 
     variant.updated_at = now
     session.commit()
-    return variant_to_item(variant, product_public_id=product.public_id)
+    return variant_to_item(
+        variant,
+        product_public_id=product.public_id,
+        can_view_cost=user_can_view_cost(current_user),
+    )
 
 
 def _assert_price_list_scope_permitted(
@@ -2033,8 +2055,12 @@ def export_catalog_csv(
     category: str | None = None,
     status_filter: ProductStatus | None = None,
     attention_only: bool = False,
+    margin_band: MarginBandFilter = "ALL",
+    location_id: str | None = None,
+    current_user: AuthUserPublic | None = None,
 ) -> tuple[bytes, str]:
     """Export filtered catalog products as round-trip UTF-8 BOM CSV with formula neutralization."""
+    can_view_cost = user_can_view_cost(current_user)
     rows, category_meta = load_products_for_csv_export(
         session,
         source_namespace=source_namespace,
@@ -2042,47 +2068,91 @@ def export_catalog_csv(
         category=category,
         status_filter=status_filter,
         attention_only=attention_only,
+        margin_band=margin_band,
+        location_id=location_id,
+        current_user=current_user,
     )
     buf = io.StringIO(newline="")
     buf.write("\ufeff")
     writer = csv.writer(buf, lineterminator="\r\n")
-    writer.writerow(
-        [
-            "product_id",
-            "product_name",
-            "category",
-            "parent_category",
-            "unit",
-            "purchase_unit",
-            "unit_conversion_factor",
-            "selling_price",
-            "cost_price",
-            "currency",
-            "reorder_point",
-            "status",
-        ]
-    )
+    if can_view_cost:
+        writer.writerow(
+            [
+                "product_id",
+                "product_name",
+                "category",
+                "parent_category",
+                "unit",
+                "purchase_unit",
+                "unit_conversion_factor",
+                "selling_price",
+                "cost_price",
+                "unit_profit",
+                "gross_margin_pct",
+                "margin_band",
+                "currency",
+                "reorder_point",
+                "status",
+            ]
+        )
+    else:
+        writer.writerow(
+            [
+                "product_id",
+                "product_name",
+                "category",
+                "parent_category",
+                "unit",
+                "purchase_unit",
+                "unit_conversion_factor",
+                "selling_price",
+                "currency",
+                "reorder_point",
+                "status",
+            ]
+        )
     for prod in rows:
         parent_name = (
             category_meta[prod.category_id][0]
             if prod.category_id in category_meta
             else None
         )
-        writer.writerow(
-            [
-                sanitize_csv_cell(prod.external_product_id),
-                sanitize_csv_cell(prod.product_name),
-                sanitize_csv_cell(prod.category.name if prod.category is not None else "Chưa phân loại"),
-                sanitize_csv_cell(parent_name or ""),
-                sanitize_csv_cell(prod.unit or ""),
-                sanitize_csv_cell(prod.purchase_unit or ""),
-                format_conversion_factor(prod.unit_conversion_factor),
-                format_decimal_amount(prod.selling_price) or "",
-                format_decimal_amount(prod.cost_price) or "",
-                sanitize_csv_cell(prod.currency),
-                str(prod.reorder_point) if prod.reorder_point is not None else "",
-                prod.status,
-            ]
-        )
+        if can_view_cost:
+            prof = compute_product_profitability(prod.selling_price, prod.cost_price)
+            writer.writerow(
+                [
+                    sanitize_csv_cell(prod.external_product_id),
+                    sanitize_csv_cell(prod.product_name),
+                    sanitize_csv_cell(prod.category.name if prod.category is not None else "Chưa phân loại"),
+                    sanitize_csv_cell(parent_name or ""),
+                    sanitize_csv_cell(prod.unit or ""),
+                    sanitize_csv_cell(prod.purchase_unit or ""),
+                    format_conversion_factor(prod.unit_conversion_factor),
+                    format_decimal_amount(prod.selling_price) or "",
+                    format_decimal_amount(prod.cost_price) or "",
+                    format_signed_decimal_amount(prof.unit_profit) or "",
+                    str(prof.gross_margin_pct) if prof.gross_margin_pct is not None else "",
+                    prof.margin_band,
+                    sanitize_csv_cell(prod.currency),
+                    str(prod.reorder_point) if prod.reorder_point is not None else "",
+                    prod.status,
+                ]
+            )
+        else:
+            writer.writerow(
+                [
+                    sanitize_csv_cell(prod.external_product_id),
+                    sanitize_csv_cell(prod.product_name),
+                    sanitize_csv_cell(prod.category.name if prod.category is not None else "Chưa phân loại"),
+                    sanitize_csv_cell(parent_name or ""),
+                    sanitize_csv_cell(prod.unit or ""),
+                    sanitize_csv_cell(prod.purchase_unit or ""),
+                    format_conversion_factor(prod.unit_conversion_factor),
+                    format_decimal_amount(prod.selling_price) or "",
+                    sanitize_csv_cell(prod.currency),
+                    str(prod.reorder_point) if prod.reorder_point is not None else "",
+                    prod.status,
+                ]
+            )
     stamp = _utc_now().strftime("%Y%m%d")
     return buf.getvalue().encode("utf-8"), f"danh-muc-san-pham-{stamp}.csv"

@@ -2016,6 +2016,8 @@ def confirm_operational_sale(
         external_order_id=sale.sale_code,
         order_date=sale.sale_date,
         channel=verified_channel,
+        location_id=loc.id,
+        branch_attribution_basis="OPERATIONAL_POS",
         currency=sale.currency,
         data_classification=profile.data_classification,
         item_count=len(ordered_lines),
@@ -2028,6 +2030,16 @@ def confirm_operational_sale(
     session.add(sales_order_row)
     session.flush()
 
+    prod_catalog_costs: dict[int, Decimal] = {
+        int(pid): Decimal(cp).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        for pid, cp in session.execute(
+            select(Product.id, Product.cost_price).where(
+                Product.id.in_([l.product_id for l in ordered_lines]),
+                Product.cost_price.is_not(None),
+            )
+        ).all()
+    }
+
     for row_idx, line in enumerate(
         sorted(ordered_lines, key=lambda x: (x.line_number, x.id)),
         start=2,
@@ -2035,6 +2047,29 @@ def confirm_operational_sale(
         eff_base_unit_price = _round_vnd_int(
             Decimal(line.line_net_revenue_amount) / Decimal(line.issued_base_qty)
         )
+        if (
+            line.cost_basis_status_at_issue == "VERIFIED_WEIGHTED_AVG"
+            and line.verified_unit_cost_at_issue is not None
+        ):
+            item_unit_cost: Decimal | None = Decimal(line.verified_unit_cost_at_issue).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            item_cogs: Decimal | None = _round_vnd_int(
+                item_unit_cost * Decimal(line.issued_base_qty)
+            )
+            item_profit: Decimal | None = Decimal(line.line_net_revenue_amount) - item_cogs
+            item_cost_basis = "VERIFIED_LEDGER_WAC"
+        elif line.product_id in prod_catalog_costs:
+            item_unit_cost = prod_catalog_costs[line.product_id]
+            item_cogs = _round_vnd_int(item_unit_cost * Decimal(line.issued_base_qty))
+            item_profit = Decimal(line.line_net_revenue_amount) - item_cogs
+            item_cost_basis = "CATALOG_REFERENCE_COST"
+        else:
+            item_unit_cost = None
+            item_cogs = None
+            item_profit = None
+            item_cost_basis = "UNVERIFIED_MISSING_COST"
+
         session.add(
             SalesOrderItem(
                 order_id=sales_order_row.id,
@@ -2044,6 +2079,10 @@ def confirm_operational_sale(
                 quantity=int(line.issued_base_qty),
                 unit_price=eff_base_unit_price,
                 line_revenue=line.line_net_revenue_amount,
+                unit_cost_snapshot=item_unit_cost,
+                line_cogs=item_cogs,
+                line_gross_profit=item_profit,
+                cost_basis_source=item_cost_basis,
                 source_row_number=row_idx,
             )
         )

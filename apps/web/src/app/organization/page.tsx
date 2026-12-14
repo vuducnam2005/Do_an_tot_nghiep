@@ -12,12 +12,14 @@ export default async function OrganizationPage() {
     auth.status === "authenticated" ? auth.user.permissions : [];
 
   const role = auth.status === "authenticated" ? auth.user.role : "viewer";
+  const currentUser = auth.status === "authenticated" ? auth.user : null;
 
   return (
     <OrganizationView
       canManageOrg={permissions.includes("org:manage")}
       canManageUsers={permissions.includes("users:manage")}
       currentUserRole={role}
+      currentUser={currentUser}
     />
   );
 }
