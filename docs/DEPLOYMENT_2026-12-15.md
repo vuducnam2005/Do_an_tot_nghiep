@@ -170,3 +170,12 @@ Trạng thái: `DEPLOYED_AND_PUBLIC_VERIFIED` · `LOCAL_4_SESSION_E2E_VERIFIED` 
 Trên `server-pc`:
 1. Nếu cần lùi ứng dụng về bản trước: chạy `docker exec retail_ai_api python -m alembic downgrade 20261216_0048` (đã kiểm chứng roundtrip downgrade/upgrade trong pytest), sau đó chạy lại Compose với 2 tệp trong `C:\Deploy\retail-decision-ai\current-release.20261215-c4ef81c1.json` (`--no-deps --no-build --pull never --force-recreate api web`).
 2. Nếu cần khôi phục toàn bộ CSDL trước migration: sử dụng bản dump đã xác minh `C:\ProgramData\RetailDecisionAI\backups\retail_decision_ai_pre_0049_20261215.dump`.
+
+---
+
+## Cập nhật giao diện Sidebar (Release `20261215-fa88f6a4`)
+
+- **Web image mới:** `retail-web:20261215-fa88f6a4` (`retail_ai_web` ID `f46ce843e0de`, healthy), giữ nguyên `retail-api:20261215-525af821`, PostgreSQL, named tunnel và `tp-9router`.
+- **Archive sạch:** `D:\RetailReleases\20261215-fa88f6a4\retail-decision-ai-source.zip` (`1.344` tệp, SHA-256 `fa88f6a49e18a398dc99686875573e13356e9a481e7cc82dd293c0e05c4bc2b7`, `0` bí mật).
+- **Thay đổi:** Thiết kế lại phân cấp 3 tầng cho thanh sidebar (neo `Tổng quan` đầu trang không lặp tiêu đề nhóm, nhóm cấp 1 in hoa sắc độ dịu có đường phân tách rõ, mục cấp 2 nổi bật, tab con cấp 3 thụt lề theo đường trục kèm điểm tròn nổi bật), cố định **Trao đổi nội bộ** ở cuối sidebar (khối *Kết nối nội bộ* sắc teal), và bổ sung hiệu ứng CSS Grid Accordion (`grid-template-rows` + `opacity` + trượt nhẹ + hiện dần `24 ms` + xoay mũi tên, tôn trọng `prefers-reduced-motion`) cho cả nhóm cấp 1 và tab con của **Cố vấn kinh doanh**.
+- **Xác minh trực tiếp trên `https://retail.ducnamdev.site`:** HTTPS `/login` `200`, bảo vệ `/dashboard`, `/messages` neo dưới `<nav>` (`729 >= 702 px`), hiệu ứng mở/đóng tab con `158 → 0 → 158 px` (`grid-template-rows, opacity`), `0 px` tràn ngang. Rollback về `20261215-525af821` lưu tại `C:\Deploy\retail-decision-ai\current-release.20261215-525af821.json`.

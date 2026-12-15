@@ -97,12 +97,16 @@ function SidebarNavSubItems({
   pathname,
   userPermissions,
   isMobileDrawer,
+  isOpen,
+  panelId,
   onNavigate,
 }: {
   item: NavItem;
   pathname: string;
   userPermissions: readonly string[];
   isMobileDrawer: boolean;
+  isOpen: boolean;
+  panelId: string;
   onNavigate?: () => void;
 }) {
   const searchParams = useSearchParams();
@@ -147,51 +151,76 @@ function SidebarNavSubItems({
 
   return (
     <div
+      id={panelId}
       role="group"
       aria-label={`Các mục chức năng của ${item.label}`}
-      className="mt-0.5 ml-3.5 space-y-0.5 border-l border-white/12 pl-2"
+      aria-hidden={!isOpen}
+      inert={!isOpen ? true : undefined}
+      className={cn(
+        "grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+        isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+      )}
     >
-      {visibleSubs.map((sub) => {
-        const SubIcon = sub.icon;
-        const isSubActive = isOnParent && activeAdvisorTab === sub.tabKey;
-        return (
-          <Link
-            key={sub.tabKey}
-            href={sub.href}
-            prefetch={false}
-            onClick={(e) => handleSubClick(e, sub.tabKey)}
-            data-testid={`sidebar-subtab-${sub.tabKey}`}
-            aria-current={isSubActive ? "page" : undefined}
-            className={cn(
-              "group relative flex items-center rounded-md text-[12px] leading-4 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-              isMobileDrawer
-                ? "min-h-[38px] gap-2.5 px-2.5 py-2"
-                : "gap-2 px-2 py-1.5",
-              isSubActive
-                ? "bg-navy-800/95 text-white"
-                : "text-[#CBD5E1]/80 hover:bg-navy-700/60 hover:text-white",
-            )}
-          >
-            {isSubActive ? (
-              <span
-                aria-hidden="true"
-                className="absolute inset-y-1 left-0 w-0.5 rounded-r-full bg-[#60A5FA]"
-              />
-            ) : null}
-            <SubIcon
-              className={cn(
-                "h-3.5 w-3.5 shrink-0 transition-colors duration-150",
-                isSubActive
-                  ? "text-[#60A5FA]"
-                  : "text-[#94A3B8] group-hover:text-white",
-              )}
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <span className="min-w-0 truncate">{sub.label}</span>
-          </Link>
-        );
-      })}
+      <div className="overflow-hidden">
+        <div
+          className={cn(
+            "mt-1 mb-1.5 ml-[19px] space-y-0.5 border-l border-white/15 pl-2.5 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            isOpen ? "translate-y-0" : "-translate-y-1.5",
+          )}
+        >
+          {visibleSubs.map((sub, idx) => {
+            const SubIcon = sub.icon;
+            const isSubActive = isOnParent && activeAdvisorTab === sub.tabKey;
+            return (
+              <Link
+                key={sub.tabKey}
+                href={sub.href}
+                prefetch={false}
+                tabIndex={isOpen ? 0 : -1}
+                onClick={(e) => handleSubClick(e, sub.tabKey)}
+                data-testid={`sidebar-subtab-${sub.tabKey}`}
+                aria-current={isSubActive ? "page" : undefined}
+                style={{
+                  transitionDelay: isOpen ? `${idx * 24}ms` : "0ms",
+                }}
+                className={cn(
+                  "group relative flex items-center rounded-md text-[12px] leading-4 transition-[opacity,transform,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                  isOpen
+                    ? "translate-y-0 opacity-100"
+                    : "-translate-y-1 opacity-0",
+                  isMobileDrawer
+                    ? "min-h-[36px] gap-2.5 px-2.5 py-2"
+                    : "gap-2 px-2 py-1.5",
+                  isSubActive
+                    ? "bg-[#1C3E66] font-medium text-white shadow-2xs"
+                    : "font-normal text-[#9BB2CA] hover:bg-white/[0.06] hover:text-white",
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "absolute -left-[13px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full transition-[background-color,box-shadow,transform] duration-200",
+                    isSubActive
+                      ? "scale-110 bg-[#60A5FA] ring-2 ring-[#60A5FA]/30"
+                      : "bg-white/20 group-hover:bg-white/50",
+                  )}
+                />
+                <SubIcon
+                  className={cn(
+                    "h-3.5 w-3.5 shrink-0 transition-colors duration-150",
+                    isSubActive
+                      ? "text-[#60A5FA]"
+                      : "text-[#6F8AA6] group-hover:text-[#CBD5E1]",
+                  )}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 truncate">{sub.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
@@ -227,6 +256,27 @@ function SidebarContent({
 }: SidebarContentProps) {
   const userInitials = getUserInitials(user.display_name, user.username);
   const roleLabel = getRoleLabel(user.role);
+  const [expandedParents, setExpandedParents] = useState<string[]>(() => [
+    "/advisor",
+  ]);
+  const [prevPathForParents, setPrevPathForParents] = useState(pathname);
+  if (pathname !== prevPathForParents) {
+    setPrevPathForParents(pathname);
+    const matchingParent = NAV_ITEMS.find(
+      (i) =>
+        i.subItems &&
+        i.subItems.length > 0 &&
+        (pathname === i.href || pathname.startsWith(`${i.href}/`)),
+    );
+    if (matchingParent && !expandedParents.includes(matchingParent.href)) {
+      setExpandedParents((prev) => [...prev, matchingParent.href]);
+    }
+  }
+  const toggleParentSubItems = (href: string) => {
+    setExpandedParents((prev) =>
+      prev.includes(href) ? prev.filter((x) => x !== href) : [...prev, href],
+    );
+  };
 
   return (
     <div className="flex h-full flex-col bg-navy-900 text-on-navy">
@@ -286,14 +336,15 @@ function SidebarContent({
       <nav
         aria-label="Điều hướng chính"
         className={cn(
-          "sidebar-scroll flex-1 space-y-2 overflow-y-auto py-2.5 pb-4",
-          collapsed ? "px-2" : "px-2.5",
+          "sidebar-scroll flex-1 overflow-y-auto py-3 pb-4",
+          collapsed ? "space-y-2 px-2" : "space-y-1 px-2.5",
         )}
       >
-        {NAV_SECTIONS.map((section, sectionIndex) => {
+        {NAV_SECTIONS.filter((s) => !s.pinToBottom).map((section, sectionIndex) => {
           const items = NAV_ITEMS.filter(
             (item) =>
               item.section === section.key &&
+              !item.pinToBottom &&
               canUserAccessNavItem(user.permissions, item),
           );
           if (items.length === 0) {
@@ -303,13 +354,21 @@ function SidebarContent({
             (item) =>
               pathname === item.href || pathname.startsWith(`${item.href}/`),
           );
+          const hideHeader = Boolean(section.hideHeader);
           const isExpanded =
-            collapsed || expandedSections.includes(section.key);
+            collapsed || hideHeader || expandedSections.includes(section.key);
           const buttonId = `sidebar-section-btn-${section.key}`;
           const panelId = `sidebar-section-panel-${section.key}`;
 
           return (
-            <div key={section.key} className="space-y-0.5">
+            <div
+              key={section.key}
+              className={cn(
+                sectionIndex > 0 && !collapsed
+                  ? "mt-3 border-t border-white/[0.08] pt-3"
+                  : "",
+              )}
+            >
               {collapsed ? (
                 sectionIndex > 0 ? (
                   <div
@@ -317,7 +376,7 @@ function SidebarContent({
                     className="mx-1.5 my-1.5 border-t border-white/10"
                   />
                 ) : null
-              ) : (
+              ) : hideHeader ? null : (
                 <button
                   type="button"
                   id={buttonId}
@@ -325,11 +384,11 @@ function SidebarContent({
                   aria-controls={panelId}
                   onClick={() => onToggleSection(section.key)}
                   className={cn(
-                    "flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-md px-2.5 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-                    isMobileDrawer ? "py-2" : "py-1.5",
-                    isExpanded || hasActiveItem
-                      ? "text-white/90 hover:bg-navy-800/60"
-                      : "text-[#94A3B8] hover:bg-navy-800/60 hover:text-white",
+                    "group mb-1 flex w-full cursor-pointer items-center justify-between gap-1.5 rounded-md px-2 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                    isMobileDrawer ? "py-1.5" : "py-1",
+                    hasActiveItem && !isExpanded
+                      ? "text-[#93C5FD]"
+                      : "text-[#7D97B2] hover:text-[#BDD0E4]",
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-1.5">
@@ -339,109 +398,283 @@ function SidebarContent({
                         className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#60A5FA]"
                       />
                     ) : null}
-                    <span className="truncate text-[11.5px] leading-4 font-semibold">
+                    <span className="truncate text-[10.5px] leading-4 font-bold tracking-[0.075em] uppercase">
                       {section.label}
                     </span>
                   </span>
                   <ChevronDown
                     className={cn(
-                      "h-3.5 w-3.5 shrink-0 text-[#94A3B8] transition-transform duration-150",
+                      "h-3.5 w-3.5 shrink-0 text-[#5E7A96] transition-transform duration-200 ease-out motion-reduce:transition-none group-hover:text-[#9DB6D0]",
                       isExpanded ? "rotate-0" : "-rotate-90",
                     )}
                     aria-hidden="true"
                   />
                 </button>
               )}
-              {isExpanded ? (
-                <div
-                  id={collapsed ? undefined : panelId}
-                  role={collapsed ? undefined : "region"}
-                  aria-labelledby={collapsed ? undefined : buttonId}
-                  className="space-y-0.5"
-                >
-                  {items.map((item) => {
-                    const Icon = item.icon;
-                    const isActive =
-                      pathname === item.href ||
-                      pathname.startsWith(`${item.href}/`);
+              <div
+                id={collapsed || hideHeader ? undefined : panelId}
+                role={collapsed || hideHeader ? undefined : "region"}
+                aria-labelledby={collapsed || hideHeader ? undefined : buttonId}
+                aria-hidden={!isExpanded}
+                inert={!isExpanded ? true : undefined}
+                className={cn(
+                  "grid transition-[grid-template-rows,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                  isExpanded
+                    ? "grid-rows-[1fr] opacity-100"
+                    : "grid-rows-[0fr] opacity-0",
+                )}
+              >
+                <div className="overflow-hidden">
+                  <div
+                    className={cn(
+                      "space-y-0.5 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+                      isExpanded ? "translate-y-0" : "-translate-y-1.5",
+                    )}
+                  >
+                    {items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive =
+                        pathname === item.href ||
+                        pathname.startsWith(`${item.href}/`);
+                      const hasSubItems = Boolean(
+                        item.subItems && item.subItems.length > 0,
+                      );
+                      const isTopAnchor = hideHeader;
+                      const isSubOpen = expandedParents.includes(item.href);
+                      const subPanelId = `sidebar-subpanel-${item.href.replace(/^\//, "")}`;
 
-                    return (
-                      <div key={item.href}>
-                        <Link
-                          href={item.href}
-                          prefetch={false}
-                          onClick={onNavigate}
-                          title={collapsed ? item.label : undefined}
-                          aria-label={collapsed ? item.label : undefined}
-                          aria-current={isActive ? "page" : undefined}
-                          data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
-                          className={cn(
-                            "group relative flex items-center rounded-lg text-[13px] leading-5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-                            collapsed
-                              ? "h-9 justify-center px-2"
-                              : isMobileDrawer
-                                ? "min-h-[42px] gap-3 px-3 py-2.5"
-                                : "gap-2.5 px-2.5 py-1.5",
-                            isActive
-                              ? "bg-navy-800 text-white shadow-xs"
-                              : "text-on-navy-muted hover:bg-navy-700/70 hover:text-white",
-                          )}
-                        >
-                          {isActive ? (
-                            <span
-                              aria-hidden="true"
-                              className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-[#60A5FA]"
-                            />
-                          ) : null}
-                          <Icon
-                            className={cn(
-                              "h-4 w-4 shrink-0 transition-colors duration-150",
-                              isActive
-                                ? "text-[#60A5FA]"
-                                : "text-[#94A3B8] group-hover:text-white",
-                            )}
-                            strokeWidth={1.75}
-                            aria-hidden="true"
-                          />
-                          {!collapsed ? (
-                            <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
-                              <span className="min-w-0 truncate">{item.label}</span>
-                              {item.href === "/messages" && unreadMessagesCount > 0 ? (
+                      return (
+                        <div key={item.href}>
+                          {hasSubItems && !collapsed ? (
+                            <div
+                              className={cn(
+                                "group relative flex items-center rounded-lg transition-colors duration-150",
+                                isActive
+                                  ? "bg-white/[0.07] text-white"
+                                  : "text-[#D6E2EE] hover:bg-white/[0.07] hover:text-white",
+                              )}
+                            >
+                              <Link
+                                href={item.href}
+                                prefetch={false}
+                                tabIndex={isExpanded ? 0 : -1}
+                                onClick={() => {
+                                  if (!isSubOpen) {
+                                    toggleParentSubItems(item.href);
+                                  }
+                                  onNavigate?.();
+                                }}
+                                aria-current={isActive ? "page" : undefined}
+                                data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
+                                className={cn(
+                                  "flex min-w-0 flex-1 items-center rounded-l-lg text-[13px] leading-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                                  isMobileDrawer
+                                    ? "min-h-[42px] gap-3 py-2.5 pr-1 pl-3"
+                                    : "gap-2.5 py-[7px] pr-1 pl-2.5",
+                                  isActive ? "font-semibold" : "font-medium",
+                                )}
+                              >
+                                <Icon
+                                  className={cn(
+                                    "h-4 w-4 shrink-0 transition-colors duration-150",
+                                    isActive
+                                      ? "text-[#60A5FA]"
+                                      : "text-[#839EB8] group-hover:text-white",
+                                  )}
+                                  strokeWidth={isActive ? 2 : 1.75}
+                                  aria-hidden="true"
+                                />
+                                <span className="min-w-0 truncate">{item.label}</span>
+                              </Link>
+                              <button
+                                type="button"
+                                tabIndex={isExpanded ? 0 : -1}
+                                aria-expanded={isSubOpen}
+                                aria-controls={subPanelId}
+                                aria-label={
+                                  isSubOpen
+                                    ? `Thu gọn mục con của ${item.label}`
+                                    : `Mở rộng mục con của ${item.label}`
+                                }
+                                data-testid={`sidebar-toggle-${item.href.replace(/^\//, "")}`}
+                                onClick={() => toggleParentSubItems(item.href)}
+                                className="mr-1 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#647F9C] transition-colors duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA]"
+                              >
+                                <ChevronDown
+                                  className={cn(
+                                    "h-3.5 w-3.5 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                                    isActive ? "text-[#93C5FD]" : "",
+                                    isSubOpen ? "rotate-0" : "-rotate-90",
+                                  )}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            </div>
+                          ) : (
+                            <Link
+                              href={item.href}
+                              prefetch={false}
+                              tabIndex={isExpanded ? 0 : -1}
+                              onClick={onNavigate}
+                              title={collapsed ? item.label : undefined}
+                              aria-label={collapsed ? item.label : undefined}
+                              aria-current={isActive ? "page" : undefined}
+                              data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
+                              className={cn(
+                                "group relative flex items-center rounded-lg leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                                isTopAnchor ? "text-[13.5px]" : "text-[13px]",
+                                collapsed
+                                  ? "h-9 justify-center px-2"
+                                  : isMobileDrawer
+                                    ? "min-h-[42px] gap-3 px-3 py-2.5"
+                                    : "gap-2.5 px-2.5 py-[7px]",
+                                isActive
+                                  ? "bg-[#1D4068] font-semibold text-white shadow-xs ring-1 ring-[#60A5FA]/25"
+                                  : isTopAnchor
+                                    ? "font-semibold text-[#E8F0F8] hover:bg-white/[0.08] hover:text-white"
+                                    : "font-medium text-[#D6E2EE] hover:bg-white/[0.07] hover:text-white",
+                              )}
+                            >
+                              {isActive ? (
                                 <span
-                                  data-testid="sidebar-messages-unread-badge"
-                                  className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums text-white"
-                                >
-                                  {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+                                  aria-hidden="true"
+                                  className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-[#60A5FA]"
+                                />
+                              ) : null}
+                              <Icon
+                                className={cn(
+                                  "h-4 w-4 shrink-0 transition-colors duration-150",
+                                  isActive
+                                    ? "text-[#60A5FA]"
+                                    : isTopAnchor
+                                      ? "text-[#93C5FD] group-hover:text-white"
+                                      : "text-[#839EB8] group-hover:text-white",
+                                )}
+                                strokeWidth={isActive ? 2 : 1.75}
+                                aria-hidden="true"
+                              />
+                              {!collapsed ? (
+                                <span className="min-w-0 flex-1 truncate">
+                                  {item.label}
                                 </span>
                               ) : null}
-                            </span>
-                          ) : item.href === "/messages" && unreadMessagesCount > 0 ? (
-                            <span
-                              aria-label={`${unreadMessagesCount} tin nhắn chưa đọc`}
-                              className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#EF4444]"
-                            />
+                            </Link>
+                          )}
+                          {!collapsed && hasSubItems ? (
+                            <Suspense fallback={null}>
+                              <SidebarNavSubItems
+                                item={item}
+                                pathname={pathname}
+                                userPermissions={user.permissions}
+                                isMobileDrawer={isMobileDrawer}
+                                isOpen={isSubOpen}
+                                panelId={subPanelId}
+                                onNavigate={onNavigate}
+                              />
+                            </Suspense>
                           ) : null}
-                        </Link>
-                        {!collapsed && item.subItems && item.subItems.length > 0 ? (
-                          <Suspense fallback={null}>
-                            <SidebarNavSubItems
-                              item={item}
-                              pathname={pathname}
-                              userPermissions={user.permissions}
-                              isMobileDrawer={isMobileDrawer}
-                              onNavigate={onNavigate}
-                            />
-                          </Suspense>
-                        ) : null}
-                      </div>
-                    );
-                  })}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              ) : null}
+              </div>
             </div>
           );
         })}
       </nav>
+
+      {/* Pinned bottom navigation item: Trao đổi nội bộ */}
+      {(() => {
+        const pinnedItems = NAV_ITEMS.filter(
+          (item) =>
+            item.pinToBottom && canUserAccessNavItem(user.permissions, item),
+        );
+        if (pinnedItems.length === 0) {
+          return null;
+        }
+        return (
+          <div
+            aria-label="Kênh trao đổi nội bộ"
+            className={cn(
+              "shrink-0 border-t border-white/10 bg-[#0D2338]/75",
+              collapsed ? "p-2" : "px-2.5 py-2",
+            )}
+          >
+            {!collapsed ? (
+              <p className="mb-1 px-2 text-[10px] leading-3.5 font-bold tracking-[0.08em] text-[#6B8AA8] uppercase">
+                Kết nối nội bộ
+              </p>
+            ) : null}
+            <div className="space-y-0.5">
+              {pinnedItems.map((item) => {
+                const Icon = item.icon;
+                const isActive =
+                  pathname === item.href ||
+                  pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    prefetch={false}
+                    onClick={onNavigate}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={collapsed ? item.label : undefined}
+                    aria-current={isActive ? "page" : undefined}
+                    data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
+                    className={cn(
+                      "group relative flex items-center rounded-lg text-[13px] leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2DD4BF] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                      collapsed
+                        ? "h-9 justify-center px-2"
+                        : isMobileDrawer
+                          ? "min-h-[42px] gap-3 px-3 py-2.5"
+                          : "gap-2.5 px-2.5 py-2",
+                      isActive
+                        ? "bg-[#124152] font-semibold text-white shadow-xs ring-1 ring-[#2DD4BF]/35"
+                        : "bg-white/[0.03] font-medium text-[#DCE8F4] hover:bg-white/[0.08] hover:text-white",
+                    )}
+                  >
+                    {isActive ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-[#2DD4BF]"
+                      />
+                    ) : null}
+                    <Icon
+                      className={cn(
+                        "h-4 w-4 shrink-0 transition-colors duration-150",
+                        isActive
+                          ? "text-[#2DD4BF]"
+                          : "text-[#5EEAD4]/85 group-hover:text-[#2DD4BF]",
+                      )}
+                      strokeWidth={isActive ? 2 : 1.85}
+                      aria-hidden="true"
+                    />
+                    {!collapsed ? (
+                      <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
+                        <span className="min-w-0 truncate">{item.label}</span>
+                        {item.href === "/messages" && unreadMessagesCount > 0 ? (
+                          <span
+                            data-testid="sidebar-messages-unread-badge"
+                            className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums text-white"
+                          >
+                            {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+                          </span>
+                        ) : null}
+                      </span>
+                    ) : item.href === "/messages" && unreadMessagesCount > 0 ? (
+                      <span
+                        aria-label={`${unreadMessagesCount} tin nhắn chưa đọc`}
+                        className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#EF4444]"
+                      />
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       <div
         className={cn(

@@ -47,13 +47,13 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
 
   assert.equal(NAV_ITEMS.length, 16);
   assert.equal(EXTENSION_ROUTE_ITEMS.length, 5);
-  assert.equal(NAV_GROUPS.length, 6);
+  assert.equal(NAV_GROUPS.length, 7);
   for (const group of NAV_GROUPS) {
     const count = NAV_ITEMS.filter((item) => item.group === group.key).length;
     assert.ok(count > 0, `Nav group ${group.key} must have at least one item`);
   }
 
-  assert.equal(NAV_SECTIONS.length, 6);
+  assert.equal(NAV_SECTIONS.length, 7);
   assert.deepEqual(
     NAV_SECTIONS.map((section) => section.key),
     [
@@ -63,6 +63,7 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
       "du_bao_quyet_dinh",
       "tro_ly_ai",
       "quan_tri",
+      "trao_doi",
     ],
   );
   for (const section of NAV_SECTIONS) {
@@ -76,6 +77,7 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
     "phan_tich_bao_cao",
     "du_bao_quyet_dinh",
     "tro_ly_ai",
+    "trao_doi",
   ]);
   assert.deepEqual(getDefaultExpandedNavSections("/settings"), [
     "tong_quan",
@@ -83,14 +85,17 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
     "phan_tich_bao_cao",
     "du_bao_quyet_dinh",
     "tro_ly_ai",
+    "trao_doi",
     "quan_tri",
   ]);
   assert.equal(getNavItemByPath("/inventory").href, "/inventory");
   assert.equal(getNavItemByPath("/ops").href, "/ops");
   const messagesNav = getNavItemByPath("/messages");
   assert.equal(messagesNav.href, "/messages");
-  assert.equal(messagesNav.section, "tong_quan");
+  assert.equal(messagesNav.section, "trao_doi");
+  assert.equal(messagesNav.pinToBottom, true);
   assert.equal(messagesNav.requiredPermission, "messages:use");
+  assert.equal(NAV_ITEMS[NAV_ITEMS.length - 1].href, "/messages");
   const advisorNav = getNavItemByPath("/advisor");
   assert.equal(advisorNav.href, "/advisor");
   assert.equal(advisorNav.section, "du_bao_quyet_dinh");

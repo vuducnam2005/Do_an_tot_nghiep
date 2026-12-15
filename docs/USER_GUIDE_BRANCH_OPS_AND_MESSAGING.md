@@ -52,7 +52,7 @@ Tài liệu hướng dẫn ngắn gọn bằng tiếng Việt phổ thông dành
 
 ## 3. Kênh Trao Đổi Nội Bộ (`/messages`)
 
-Kênh **Trao đổi nội bộ** nằm ngay dưới mục **Tổng quan** trên thanh điều hướng bên trái (và nút **Trao đổi** trên thanh tiêu đề). Đây là kênh nhắn tin **giữa người với người**, tách biệt hoàn toàn với **Trợ lý AI** (`/assistant`).
+Kênh **Trao đổi nội bộ** nằm cố định ở **cuối thanh điều hướng bên trái** (nhóm *Kết nối nội bộ*, ngay trên thẻ tài khoản) và nút **Trao đổi** trên thanh tiêu đề. Đây là kênh nhắn tin **giữa người với người**, tách biệt hoàn toàn với **Trợ lý AI** (`/assistant`).
 
 ### Các loại hội thoại
 - **Nhắn riêng (1:1):** Trao đổi bảo mật trực tiếp giữa chủ doanh nghiệp/điều phối và quản lý cửa hàng. Chỉ đúng 2 người tham gia mới đọc được nội dung và tải tệp (kể cả tài khoản quản trị không tham gia cũng không đọc được).

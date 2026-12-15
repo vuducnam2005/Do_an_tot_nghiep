@@ -29,7 +29,8 @@ export type NavSectionKey =
   | "phan_tich_bao_cao"
   | "du_bao_quyet_dinh"
   | "tro_ly_ai"
-  | "quan_tri";
+  | "quan_tri"
+  | "trao_doi";
 
 export type NavGroupKey = NavSectionKey;
 
@@ -51,6 +52,7 @@ export interface NavItem {
   implemented: boolean;
   group: NavGroupKey;
   section: NavSectionKey;
+  pinToBottom?: boolean;
   requiredPermission?: string;
   requiredAnyPermissions?: readonly string[];
   subItems?: readonly NavSubItem[];
@@ -63,6 +65,7 @@ export const NAV_GROUPS: readonly { key: NavGroupKey; label: string }[] = [
   { key: "du_bao_quyet_dinh", label: "Dự báo & Quyết định" },
   { key: "tro_ly_ai", label: "Trợ lý AI" },
   { key: "quan_tri", label: "Quản trị" },
+  { key: "trao_doi", label: "Trao đổi nội bộ" },
 ] as const;
 
 export const NAV_SECTIONS: readonly {
@@ -70,12 +73,15 @@ export const NAV_SECTIONS: readonly {
   label: string;
   group: NavGroupKey;
   defaultOpen?: boolean;
+  hideHeader?: boolean;
+  pinToBottom?: boolean;
 }[] = [
   {
     key: "tong_quan",
     label: "Tổng quan",
     group: "tong_quan",
     defaultOpen: true,
+    hideHeader: true,
   },
   {
     key: "du_lieu_san_pham",
@@ -106,6 +112,14 @@ export const NAV_SECTIONS: readonly {
     label: "Quản trị",
     group: "quan_tri",
   },
+  {
+    key: "trao_doi",
+    label: "Trao đổi nội bộ",
+    group: "trao_doi",
+    defaultOpen: true,
+    hideHeader: true,
+    pinToBottom: true,
+  },
 ] as const;
 
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -120,18 +134,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "tong_quan",
     section: "tong_quan",
     requiredPermission: "dashboard:view",
-  },
-  {
-    href: "/messages",
-    label: "Trao đổi nội bộ",
-    pageTitle: "Trao đổi nội bộ",
-    description:
-      "Nhắn tin giữa chủ doanh nghiệp, quản lý và nhân viên cửa hàng kèm ảnh, tệp và thẻ công việc.",
-    icon: MessageSquare,
-    implemented: true,
-    group: "tong_quan",
-    section: "tong_quan",
-    requiredPermission: "messages:use",
   },
 
   // 2) Dữ liệu & Sản phẩm
@@ -340,6 +342,21 @@ export const NAV_ITEMS: readonly NavItem[] = [
       "sources:view",
       "lakehouse:view",
     ],
+  },
+
+  // 7) Trao đổi nội bộ (cố định ở cuối thanh sidebar)
+  {
+    href: "/messages",
+    label: "Trao đổi nội bộ",
+    pageTitle: "Trao đổi nội bộ",
+    description:
+      "Nhắn tin giữa chủ doanh nghiệp, quản lý và nhân viên cửa hàng kèm ảnh, tệp và thẻ công việc.",
+    icon: MessageSquare,
+    implemented: true,
+    group: "trao_doi",
+    section: "trao_doi",
+    pinToBottom: true,
+    requiredPermission: "messages:use",
   },
 ] as const;
 
