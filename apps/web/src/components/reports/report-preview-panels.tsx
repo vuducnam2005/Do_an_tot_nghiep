@@ -208,6 +208,58 @@ export function ReportSummaryStrip({
     );
   }
 
+  if (report.report_type === "executive_overview") {
+    const showProfit = report.summary.cost_visibility !== "RESTRICTED";
+    return (
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <SummaryCard
+          label="Doanh thu thuần"
+          value={formatCurrency(s.total_revenue ?? 0, c)}
+          hint={
+            s.pct_change !== null && s.pct_change !== undefined
+              ? `So kỳ đối chiếu: ${formatSignedPctVi(s.pct_change)}`
+              : "Khớp theo phạm vi đã lọc"
+          }
+        />
+        <SummaryCard
+          label="Số đơn hàng hợp lệ"
+          value={formatNumberVi(s.total_distinct_orders ?? 0)}
+          hint={
+            s.average_order_value !== null && s.average_order_value !== undefined
+              ? `Giá trị đơn TB: ${formatCurrency(s.average_order_value, c)}`
+              : undefined
+          }
+        />
+        <SummaryCard
+          label="Số lượng bán"
+          value={formatNumberVi(s.total_units_sold ?? 0)}
+          hint="Tổng sản phẩm bán ra trong kỳ"
+        />
+        {showProfit ? (
+          <SummaryCard
+            label="Lãi gộp & Biên lãi"
+            value={
+              s.total_gross_profit !== null && s.total_gross_profit !== undefined
+                ? formatCurrency(s.total_gross_profit, c)
+                : "Chưa đủ giá vốn"
+            }
+            hint={
+              s.gross_margin_pct !== null && s.gross_margin_pct !== undefined
+                ? `Biên lãi gộp: ${formatPctVi(s.gross_margin_pct)}`
+                : "Không thay dữ liệu thiếu bằng 0"
+            }
+          />
+        ) : (
+          <SummaryCard
+            label="Sổ tính quản trị Excel"
+            value="Nhiều trang + biểu đồ"
+            hint="Tải Excel (.xlsx) để xem đầy đủ các sheet chi tiết"
+          />
+        )}
+      </div>
+    );
+  }
+
   if (report.report_type === "daily_revenue") {
     return (
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -609,6 +661,30 @@ export function ReportDataTable({
         </thead>
         <tbody className="divide-y divide-border/70">
           {rows.map((row, index) => {
+            if (row.row_kind === "executive_overview") {
+              return (
+                <tr
+                  key={`${row.section_vi}-${row.metric_label_vi}-${index}`}
+                  className="hover:bg-surface-subtle/40"
+                >
+                  <td className="px-3.5 py-2.5 font-medium text-text-secondary">
+                    {row.section_vi}
+                  </td>
+                  <td className="px-3.5 py-2.5 font-semibold text-on-surface">
+                    {row.metric_label_vi}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold text-navy-900 tabular-nums whitespace-nowrap">
+                    {row.value_display}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right text-text-secondary tabular-nums whitespace-nowrap">
+                    {row.comparison_display ?? "—"}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-xs text-text-secondary">
+                    {row.note_vi ?? "—"}
+                  </td>
+                </tr>
+              );
+            }
             if (row.row_kind === "multi_branch_consolidated") {
               const r = row as ReportMultiBranchRow;
               const canShowCost = report.summary.cost_visibility !== "RESTRICTED";

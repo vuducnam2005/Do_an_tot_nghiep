@@ -45,12 +45,18 @@ from app.modules.analytics.branch_reports_builder import (
     build_multi_branch_consolidated_report,
     build_multi_branch_xlsx_sheets,
 )
+from app.modules.analytics.executive_xlsx_builder import (
+    build_executive_preview_response,
+    gather_executive_report_bundle,
+    render_executive_overview_xlsx_bytes,
+)
 from app.modules.analytics.reports_schemas import (
     ReportAvailableFilters,
     ReportBranchProfitabilityRow,
     ReportColumnMeta,
     ReportDailyRevenueRow,
     ReportDataQualityRow,
+    ReportExecutiveOverviewRow,
     ReportExportFormat,
     ReportFilterState,
     ReportForecastRow,
@@ -99,6 +105,7 @@ _RAW_CONTROL_PREFIX_CHARS = ("\t", "\r")
 MAX_PRINT_ALL_ROWS = 5_000
 
 REPORT_TITLES: dict[ReportType, str] = {
+    "executive_overview": "Báo cáo tổng quan quản trị kinh doanh",
     "multi_branch_consolidated": "Báo cáo tổng hợp đa chi nhánh (Doanh thu & Lợi nhuận)",
     "branch_profitability": "Báo cáo lợi nhuận theo sản phẩm và chi nhánh",
     "daily_revenue": "Báo cáo doanh thu theo ngày",
@@ -112,6 +119,7 @@ REPORT_TITLES: dict[ReportType, str] = {
 }
 
 REPORT_FILENAME_SLUGS: dict[ReportType, str] = {
+    "executive_overview": "tong-quan-quan-tri",
     "multi_branch_consolidated": "tong-hop-da-chi-nhanh",
     "branch_profitability": "loi-nhuan-chi-nhanh",
     "daily_revenue": "doanh-thu-theo-ngay",
@@ -127,6 +135,8 @@ REPORT_FILENAME_SLUGS: dict[ReportType, str] = {
 
 def required_permissions_for_report(report_type: ReportType) -> tuple[str, ...]:
     """Return all RBAC permissions required to preview or export a report type."""
+    if report_type == "executive_overview":
+        return ("analytics:view",)
     if report_type == "multi_branch_consolidated":
         return ("analytics:view", "org:view")
     if report_type == "branch_profitability":
@@ -227,7 +237,17 @@ def validate_report_filters(
             "Bộ lọc dải biên lợi nhuận chỉ áp dụng cho báo cáo lợi nhuận theo chi nhánh."
         )
 
-    if report_type == "multi_branch_consolidated":
+    if report_type == "executive_overview":
+        if (
+            norm_location
+            or stock_level != "ALL"
+            or status != "ALL"
+            or norm_q
+        ):
+            raise InvalidReportFilterError(
+                "Báo cáo tổng quan quản trị chỉ hỗ trợ lọc theo khoảng ngày, chi nhánh, nhóm hàng, sản phẩm, kênh bán, độ chi tiết và chế độ đối chiếu."
+            )
+    elif report_type == "multi_branch_consolidated":
         if (
             norm_location
             or norm_product_id
@@ -1929,6 +1949,7 @@ def _resolve_report_location_scope(
         return None, None, None
 
     if report_type in (
+        "executive_overview",
         "daily_revenue",
         "period_revenue",
         "product_performance",
@@ -2018,6 +2039,7 @@ def build_report_preview(
     sales_repo: AnalyticsDataRepository | None = None
     has_direct_loc = False
     if report_type in (
+        "executive_overview",
         "daily_revenue",
         "period_revenue",
         "product_performance",
@@ -2035,6 +2057,22 @@ def build_report_preview(
         db_session=db_session,
         has_direct_location_ids=has_direct_loc,
     )
+
+    if report_type == "executive_overview":
+        bundle = gather_executive_report_bundle(
+            settings,
+            filters=filters,
+            current_user=current_user,
+            analytics_repository=sales_repo or analytics_repository,
+            db_session=db_session,
+            allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids,
+        )
+        return build_executive_preview_response(
+            bundle,
+            page=1 if include_all_rows else page,
+            page_size=max(len(bundle.preview_rows), 1) if include_all_rows else page_size,
+        )
 
     if report_type == "multi_branch_consolidated":
         return build_multi_branch_consolidated_report(
@@ -2156,6 +2194,22 @@ def _export_all_rows_for_report(
     current_user: AuthUserPublic | None = None,
 ) -> ReportPreviewResponse:
     """Build full unpaged report rows directly without page cap for CSV/XLSX exports."""
+    if report_type == "executive_overview":
+        bundle = gather_executive_report_bundle(
+            settings,
+            filters=filters,
+            current_user=current_user,
+            analytics_repository=analytics_repository,
+            db_session=db_session,
+            allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids,
+        )
+        return build_executive_preview_response(
+            bundle,
+            page=1,
+            page_size=max(len(bundle.preview_rows), 1),
+        )
+
     if report_type == "multi_branch_consolidated":
         resp = build_multi_branch_consolidated_report(
             settings,
@@ -2330,6 +2384,27 @@ def _extract_headers_and_typed_rows(
     full_report: ReportPreviewResponse,
 ) -> tuple[list[str], list[list[XlsxCellValue]]]:
     rt = full_report.report_type
+    if rt == "executive_overview":
+        headers = [
+            "Nhóm nội dung",
+            "Chỉ tiêu",
+            "Giá trị kỳ hiện hành",
+            "Đối chiếu kỳ",
+            "Ghi chú & căn cứ",
+        ]
+        rows: list[list[XlsxCellValue]] = [
+            [
+                r.section_vi,
+                r.metric_label_vi,
+                r.value_display,
+                r.comparison_display or "",
+                r.note_vi or "",
+            ]
+            for r in full_report.rows
+            if isinstance(r, ReportExecutiveOverviewRow)
+        ]
+        return headers, rows
+
     if rt == "multi_branch_consolidated":
         can_view_cost = full_report.summary.cost_visibility != "RESTRICTED"
         headers = [
@@ -2688,6 +2763,7 @@ def build_report_export_artifact(
     sales_repo: AnalyticsDataRepository | None = None
     has_direct_loc = False
     if report_type in (
+        "executive_overview",
         "daily_revenue",
         "period_revenue",
         "product_performance",
@@ -2705,6 +2781,51 @@ def build_report_export_artifact(
         db_session=db_session,
         has_direct_location_ids=has_direct_loc,
     )
+
+    if report_type == "executive_overview":
+        bundle = gather_executive_report_bundle(
+            settings,
+            filters=filters,
+            current_user=current_user,
+            analytics_repository=sales_repo or analytics_repository,
+            db_session=db_session,
+            allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids,
+        )
+        full_report = build_executive_preview_response(
+            bundle,
+            page=1,
+            page_size=max(len(bundle.preview_rows), 1),
+        )
+        if (
+            expected_snapshot_token is not None
+            and expected_snapshot_token.strip()
+            and expected_snapshot_token.strip() != full_report.snapshot_token
+        ):
+            raise ReportSnapshotChangedError()
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        slug = REPORT_FILENAME_SLUGS[report_type]
+        if export_format == "xlsx":
+            xlsx_bytes = render_executive_overview_xlsx_bytes(bundle)
+            safe_filename = f"bao-cao-{slug}-{stamp}.xlsx"
+            return xlsx_bytes, safe_filename, XLSX_MEDIA_TYPE, full_report
+        headers, typed_rows = _extract_headers_and_typed_rows(full_report)
+        buf = io.StringIO(newline="")
+        buf.write("\ufeff")
+        writer = csv.writer(buf, lineterminator="\r\n")
+        writer.writerow(headers)
+        for row_vals in typed_rows:
+            writer.writerow(
+                ["" if c is None else sanitize_csv_cell(str(c)) for c in row_vals]
+            )
+        safe_filename = f"bao-cao-{slug}-{stamp}.csv"
+        return (
+            buf.getvalue().encode("utf-8"),
+            safe_filename,
+            "text/csv; charset=utf-8",
+            full_report,
+        )
+
     full_report = _export_all_rows_for_report(
         settings,
         report_type=report_type,

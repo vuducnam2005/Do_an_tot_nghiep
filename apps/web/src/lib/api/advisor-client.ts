@@ -95,6 +95,8 @@ export interface AdvisorBaseQueryParams {
   compareMode?: MetricCompareMode;
   locationId?: string;
   category?: string;
+  channel?: string;
+  productId?: string;
   search?: string;
 }
 
@@ -108,6 +110,8 @@ function appendBaseParams(
   if (params.compareMode) sp.set("compare_mode", params.compareMode);
   if (params.locationId) sp.set("location_id", params.locationId);
   if (params.category) sp.set("category", params.category);
+  if (params.channel) sp.set("channel", params.channel);
+  if (params.productId) sp.set("product_id", params.productId);
   if (params.search) sp.set("search", params.search);
 }
 

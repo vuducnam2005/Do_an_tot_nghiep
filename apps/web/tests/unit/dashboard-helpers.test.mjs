@@ -5,14 +5,17 @@ import {
   formatReportSnapshotLabelVi,
 } from "../../src/lib/formatters/retail.ts";
 import {
+  areDashboardFiltersEqual,
   buildAnalyticsHrefFromDashboardFilters,
   buildAssistantHrefFromDashboardFilters,
   buildCombinedTrendSeries,
   buildDefaultPermittedWidgets,
+  buildExecutiveReportHrefFromDashboardFilters,
   buildForecastingHrefFromDashboardFilters,
   buildMetricTrendSeries,
   buildReconciledCategorySlices,
   buildReportsHrefFromDashboardFilters,
+  computeCalendarMonthRange,
   computePresetDateRange,
   countInclusiveCalendarDays,
   countSecondaryDashboardFilters,
@@ -28,11 +31,13 @@ import {
   getWidgetColSpanClass,
   hasActiveScopeFilter,
   isDashboardFilterSupportedForScopedForecast,
+  isDateRangeOutsideAvailableData,
   isForecastAlignedForDashboard,
   isScopedForecastAlignedForDashboard,
   moveVisibleWidgetPlacement,
   moveWidgetPlacement,
   parseDashboardFiltersFromSearchParams,
+  reconcileProductOnCategoryChange,
   reorderWidgetById,
   resolveDashboardFetchPlan,
   resolveDashboardScopedForecastTarget,
@@ -43,6 +48,7 @@ import {
   setWidgetVisibility,
   sliceTrendPointsByWindow,
   stripRawSnapshotIdsVi,
+  validateDashboardDateRange,
 } from "../../src/components/dashboard/dashboard-helpers.ts";
 
 const SAMPLE_POINTS = [
@@ -1351,4 +1357,71 @@ test("formatForecastDateRangeVi, formatReportSnapshotLabelVi, and trailing-30d f
     resolveDashboardScopedForecastTarget(trailing30d).supported,
     false,
   );
+});
+
+test("calendar month ranges, out-of-range detection, draft equality, validation, and category->product reconciliation", () => {
+  // Real calendar month range never mislabels stale historical data as 'this month'
+  const thisMonth = computeCalendarMonthRange("this_month", "2026-12-15");
+  assert.deepEqual(thisMonth, {
+    startDate: "2026-12-01",
+    endDate: "2026-12-15",
+    monthLabelVi: "Tháng 12/2026",
+  });
+  const lastMonth = computeCalendarMonthRange("last_month", "2026-12-15");
+  assert.deepEqual(lastMonth, {
+    startDate: "2026-11-01",
+    endDate: "2026-11-30",
+    monthLabelVi: "Tháng 11/2026",
+  });
+  const janLastMonth = computeCalendarMonthRange("last_month", "2026-01-10");
+  assert.deepEqual(janLastMonth, {
+    startDate: "2025-12-01",
+    endDate: "2025-12-31",
+    monthLabelVi: "Tháng 12/2025",
+  });
+
+  // Detect calendar window outside available dataset dates
+  assert.equal(
+    isDateRangeOutsideAvailableData("2026-12-01", "2026-12-15", "2024-01-01", "2026-11-23"),
+    true,
+  );
+  assert.equal(
+    isDateRangeOutsideAvailableData("2026-11-01", "2026-11-23", "2024-01-01", "2026-11-23"),
+    false,
+  );
+
+  // Date validation rejects startDate > endDate
+  assert.ok(validateDashboardDateRange("2026-11-25", "2026-11-01").length > 0);
+  assert.equal(validateDashboardDateRange("2026-11-01", "2026-11-25"), "");
+
+  // Draft vs applied equality
+  const a = { ...DEFAULT_DASHBOARD_FILTERS, startDate: "2026-10-25", endDate: "2026-11-23" };
+  const b = { ...a };
+  assert.equal(areDashboardFiltersEqual(a, b), true);
+  assert.equal(areDashboardFiltersEqual(a, { ...b, category: "Đồ uống" }), false);
+
+  // Changing category clears incompatible productId, keeps compatible productId
+  const catalog = [
+    { id: "P1", category: "Đồ uống" },
+    { id: "P2", category: "Thực phẩm" },
+  ];
+  const withP1 = { ...DEFAULT_DASHBOARD_FILTERS, category: "Đồ uống", productId: "P1" };
+  assert.equal(reconcileProductOnCategoryChange(withP1, "Thực phẩm", catalog).productId, "");
+  assert.equal(reconcileProductOnCategoryChange(withP1, "Đồ uống", catalog).productId, "P1");
+  assert.equal(reconcileProductOnCategoryChange(withP1, "", catalog).productId, "P1");
+
+  // Executive report href carries applied filters cleanly
+  const href = buildExecutiveReportHrefFromDashboardFilters({
+    ...a,
+    category: "Đồ uống",
+    channel: "Cửa hàng Q1",
+    locationId: "loc_01",
+    compareMode: "previous_period",
+    grain: "week",
+  });
+  assert.match(href, /^\/reports\?/);
+  assert.match(href, /report_type=executive_overview/);
+  assert.match(href, /location_id=loc_01/);
+  assert.match(href, /compare_mode=previous_period/);
+  assert.match(href, /grain=week/);
 });

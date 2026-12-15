@@ -4,27 +4,48 @@ import { useCallback, useEffect, useState } from "react";
 import { Activity, AlertCircle, AlertTriangle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { fetchHealth } from "@/lib/api/client";
+import {
+  invalidateShellProbeCache,
+  readShellProbeCache,
+  runDeduplicatedShellProbe,
+} from "@/lib/api/runtime-cache";
+import type { HealthResponse } from "@/types/dashboard";
 
 type ConnectionState = "checking" | "online" | "degraded" | "offline";
 
 export const API_STATUS_REFRESH_EVENT = "retail-decision-api-refresh";
 
-export function ApiStatusBadge() {
-  const [state, setState] = useState<ConnectionState>("checking");
-  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+const HEALTH_CACHE_KEY = "shell:health";
 
-  const checkHealth = useCallback(async (signal?: AbortSignal) => {
-    setState("checking");
+function mapHealthToState(res: HealthResponse): ConnectionState {
+  if (res.readiness_status === "NOT_READY") return "offline";
+  if (res.readiness_status === "DEGRADED") return "degraded";
+  return "online";
+}
+
+export function ApiStatusBadge() {
+  const initialCached = readShellProbeCache<HealthResponse>(HEALTH_CACHE_KEY);
+  const [state, setState] = useState<ConnectionState>(
+    initialCached ? mapHealthToState(initialCached) : "checking",
+  );
+  const [latencyMs, setLatencyMs] = useState<number | null>(
+    initialCached && typeof initialCached.latency_ms === "number"
+      ? initialCached.latency_ms
+      : null,
+  );
+
+  const checkHealth = useCallback(async (force = false) => {
+    if (force) {
+      setState("checking");
+    }
     try {
-      const res = await fetchHealth(signal);
+      const res = await runDeduplicatedShellProbe(
+        HEALTH_CACHE_KEY,
+        () => fetchHealth(),
+        { force, ttlMs: 30_000 },
+      );
       setLatencyMs(typeof res.latency_ms === "number" ? res.latency_ms : null);
-      if (res.readiness_status === "NOT_READY") {
-        setState("offline");
-      } else if (res.readiness_status === "DEGRADED") {
-        setState("degraded");
-      } else {
-        setState("online");
-      }
+      setState(mapHealthToState(res));
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         return;
@@ -35,19 +56,18 @@ export function ApiStatusBadge() {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void checkHealth(controller.signal);
+      void checkHealth(false);
     }, 0);
 
     const handleRefresh = () => {
-      void checkHealth();
+      invalidateShellProbeCache(HEALTH_CACHE_KEY);
+      void checkHealth(true);
     };
     window.addEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
 
     return () => {
       window.clearTimeout(timer);
-      controller.abort();
       window.removeEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
     };
   }, [checkHealth]);

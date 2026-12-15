@@ -30,7 +30,7 @@ COPY infra ./infra
 COPY scripts ./scripts
 COPY data/demo_sales.csv /app/data/demo_sales.csv
 
-RUN mkdir -p /app/data/lake /app/data/metadata /app/data/quality /app/data/models /app/data/backups /app/data/sources \
+RUN mkdir -p /app/data/lake /app/data/metadata /app/data/quality /app/data/models /app/data/backups /app/data/sources /app/data/messaging \
     && chown -R appusr:appgrp /app
 
 USER appusr

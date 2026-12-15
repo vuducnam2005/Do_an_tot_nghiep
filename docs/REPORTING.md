@@ -1,6 +1,6 @@
 # REPORTING.md — Hợp Đồng Kỹ Thuật Module Báo Cáo Kinh Doanh (`REPORTS-24` & `REPORT-46`)
 
-> Tài liệu này định nghĩa chuẩn kỹ thuật cho 8 loại báo cáo kinh doanh, kết xuất OpenXML `.xlsx` / CSV UTF-8 BOM / In PDF, mẫu báo cáo có phiên bản, lịch sử xuất nền và quản trị gửi thư điện tử fail-closed tại `/api/v1/reports/*` và giao diện `/reports`, dùng chung cho cả Web App (`Next.js`) và Mobile App tương lai.
+> Tài liệu này định nghĩa chuẩn kỹ thuật cho các loại báo cáo kinh doanh (bao gồm **Báo cáo tổng quan quản trị đa trang `executive_overview`** bằng `XlsxWriter==3.2.2` và các báo cáo chi tiết OpenXML `.xlsx` / CSV UTF-8 BOM / In PDF), mẫu báo cáo có phiên bản, lịch sử xuất nền và quản trị gửi thư điện tử fail-closed tại `/api/v1/reports/*` và giao diện `/reports` + `/dashboard`, dùng chung cho cả Web App (`Next.js`) và Mobile App tương lai.
 
 ---
 
@@ -10,16 +10,22 @@
 - **Nguồn runtime & Phiên bản chỉ số:** Đọc từ `source_namespace` đang cấu hình trong Backend `Settings`, gắn `metric_registry_version` (`1.0.0`) và `snapshot_token` (SHA-256 hex) để ghim phiên chụp đối chiếu (`409 REPORT_SNAPSHOT_CHANGED`).
 - **Phân loại & Nguồn gốc dữ liệu:** Mọi payload JSON và sheet `Thông tin đối chiếu` trong tệp `.xlsx` đều mang chính xác `data_classification`, `is_demo`, `source_layer`. Giao diện người dùng cuối dùng tiếng Việt đời thường, không hiển thị nhãn demo/mock/giả lập hay thuật ngữ kỹ thuật nội bộ.
 - **Định dạng thật & Kiểm tra quyền lúc chạy:**
-  - `.xlsx` là workbook OpenXML ZIP chuẩn (`PK\x03\x04`) gồm 2 sheet (`Báo cáo ...` + `Thông tin đối chiếu`), tuyệt đối không đổi đuôi tệp CSV thành `.xlsx`.
+  - `.xlsx` là workbook OpenXML ZIP chuẩn (`PK\x03\x04`):
+    - Các loại báo cáo bảng chi tiết dùng `xlsx_writer.py` gồm 2 sheet (`Báo cáo ...` + `Thông tin đối chiếu`).
+    - Loại **`executive_overview`** dùng `executive_xlsx_builder.py` (`XlsxWriter==3.2.2`) kết xuất workbook quản trị tối đa **8 sheet** theo quyền RBAC (`Tổng quan`, `Xu hướng`, `Sản phẩm`, `Nhóm hàng`, `Chi nhánh` [chỉ khi `org:view`], `Tồn kho & hạn dùng` [chỉ khi `inventory:view`], `Việc ưu tiên`, `Thông tin báo cáo`) kèm **4 biểu đồ Excel gốc chỉnh sửa được**, tắt gridlines ở `Tổng quan`, AutoFilter, Freeze Panes, Conditional Formatting, Print Area/Footer và liên kết nội bộ giữa các sheet.
+    - Tuyệt đối không đổi đuôi tệp CSV thành `.xlsx` và không dùng ảnh chụp màn hình thay cho dữ liệu/biểu đồ gốc.
   - Mọi tác vụ nền (`REPORT_SNAPSHOT` trên `PlatformJobWorker`), lượt tải tệp lưu trữ và yêu cầu gửi thư đều kiểm tra lại trực tiếp trạng thái hoạt động, quyền RBAC và phạm vi `ORG-45` (`UserLocationScope`) hiện hành của người dùng tại thời điểm thực thi.
   - Gửi thư điện tử tuân thủ **fail-closed**: chỉ gửi khi SMTP đã cấu hình & bật `REPORT_EMAIL_DELIVERY_ENABLED=true`, chính sách không gian bật và người nhận thuộc `authorized_recipients`; lỗi máy chủ thư ghi `FAILED_PROVIDER` (`delivered_at = NULL`), không bao giờ đánh dấu `DELIVERED`.
 
 ---
 
-## 2. Tám loại báo cáo được hỗ trợ (`report_type`)
+## 2. Các loại báo cáo được hỗ trợ (`report_type`)
 
 | Mã loại (`report_type`) | Tên hiển thị UI | Quyền bắt buộc | Nguồn dữ liệu | Phạm vi lọc hỗ trợ |
 |---|---|---|---|---|
+| `executive_overview` | Báo cáo tổng quan quản trị (Excel đa trang) | `analytics:view` (tự động lọc cột/sheet theo `finance:view_cost`, `org:view`, `inventory:view`) | Tổng hợp 1 lượt đồng nhất từ `metrics/query`, `analytics/overview`, `advisor/service` & `branch_performance` | `start_date`, `end_date`, `grain`, `compare_mode`, `category`, `channel`, `product_id`, `location_id` |
+| `multi_branch_consolidated` | Tổng hợp đa chi nhánh | `analytics:view` + `org:view` | `ORG-45` + `Sales` | `start_date`, `end_date`, `compare_mode`, `location_id` |
+| `branch_profitability` | Lợi nhuận theo sản phẩm & chi nhánh | `analytics:view` + `finance:view_cost` | `FINANCE-31` + `Sales` | `start_date`, `end_date`, `category`, `location_id`, `margin_band`, `q` |
 | `daily_revenue` | Doanh thu theo ngày | `analytics:view` | Gold / Silver / CSV | `start_date`, `end_date`, `category`, `channel`, `product_id`, `location_id` |
 | `period_revenue` | Doanh thu tuần và tháng | `analytics:view` | Semantic Metric / Deep BI (`grain=week\|month`) | `start_date`, `end_date`, `grain`, `compare_mode`, `category`, `channel`, `product_id`, `location_id` |
 | `product_performance` | Hiệu quả sản phẩm | `analytics:view` | Gold / Silver / CSV | `start_date`, `end_date`, `category`, `channel`, `product_id`, `location_id`, `q` |

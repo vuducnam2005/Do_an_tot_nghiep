@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import {
+  buildAdvisorHref,
+  parseAdvisorFiltersFromSearchParams,
+} from "@/components/advisor/advisor-helpers";
 import { AnalyticsView } from "@/components/analytics/analytics-view";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getServerAuthState } from "@/lib/auth/server";
@@ -28,7 +33,34 @@ function AnalyticsPageFallback() {
   );
 }
 
-async function AnalyticsContent() {
+type SearchParamsRecord = Record<string, string | string[] | undefined>;
+
+function toUrlSearchParams(raw: SearchParamsRecord): URLSearchParams {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "string") sp.set(k, v);
+    else if (Array.isArray(v) && v.length > 0 && typeof v[0] === "string") {
+      sp.set(k, v[0]);
+    }
+  }
+  return sp;
+}
+
+async function AnalyticsContent({
+  searchParamsPromise,
+}: {
+  searchParamsPromise: Promise<SearchParamsRecord>;
+}) {
+  const rawSp = await searchParamsPromise;
+  const sp = toUrlSearchParams(rawSp);
+
+  // Legacy compatibility: redirect /analytics?tab=advisor&... directly to /advisor
+  // preserving advisor_tab and all filters with zero wasted deep-analytics fetch.
+  if (sp.get("tab") === "advisor") {
+    const parsed = parseAdvisorFiltersFromSearchParams(sp);
+    redirect(buildAdvisorHref(parsed));
+  }
+
   const auth = await getServerAuthState();
   const permissions =
     auth.status === "authenticated" ? auth.user.permissions : [];
@@ -48,10 +80,14 @@ async function AnalyticsContent() {
   );
 }
 
-export default function AnalyticsPage() {
+export default function AnalyticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParamsRecord>;
+}) {
   return (
     <Suspense fallback={<AnalyticsPageFallback />}>
-      <AnalyticsContent />
+      <AnalyticsContent searchParamsPromise={searchParams} />
     </Suspense>
   );
 }

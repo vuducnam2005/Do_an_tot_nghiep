@@ -5,13 +5,17 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
+  CalendarClock,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   ClipboardPlus,
   Download,
+  ExternalLink,
   Info,
+  MapPin,
   Package,
+  PlusCircle,
   X,
 } from "lucide-react";
 import {
@@ -47,21 +51,25 @@ interface AdvisorActionsTabProps {
   startDate: string;
   endDate: string;
   exporting: boolean;
+  canAdjustInventory?: boolean;
   onChangeActionFilter: (code: string) => void;
   onChangePriorityFilter: (prio: string) => void;
   onChangePage: (page: number) => void;
   onInspectProduct: (productId: string) => void;
+  onOpenLotModal?: (productId: string) => void;
+  onActionCreated?: () => void;
   onExportCsv: () => void;
 }
 
 const ACTION_FILTERS: readonly { code: string; label: string }[] = [
   { code: "ALL", label: "Tất cả đề xuất" },
-  { code: "CHECK_EXPIRY_OR_DATA", label: "Kiểm tra lô / dữ liệu" },
-  { code: "CONSIDER_RESTOCK", label: "Cân nhắc bổ sung" },
-  { code: "ADJUST_SELLING_OR_PRICE", label: "Điều chỉnh bán / giá" },
-  { code: "PAUSE_RESTOCK", label: "Tạm dừng nhập" },
+  { code: "CHECK_EXPIRY_OR_DATA", label: "Xử lý lô / hạn dùng" },
+  { code: "CONSIDER_RESTOCK", label: "Cân nhắc nhập thêm" },
+  { code: "ADJUST_SELLING_OR_PRICE", label: "Kiểm tra biên / giá" },
+  { code: "PAUSE_RESTOCK", label: "Giảm / tạm dừng nhập" },
   { code: "REVIEW_DISCONTINUE", label: "Xem xét ngừng bán" },
-  { code: "CONTINUE_SELL", label: "Tiếp tục bán" },
+  { code: "CONTINUE_SELL", label: "Giữ nhịp bán" },
+  { code: "INSUFFICIENT_EVIDENCE", label: "Cần bổ sung dữ liệu" },
 ] as const;
 
 export function AdvisorActionsTab({
@@ -73,10 +81,13 @@ export function AdvisorActionsTab({
   startDate,
   endDate,
   exporting,
+  canAdjustInventory = false,
   onChangeActionFilter,
   onChangePriorityFilter,
   onChangePage,
   onInspectProduct,
+  onOpenLotModal,
+  onActionCreated,
   onExportCsv,
 }: AdvisorActionsTabProps) {
   const [confirmAction, setConfirmAction] = useState<AdvisorActionItem | null>(
@@ -108,6 +119,7 @@ export function AdvisorActionsTab({
       setCreatedMap((prev) => ({ ...prev, [confirmAction.action_key]: res }));
       setConfirmAction(null);
       setManagerNote("");
+      onActionCreated?.();
     } catch (err) {
       setHandoffErr(formatUserFacingError(err));
     } finally {
@@ -176,10 +188,13 @@ export function AdvisorActionsTab({
         </div>
 
         <div className="flex items-start gap-2 text-[11px] text-text-secondary">
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          <Info
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary"
+            aria-hidden="true"
+          />
           <span>
-            Điểm ưu tiên phản ánh mức độ cần xem xét trước theo quy tắc điều hành (không phải xác suất chắc chắn thành công).
-            Hệ thống không tự động đặt mua hàng, đổi giá hay ngừng bán — mọi đề xuất đều qua luồng phê duyệt của quản lý.
+            Mức ưu tiên phản ánh việc nên rà soát trước dựa trên sức bán, tồn kho, hạn dùng và lãi gộp.
+            Hệ thống không tự động đặt mua hàng, sửa giá, xóa sản phẩm hay ngừng bán thay quản lý.
           </span>
         </div>
       </div>
@@ -188,10 +203,10 @@ export function AdvisorActionsTab({
       <Card>
         <CardHeader className="pb-2">
           <CardTitle className="text-sm">
-            Danh sách đề xuất có căn cứ ({formatNumberVi(data.total_actions)} mặt hàng)
+            Danh sách việc nên làm có căn cứ ({formatNumberVi(data.total_actions)} mặt hàng)
           </CardTitle>
           <CardDescription className="text-xs">
-            Tự động giải xung đột giữa sức bán, tồn kho, lô cận hạn/quá hạn và biên lãi gộp
+            Mỗi đề xuất kèm phạm vi chi nhánh, kỳ dữ liệu, số liệu căn cứ và điểm cần kiểm tra trước khi thực hiện
           </CardDescription>
         </CardHeader>
         <CardContent className="pt-1">
@@ -219,12 +234,22 @@ export function AdvisorActionsTab({
                           <button
                             type="button"
                             onClick={() => onInspectProduct(act.product_id)}
-                            className="text-left text-sm font-semibold text-on-surface hover:text-primary hover:underline"
+                            className="cursor-pointer text-left text-sm font-semibold text-on-surface hover:text-primary hover:underline"
                           >
                             {act.product_name}
                           </button>
                           <span className="text-xs text-text-muted">
                             ({act.category})
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-text-muted">
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3 w-3" aria-hidden="true" />
+                            <span>{act.location_name}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <CalendarClock className="h-3 w-3" aria-hidden="true" />
+                            <span>{data.scope.period_label_vi}</span>
                           </span>
                         </div>
                         <p className="text-xs leading-relaxed text-on-surface">
@@ -241,14 +266,49 @@ export function AdvisorActionsTab({
                           <Package className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Xem căn cứ</span>
                         </Button>
+                        {act.action_code === "CHECK_EXPIRY_OR_DATA" &&
+                        canAdjustInventory &&
+                        onOpenLotModal ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => onOpenLotModal(act.product_id)}
+                          >
+                            <PlusCircle
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>Ghi nhận lô</span>
+                          </Button>
+                        ) : null}
+                        {act.action_code === "ADJUST_SELLING_OR_PRICE" ? (
+                          <Link
+                            href={`/products?q=${encodeURIComponent(act.product_id)}`}
+                            prefetch={false}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-neutral"
+                          >
+                            <ExternalLink
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            <span>Kiểm tra giá</span>
+                          </Link>
+                        ) : null}
                         {created ? (
                           <Link
                             href={created.decisions_href}
+                            prefetch={false}
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <CheckCircle2
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
                             <span>Đã tạo {created.proposal_code}</span>
-                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                            <ArrowRight
+                              className="h-3 w-3"
+                              aria-hidden="true"
+                            />
                           </Link>
                         ) : act.can_handoff_proposal ? (
                           <Button
@@ -259,7 +319,10 @@ export function AdvisorActionsTab({
                             }}
                             data-testid={`advisor-handoff-btn-${act.product_id}`}
                           >
-                            <ClipboardPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <ClipboardPlus
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
                             <span>Tạo đề xuất chờ duyệt</span>
                           </Button>
                         ) : null}
@@ -305,15 +368,21 @@ export function AdvisorActionsTab({
                       </div>
                     ) : null}
 
-                    {/* Next Step & Missing Data */}
-                    <div className="flex flex-col gap-1 text-[11px] text-text-secondary sm:flex-row sm:items-center sm:justify-between">
-                      <span>
-                        <strong>Bước tiếp theo:</strong> {act.next_step_vi}
-                      </span>
+                    {/* Next Step & All Missing Inputs / Limitations */}
+                    <div className="space-y-1 text-[11px] text-text-secondary">
+                      <p>
+                        <strong className="text-on-surface">
+                          Bước tiếp theo:
+                        </strong>{" "}
+                        {act.next_step_vi}
+                      </p>
                       {act.missing_inputs_vi.length > 0 ? (
-                        <span className="text-text-muted">
-                          Thiếu dữ liệu: {act.missing_inputs_vi[0]}
-                        </span>
+                        <p className="text-text-muted">
+                          <strong className="text-text-secondary">
+                            Cần kiểm tra / bổ sung:
+                          </strong>{" "}
+                          {act.missing_inputs_vi.join(" • ")}
+                        </p>
                       ) : null}
                     </div>
                   </div>
@@ -379,12 +448,13 @@ export function AdvisorActionsTab({
               </button>
             </div>
             <div className="space-y-3 p-5 text-xs">
-              <div className="rounded-lg border border-border bg-surface-subtle/60 p-3 space-y-1">
+              <div className="space-y-1 rounded-lg border border-border bg-surface-subtle/60 p-3">
                 <p className="font-semibold text-on-surface">
                   {confirmAction.action_label_vi}: {confirmAction.product_name}
                 </p>
                 <p className="text-text-secondary">
-                  Phạm vi: {confirmAction.location_name}
+                  Phạm vi: {confirmAction.location_name} •{" "}
+                  {data.scope.period_label_vi}
                 </p>
                 <p className="text-text-secondary">
                   {confirmAction.summary_reason_vi}

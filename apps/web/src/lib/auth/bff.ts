@@ -237,10 +237,18 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "org/memberships": ["GET"],
   "org/preference": ["GET", "PUT"],
   "org/branch-performance": ["GET"],
+  "branch-ops/manager-workspace": ["GET"],
   "branch-ops/closings": ["GET", "POST"],
   "branch-ops/closings/preview": ["POST"],
   "branch-ops/requests": ["GET", "POST"],
   "branch-ops/staff": ["GET", "POST"],
+  "messages/policy": ["GET"],
+  "messages/directory": ["GET"],
+  "messages/presence/heartbeat": ["POST"],
+  "messages/conversations": ["GET"],
+  "messages/conversations/direct": ["POST"],
+  "messages/conversations/group": ["POST"],
+  "messages/conversations/work-thread": ["POST"],
   "tenant/context": ["GET"],
   "tenant/context/switch": ["POST"],
   "tenant/admin/workspace": ["GET"],
@@ -509,6 +517,38 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
   },
   {
     pattern: /^branch-ops\/requests\/breq_[0-9a-f]{16,24}\/decide$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^branch-ops\/requests\/breq_[0-9a-f]{16,24}\/execution$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/messages$/,
+    methods: ["GET", "POST"],
+  },
+  {
+    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/media$/,
+    methods: ["GET"],
+  },
+  {
+    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/(?:read|delivered|ack|members|typing|share-report|ai-assist)$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/prefs$/,
+    methods: ["PATCH"],
+  },
+  {
+    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/pins\/mmsg_[0-9a-f]{16,24}$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^messages\/items\/mmsg_[0-9a-f]{16,24}$/,
+    methods: ["PATCH"],
+  },
+  {
+    pattern: /^messages\/items\/mmsg_[0-9a-f]{16,24}\/(?:recall|hide|reactions|forward|create-work)$/,
     methods: ["POST"],
   },
   {
@@ -1002,7 +1042,10 @@ export function getUpstreamTimeoutMsForPath(upstreamPath: string): number {
     upstreamPath === "/api/v1/ai" ||
     upstreamPath.startsWith("/api/v1/ai/") ||
     upstreamPath === "/api/v1/health-analytics/ai-diagnosis" ||
-    upstreamPath === "/api/v1/advisor/ai-explain"
+    upstreamPath === "/api/v1/advisor/ai-explain" ||
+    /^\/api\/v1\/messages\/conversations\/mconv_[0-9a-f]{16,24}\/ai-assist$/.test(
+      upstreamPath,
+    )
   ) {
     return AI_BFF_UPSTREAM_TIMEOUT_MS;
   }

@@ -10,6 +10,7 @@ from app.modules.analytics.schemas import DateRange
 from app.modules.metrics.schemas import MetricCompareMode
 
 ReportType = Literal[
+    "executive_overview",
     "multi_branch_consolidated",
     "branch_profitability",
     "daily_revenue",
@@ -22,6 +23,7 @@ ReportType = Literal[
     "revenue_forecast_7d",
 ]
 VALID_REPORT_TYPES: tuple[ReportType, ...] = (
+    "executive_overview",
     "multi_branch_consolidated",
     "branch_profitability",
     "daily_revenue",
@@ -313,7 +315,19 @@ class ReportBranchProfitabilityRow(BaseModel):
     cost_basis_source: str
 
 
+class ReportExecutiveOverviewRow(BaseModel):
+    """Executive summary preview row accompanying the multi-sheet executive workbook."""
+
+    row_kind: Literal["executive_overview"] = "executive_overview"
+    section_vi: str
+    metric_label_vi: str
+    value_display: str
+    comparison_display: str | None = None
+    note_vi: str | None = None
+
+
 ReportRowItem = Union[
+    ReportExecutiveOverviewRow,
     ReportMultiBranchRow,
     ReportBranchProfitabilityRow,
     ReportDailyRevenueRow,

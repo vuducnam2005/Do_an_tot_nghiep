@@ -24,6 +24,7 @@ DEFAULT_DATA_PATH = REPO_ROOT / "data" / "demo_sales.csv"
 DEFAULT_LAKEHOUSE_DIR = REPO_ROOT / "data" / "lake"
 DEFAULT_METADATA_DIR = REPO_ROOT / "data" / "metadata"
 DEFAULT_QUALITY_DIR = REPO_ROOT / "data" / "quality"
+DEFAULT_MESSAGING_DIR = REPO_ROOT / "data" / "messaging"
 
 AnalyticsSourceMode = Literal["auto", "csv", "gold"]
 _TRUTHY_FLAG_VALUES = frozenset({"true", "1", "yes"})
@@ -55,6 +56,7 @@ class Settings:
     lakehouse_dir: Path = DEFAULT_LAKEHOUSE_DIR
     metadata_dir: Path = DEFAULT_METADATA_DIR
     quality_dir: Path = DEFAULT_QUALITY_DIR
+    messaging_storage_dir: Path = DEFAULT_MESSAGING_DIR
     analytics_source_mode: AnalyticsSourceMode = "auto"
     forecast_models_dir: Path | None = None
     database_url: str = field(default="", repr=False)
@@ -140,6 +142,10 @@ def get_settings() -> Settings:
         quality_dir=_resolve_repo_path(
             os.getenv("QUALITY_DIR", ""),
             DEFAULT_QUALITY_DIR,
+        ),
+        messaging_storage_dir=_resolve_repo_path(
+            os.getenv("MESSAGING_STORAGE_DIR", ""),
+            DEFAULT_MESSAGING_DIR,
         ),
         analytics_source_mode=source_mode,
         forecast_models_dir=_resolve_repo_path(os.getenv("FORECAST_MODELS_DIR", ""), REPO_ROOT / "data/models") if os.getenv("FORECAST_MODELS_DIR", "").strip() else None,

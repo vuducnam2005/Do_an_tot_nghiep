@@ -363,7 +363,7 @@ export function InventoryView({ canAdjust, isSystemScope }: InventoryViewProps) 
             </Button>
 
             <Link
-              href="/analytics?tab=advisor&advisor_tab=inventory"
+              href="/advisor?advisor_tab=inventory"
               data-testid="inventory-to-advisor-lots-link"
               className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2.5 text-xs font-semibold whitespace-nowrap text-primary hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >

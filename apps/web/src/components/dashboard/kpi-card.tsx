@@ -224,6 +224,7 @@ export function KpiCard({
             {href ? (
               <Link
                 href={href}
+                prefetch={false}
                 className={cn(
                   "inline-flex items-center gap-1 rounded text-[11px] font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2",
                   isHero

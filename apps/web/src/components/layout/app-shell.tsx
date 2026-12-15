@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   Building2,
@@ -12,6 +12,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
   Sparkles,
@@ -28,11 +29,16 @@ import {
 } from "@/components/layout/api-status-badge";
 import { NotificationBellMenu } from "@/components/layout/notification-bell-menu";
 import {
+  MessagingRealtimeProvider,
+  useMessagingRealtime,
+} from "@/components/messaging/messaging-realtime-provider";
+import {
   canUserAccessNavItem,
   getDefaultExpandedNavSections,
   getNavItemByPath,
   NAV_ITEMS,
   NAV_SECTIONS,
+  type NavItem,
   type NavSectionKey,
 } from "@/components/layout/nav-items";
 import {
@@ -50,6 +56,13 @@ import {
   switchTenantContext,
   TENANT_CONTEXT_CHANGED_EVENT,
 } from "@/lib/api/client";
+import {
+  clearAllClientRuntimeCaches,
+  invalidateShellProbeCache,
+  readShellProbeCache,
+  runDeduplicatedShellProbe,
+} from "@/lib/api/runtime-cache";
+import { parseAdvisorTabParam } from "@/components/advisor/advisor-helpers";
 import type { TenantContextResponse } from "@/types/tenant";
 import { formatUserFacingError } from "@/lib/plain-language";
 import { cn } from "@/lib/utils";
@@ -79,6 +92,110 @@ function writeStoredExpandedSections(sections: readonly NavSectionKey[]) {
   }
 }
 
+function SidebarNavSubItems({
+  item,
+  pathname,
+  userPermissions,
+  isMobileDrawer,
+  onNavigate,
+}: {
+  item: NavItem;
+  pathname: string;
+  userPermissions: readonly string[];
+  isMobileDrawer: boolean;
+  onNavigate?: () => void;
+}) {
+  const searchParams = useSearchParams();
+  if (!item.subItems || item.subItems.length === 0) {
+    return null;
+  }
+  const visibleSubs = item.subItems.filter((sub) =>
+    canUserAccessNavItem(userPermissions, sub),
+  );
+  if (visibleSubs.length === 0) {
+    return null;
+  }
+
+  const isOnParent =
+    pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const activeAdvisorTab = isOnParent
+    ? parseAdvisorTabParam(searchParams.get("advisor_tab"))
+    : null;
+
+  const handleSubClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    tabKey: string,
+  ) => {
+    if (pathname === item.href) {
+      e.preventDefault();
+      const nextSp = new URLSearchParams(window.location.search);
+      if (tabKey === "overview") {
+        nextSp.delete("advisor_tab");
+      } else {
+        nextSp.set("advisor_tab", tabKey);
+      }
+      const qs = nextSp.toString();
+      const nextUrl = qs ? `${item.href}?${qs}` : item.href;
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+        window.history.pushState(null, "", nextUrl);
+      }
+      onNavigate?.();
+    } else {
+      onNavigate?.();
+    }
+  };
+
+  return (
+    <div
+      role="group"
+      aria-label={`Các mục chức năng của ${item.label}`}
+      className="mt-0.5 ml-3.5 space-y-0.5 border-l border-white/12 pl-2"
+    >
+      {visibleSubs.map((sub) => {
+        const SubIcon = sub.icon;
+        const isSubActive = isOnParent && activeAdvisorTab === sub.tabKey;
+        return (
+          <Link
+            key={sub.tabKey}
+            href={sub.href}
+            prefetch={false}
+            onClick={(e) => handleSubClick(e, sub.tabKey)}
+            data-testid={`sidebar-subtab-${sub.tabKey}`}
+            aria-current={isSubActive ? "page" : undefined}
+            className={cn(
+              "group relative flex items-center rounded-md text-[12px] leading-4 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+              isMobileDrawer
+                ? "min-h-[38px] gap-2.5 px-2.5 py-2"
+                : "gap-2 px-2 py-1.5",
+              isSubActive
+                ? "bg-navy-800/95 text-white"
+                : "text-[#CBD5E1]/80 hover:bg-navy-700/60 hover:text-white",
+            )}
+          >
+            {isSubActive ? (
+              <span
+                aria-hidden="true"
+                className="absolute inset-y-1 left-0 w-0.5 rounded-r-full bg-[#60A5FA]"
+              />
+            ) : null}
+            <SubIcon
+              className={cn(
+                "h-3.5 w-3.5 shrink-0 transition-colors duration-150",
+                isSubActive
+                  ? "text-[#60A5FA]"
+                  : "text-[#94A3B8] group-hover:text-white",
+              )}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <span className="min-w-0 truncate">{sub.label}</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
 interface SidebarContentProps {
   pathname: string;
   user: AuthUserPublic;
@@ -89,6 +206,7 @@ interface SidebarContentProps {
   onToggleCollapse?: () => void;
   isLoggingOut: boolean;
   logoutError: string;
+  unreadMessagesCount?: number;
   onLogout: () => void;
   onNavigate?: () => void;
 }
@@ -103,6 +221,7 @@ function SidebarContent({
   onToggleCollapse,
   isLoggingOut,
   logoutError,
+  unreadMessagesCount = 0,
   onLogout,
   onNavigate,
 }: SidebarContentProps) {
@@ -247,45 +366,74 @@ function SidebarContent({
                       pathname.startsWith(`${item.href}/`);
 
                     return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        onClick={onNavigate}
-                        title={collapsed ? item.label : undefined}
-                        aria-label={collapsed ? item.label : undefined}
-                        aria-current={isActive ? "page" : undefined}
-                        className={cn(
-                          "group relative flex items-center rounded-lg text-[13px] leading-5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-                          collapsed
-                            ? "h-9 justify-center px-2"
-                            : isMobileDrawer
-                              ? "min-h-[42px] gap-3 px-3 py-2.5"
-                              : "gap-2.5 px-2.5 py-1.5",
-                          isActive
-                            ? "bg-navy-800 text-white shadow-xs"
-                            : "text-on-navy-muted hover:bg-navy-700/70 hover:text-white",
-                        )}
-                      >
-                        {isActive ? (
-                          <span
-                            aria-hidden="true"
-                            className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-[#60A5FA]"
-                          />
-                        ) : null}
-                        <Icon
+                      <div key={item.href}>
+                        <Link
+                          href={item.href}
+                          prefetch={false}
+                          onClick={onNavigate}
+                          title={collapsed ? item.label : undefined}
+                          aria-label={collapsed ? item.label : undefined}
+                          aria-current={isActive ? "page" : undefined}
+                          data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
                           className={cn(
-                            "h-4 w-4 shrink-0 transition-colors duration-150",
+                            "group relative flex items-center rounded-lg text-[13px] leading-5 font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                            collapsed
+                              ? "h-9 justify-center px-2"
+                              : isMobileDrawer
+                                ? "min-h-[42px] gap-3 px-3 py-2.5"
+                                : "gap-2.5 px-2.5 py-1.5",
                             isActive
-                              ? "text-[#60A5FA]"
-                              : "text-[#94A3B8] group-hover:text-white",
+                              ? "bg-navy-800 text-white shadow-xs"
+                              : "text-on-navy-muted hover:bg-navy-700/70 hover:text-white",
                           )}
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
-                        {!collapsed ? (
-                          <span className="min-w-0 truncate">{item.label}</span>
+                        >
+                          {isActive ? (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-y-1.5 left-0 w-1 rounded-r-full bg-[#60A5FA]"
+                            />
+                          ) : null}
+                          <Icon
+                            className={cn(
+                              "h-4 w-4 shrink-0 transition-colors duration-150",
+                              isActive
+                                ? "text-[#60A5FA]"
+                                : "text-[#94A3B8] group-hover:text-white",
+                            )}
+                            strokeWidth={1.75}
+                            aria-hidden="true"
+                          />
+                          {!collapsed ? (
+                            <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
+                              <span className="min-w-0 truncate">{item.label}</span>
+                              {item.href === "/messages" && unreadMessagesCount > 0 ? (
+                                <span
+                                  data-testid="sidebar-messages-unread-badge"
+                                  className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums text-white"
+                                >
+                                  {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+                                </span>
+                              ) : null}
+                            </span>
+                          ) : item.href === "/messages" && unreadMessagesCount > 0 ? (
+                            <span
+                              aria-label={`${unreadMessagesCount} tin nhắn chưa đọc`}
+                              className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#EF4444]"
+                            />
+                          ) : null}
+                        </Link>
+                        {!collapsed && item.subItems && item.subItems.length > 0 ? (
+                          <Suspense fallback={null}>
+                            <SidebarNavSubItems
+                              item={item}
+                              pathname={pathname}
+                              userPermissions={user.permissions}
+                              isMobileDrawer={isMobileDrawer}
+                              onNavigate={onNavigate}
+                            />
+                          </Suspense>
                         ) : null}
-                      </Link>
+                      </div>
                     );
                   })}
                 </div>
@@ -370,6 +518,7 @@ function SidebarContent({
         >
           <Link
             href="/change-password"
+            prefetch={false}
             onClick={onNavigate}
             title={collapsed ? "Đổi mật khẩu" : undefined}
             aria-label={collapsed ? "Đổi mật khẩu" : undefined}
@@ -415,6 +564,21 @@ export function AppShell({
   user: AuthUserPublic;
   children: React.ReactNode;
 }) {
+  return (
+    <MessagingRealtimeProvider user={user}>
+      <AppShellInner user={user}>{children}</AppShellInner>
+    </MessagingRealtimeProvider>
+  );
+}
+
+function AppShellInner({
+  user,
+  children,
+}: {
+  user: AuthUserPublic;
+  children: React.ReactNode;
+}) {
+  const { unreadMessagesCount } = useMessagingRealtime();
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -432,16 +596,24 @@ export function AppShell({
   }
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const [aiStatus, setAiStatus] = useState<AiProviderStatus | null>(null);
+  const shellUserKey = `u:${user.id}`;
+  const [aiStatus, setAiStatus] = useState<AiProviderStatus | null>(() =>
+    readShellProbeCache<AiProviderStatus>(`${shellUserKey}:ai-status`),
+  );
   const [aiOpSummary, setAiOpSummary] =
-    useState<AiOperationalSummaryResponse | null>(null);
-  const [tenantCtx, setTenantCtx] = useState<TenantContextResponse | null>(null);
+    useState<AiOperationalSummaryResponse | null>(() =>
+      readShellProbeCache<AiOperationalSummaryResponse>(`${shellUserKey}:ai-op`),
+    );
+  const [tenantCtx, setTenantCtx] = useState<TenantContextResponse | null>(() =>
+    readShellProbeCache<TenantContextResponse>(`${shellUserKey}:tenant`),
+  );
   const [switchingTenant, setSwitchingTenant] = useState(false);
 
   const currentNav = getNavItemByPath(pathname);
   const CurrentNavIcon = currentNav.icon;
   const canUseAi = userHasPermission(user, "assistant:use");
   const canViewAlerts = userHasPermission(user, "alerts:view");
+  const canUseMessages = userHasPermission(user, "messages:use");
 
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -495,6 +667,7 @@ export function AppShell({
 
   useEffect(() => {
     const handleAuthRedirect = (event: Event) => {
+      clearAllClientRuntimeCaches();
       const target = (event as CustomEvent<{ target?: string }>).detail?.target;
       if (target) {
         router.replace(target);
@@ -512,16 +685,23 @@ export function AppShell({
       return;
     }
     let active = true;
-    const controller = new AbortController();
 
-    const loadAiStatus = async () => {
+    const loadAiStatus = async (force = false) => {
       if (!canUseAi) {
         return;
       }
       try {
         const [res, op] = await Promise.all([
-          fetchAiStatus(controller.signal),
-          fetchAiOperationalSummary(controller.signal).catch(() => null),
+          runDeduplicatedShellProbe(
+            `${shellUserKey}:ai-status`,
+            () => fetchAiStatus(),
+            { force },
+          ),
+          runDeduplicatedShellProbe(
+            `${shellUserKey}:ai-op`,
+            () => fetchAiOperationalSummary(),
+            { force },
+          ).catch(() => null),
         ]);
         if (active) {
           setAiStatus(res);
@@ -534,24 +714,27 @@ export function AppShell({
       }
     };
 
-    void loadAiStatus();
+    void loadAiStatus(false);
     const handleRefresh = () => {
-      void loadAiStatus();
+      invalidateShellProbeCache(`${shellUserKey}:ai-`);
+      void loadAiStatus(true);
     };
     window.addEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
     return () => {
       active = false;
-      controller.abort();
       window.removeEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
     };
-  }, [canUseAi]);
+  }, [canUseAi, shellUserKey]);
 
   useEffect(() => {
     let active = true;
-    const controller = new AbortController();
-    const loadTenant = async () => {
+    const loadTenant = async (force = false) => {
       try {
-        const ctx = await fetchTenantContext(controller.signal);
+        const ctx = await runDeduplicatedShellProbe(
+          `${shellUserKey}:tenant`,
+          () => fetchTenantContext(),
+          { force },
+        );
         if (active) {
           setTenantCtx(ctx);
         }
@@ -559,24 +742,24 @@ export function AppShell({
         // Keep header non-blocking if tenant probe fails temporarily.
       }
     };
-    void loadTenant();
+    void loadTenant(false);
     const onTenantChanged = (event: Event) => {
+      clearAllClientRuntimeCaches();
       const next = (
         event as CustomEvent<{ context?: TenantContextResponse }>
       ).detail?.context;
       if (next) {
         setTenantCtx(next);
       } else {
-        void loadTenant();
+        void loadTenant(true);
       }
     };
     window.addEventListener(TENANT_CONTEXT_CHANGED_EVENT, onTenantChanged);
     return () => {
       active = false;
-      controller.abort();
       window.removeEventListener(TENANT_CONTEXT_CHANGED_EVENT, onTenantChanged);
     };
-  }, []);
+  }, [shellUserKey]);
 
   const handleHeaderSwitchTenant = async (nextTenantId: string) => {
     if (!nextTenantId || switchingTenant) {
@@ -585,6 +768,7 @@ export function AppShell({
     setSwitchingTenant(true);
     try {
       const updated = await switchTenantContext({ tenant_id: nextTenantId });
+      clearAllClientRuntimeCaches();
       setTenantCtx(updated);
       router.refresh();
     } catch {
@@ -603,9 +787,11 @@ export function AppShell({
 
     try {
       await postAuthLogout();
+      clearAllClientRuntimeCaches();
       window.location.replace("/login");
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
+        clearAllClientRuntimeCaches();
         window.location.replace("/login");
         return;
       }
@@ -683,6 +869,7 @@ export function AppShell({
           onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
           isLoggingOut={isLoggingOut}
           logoutError={logoutError}
+          unreadMessagesCount={unreadMessagesCount}
           onLogout={() => void handleLogout()}
         />
       </aside>
@@ -724,6 +911,7 @@ export function AppShell({
               onToggleSection={handleToggleSection}
               isLoggingOut={isLoggingOut}
               logoutError={logoutError}
+              unreadMessagesCount={unreadMessagesCount}
               onLogout={() => void handleLogout()}
               onNavigate={() => setMobileMenuOpen(false)}
             />
@@ -787,7 +975,7 @@ export function AppShell({
                 title={user.assigned_locations
                   .map((loc) => loc.location_name)
                   .join(" · ")}
-                className="inline-flex h-8 max-w-[220px] shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary-soft/80 px-2.5 text-xs font-semibold text-primary sm:max-w-[280px]"
+                className="hidden h-8 max-w-[220px] shrink-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary-soft/80 px-2.5 text-xs font-semibold text-primary md:inline-flex sm:max-w-[280px]"
               >
                 <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">
@@ -826,9 +1014,41 @@ export function AppShell({
               </div>
             ) : null}
 
+            {canUseMessages ? (
+              <Link
+                href="/messages"
+                prefetch={false}
+                data-testid="header-messages-shortcut"
+                aria-label={
+                  unreadMessagesCount > 0
+                    ? `Trao đổi nội bộ (${unreadMessagesCount} tin chưa đọc)`
+                    : "Mở Trao đổi nội bộ"
+                }
+                title="Trao đổi nội bộ giữa chủ doanh nghiệp và cửa hàng"
+                className={cn(
+                  "relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                  pathname === "/messages"
+                    ? "border-teal-600/40 bg-teal-50 text-teal-800"
+                    : "border-border bg-surface text-on-surface hover:border-teal-600/40 hover:bg-teal-50/50 hover:text-teal-800",
+                )}
+              >
+                <MessageSquare
+                  className="h-3.5 w-3.5 shrink-0 text-teal-700"
+                  aria-hidden="true"
+                />
+                <span className="hidden sm:inline">Trao đổi</span>
+                {unreadMessagesCount > 0 ? (
+                  <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] leading-4 font-bold tabular-nums text-white">
+                    {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
+                  </span>
+                ) : null}
+              </Link>
+            ) : null}
+
             {canUseAi ? (
               <Link
                 href="/assistant"
+                prefetch={false}
                 data-testid="header-ai-shortcut"
                 aria-label={aiBadge ? aiBadge.ariaLabel : "Mở Trợ lý phân tích"}
                 title={aiBadge ? aiBadge.ariaLabel : "Mở Trợ lý phân tích"}
@@ -860,12 +1080,18 @@ export function AppShell({
               </Link>
             ) : null}
 
-            <ApiStatusBadge />
+            <div className="hidden sm:block">
+              <ApiStatusBadge />
+            </div>
 
-            <NotificationBellMenu canViewAlerts={canViewAlerts} />
+            <NotificationBellMenu
+              canViewAlerts={canViewAlerts}
+              userId={user.id}
+            />
 
             <Link
               href="/settings"
+              prefetch={false}
               aria-label={`Tài khoản ${user.display_name} (${getRoleLabel(user.role)})`}
               className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-neutral/60 px-2 text-xs transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8"
             >

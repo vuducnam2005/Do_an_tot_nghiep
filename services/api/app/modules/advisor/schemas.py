@@ -18,7 +18,15 @@ from app.modules.recommendations.decision_schemas import DecisionProposalType
 ADVISOR_RULE_VERSION = "advisor-rules-v1.0"
 
 AdvisorTabKey = Literal["overview", "sales", "inventory", "profit", "actions"]
-AdvisorSalesViewMode = Literal["all", "best_sellers", "slow_movers", "rising", "declining"]
+AdvisorSalesViewMode = Literal["all", "best_sellers", "slow_movers", "no_sales", "rising", "declining"]
+AdvisorStockFilter = Literal[
+    "all",
+    "out_of_stock",
+    "low_stock",
+    "overstock",
+    "expiry_risk",
+    "untracked_expiry",
+]
 AdvisorSalesSortBy = Literal[
     "revenue",
     "quantity",
@@ -156,6 +164,7 @@ class AdvisorOverviewResponse(BaseModel):
     unsold_in_stock_count: int = Field(ge=0)
     out_of_stock_products_count: int = Field(ge=0)
     low_stock_products_count: int = Field(ge=0)
+    overstock_products_count: int = Field(default=0, ge=0)
     expired_or_near_7d_lots_count: int = Field(ge=0)
     near_30d_lots_count: int = Field(ge=0)
     has_lot_data: bool
@@ -168,7 +177,13 @@ class AdvisorOverviewResponse(BaseModel):
     cost_coverage_pct: float | None = None
     cost_basis_label_vi: str | None = None
     loss_making_products_count: int | None = None
+    low_margin_products_count: int | None = None
     health_summary: AdvisorCompactHealthSummary
+    trend_series: list[AdvisorTrendPoint] = Field(default_factory=list)
+    top_categories: list[AdvisorCategoryMixItem] = Field(default_factory=list)
+    channel_mix: list[AdvisorChannelBranchMixItem] = Field(default_factory=list)
+    top_products: list[AdvisorSalesProductItem] = Field(default_factory=list)
+    slow_or_declining_products: list[AdvisorSalesProductItem] = Field(default_factory=list)
     top_opportunities_vi: list[str]
     top_risks_vi: list[str]
     priority_actions: list[AdvisorActionItem]
@@ -306,6 +321,7 @@ class AdvisorStockRiskItem(BaseModel):
     untracked_stock_units: int = Field(ge=0)
     expired_units: int = Field(ge=0)
     near_expiry_7d_units: int = Field(ge=0)
+    near_expiry_14d_units: int = Field(ge=0, default=0)
     near_expiry_30d_units: int = Field(ge=0)
     earliest_expiry_date: date | None = None
 
@@ -329,7 +345,9 @@ class AdvisorInventoryExpiryResponse(BaseModel):
     untracked_products_count: int = Field(ge=0)
     lot_coverage_pct: float | None = None
     expiry_buckets: list[ExpiryBucketSummaryItem]
-    stock_filter: Literal["all", "out_of_stock", "low_stock", "overstock", "expiry_risk"]
+    near_14d_lots_count: int = Field(ge=0, default=0)
+    near_14d_units: int = Field(ge=0, default=0)
+    stock_filter: AdvisorStockFilter
     total_stock_items: int = Field(ge=0)
     page: int = Field(ge=1)
     page_size: int = Field(ge=1)
@@ -519,3 +537,6 @@ class AdvisorAiExplainResponse(BaseModel):
     cost_visibility: CostVisibility
     disclaimer_vi: str
     generated_at: datetime
+
+
+AdvisorOverviewResponse.model_rebuild()

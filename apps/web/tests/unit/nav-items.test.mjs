@@ -45,7 +45,7 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
     );
   }
 
-  assert.equal(NAV_ITEMS.length, 14);
+  assert.equal(NAV_ITEMS.length, 16);
   assert.equal(EXTENSION_ROUTE_ITEMS.length, 5);
   assert.equal(NAV_GROUPS.length, 6);
   for (const group of NAV_GROUPS) {
@@ -87,6 +87,26 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
   ]);
   assert.equal(getNavItemByPath("/inventory").href, "/inventory");
   assert.equal(getNavItemByPath("/ops").href, "/ops");
+  const messagesNav = getNavItemByPath("/messages");
+  assert.equal(messagesNav.href, "/messages");
+  assert.equal(messagesNav.section, "tong_quan");
+  assert.equal(messagesNav.requiredPermission, "messages:use");
+  const advisorNav = getNavItemByPath("/advisor");
+  assert.equal(advisorNav.href, "/advisor");
+  assert.equal(advisorNav.section, "du_bao_quyet_dinh");
+  assert.equal(advisorNav.subItems?.length, 5);
+  assert.deepEqual(
+    advisorNav.subItems?.map((s) => s.tabKey),
+    ["overview", "sales", "inventory", "profit", "actions"],
+  );
+  assert.equal(
+    advisorNav.subItems?.find((s) => s.tabKey === "inventory")?.requiredPermission,
+    "inventory:view",
+  );
+  assert.equal(
+    advisorNav.subItems?.find((s) => s.tabKey === "profit")?.requiredPermission,
+    "finance:view_cost",
+  );
 
   // RBAC filtering: viewer sees focused subset; admin sees all 13 primary items
   const viewerPerms = [
@@ -108,6 +128,7 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
       "/products",
       "/analytics",
       "/reports",
+      "/advisor",
       "/forecasting",
       "/decisions",
       "/settings",
@@ -118,13 +139,15 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
   assert.equal(canUserAccessNavItem(["jobs:view"], opsNav), true);
   assert.equal(canUserAccessNavItem(["analytics:view"], opsNav), false);
 
-  // V5-P3 branch_manager sees /branch-ops and NEVER sees /organization, /ops, /audit
+  // V5-P3 branch_manager sees /branch-ops and /messages and NEVER sees /organization, /ops, /audit
   const branchMgrPerms = [
     "dashboard:view",
     "analytics:view",
     "forecasting:view",
     "decisions:view",
     "assistant:use",
+    "messages:use",
+    "messages:manage_groups",
     "sales:view",
     "products:view",
     "inventory:view",
@@ -136,6 +159,8 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
   const bmHrefs = NAV_ITEMS.filter((item) =>
     canUserAccessNavItem(branchMgrPerms, item),
   ).map((i) => i.href);
+  assert.equal(bmHrefs.includes("/messages"), true);
+  assert.equal(bmHrefs.includes("/advisor"), true);
   assert.equal(bmHrefs.includes("/branch-ops"), true);
   assert.equal(bmHrefs.includes("/organization"), false);
   assert.equal(bmHrefs.includes("/ops"), false);

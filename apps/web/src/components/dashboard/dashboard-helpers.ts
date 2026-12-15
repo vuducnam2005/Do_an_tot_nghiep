@@ -2024,3 +2024,140 @@ export function resolveDashboardFetchPlan(
       permissions.canViewDataQuality,
   };
 }
+
+export function getTodayIsoVn(now: Date = new Date()): string {
+  try {
+    const fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Ho_Chi_Minh",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const parts = fmt.formatToParts(now);
+    const y = parts.find((p) => p.type === "year")?.value ?? "";
+    const m = parts.find((p) => p.type === "month")?.value ?? "";
+    const d = parts.find((p) => p.type === "day")?.value ?? "";
+    if (y && m && d) {
+      return `${y}-${m}-${d}`;
+    }
+  } catch {
+    // Fallback to UTC+7 offset calculation
+  }
+  const shifted = new Date(now.getTime() + 7 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function computeCalendarMonthRange(
+  kind: "this_month" | "last_month",
+  referenceTodayIso?: string,
+): { startDate: string; endDate: string; monthLabelVi: string } | null {
+  const ref = (referenceTodayIso ?? getTodayIsoVn()).trim();
+  const match = ref.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]); // 1..12
+  if (kind === "this_month") {
+    const startDate = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-01`;
+    return {
+      startDate,
+      endDate: ref,
+      monthLabelVi: `Tháng ${String(month).padStart(2, "0")}/${year}`,
+    };
+  }
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const lastDayOfPrev = new Date(Date.UTC(prevYear, prevMonth, 0)).getUTCDate();
+  return {
+    startDate: `${String(prevYear).padStart(4, "0")}-${String(prevMonth).padStart(2, "0")}-01`,
+    endDate: `${String(prevYear).padStart(4, "0")}-${String(prevMonth).padStart(2, "0")}-${String(lastDayOfPrev).padStart(2, "0")}`,
+    monthLabelVi: `Tháng ${String(prevMonth).padStart(2, "0")}/${prevYear}`,
+  };
+}
+
+export function isDateRangeOutsideAvailableData(
+  startDate: string,
+  endDate: string,
+  availableMinDate?: string | null,
+  availableMaxDate?: string | null,
+): boolean {
+  const s = startDate.trim();
+  const e = endDate.trim();
+  const minD = (availableMinDate ?? "").trim();
+  const maxD = (availableMaxDate ?? "").trim();
+  if (!s && !e) {
+    return false;
+  }
+  if (maxD && s && s > maxD) {
+    return true;
+  }
+  if (minD && e && e < minD) {
+    return true;
+  }
+  return false;
+}
+
+export function areDashboardFiltersEqual(
+  a: DashboardFilterState,
+  b: DashboardFilterState,
+): boolean {
+  return (
+    a.startDate.trim() === b.startDate.trim() &&
+    a.endDate.trim() === b.endDate.trim() &&
+    a.category.trim() === b.category.trim() &&
+    a.productId.trim() === b.productId.trim() &&
+    a.channel.trim() === b.channel.trim() &&
+    a.locationId.trim() === b.locationId.trim() &&
+    a.grain === b.grain &&
+    a.compareMode === b.compareMode
+  );
+}
+
+export function validateDashboardDateRange(
+  startDate: string,
+  endDate: string,
+): string {
+  const s = startDate.trim();
+  const e = endDate.trim();
+  if (s && e && s > e) {
+    return "Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.";
+  }
+  return "";
+}
+
+export function reconcileProductOnCategoryChange(
+  prev: DashboardFilterState,
+  nextCategory: string,
+  products: ReadonlyArray<{ id: string; category?: string }>,
+): DashboardFilterState {
+  const cleanCat = nextCategory.trim();
+  if (!cleanCat || !prev.productId.trim()) {
+    return { ...prev, category: nextCategory };
+  }
+  const currentProd = products.find((p) => p.id === prev.productId.trim());
+  if (currentProd && currentProd.category && currentProd.category !== cleanCat) {
+    return { ...prev, category: nextCategory, productId: "" };
+  }
+  return { ...prev, category: nextCategory };
+}
+
+export function buildExecutiveReportHrefFromDashboardFilters(
+  filters: DashboardFilterState,
+): string {
+  const params = new URLSearchParams();
+  params.set("report_type", "executive_overview");
+  if (filters.startDate.trim()) params.set("start_date", filters.startDate.trim());
+  if (filters.endDate.trim()) params.set("end_date", filters.endDate.trim());
+  if (filters.locationId.trim()) params.set("location_id", filters.locationId.trim());
+  if (filters.category.trim()) params.set("category", filters.category.trim());
+  if (filters.productId.trim()) params.set("product_id", filters.productId.trim());
+  if (filters.channel.trim()) params.set("channel", filters.channel.trim());
+  if (filters.grain === "week" || filters.grain === "month") {
+    params.set("grain", filters.grain);
+  }
+  if (filters.compareMode !== "none") {
+    params.set("compare_mode", filters.compareMode);
+  }
+  return `/reports?${params.toString()}`;
+}

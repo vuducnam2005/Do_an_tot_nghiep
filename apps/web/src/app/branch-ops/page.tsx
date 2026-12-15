@@ -1,8 +1,10 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BranchOpsView } from "@/components/branch-ops/branch-ops-view";
 import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { getServerAuthState } from "@/lib/auth/server";
 
 export const metadata: Metadata = {
@@ -44,5 +46,9 @@ export default async function BranchOpsPage() {
     );
   }
 
-  return <BranchOpsView user={auth.user} />;
+  return (
+    <Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
+      <BranchOpsView user={auth.user} />
+    </Suspense>
+  );
 }

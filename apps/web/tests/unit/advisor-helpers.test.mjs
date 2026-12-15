@@ -43,10 +43,10 @@ test("buildAdvisorHref and parseAdvisorFiltersFromSearchParams round-trip cleanl
     category: "Đồ uống",
     search: "Sữa tươi",
   });
-  assert.ok(href.startsWith("/analytics?"));
+  assert.ok(href.startsWith("/advisor?"));
   const qs = href.slice(href.indexOf("?") + 1);
   const sp = new URLSearchParams(qs);
-  assert.equal(sp.get("tab"), "advisor");
+  assert.equal(sp.get("tab"), null);
   const parsed = parseAdvisorFiltersFromSearchParams(sp);
   assert.equal(parsed.advisorTab, "inventory");
   assert.equal(parsed.periodDays, 90);
@@ -54,6 +54,7 @@ test("buildAdvisorHref and parseAdvisorFiltersFromSearchParams round-trip cleanl
   assert.equal(parsed.locationId, "loc_1234567890abcdef");
   assert.equal(parsed.category, "Đồ uống");
   assert.equal(parsed.search, "Sữa tươi");
+  assert.equal(buildAdvisorHref({}), "/advisor");
 });
 
 test("formatGrowthDisplayVi handles zero base, negative base, partial period without Infinity/NaN", () => {

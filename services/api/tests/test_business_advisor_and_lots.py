@@ -1035,3 +1035,51 @@ def test_oracle_6_and_7_ai_zero_passive_verifier_cache_invalidation_and_rbac(iso
 
     # 6. Viewer without assistant:use gets 403 on AI explain!
     assert client.post("/api/v1/advisor/ai-explain", headers=viewer_h, json=q_body).status_code == 403
+
+    # 7. Overview includes inline trend_series, top_categories, top_products & AI citations point to /advisor
+    r_ov = client.get("/api/v1/advisor/overview?period_days=30", headers=admin_h)
+    assert r_ov.status_code == 200
+    ov_body = r_ov.json()
+    assert len(ov_body["trend_series"]) > 0
+    assert len(ov_body["top_categories"]) > 0
+    assert len(ov_body["top_products"]) > 0
+    assert all(c["deep_link_href"].startswith("/advisor") for c in ai1["citations"])
+
+    # 8. New filters: view_mode=no_sales & stock_filter=untracked_expiry & near_14d_lots_count
+    r_nosales = client.get("/api/v1/advisor/sales-trend?period_days=30&view_mode=no_sales", headers=admin_h)
+    assert r_nosales.status_code == 200
+    assert len(r_nosales.json()["items"]) >= 1
+    assert all(
+        it["sales_tier"] in ("NO_SALES_IN_PERIOD", "OUT_OF_STOCK_NO_SALES")
+        for it in r_nosales.json()["items"]
+    )
+
+    r_untracked = client.get("/api/v1/advisor/inventory-expiry?stock_filter=untracked_expiry", headers=admin_h)
+    assert r_untracked.status_code == 200
+    inv_body = r_untracked.json()
+    assert inv_body["near_14d_lots_count"] >= 1  # LOT-INV-CACHE added above at +10d
+    assert inv_body["near_14d_units"] >= 5
+    assert all(it["untracked_stock_units"] > 0 for it in inv_body["stock_items"])
+
+    # 9. Verifier blocks pure Vietnamese gross-profit question and flags mixed revenue+profit when has_profit_evidence=False
+    from app.ai.verifier import evaluate_pre_generation_abstain
+
+    pure_profit_restricted = evaluate_pre_generation_abstain(
+        "Mặt hàng nào đang lỗ gộp và biên lãi thấp nhất?",
+        has_profit_evidence=False,
+    )
+    assert pure_profit_restricted.should_abstain is True
+
+    mixed_restricted = evaluate_pre_generation_abstain(
+        "Mặt hàng nào doanh thu cao nhưng lãi gộp thấp?",
+        has_profit_evidence=False,
+    )
+    assert mixed_restricted.should_abstain is False
+    assert len(mixed_restricted.partial_unavailability_notes) >= 1
+
+    abstain_allowed = evaluate_pre_generation_abstain(
+        "Mặt hàng nào doanh thu cao nhưng lãi gộp thấp?",
+        has_profit_evidence=True,
+    )
+    assert abstain_allowed.should_abstain is False
+    assert len(abstain_allowed.partial_unavailability_notes) == 0

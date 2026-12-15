@@ -1,24 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
-  Activity,
   ArrowDown,
   ArrowUp,
   Banknote,
   ChevronUp,
+  Coins,
   Database,
   EyeOff,
   GripVertical,
   Info,
   LayoutGrid,
   PackageCheck,
+  Percent,
   ReceiptText,
   RefreshCw,
   ShoppingBag,
-  Sparkles,
   Target,
   TrendingUp,
   Warehouse,
@@ -26,11 +26,13 @@ import {
 import { buildAdvisorHref } from "@/components/advisor/advisor-helpers";
 import { BranchPerformanceCard } from "@/components/dashboard/branch-performance-card";
 import { CategoryBreakdownCard } from "@/components/dashboard/category-breakdown-card";
+import type { BuilderDrawerTab } from "@/components/dashboard/dashboard-builder-drawer";
 import {
-  type BuilderDrawerTab,
-  DashboardBuilderDrawer,
-} from "@/components/dashboard/dashboard-builder-drawer";
-import { DashboardContextStrip } from "@/components/dashboard/dashboard-context-strip";
+  DashboardAiTriggerBar,
+  ExecutiveBranchHighlightsCard,
+  ExecutiveProductDriversCard,
+  UnifiedRisksActionsCard,
+} from "@/components/dashboard/dashboard-drivers-risk-panel";
 import { DashboardToolbar } from "@/components/dashboard/dashboard-toolbar";
 import {
   ACTIVE_DASHBOARD_WIDGET_IDS,
@@ -42,6 +44,7 @@ import {
   buildMetricTrendSeries,
   buildReportsHrefFromDashboardFilters,
   computePresetDateRange,
+  countInclusiveCalendarDays,
   type DashboardDeepTabKey,
   type DashboardFilterState,
   type DashboardMetricKey,
@@ -67,14 +70,13 @@ import {
   setWidgetSize,
   setWidgetVisibility,
   type TrendWindowOption,
+  validateDashboardDateRange,
   WIDGET_SIZE_LABELS_VI,
   WIDGET_TITLES_FALLBACK_VI,
 } from "@/components/dashboard/dashboard-helpers";
-import { DashboardSnapshotModal } from "@/components/dashboard/dashboard-snapshot-modal";
 import {
   AnomalySummaryCard,
   DataQualitySummaryCard,
-  ExecutiveActionQueueCard,
   ForecastSummaryCard,
   PriorityRecommendationsCard,
   type WidgetStatus,
@@ -86,13 +88,49 @@ import {
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { InventoryOperationsCard } from "@/components/dashboard/inventory-operations-card";
 import { RevenueTrendChart } from "@/components/dashboard/revenue-trend-chart";
+import { StoreManagerHeaderAndQueue } from "@/components/dashboard/store-manager-ops-section";
 import { TopProductsTable } from "@/components/dashboard/top-products-table";
 import { buildScenariosHref } from "@/components/scenarios/scenario-helpers";
-import { MetricDefinitionsDrawer } from "@/components/metrics/metric-definitions-drawer";
 import { API_STATUS_REFRESH_EVENT } from "@/components/layout/api-status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { fetchAdvisorOverview } from "@/lib/api/advisor-client";
+import type { AdvisorOverviewResponse } from "@/types/advisor";
+
+const AdvisorAiPanel = dynamic(
+  () =>
+    import("@/components/advisor/advisor-ai-panel").then((m) => m.AdvisorAiPanel),
+  { ssr: false },
+);
+const DashboardBuilderDrawer = dynamic(
+  () =>
+    import("@/components/dashboard/dashboard-builder-drawer").then(
+      (m) => m.DashboardBuilderDrawer,
+    ),
+  { ssr: false },
+);
+const DashboardSnapshotModal = dynamic(
+  () =>
+    import("@/components/dashboard/dashboard-snapshot-modal").then(
+      (m) => m.DashboardSnapshotModal,
+    ),
+  { ssr: false },
+);
+const MetricDefinitionsDrawer = dynamic(
+  () =>
+    import("@/components/metrics/metric-definitions-drawer").then(
+      (m) => m.MetricDefinitionsDrawer,
+    ),
+  { ssr: false },
+);
+const DashboardExportModal = dynamic(
+  () =>
+    import("@/components/dashboard/dashboard-export-modal").then(
+      (m) => m.DashboardExportModal,
+    ),
+  { ssr: false },
+);
 import {
   ALERTS_REFRESH_EVENT,
   ApiClientError,
@@ -179,7 +217,7 @@ import type { DecisionOverviewSummaryResponse } from "@/types/decisions-governan
 import type { DashboardInventoryOverviewSummary } from "@/types/inventory";
 import type { RecommendationsOverviewResponse } from "@/types/recommendations";
 import type { ReplenishmentOverviewSummaryResponse } from "@/types/replenishment";
-import type { UserRole } from "@/types/auth";
+import type { AuthUserPublic, UserRole } from "@/types/auth";
 import type {
   DashboardShareMode,
   DashboardSnapshotDetailResponse,
@@ -191,8 +229,11 @@ import type {
 import type { TenantContextResponse } from "@/types/tenant";
 
 export interface DashboardViewProps {
+  currentUser?: AuthUserPublic;
+  userScopeKey?: string;
   locationAccessMode?: "ALL_LOCATIONS" | "SCOPED";
   canViewAnalytics?: boolean;
+  canViewCost?: boolean;
   canShareDashboard?: boolean;
   canManageTargets?: boolean;
   canViewSales?: boolean;
@@ -208,6 +249,15 @@ export interface DashboardViewProps {
   canUseAssistant?: boolean;
   canViewScenarios?: boolean;
 }
+
+interface DashboardClientCacheEntry {
+  analytics: BusinessAnalyticsResponse | null;
+  metricsResult: MetricQueryResponse | null;
+  cachedAt: number;
+}
+
+const DASHBOARD_CLIENT_CACHE_TTL_MS = 30_000;
+const DASHBOARD_CLIENT_CACHE_MAX = 16;
 
 function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === "AbortError";
@@ -250,8 +300,11 @@ function CoreAnalyticsSkeleton({ showForecastCard }: { showForecastCard: boolean
 }
 
 export function DashboardView({
+  currentUser,
+  userScopeKey = "default",
   locationAccessMode = "ALL_LOCATIONS",
   canViewAnalytics = true,
+  canViewCost = false,
   canShareDashboard = false,
   canManageTargets = false,
   canViewSales = false,
@@ -267,10 +320,35 @@ export function DashboardView({
   canUseAssistant = false,
   canViewScenarios = false,
 }: DashboardViewProps) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const searchParamsString = searchParams.toString();
+  const initialSearchParamsRef = useRef(searchParamsString);
+  const clientCacheRef = useRef<Map<string, DashboardClientCacheEntry>>(new Map());
+  const activeTenantIdRef = useRef<string>("default");
+
+  const syncDashboardUrl = useCallback(
+    (query: string, mode: "push" | "replace") => {
+      if (typeof window === "undefined") {
+        return;
+      }
+      const nextHref = query ? `${pathname}?${query}` : pathname;
+      const currentHref = `${window.location.pathname}${window.location.search}`;
+      if (currentHref === nextHref) {
+        return;
+      }
+      try {
+        if (mode === "push") {
+          window.history.pushState(window.history.state, "", nextHref);
+        } else {
+          window.history.replaceState(window.history.state, "", nextHref);
+        }
+      } catch {
+        // Ignore restricted history API contexts
+      }
+    },
+    [pathname],
+  );
 
   const defaultPermittedWidgets = useMemo(
     () =>
@@ -507,15 +585,29 @@ export function DashboardView({
   const [isExportingXlsx, setIsExportingXlsx] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [definitionsOpen, setDefinitionsOpen] = useState(false);
+  const [executiveExportOpen, setExecutiveExportOpen] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiPendingQuestion, setAiPendingQuestion] = useState<string | null>(
+    null,
+  );
+  const [advisorStatus, setAdvisorStatus] = useState<WidgetStatus>(
+    canViewAnalytics ? "loading" : "ready",
+  );
+  const [advisorOverview, setAdvisorOverview] =
+    useState<AdvisorOverviewResponse | null>(null);
+  const [advisorError, setAdvisorError] = useState("");
   const [exportFeedback, setExportFeedback] = useState<{
     kind: "success" | "error";
     text: string;
   } | null>(null);
 
   const analyticsAbortRef = useRef<AbortController | null>(null);
+  const advisorAbortRef = useRef<AbortController | null>(null);
   const coreRequestSeqRef = useRef(0);
+  const advisorRequestSeqRef = useRef(0);
   const committedUrlQueryRef = useRef<string | null>(null);
   const lastSeenSearchParamsRef = useRef<string | null>(null);
+  const lastAdvisorKeyRef = useRef<string | null>(null);
   const forecastAbortRef = useRef<AbortController | null>(null);
   const decisionsAbortRef = useRef<AbortController | null>(null);
   const decisionOverviewAbortRef = useRef<AbortController | null>(null);
@@ -630,11 +722,34 @@ export function DashboardView({
   const fetchCoreAsync = useCallback(
     async (
       filters: DashboardFilterState,
-      options?: { showLoading?: boolean },
+      options?: { showLoading?: boolean; bypassCache?: boolean; overviewOnly?: boolean },
     ) => {
       if (!canViewAnalytics) {
         return;
       }
+      const queryKey = serializeDashboardFiltersToQuery(filters);
+      const cacheKey = `${userScopeKey}::${activeTenantIdRef.current}::${queryKey}`;
+      const nowMs = Date.now();
+      if (!options?.bypassCache && !options?.overviewOnly) {
+        const hit = clientCacheRef.current.get(cacheKey);
+        if (
+          hit &&
+          nowMs - hit.cachedAt < DASHBOARD_CLIENT_CACHE_TTL_MS &&
+          hit.analytics &&
+          hit.metricsResult
+        ) {
+          setAnalytics(hit.analytics);
+          setMetricsResult(hit.metricsResult);
+          setAnalyticsError("");
+          setMetricsError("");
+          setAnalyticsStatus("ready");
+          setMetricsStatus("ready");
+          setIsAnalyticsRefreshing(false);
+          setUiRefreshDurationMs(1);
+          return;
+        }
+      }
+
       if (analyticsAbortRef.current && !analyticsAbortRef.current.signal.aborted) {
         analyticsAbortRef.current.abort();
       }
@@ -664,6 +779,44 @@ export function DashboardView({
         },
         controller.signal,
       );
+
+      if (options?.overviewOnly) {
+        try {
+          const result = await overviewPromise;
+          if (controller.signal.aborted || reqSeq !== coreRequestSeqRef.current) {
+            return;
+          }
+          setAnalytics(result);
+          if (!hasActiveScopeFilter(filters)) {
+            setAllCategories(result.category_breakdown);
+            setAllCategoriesRevenue(result.total_revenue);
+            setAllProductsCatalog(result.product_breakdown);
+          }
+          setAnalyticsError("");
+          setAnalyticsStatus("ready");
+          if (result.total_records === 0 || !result.available_date_range) {
+            setMetricsStatus("ready");
+            setIsAnalyticsRefreshing(false);
+          }
+        } catch (err) {
+          if (controller.signal.aborted || reqSeq !== coreRequestSeqRef.current) {
+            return;
+          }
+          if (!isAbortError(err)) {
+            setAnalyticsError(
+              formatUserFacingError(
+                err,
+                "Không thể tải dữ liệu phân tích tổng quan. Vui lòng thử lại.",
+              ),
+            );
+            setAnalyticsStatus("error");
+            setMetricsStatus("error");
+            setIsAnalyticsRefreshing(false);
+          }
+        }
+        return;
+      }
+
       const metricsPromise = postMetricQuery(
         {
           metric_ids: [
@@ -696,8 +849,12 @@ export function DashboardView({
         return;
       }
 
+      let fulfilledAnalytics: BusinessAnalyticsResponse | null = null;
+      let fulfilledMetrics: MetricQueryResponse | null = null;
+
       if (overviewOutcome.status === "fulfilled") {
         const result = overviewOutcome.value;
+        fulfilledAnalytics = result;
         setAnalytics(result);
         if (!hasActiveScopeFilter(filters)) {
           setAllCategories(result.category_breakdown);
@@ -721,6 +878,7 @@ export function DashboardView({
       }
 
       if (metricsOutcome.status === "fulfilled") {
+        fulfilledMetrics = metricsOutcome.value;
         setMetricsResult(metricsOutcome.value);
         setMetricsError("");
         setMetricsStatus("ready");
@@ -734,10 +892,91 @@ export function DashboardView({
         setMetricsStatus("error");
       }
 
+      if (fulfilledAnalytics && fulfilledMetrics) {
+        clientCacheRef.current.set(cacheKey, {
+          analytics: fulfilledAnalytics,
+          metricsResult: fulfilledMetrics,
+          cachedAt: Date.now(),
+        });
+        while (clientCacheRef.current.size > DASHBOARD_CLIENT_CACHE_MAX) {
+          const firstKey = clientCacheRef.current.keys().next().value;
+          if (!firstKey) break;
+          clientCacheRef.current.delete(firstKey);
+        }
+      }
+
       setUiRefreshDurationMs(Math.max(1, Math.round(performance.now() - coreStartMs)));
       setIsAnalyticsRefreshing(false);
     },
-    [canViewAnalytics],
+    [canViewAnalytics, userScopeKey],
+  );
+
+  const fetchAdvisorOverviewAsync = useCallback(
+    async (
+      filters: DashboardFilterState,
+      options?: { showLoading?: boolean },
+    ) => {
+      if (!canViewAnalytics) {
+        return;
+      }
+      advisorAbortRef.current?.abort();
+      const controller = new AbortController();
+      advisorAbortRef.current = controller;
+      const reqSeq = ++advisorRequestSeqRef.current;
+
+      if (options?.showLoading) {
+        setAdvisorStatus("loading");
+      }
+      setAdvisorError("");
+
+      const resolvedStart =
+        filters.startDate || analytics?.available_date_range?.start_date || undefined;
+      const resolvedEnd =
+        filters.endDate || analytics?.available_date_range?.end_date || undefined;
+      const effDays =
+        countInclusiveCalendarDays(resolvedStart ?? "", resolvedEnd ?? "") ?? 30;
+      try {
+        const res = await fetchAdvisorOverview(
+          {
+            startDate: resolvedStart,
+            endDate: resolvedEnd,
+            periodDays: Math.min(365, Math.max(1, effDays)),
+            compareMode: filters.compareMode,
+            locationId: filters.locationId || undefined,
+            category: filters.category || undefined,
+            channel: filters.channel || undefined,
+            productId: filters.productId || undefined,
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted || reqSeq !== advisorRequestSeqRef.current) {
+          return;
+        }
+        setAdvisorOverview(res);
+        setAdvisorError("");
+        setAdvisorStatus("ready");
+      } catch (error) {
+        if (
+          isAbortError(error) ||
+          controller.signal.aborted ||
+          reqSeq !== advisorRequestSeqRef.current
+        ) {
+          return;
+        }
+        setAdvisorError(
+          formatUserFacingError(
+            error,
+            "Không thể tải tóm tắt lãi gộp, rủi ro và việc ưu tiên lúc này.",
+          ),
+        );
+        setAdvisorStatus("error");
+      }
+    },
+    [
+      analytics?.available_date_range?.end_date,
+      analytics?.available_date_range?.start_date,
+      canViewAnalytics,
+    ],
   );
 
   const fetchForecastAsync = useCallback(
@@ -812,26 +1051,30 @@ export function DashboardView({
                   controller.signal,
                 )
               : Promise.resolve(null),
-            fetchForecastMonitoring(
-              {
-                ...baseQuery,
-                targetMetric: "revenue",
-                includeDqSensitivity: false,
-              },
-              controller.signal,
-            ),
-            fetchForecastResearchOverviewSummary(
-              {
-                ...baseQuery,
-                targetMetric:
-                  trMetric === "units"
-                    ? "quantity"
-                    : trMetric === "orders"
-                      ? "order_count"
-                      : "revenue",
-              },
-              controller.signal,
-            ),
+            !useStructuredExecutiveView
+              ? fetchForecastMonitoring(
+                  {
+                    ...baseQuery,
+                    targetMetric: "revenue",
+                    includeDqSensitivity: false,
+                  },
+                  controller.signal,
+                )
+              : Promise.resolve(null),
+            !useStructuredExecutiveView
+              ? fetchForecastResearchOverviewSummary(
+                  {
+                    ...baseQuery,
+                    targetMetric:
+                      trMetric === "units"
+                        ? "quantity"
+                        : trMetric === "orders"
+                          ? "order_count"
+                          : "revenue",
+                  },
+                  controller.signal,
+                )
+              : Promise.resolve(null),
           ]);
 
           if (controller.signal.aborted) {
@@ -943,6 +1186,7 @@ export function DashboardView({
       dashboardForecastHorizon,
       locationAccessMode,
       metric,
+      useStructuredExecutiveView,
     ],
   );
 
@@ -1393,6 +1637,7 @@ export function DashboardView({
   useEffect(() => {
     return () => {
       analyticsAbortRef.current?.abort();
+      advisorAbortRef.current?.abort();
       forecastAbortRef.current?.abort();
       decisionsAbortRef.current?.abort();
       decisionOverviewAbortRef.current?.abort();
@@ -1407,9 +1652,10 @@ export function DashboardView({
     };
   }, []);
 
-  // Priority 1a: Workspace & Organization Scope (immediate on mount)
+  // Priority 1a: Workspace (strictly once on mount — never re-runs on filter URL updates)
   useEffect(() => {
     const controller = new AbortController();
+    const initialQuery = initialSearchParamsRef.current;
     void fetchDashboardWorkspace(controller.signal)
       .then((ws) => {
         if (controller.signal.aborted) {
@@ -1421,7 +1667,7 @@ export function DashboardView({
         setIsDirtyCustomization(false);
         if (!workspaceSyncedRef.current) {
           workspaceSyncedRef.current = true;
-          const hasExplicitUrlParams = searchParamsString.trim().length > 0;
+          const hasExplicitUrlParams = initialQuery.trim().length > 0;
           if (
             !hasExplicitUrlParams &&
             ws.active_layout_code !== "preset_executive_default"
@@ -1432,7 +1678,7 @@ export function DashboardView({
               committedUrlQueryRef.current = pinnedQuery;
               setDraftFilters(pinned);
               setAppliedFilters(pinned);
-              router.replace(`${pathname}?${pinnedQuery}`, { scroll: false });
+              syncDashboardUrl(pinnedQuery, "replace");
               if (locationAccessMode !== "SCOPED") {
                 void fetchCoreAsync(pinned, { showLoading: false });
               }
@@ -1448,20 +1694,16 @@ export function DashboardView({
       });
 
     return () => controller.abort();
-  }, [
-    fetchCoreAsync,
-    locationAccessMode,
-    pathname,
-    router,
-    sanitizePermittedWidgets,
-    searchParamsString,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationAccessMode]);
 
+  // Priority 1a: Organization Scope (strictly once on mount — never re-runs on filter URL updates)
   useEffect(() => {
     if (!canViewOrg) {
       return;
     }
     const controller = new AbortController();
+    const initialQuery = initialSearchParamsRef.current;
     void Promise.all([
       fetchOrgLocations(false, controller.signal),
       fetchOrgPreference(controller.signal),
@@ -1490,7 +1732,7 @@ export function DashboardView({
           if (activeNonUnknown.length > 0 && !prefSyncedRef.current) {
             prefSyncedRef.current = true;
             const current = parseDashboardFiltersFromSearchParams(
-              new URLSearchParams(searchParamsString),
+              new URLSearchParams(initialQuery),
             );
             const urlLocPermitted =
               Boolean(current.locationId) &&
@@ -1513,9 +1755,7 @@ export function DashboardView({
               committedUrlQueryRef.current = query;
               setDraftFilters(nextFilters);
               setAppliedFilters(nextFilters);
-              router.replace(query ? `${pathname}?${query}` : pathname, {
-                scroll: false,
-              });
+              syncDashboardUrl(query, "replace");
             }
           }
           setScopedOrgLoaded(true);
@@ -1524,7 +1764,7 @@ export function DashboardView({
 
         if (!prefSyncedRef.current) {
           prefSyncedRef.current = true;
-          const urlHasLocation = new URLSearchParams(searchParamsString).has(
+          const urlHasLocation = new URLSearchParams(initialQuery).has(
             "location_id",
           );
           if (
@@ -1535,7 +1775,7 @@ export function DashboardView({
             )
           ) {
             const current = parseDashboardFiltersFromSearchParams(
-              new URLSearchParams(searchParamsString),
+              new URLSearchParams(initialQuery),
             );
             const nextFilters: DashboardFilterState = {
               ...current,
@@ -1545,9 +1785,7 @@ export function DashboardView({
             committedUrlQueryRef.current = query;
             setDraftFilters(nextFilters);
             setAppliedFilters(nextFilters);
-            router.replace(query ? `${pathname}?${query}` : pathname, {
-              scroll: false,
-            });
+            syncDashboardUrl(query, "replace");
             void fetchCoreAsync(nextFilters, { showLoading: false });
           }
         }
@@ -1559,13 +1797,41 @@ export function DashboardView({
       });
 
     return () => controller.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canViewOrg, locationAccessMode]);
+
+  // Browser Back / Forward sync when client URL updates use window.history.pushState
+  useEffect(() => {
+    const handlePopState = () => {
+      const sp = new URLSearchParams(window.location.search);
+      const parsed = parseDashboardFiltersFromSearchParams(sp);
+      const effective: DashboardFilterState =
+        locationAccessMode === "SCOPED" &&
+        !parsed.locationId &&
+        orgLocations.length > 0
+          ? { ...parsed, locationId: orgLocations[0].location_id }
+          : parsed;
+      const canonical = serializeDashboardFiltersToQuery(effective);
+      committedUrlQueryRef.current = canonical;
+      lastSeenSearchParamsRef.current = window.location.search.replace(/^\?/, "");
+      default30dAppliedRef.current = true;
+      userExplicitAllRangeRef.current =
+        !effective.startDate && !effective.endDate;
+      setDraftFilters(effective);
+      setAppliedFilters(effective);
+      setValidationWarning("");
+      if (canViewAnalytics && !fetchPlan.isScopedUnassigned) {
+        void fetchCoreAsync(effective, { showLoading: false });
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
   }, [
-    canViewOrg,
+    canViewAnalytics,
     fetchCoreAsync,
+    fetchPlan.isScopedUnassigned,
     locationAccessMode,
-    pathname,
-    router,
-    searchParamsString,
+    orgLocations,
   ]);
 
   // Priority 1b: Core Sales & KPI Fetch (immediate for ALL_LOCATIONS; right after org scope resolves for SCOPED)
@@ -1584,50 +1850,17 @@ export function DashboardView({
         setForecastWidgetStatus("ready");
         setDecisionsStatus("ready");
         setAnomaliesStatus("ready");
-        lastSeenSearchParamsRef.current = searchParamsString;
+        lastSeenSearchParamsRef.current = initialSearchParamsRef.current;
         return;
       }
 
-      const urlChanged = lastSeenSearchParamsRef.current !== searchParamsString;
-      let targetFilters = appliedFilters;
-
-      if (urlChanged) {
-        const parsedFromUrl = parseDashboardFiltersFromSearchParams(
-          new URLSearchParams(searchParamsString),
-        );
-        const effectiveParsed: DashboardFilterState =
-          locationAccessMode === "SCOPED" &&
-          !parsedFromUrl.locationId &&
-          orgLocations.length > 0
-            ? {
-                ...parsedFromUrl,
-                locationId:
-                  appliedFilters.locationId || orgLocations[0].location_id,
-              }
-            : parsedFromUrl;
-        const canonicalFromUrl =
-          serializeDashboardFiltersToQuery(effectiveParsed);
-        const alreadyFetchedSame =
-          committedUrlQueryRef.current !== null &&
-          committedUrlQueryRef.current === canonicalFromUrl &&
-          analyticsStatus !== "loading";
-
-        lastSeenSearchParamsRef.current = searchParamsString;
-        if (alreadyFetchedSame) {
-          return;
-        }
-
-        targetFilters = effectiveParsed;
-        committedUrlQueryRef.current = canonicalFromUrl;
-        setDraftFilters(effectiveParsed);
-        setAppliedFilters(effectiveParsed);
-        setValidationWarning("");
-      } else if (committedUrlQueryRef.current !== null) {
+      if (committedUrlQueryRef.current !== null) {
         return;
-      } else {
-        committedUrlQueryRef.current =
-          serializeDashboardFiltersToQuery(targetFilters);
       }
+      const targetFilters = appliedFilters;
+      committedUrlQueryRef.current =
+        serializeDashboardFiltersToQuery(targetFilters);
+      lastSeenSearchParamsRef.current = initialSearchParamsRef.current;
 
       setLastUiRefreshedAt(new Date().toISOString());
 
@@ -1645,15 +1878,24 @@ export function DashboardView({
       }
 
       setScopedSalesUnmappedNote("");
+      const spNow = new URLSearchParams(initialSearchParamsRef.current);
+      const willAutoDefault30d =
+        !default30dAppliedRef.current &&
+        !userExplicitAllRangeRef.current &&
+        !spNow.has("start_date") &&
+        !spNow.has("end_date") &&
+        spNow.get("range") !== "all" &&
+        !targetFilters.startDate &&
+        !targetFilters.endDate;
       void fetchCoreAsync(targetFilters, {
         showLoading: !analytics && !metricsResult,
+        overviewOnly: willAutoDefault30d,
       });
     }, 0);
 
     return () => window.clearTimeout(timer);
   }, [
     analytics,
-    analyticsStatus,
     appliedFilters,
     canViewAnalytics,
     fetchCoreAsync,
@@ -1662,8 +1904,6 @@ export function DashboardView({
     fetchPlan.isScopedWaitingForOrg,
     locationAccessMode,
     metricsResult,
-    orgLocations,
-    searchParamsString,
   ]);
 
   // Default executive view to the latest 30 days of available data on initial unfiltered landing
@@ -1704,6 +1944,10 @@ export function DashboardView({
       ...appliedFilters,
       startDate: preset30d.startDate,
       endDate: preset30d.endDate,
+      compareMode:
+        appliedFilters.compareMode === "none"
+          ? "previous_period"
+          : appliedFilters.compareMode,
     };
     const nextQuery = serializeDashboardFiltersToQuery(nextFilters);
     const timer = window.setTimeout(() => {
@@ -1714,11 +1958,9 @@ export function DashboardView({
       committedUrlQueryRef.current = nextQuery;
       setDraftFilters(nextFilters);
       setAppliedFilters(nextFilters);
-      router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, {
-        scroll: false,
-      });
+      syncDashboardUrl(nextQuery, "replace");
       if (fetchPlan.canFetchCoreSales) {
-        void fetchCoreAsync(nextFilters, { showLoading: false });
+        void fetchCoreAsync(nextFilters, { showLoading: !metricsResult });
       }
     }, 0);
     return () => window.clearTimeout(timer);
@@ -1732,13 +1974,13 @@ export function DashboardView({
     fetchPlan.canFetchCoreSales,
     fetchPlan.isScopedUnassigned,
     fetchPlan.isScopedWaitingForOrg,
-    pathname,
-    router,
+    metricsResult,
     searchParamsString,
+    syncDashboardUrl,
     workspaceSettled,
   ]);
 
-  // Priority 2: Secondary Executive Signals (250ms after Core settles; 0ms on interactive horizon/metric switch)
+  // Priority 2: Streamlined Executive Signals (non-blocking after Core settles)
   useEffect(() => {
     if (!tier1Settled || fetchPlan.isScopedWaitingForOrg) {
       return;
@@ -1747,13 +1989,34 @@ export function DashboardView({
       return;
     }
 
-    const forecastKey = `${serializeDashboardFiltersToQuery(appliedFilters)}|max=${availableMaxDate ?? ""}|hz=${dashboardForecastHorizon}|m=${metric}`;
+    const filterQuery = serializeDashboardFiltersToQuery(appliedFilters);
+    const forecastKey = `${filterQuery}|max=${availableMaxDate ?? ""}|hz=${dashboardForecastHorizon}|m=${metric}`;
+    const advisorKey = `${filterQuery}|cost=${canViewCost ? 1 : 0}`;
     const anomKey = `${appliedFilters.startDate}|${appliedFilters.endDate}|${appliedFilters.category}|${appliedFilters.productId}|${appliedFilters.locationId}`;
     const locKey = appliedFilters.locationId.trim();
-    const isInteractiveFollowUp = lastForecastKeyRef.current !== null;
-    const delayMs = isInteractiveFollowUp ? 0 : 250;
+    const isInteractiveFollowUp = lastAdvisorKeyRef.current !== null;
+    const delayMs = isInteractiveFollowUp ? 0 : 80;
 
     const timer = window.setTimeout(() => {
+      // 1. Unified Business Advisor Overview (cost-gated GP/Margin, slow/declining, risks w/ as-of date, priority actions)
+      if (canViewAnalytics && lastAdvisorKeyRef.current !== advisorKey) {
+        lastAdvisorKeyRef.current = advisorKey;
+        void fetchAdvisorOverviewAsync(appliedFilters, {
+          showLoading: advisorOverview === null,
+        });
+      }
+
+      // 2. Branch Highlights (Section E — only when org:view)
+      if (
+        useStructuredExecutiveView &&
+        canViewOrg &&
+        canViewAnalytics &&
+        lastBranchQueryRef.current !== filterQuery
+      ) {
+        void fetchBranchAsync(appliedFilters, { showLoading: branchData === null });
+      }
+
+      // 3. Trend Chart Forecast Overlay (single lightweight call in structured view)
       if (fetchPlan.shouldFetchTier2Forecast) {
         if (lastForecastKeyRef.current !== forecastKey) {
           lastForecastKeyRef.current = forecastKey;
@@ -1767,66 +2030,71 @@ export function DashboardView({
         setForecastWidgetStatus("ready");
       }
 
-      if (
-        fetchPlan.shouldFetchTier2QualityStrip &&
-        !qualityStripLoadedRef.current
-      ) {
-        qualityStripLoadedRef.current = true;
-        void fetchQualityStripAsync();
-      }
-
-      if (fetchPlan.shouldFetchTier2GlobalRecommendations) {
-        if (!globalDecisionsLoadedRef.current) {
-          globalDecisionsLoadedRef.current = true;
-          void fetchDecisionsAsync();
+      // 4. Legacy heavy endpoints ONLY when user switched to a Custom Saved Layout
+      if (!useStructuredExecutiveView) {
+        if (
+          fetchPlan.shouldFetchTier2QualityStrip &&
+          !qualityStripLoadedRef.current
+        ) {
+          qualityStripLoadedRef.current = true;
+          void fetchQualityStripAsync();
         }
-      } else {
-        setDecisionsStatus("ready");
-      }
-
-      if (
-        fetchPlan.shouldFetchTier2DecisionOverview &&
-        lastDecisionLocRef.current !== locKey
-      ) {
-        lastDecisionLocRef.current = locKey;
-        void fetchDecisionOverviewAsync(locKey);
-      }
-
-      if (
-        fetchPlan.shouldFetchTier2Replenishment &&
-        lastReplenishLocRef.current !== locKey
-      ) {
-        lastReplenishLocRef.current = locKey;
-        void fetchReplenishmentOverviewAsync(locKey);
-      }
-
-      if (fetchPlan.shouldFetchTier2Anomalies) {
-        if (lastAnomaliesKeyRef.current !== anomKey) {
-          lastAnomaliesKeyRef.current = anomKey;
-          void fetchAnomaliesAsync(appliedFilters, {
-            showLoading: anomaliesData === null,
-          });
+        if (fetchPlan.shouldFetchTier2GlobalRecommendations) {
+          if (!globalDecisionsLoadedRef.current) {
+            globalDecisionsLoadedRef.current = true;
+            void fetchDecisionsAsync();
+          }
+        } else {
+          setDecisionsStatus("ready");
         }
-      } else {
-        setAnomaliesStatus("ready");
-      }
-
-      if (
-        fetchPlan.shouldFetchTier2Tasks &&
-        lastTasksLocRef.current !== locKey
-      ) {
-        lastTasksLocRef.current = locKey;
-        void fetchTasksAsync(locKey);
+        if (
+          fetchPlan.shouldFetchTier2DecisionOverview &&
+          lastDecisionLocRef.current !== locKey
+        ) {
+          lastDecisionLocRef.current = locKey;
+          void fetchDecisionOverviewAsync(locKey);
+        }
+        if (
+          fetchPlan.shouldFetchTier2Replenishment &&
+          lastReplenishLocRef.current !== locKey
+        ) {
+          lastReplenishLocRef.current = locKey;
+          void fetchReplenishmentOverviewAsync(locKey);
+        }
+        if (fetchPlan.shouldFetchTier2Anomalies) {
+          if (lastAnomaliesKeyRef.current !== anomKey) {
+            lastAnomaliesKeyRef.current = anomKey;
+            void fetchAnomaliesAsync(appliedFilters, {
+              showLoading: anomaliesData === null,
+            });
+          }
+        } else {
+          setAnomaliesStatus("ready");
+        }
+        if (
+          fetchPlan.shouldFetchTier2Tasks &&
+          lastTasksLocRef.current !== locKey
+        ) {
+          lastTasksLocRef.current = locKey;
+          void fetchTasksAsync(locKey);
+        }
       }
     }, delayMs);
 
     return () => window.clearTimeout(timer);
   }, [
+    advisorOverview,
     anomaliesData,
     appliedFilters,
     availableMaxDate,
+    branchData,
+    canViewAnalytics,
+    canViewCost,
+    canViewOrg,
     dashboardForecastHorizon,
+    fetchAdvisorOverviewAsync,
     fetchAnomaliesAsync,
+    fetchBranchAsync,
     fetchDecisionOverviewAsync,
     fetchDecisionsAsync,
     fetchForecastAsync,
@@ -1844,6 +2112,7 @@ export function DashboardView({
     fetchTasksAsync,
     metric,
     tier1Settled,
+    useStructuredExecutiveView,
   ]);
 
   useEffect(() => {
@@ -1940,11 +2209,14 @@ export function DashboardView({
       ).detail?.context;
       if (next) {
         setTenantCtx(next);
+        activeTenantIdRef.current = next.active_tenant.tenant_id;
       } else if (techContextLoadedRef.current) {
         void fetchTenantContext().then(setTenantCtx).catch(() => null);
       }
 
       // Reset query caches so active tiers re-fetch cleanly in new tenant scope
+      clientCacheRef.current.clear();
+      lastAdvisorKeyRef.current = null;
       lastForecastKeyRef.current = null;
       lastAnomaliesKeyRef.current = null;
       lastDecisionLocRef.current = null;
@@ -1960,6 +2232,7 @@ export function DashboardView({
       setOrgLocations([]);
       setAnalytics(null);
       setMetricsResult(null);
+      setAdvisorOverview(null);
       setLastUiRefreshedAt(new Date().toISOString());
 
       if (canViewOrg) {
@@ -1974,7 +2247,7 @@ export function DashboardView({
           .catch(() => null);
       }
       if (fetchPlan.canFetchCoreSales) {
-        void fetchCoreAsync(appliedFilters, { showLoading: true });
+        void fetchCoreAsync(appliedFilters, { showLoading: true, bypassCache: true });
       }
     };
     window.addEventListener(TENANT_CONTEXT_CHANGED_EVENT, handleTenantSwitch);
@@ -1998,14 +2271,12 @@ export function DashboardView({
             }
           : nextRawFilters;
 
-      if (
-        nextFilters.startDate &&
-        nextFilters.endDate &&
-        nextFilters.startDate > nextFilters.endDate
-      ) {
-        setValidationWarning(
-          "Ngày bắt đầu phải nhỏ hơn hoặc bằng ngày kết thúc.",
-        );
+      const dateValidation = validateDashboardDateRange(
+        nextFilters.startDate,
+        nextFilters.endDate,
+      );
+      if (dateValidation) {
+        setValidationWarning(dateValidation);
         return;
       }
       setValidationWarning("");
@@ -2028,7 +2299,8 @@ export function DashboardView({
 
       const query = serializeDashboardFiltersToQuery(nextFilters);
       committedUrlQueryRef.current = query;
-      router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });
+      lastSeenSearchParamsRef.current = query;
+      syncDashboardUrl(query, "push");
 
       if (fetchPlan.isScopedUnassigned) {
         return;
@@ -2058,8 +2330,7 @@ export function DashboardView({
       fetchPlan.isScopedUnassigned,
       locationAccessMode,
       orgLocations,
-      pathname,
-      router,
+      syncDashboardUrl,
       verifiedLocationIds,
     ],
   );
@@ -2079,6 +2350,7 @@ export function DashboardView({
           ...DEFAULT_DASHBOARD_FILTERS,
           startDate: defaultRange.startDate,
           endDate: defaultRange.endDate,
+          compareMode: "previous_period",
         }
       : DEFAULT_DASHBOARD_FILTERS;
     commitFilters(
@@ -2148,6 +2420,9 @@ export function DashboardView({
   };
 
   const handleRefreshAll = () => {
+    clientCacheRef.current.clear();
+    lastAdvisorKeyRef.current = null;
+    lastBranchQueryRef.current = null;
     setExportFeedback(null);
     setLastUiRefreshedAt(new Date().toISOString());
     window.dispatchEvent(new Event(API_STATUS_REFRESH_EVENT));
@@ -2163,38 +2438,47 @@ export function DashboardView({
     if (fetchPlan.canFetchCoreSales) {
       void fetchCoreAsync(appliedFilters, {
         showLoading: !analytics && !metricsResult,
+        bypassCache: true,
       });
     }
 
+    if (canViewAnalytics) {
+      void fetchAdvisorOverviewAsync(appliedFilters, { showLoading: false });
+    }
+    if (canViewOrg && canViewAnalytics) {
+      void fetchBranchAsync(appliedFilters, { showLoading: !branchData });
+    }
     if (fetchPlan.shouldFetchTier2Forecast) {
       reloadForecast();
     }
-    if (fetchPlan.shouldFetchTier2GlobalRecommendations) {
-      reloadDecisions();
-    }
-    if (fetchPlan.shouldFetchTier2DecisionOverview) {
-      void fetchDecisionOverviewAsync(appliedFilters.locationId);
-    }
-    if (fetchPlan.shouldFetchTier2Replenishment) {
-      void fetchReplenishmentOverviewAsync(appliedFilters.locationId);
-    }
-    if (fetchPlan.shouldFetchTier2Anomalies) {
-      void fetchAnomaliesAsync(appliedFilters, { showLoading: false });
-    }
-    if (fetchPlan.shouldFetchTier2Tasks) {
-      void fetchTasksAsync(appliedFilters.locationId);
-    }
-    if (fetchPlan.shouldFetchTier2QualityStrip && !fetchPlan.shouldFetchQualityCardFull) {
-      void fetchQualityStripAsync();
+    if (!useStructuredExecutiveView) {
+      if (fetchPlan.shouldFetchTier2GlobalRecommendations) {
+        reloadDecisions();
+      }
+      if (fetchPlan.shouldFetchTier2DecisionOverview) {
+        void fetchDecisionOverviewAsync(appliedFilters.locationId);
+      }
+      if (fetchPlan.shouldFetchTier2Replenishment) {
+        void fetchReplenishmentOverviewAsync(appliedFilters.locationId);
+      }
+      if (fetchPlan.shouldFetchTier2Anomalies) {
+        void fetchAnomaliesAsync(appliedFilters, { showLoading: false });
+      }
+      if (fetchPlan.shouldFetchTier2Tasks) {
+        void fetchTasksAsync(appliedFilters.locationId);
+      }
+      if (
+        fetchPlan.shouldFetchTier2QualityStrip &&
+        !fetchPlan.shouldFetchQualityCardFull
+      ) {
+        void fetchQualityStripAsync();
+      }
     }
 
     if (fetchPlan.shouldFetchGoalsTab) {
       void fetchDeepAndTargetsAsync(appliedFilters, {
         showLoading: !targetsData && !deepWidgetData,
       });
-    }
-    if (fetchPlan.shouldFetchBranchCard) {
-      void fetchBranchAsync(appliedFilters, { showLoading: !branchData });
     }
     if (fetchPlan.shouldFetchInventoryTab) {
       void fetchInventoryOpsAsync(
@@ -2842,14 +3126,21 @@ export function DashboardView({
       allProductsCatalog.length > 0
         ? allProductsCatalog
         : (analytics?.product_breakdown ?? []);
-    const map = new Map<string, string>();
+    const map = new Map<string, { label: string; category?: string }>();
     for (const item of source) {
-      map.set(item.product_id, `${item.product_name} (${item.product_id})`);
+      map.set(item.product_id, {
+        label: `${item.product_name} (${item.product_id})`,
+        category: item.category,
+      });
     }
     if (draftFilters.productId && !map.has(draftFilters.productId)) {
-      map.set(draftFilters.productId, draftFilters.productId);
+      map.set(draftFilters.productId, { label: draftFilters.productId });
     }
-    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+    return Array.from(map.entries()).map(([id, info]) => ({
+      id,
+      label: info.label,
+      category: info.category,
+    }));
   }, [allProductsCatalog, analytics?.product_breakdown, draftFilters.productId]);
 
   const availableChannels = analytics?.available_channels ?? [];
@@ -3002,20 +3293,77 @@ export function DashboardView({
           return null;
         }
         if (metricsResult) {
+          const expectedAdvisorStart =
+            appliedFilters.startDate || availableMinDate || "";
+          const expectedAdvisorEnd =
+            appliedFilters.endDate || availableMaxDate || "";
+          const advisorPeriodMatches =
+            advisorOverview !== null &&
+            (!expectedAdvisorStart ||
+              advisorOverview.scope.effective_period?.start_date ===
+                expectedAdvisorStart) &&
+            (!expectedAdvisorEnd ||
+              advisorOverview.scope.effective_period?.end_date ===
+                expectedAdvisorEnd);
+          const effectiveGp = canViewCost
+            ? (analytics?.total_gross_profit ??
+              (advisorPeriodMatches
+                ? advisorOverview?.total_gross_profit_vnd
+                : null) ??
+              null)
+            : null;
+          const effectiveMarginPct = canViewCost
+            ? (analytics?.gross_margin_pct ??
+              (advisorPeriodMatches ? advisorOverview?.gross_margin_pct : null) ??
+              null)
+            : null;
+          const effectiveCostCoverage = canViewCost
+            ? (analytics?.cost_coverage_pct ??
+              (advisorPeriodMatches
+                ? advisorOverview?.cost_coverage_pct
+                : null) ??
+              null)
+            : null;
+          const marginDeltaPp =
+            canViewCost && advisorPeriodMatches
+              ? (advisorOverview?.margin_delta_pp ?? null)
+              : null;
+          const advisorProfitHref = buildAdvisorHref({
+            advisorTab: "profit",
+            startDate: appliedFilters.startDate,
+            endDate: appliedFilters.endDate,
+            locationId: appliedFilters.locationId,
+            category: appliedFilters.category,
+          });
+          const marginDeltaBadge =
+            marginDeltaPp !== null && Number.isFinite(marginDeltaPp)
+              ? {
+                  text: `${marginDeltaPp > 0 ? "+" : ""}${marginDeltaPp.toLocaleString("vi-VN", {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })} đ%`,
+                  tone: (marginDeltaPp > 0
+                    ? "positive"
+                    : marginDeltaPp < 0
+                      ? "negative"
+                      : "neutral") as "positive" | "negative" | "neutral",
+                }
+              : null;
+
           return (
-            <section aria-label="Các chỉ số chính">
+            <section aria-label="Dải chỉ số kinh doanh chính">
               <div
                 className={cn(
                   "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:gap-3.5",
-                  canViewForecast
-                    ? "xl:grid-cols-[minmax(198px,1.36fr)_repeat(5,minmax(0,1fr))]"
-                    : "xl:grid-cols-[minmax(198px,1.36fr)_repeat(4,minmax(0,1fr))]",
+                  canViewCost
+                    ? "xl:grid-cols-[minmax(198px,1.34fr)_repeat(5,minmax(0,1fr))]"
+                    : "xl:grid-cols-[minmax(198px,1.34fr)_repeat(4,minmax(0,1fr))]",
                 )}
               >
                 <div className="min-w-0 sm:col-span-2 lg:col-span-1">
                   <KpiCard
                     testId="dashboard-kpi-revenue"
-                    title="Tổng doanh thu"
+                    title="Doanh thu thuần"
                     value={
                       revenueSummary?.value !== null &&
                       revenueSummary?.value !== undefined
@@ -3024,10 +3372,10 @@ export function DashboardView({
                     }
                     subtitle={
                       appliedFilters.category
-                        ? `Danh mục: ${appliedFilters.category}`
+                        ? `Nhóm: ${appliedFilters.category}`
                         : isScopeFiltered
-                          ? "Theo bộ lọc hiện tại"
-                          : "Tổng tiền bán hàng"
+                          ? "Theo bộ lọc đã áp dụng"
+                          : "Tổng doanh thu kỳ"
                     }
                     icon={Banknote}
                     emphasis="hero"
@@ -3068,7 +3416,7 @@ export function DashboardView({
                 <div>
                   <KpiCard
                     testId="dashboard-kpi-units"
-                    title="Số lượng đã bán"
+                    title="Số lượng bán"
                     value={
                       unitsSummary?.value !== null &&
                       unitsSummary?.value !== undefined
@@ -3115,78 +3463,117 @@ export function DashboardView({
                   />
                 </div>
 
-                <div>
-                  <KpiCard
-                    testId="dashboard-kpi-growth"
-                    title="Biến động kỳ"
-                    value={growthCard.valueText}
-                    subtitle={growthCard.subtitle}
-                    icon={TrendingUp}
-                    accent={
-                      growthCard.badgeTone === "warning" ? "amber" : "primary"
-                    }
-                    badge={
-                      growthCard.badgeText
-                        ? {
-                            text: growthCard.badgeText,
-                            tone: growthCard.badgeTone,
-                          }
-                        : null
-                    }
-                    href={analyticsDrilldownHref}
-                    drilldownLabel="Đối chiếu kỳ"
-                    quickActionLabel={
-                      appliedFilters.compareMode === "none"
-                        ? "Bật so kỳ"
-                        : undefined
-                    }
-                    onQuickAction={
-                      appliedFilters.compareMode === "none"
-                        ? () =>
-                            commitFilters({
-                              ...appliedFilters,
-                              compareMode: "previous_period",
-                            })
-                        : undefined
-                    }
-                    compact
-                  />
-                </div>
+                {canViewCost ? (
+                  <>
+                    <div>
+                      <KpiCard
+                        testId="dashboard-kpi-gross-profit"
+                        title="Lãi gộp"
+                        value={
+                          advisorStatus === "loading" && effectiveGp === null
+                            ? "..."
+                            : effectiveGp !== null
+                              ? formatCurrency(effectiveGp, currency)
+                              : "Chưa đủ giá vốn"
+                        }
+                        subtitle={
+                          effectiveGp !== null
+                            ? effectiveCostCoverage !== null
+                              ? `Phủ giá vốn ${effectiveCostCoverage.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`
+                              : (advisorOverview?.cost_basis_label_vi ??
+                                "Doanh thu trừ giá vốn")
+                            : "Chưa có đủ dữ liệu giá vốn"
+                        }
+                        icon={Coins}
+                        accent={
+                          effectiveGp !== null && effectiveGp < 0
+                            ? "amber"
+                            : "secondary"
+                        }
+                        href={advisorProfitHref}
+                        drilldownLabel="Xem lãi gộp"
+                        compact
+                      />
+                    </div>
 
-                {canViewForecast ? (
+                    <div>
+                      <KpiCard
+                        testId="dashboard-kpi-gross-margin"
+                        title="Biên lãi gộp"
+                        value={
+                          advisorStatus === "loading" &&
+                          effectiveMarginPct === null
+                            ? "..."
+                            : effectiveMarginPct !== null
+                              ? `${effectiveMarginPct.toLocaleString("vi-VN", {
+                                  minimumFractionDigits: 1,
+                                  maximumFractionDigits: 1,
+                                })}%`
+                              : "Chưa đủ giá vốn"
+                        }
+                        subtitle={
+                          effectiveMarginPct !== null
+                            ? "Lãi gộp / DT có giá vốn"
+                            : "Chưa đủ căn cứ tính biên"
+                        }
+                        icon={Percent}
+                        accent={
+                          effectiveMarginPct !== null && effectiveMarginPct < 15
+                            ? "amber"
+                            : "primary"
+                        }
+                        badge={marginDeltaBadge}
+                        href={advisorProfitHref}
+                        drilldownLabel="Chi tiết biên lãi"
+                        compact
+                      />
+                    </div>
+                  </>
+                ) : (
                   <div>
                     <KpiCard
-                      testId="dashboard-kpi-forecast-error"
-                      title="Sai số dự báo"
-                      value={forecastErrorCard.valueText}
-                      subtitle={forecastErrorCard.subtitle}
-                      icon={Activity}
-                      accent="amber"
+                      testId="dashboard-kpi-growth"
+                      title="Biến động kỳ"
+                      value={growthCard.valueText}
+                      subtitle={growthCard.subtitle}
+                      icon={TrendingUp}
+                      accent={
+                        growthCard.badgeTone === "warning" ? "amber" : "primary"
+                      }
                       badge={
-                        forecastErrorCard.badgeText
+                        growthCard.badgeText
                           ? {
-                              text: forecastErrorCard.badgeText,
-                              tone: forecastErrorCard.badgeTone ?? "neutral",
+                              text: growthCard.badgeText,
+                              tone: growthCard.badgeTone,
                             }
                           : null
                       }
-                      href={buildForecastingHrefFromDashboardFilters(
-                        appliedFilters,
-                        dashboardForecastHorizon,
-                        "monitoring",
-                        availableMaxDate,
-                      )}
-                      drilldownLabel="Đánh giá dự báo"
+                      href={analyticsDrilldownHref}
+                      drilldownLabel="Đối chiếu kỳ"
+                      quickActionLabel={
+                        appliedFilters.compareMode === "none"
+                          ? "Bật so kỳ"
+                          : undefined
+                      }
+                      onQuickAction={
+                        appliedFilters.compareMode === "none"
+                          ? () =>
+                              commitFilters({
+                                ...appliedFilters,
+                                compareMode: "previous_period",
+                              })
+                          : undefined
+                      }
                       compact
                     />
                   </div>
-                ) : null}
+                )}
               </div>
             </section>
           );
         }
         if (metricsStatus === "loading") {
-          return <CoreAnalyticsSkeleton showForecastCard={canViewForecast} />;
+          return <CoreAnalyticsSkeleton showForecastCard={canViewCost} />;
         }
         return null;
       }
@@ -3422,13 +3809,28 @@ export function DashboardView({
           return null;
         }
         if (analytics) {
+          const channelBreakdownItems =
+            analytics.channel_breakdown && analytics.channel_breakdown.length > 0
+              ? analytics.channel_breakdown
+              : (advisorOverview?.channel_mix ?? []).map((ch) => ({
+                  channel: ch.label,
+                  revenue: ch.revenue_vnd,
+                  units_sold: 0,
+                  orders_count: ch.distinct_orders,
+                  share_percent: ch.revenue_share_pct ?? 0,
+                }));
           return (
             <CategoryBreakdownCard
               categories={donutCategories}
+              channels={channelBreakdownItems}
               totalRevenue={donutTotalRevenue}
               currency={analytics.currency}
               selectedCategory={appliedFilters.category}
+              selectedChannel={appliedFilters.channel}
               onSelectCategory={handleCategoryDrilldown}
+              onSelectChannel={(nextCh) =>
+                commitFilters({ ...appliedFilters, channel: nextCh })
+              }
               analyticsHref={analyticsDrilldownHref}
               decompositionHref={decompositionDrilldownHref}
             />
@@ -3604,41 +4006,45 @@ export function DashboardView({
 
   const isWidgetVisible = (id: DashboardWidgetId) => visibleWidgetIdSet.has(id);
 
-  const showPriorityQueuePart =
-    isWidgetVisible("priority_recommendations") && canViewDecisions;
-  const showAnomalyQueuePart =
-    isWidgetVisible("anomaly_summary") && canViewAnomalies;
-  const showForecastQueuePart =
-    isWidgetVisible("forecast_summary") && canViewForecast;
-  const showExecutiveActionQueue =
-    !fetchPlan.isScopedUnassigned &&
-    (showPriorityQueuePart || showAnomalyQueuePart || showForecastQueuePart);
+  const dashboardAdvisorHref = useMemo(
+    () =>
+      buildAdvisorHref({
+        locationId: appliedFilters.locationId,
+        category: appliedFilters.category,
+        startDate: appliedFilters.startDate,
+        endDate: appliedFilters.endDate,
+      }),
+    [
+      appliedFilters.category,
+      appliedFilters.endDate,
+      appliedFilters.locationId,
+      appliedFilters.startDate,
+    ],
+  );
 
-  const selectedProdLabelForExec = appliedFilters.productId
-    ? (scopedRevenueForecast?.product_name ??
-      productOptions.find((p) => p.id === appliedFilters.productId)?.label ??
+  const aiScopeSignature = useMemo(
+    () =>
+      `${userScopeKey}|${serializeDashboardFiltersToQuery(appliedFilters)}|cost=${canViewCost ? 1 : 0}`,
+    [appliedFilters, canViewCost, userScopeKey],
+  );
+  const aiEffectivePeriodDays =
+    countInclusiveCalendarDays(
+      appliedFilters.startDate || availableMinDate,
+      appliedFilters.endDate || availableMaxDate,
+    ) ?? 30;
+  const focusedProductNameForAi = appliedFilters.productId
+    ? (productOptions.find((p) => p.id === appliedFilters.productId)?.label ??
       appliedFilters.productId)
-    : "";
-  const selectedLocLabelForExec = appliedFilters.locationId
-    ? (scopedRevenueForecast?.location_name ??
-      orgLocations.find((l) => l.location_id === appliedFilters.locationId)
-        ?.location_name ??
-      appliedFilters.locationId)
-    : "";
+    : null;
 
   const deepTabs = [
     {
       key: "goals" as const,
-      label: "Mục tiêu & Chi nhánh",
+      label: "Mục tiêu & Biến động",
       icon: Target,
       count:
         (isWidgetVisible("target_progress") && canViewAnalytics ? 1 : 0) +
-        (isWidgetVisible("variance_drivers") && canViewAnalytics ? 1 : 0) +
-        (isWidgetVisible("branch_performance") &&
-        canViewOrg &&
-        canViewAnalytics
-          ? 1
-          : 0),
+        (isWidgetVisible("variance_drivers") && canViewAnalytics ? 1 : 0),
     },
     {
       key: "operations" as const,
@@ -3710,152 +4116,141 @@ export function DashboardView({
     Boolean(analytics || analyticsStatus === "loading");
 
   return (
-    <div className="space-y-3">
-      {/* Dải 1: Thanh công cụ điều hành 1 dòng gọn (D02 / D14 / D15 / D16) */}
-      <DashboardToolbar
-        canViewAnalytics={canViewAnalytics}
-        canViewOrg={canViewOrg}
-        canViewScenarios={canViewScenarios}
-        canUseAssistant={canUseAssistant}
-        hasAnalyticsData={Boolean(analytics && analytics.total_records > 0)}
-        currency={currency}
-        availableMinDate={availableMinDate}
-        availableMaxDate={availableMaxDate}
-        availableCategories={analytics?.available_categories ?? []}
-        availableChannels={availableChannels}
-        productOptions={productOptions}
-        orgLocations={orgLocations}
-        appliedFilters={appliedFilters}
-        draftFilters={draftFilters}
-        onDraftChange={setDraftFilters}
-        onApplyForm={handleApplyForm}
-        onCommitFilters={commitFilters}
-        onResetFilters={handleResetFilters}
-        validationWarning={validationWarning}
-        isRefreshing={isAnalyticsRefreshing}
-        onRefreshAll={handleRefreshAll}
-        isExportingXlsx={isExportingXlsx}
-        isExportingCsv={isExportingCsv}
-        onExportReport={(fmt) => void handleExportReport(fmt)}
-        reportsHref={d14ReportsHref}
-        assistantHref={buildAssistantHrefFromDashboardFilters(
-          appliedFilters,
-          "D04",
-        )}
-        scenariosHref={dashboardScenarioHref}
-        onOpenDefinitions={() => setDefinitionsOpen(true)}
-        workspace={workspace}
-        activeLayoutCode={activeLayoutCode}
-        activeSavedLayout={activeSavedLayout}
-        visibleWidgetCount={visiblePermittedWidgets.length}
-        totalWidgetCount={effectiveActiveWidgets.length}
-        isDirtyCustomization={isDirtyCustomization}
-        inlineCustomize={inlineCustomize}
-        builderBusy={builderBusy}
-        onSelectLayoutCode={(code) => void handleSelectLayoutCode(code)}
-        onToggleInlineCustomize={() => setInlineCustomize((prev) => !prev)}
-        onOpenBuilder={(tab) => {
-          setBuilderTab(tab);
-          setBuilderOpen(true);
-        }}
-        onResetDefaultDashboard={() => void handleResetDefaultDashboard()}
-      />
-
-      {/* Dải 2: Thanh ngữ cảnh dữ liệu 1 dòng không cắt chữ (D03) */}
-      <DashboardContextStrip
-        analytics={analytics}
-        ordersCount={ordersSummary?.value ?? null}
-        appliedFilters={appliedFilters}
-        canViewLakehouse={canViewLakehouse}
-        canViewDataQuality={canViewDataQuality}
-        qualityOverview={qualityOverviewData}
-        tenantCtx={tenantCtx}
-        lastUiRefreshedAt={lastUiRefreshedAt}
-        uiRefreshDurationMs={uiRefreshDurationMs}
-        isRefreshing={isAnalyticsRefreshing}
-        onOpenTechInfo={handleOpenTechContext}
-        forecastReadyLabel={
-          canViewForecast && !fetchPlan.isScopedUnassigned
-            ? forecastErrorCard.isAvailable
-              ? (() => {
-                  const rng = formatForecastDateRangeVi(
-                    scopedRevenueForecast?.forecast_start_date ??
-                      forecastData?.forecast_start_date,
-                    scopedRevenueForecast?.forecast_end_date ??
-                      forecastData?.forecast_end_date,
-                  );
-                  return rng
-                    ? `Dự báo cho ${rng}`
-                    : `Dự báo ${dashboardForecastHorizon}N sẵn sàng`;
-                })()
-              : forecastErrorCard.statusLabel
-            : null
-        }
-      />
-
-      {/* Status Feedback Alerts */}
-      {!builderOpen && builderFeedback ? (
-        <div
-          role={builderFeedback.kind === "error" ? "alert" : "status"}
-          className={cn(
-            "rounded-xl border px-3.5 py-2 text-xs font-medium",
-            builderFeedback.kind === "error"
-              ? "border-danger-border bg-danger-bg text-danger-text"
-              : "border-success-border bg-success-bg text-success-text",
+    <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+      <div className="min-w-0 flex-1 space-y-4">
+        {/* A. Đầu trang & B. Bộ lọc chuẩn hóa (ẩn cho branch_staff vì chỉ tác nghiệp cửa hàng) */}
+        {currentUser?.role !== "branch_staff" ? (
+        <DashboardToolbar
+          canViewAnalytics={canViewAnalytics}
+          canViewOrg={canViewOrg}
+          canViewScenarios={canViewScenarios}
+          canUseAssistant={canUseAssistant}
+          canViewLakehouse={canViewLakehouse}
+          canViewDataQuality={canViewDataQuality}
+          hasAnalyticsData={Boolean(analytics && analytics.total_records > 0)}
+          analytics={analytics}
+          qualityOverview={qualityOverviewData}
+          tenantCtx={tenantCtx}
+          lastUiRefreshedAt={lastUiRefreshedAt}
+          uiRefreshDurationMs={uiRefreshDurationMs}
+          onOpenTechInfo={handleOpenTechContext}
+          forecastReadyLabel={
+            canViewForecast && !fetchPlan.isScopedUnassigned
+              ? forecastErrorCard.isAvailable
+                ? (() => {
+                    const rng = formatForecastDateRangeVi(
+                      scopedRevenueForecast?.forecast_start_date ??
+                        forecastData?.forecast_start_date,
+                      scopedRevenueForecast?.forecast_end_date ??
+                        forecastData?.forecast_end_date,
+                    );
+                    return rng
+                      ? `Dự báo cho ${rng}`
+                      : `Dự báo ${dashboardForecastHorizon}N sẵn sàng`;
+                  })()
+                : forecastErrorCard.statusLabel
+              : null
+          }
+          currency={currency}
+          availableMinDate={availableMinDate}
+          availableMaxDate={availableMaxDate}
+          availableCategories={analytics?.available_categories ?? []}
+          availableChannels={availableChannels}
+          productOptions={productOptions}
+          orgLocations={orgLocations}
+          appliedFilters={appliedFilters}
+          draftFilters={draftFilters}
+          onDraftChange={setDraftFilters}
+          onApplyForm={handleApplyForm}
+          onCommitFilters={commitFilters}
+          onResetFilters={handleResetFilters}
+          validationWarning={validationWarning}
+          isRefreshing={isAnalyticsRefreshing}
+          onRefreshAll={handleRefreshAll}
+          isExportingXlsx={isExportingXlsx}
+          isExportingCsv={isExportingCsv}
+          onOpenExecutiveExport={() => setExecutiveExportOpen(true)}
+          onExportReport={(fmt) => void handleExportReport(fmt)}
+          advisorHref={dashboardAdvisorHref}
+          reportsHref={d14ReportsHref}
+          assistantHref={buildAssistantHrefFromDashboardFilters(
+            appliedFilters,
+            "D04",
           )}
-        >
-          {builderFeedback.text}
-        </div>
-      ) : null}
+          scenariosHref={dashboardScenarioHref}
+          onOpenDefinitions={() => setDefinitionsOpen(true)}
+          workspace={workspace}
+          activeLayoutCode={activeLayoutCode}
+          activeSavedLayout={activeSavedLayout}
+          visibleWidgetCount={visiblePermittedWidgets.length}
+          totalWidgetCount={effectiveActiveWidgets.length}
+          isDirtyCustomization={isDirtyCustomization}
+          inlineCustomize={inlineCustomize}
+          builderBusy={builderBusy}
+          onSelectLayoutCode={(code) => void handleSelectLayoutCode(code)}
+          onToggleInlineCustomize={() => setInlineCustomize((prev) => !prev)}
+          onOpenBuilder={(tab) => {
+            setBuilderTab(tab);
+            setBuilderOpen(true);
+          }}
+          onResetDefaultDashboard={() => void handleResetDefaultDashboard()}
+        />
+        ) : null}
 
-      {exportFeedback ? (
-        <div
-          role={exportFeedback.kind === "error" ? "alert" : "status"}
-          className={cn(
-            "rounded-xl border px-3.5 py-2 text-xs font-medium",
-            exportFeedback.kind === "error"
-              ? "border-danger-border bg-danger-bg text-danger-text"
-              : "border-success-border bg-success-bg text-success-text",
-          )}
-        >
-          {exportFeedback.text}
-        </div>
-      ) : null}
-
-      {/* Compact Business Advisor Entry Strip preserving current scope */}
-      {canViewAnalytics ? (
-        <div
-          className="flex flex-col gap-2.5 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-          data-testid="dashboard-advisor-strip"
-        >
-          <div className="flex items-start gap-2.5 text-xs">
-            <Sparkles
-              className="mt-0.5 h-4 w-4 shrink-0 text-primary"
-              aria-hidden="true"
-            />
-            <div>
-              <p className="font-semibold text-on-surface">
-                Cố vấn kinh doanh trực quan — xem mặt hàng bán tốt/chậm, tồn kho, hạn dùng, lãi gộp &amp; việc nên làm
-              </p>
-              <p className="mt-0.5 text-text-secondary">
-                Giữ nguyên phạm vi chi nhánh, danh mục và kỳ thời gian bạn đang lọc trên trang Tổng quan.
-              </p>
-            </div>
-          </div>
-          <Link
-            href={buildAdvisorHref({
-              locationId: appliedFilters.locationId,
-              category: appliedFilters.category,
-              startDate: appliedFilters.startDate,
-              endDate: appliedFilters.endDate,
-            })}
-            data-testid="dashboard-open-advisor-link"
-            className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold whitespace-nowrap text-white shadow-xs transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        {/* Status Feedback Alerts */}
+        {!builderOpen && builderFeedback ? (
+          <div
+            role={builderFeedback.kind === "error" ? "alert" : "status"}
+            className={cn(
+              "rounded-xl border px-3.5 py-2 text-xs font-medium",
+              builderFeedback.kind === "error"
+                ? "border-danger-border bg-danger-bg text-danger-text"
+                : "border-success-border bg-success-bg text-success-text",
+            )}
           >
-            <span>Xem Cố vấn kinh doanh</span>
-          </Link>
-        </div>
-      ) : null}
+            {builderFeedback.text}
+          </div>
+        ) : null}
+
+        {exportFeedback ? (
+          <div
+            role={exportFeedback.kind === "error" ? "alert" : "status"}
+            className={cn(
+              "rounded-xl border px-3.5 py-2 text-xs font-medium",
+              exportFeedback.kind === "error"
+                ? "border-danger-border bg-danger-bg text-danger-text"
+                : "border-success-border bg-success-bg text-success-text",
+            )}
+          >
+            {exportFeedback.text}
+          </div>
+        ) : null}
+
+      {/* Store Staff Operational View (strictly within branch_staff permissions) */}
+      {currentUser?.role === "branch_staff" ? (
+        <StoreManagerHeaderAndQueue
+          user={currentUser}
+          selectedLocationId={appliedFilters.locationId}
+        />
+      ) : (
+        <>
+          {/* Store Manager Command Header & Daily Action Queue */}
+          {currentUser &&
+          (currentUser.role === "branch_manager" ||
+            (currentUser.role === "manager" &&
+              currentUser.location_access_mode === "SCOPED")) ? (
+            <StoreManagerHeaderAndQueue
+              user={currentUser}
+              selectedLocationId={appliedFilters.locationId}
+              onSelectLocation={(nextLocId) =>
+                commitFilters({
+                  ...appliedFilters,
+                  locationId: nextLocId,
+                })
+              }
+              onExportClick={() => setExecutiveExportOpen(true)}
+            />
+          ) : null}
 
       {/* Main Executive Dashboard Content */}
       {!canViewAnalytics && visiblePermittedWidgets.length === 0 ? (
@@ -3967,10 +4362,10 @@ export function DashboardView({
                 data-testid="dashboard-customizable-grid"
                 className="space-y-4"
               >
-                {/* Dải 3: Cụm 6 KPI điều hành săn chắc 1 hàng ngang (D04) */}
+                {/* C. Dải chỉ số chính (4–6 KPI theo quyền & dữ liệu) */}
                 {renderStructuredWidgetCell("kpi_summary_strip", "w-full")}
 
-                {/* Dải 4: Trọng tâm Biểu đồ Xu hướng lớn (8 cột) + Cơ cấu Danh mục (4 cột) */}
+                {/* D. Xu hướng (8 cột) + Cơ cấu nhóm hàng / kênh bán (4 cột) */}
                 {hasVisibleTrendChart || hasVisibleCategoryCard ? (
                   <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
                     {renderStructuredWidgetCell(
@@ -3988,111 +4383,104 @@ export function DashboardView({
                   </div>
                 ) : null}
 
-                {/* Dải 5: Top sản phẩm bán chạy (7 cột) + Hàng đợi Việc cần xử lý & Tín hiệu dự báo (5 cột) */}
-                {hasVisibleTopProducts || showExecutiveActionQueue ? (
-                  <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
-                    {renderStructuredWidgetCell(
-                      "top_products_table",
-                      showExecutiveActionQueue
-                        ? "min-w-0 xl:col-span-7"
-                        : "min-w-0 xl:col-span-12",
-                    )}
+                {/* E. Động lực kinh doanh: Sản phẩm đóng góp cao / Giảm & bán chậm (7 cột) + Chi nhánh (5 cột) */}
+                {hasVisibleTopProducts && analytics ? (
+                  <div className="grid grid-cols-1 items-stretch gap-4 xl:grid-cols-12">
+                    <div
+                      data-testid="dashboard-widget-cell-top_products_table"
+                      data-widget-id="top_products_table"
+                      className={cn(
+                        "min-w-0",
+                        canViewOrg ? "xl:col-span-7" : "xl:col-span-12",
+                      )}
+                    >
+                      <ExecutiveProductDriversCard
+                        topProducts={analytics.product_breakdown.slice(0, 10)}
+                        slowOrDeclining={
+                          advisorOverview?.slow_or_declining_products ?? []
+                        }
+                        advisorLoading={advisorStatus === "loading"}
+                        totalPeriodRevenue={analytics.total_revenue}
+                        currency={currency}
+                        appliedFilters={appliedFilters}
+                        selectedProductId={appliedFilters.productId}
+                        onSelectProduct={handleProductDrilldown}
+                      />
+                    </div>
 
-                    {showExecutiveActionQueue ? (
+                    {canViewOrg ? (
                       <div
-                        data-testid="dashboard-widget-cell-priority_recommendations"
-                        data-widget-id="priority_recommendations"
-                        className={cn(
-                          "min-w-0",
-                          hasVisibleTopProducts
-                            ? "xl:col-span-5"
-                            : "xl:col-span-12",
-                        )}
+                        data-testid="dashboard-widget-cell-branch_performance"
+                        data-widget-id="branch_performance"
+                        className="min-w-0 xl:col-span-5"
                       >
-                        <ExecutiveActionQueueCard
-                          showPrioritySection={showPriorityQueuePart}
-                          showAnomalySection={showAnomalyQueuePart}
-                          showForecastSection={showForecastQueuePart}
-                          decisionsStatus={decisionsStatus}
-                          decisionsData={decisionsData}
-                          decisionsError={decisionsError}
-                          onRetryDecisions={() => {
-                            reloadDecisions();
-                            if (fetchPlan.shouldFetchTier2Tasks) {
-                              void fetchTasksAsync(appliedFilters.locationId);
-                            }
-                            if (fetchPlan.shouldFetchTier2DecisionOverview) {
-                              void fetchDecisionOverviewAsync(
-                                appliedFilters.locationId,
-                              );
-                            }
-                            if (fetchPlan.shouldFetchTier2Replenishment) {
-                              void fetchReplenishmentOverviewAsync(
-                                appliedFilters.locationId,
-                              );
-                            }
-                          }}
-                          tasksData={tasksData}
-                          decisionOverview={decisionOverviewData}
-                          replenishmentOverview={replenishmentOverviewData}
-                          anomaliesStatus={anomaliesStatus}
-                          anomaliesData={anomaliesData}
-                          anomaliesError={anomaliesError}
-                          anomaliesHref={buildAnomaliesHrefFromDashboardFilters(
-                            appliedFilters,
-                          )}
-                          onRetryAnomalies={() => {
-                            if (fetchPlan.shouldFetchTier2Anomalies) {
-                              void fetchAnomaliesAsync(appliedFilters, {
-                                showLoading: true,
-                              });
-                            }
-                          }}
-                          forecastStatus={forecastWidgetStatus}
-                          forecastStatusData={forecastStatusData}
-                          forecastData={forecastData}
-                          scopedForecast={scopedRevenueForecast}
-                          forecastMonitoring={forecastMonitoringData}
-                          selectedHorizon={dashboardForecastHorizon}
-                          onHorizonChange={setDashboardForecastHorizon}
-                          selectedCategory={appliedFilters.category}
-                          selectedProductLabel={selectedProdLabelForExec}
-                          selectedLocationLabel={selectedLocLabelForExec}
-                          isCategoryFiltered={
-                            isLegacyForecastBlockedByFilter ||
-                            appliedFilters.grain !== "day"
-                          }
-                          isUnsupportedSubFilter={
-                            !isSupportedScopedForecastFilter
-                          }
-                          unsupportedReasonVi={
-                            resolvedForecastTarget.unsupportedReasonVi
-                          }
-                          forecastingHref={buildForecastingHrefFromDashboardFilters(
-                            appliedFilters,
-                            dashboardForecastHorizon,
-                            undefined,
-                            availableMaxDate,
-                          )}
-                          forecastError={forecastError}
-                          onRetryForecast={reloadForecast}
-                          canViewAlerts={canViewAlerts}
-                          canManageAlerts={canManageAlerts}
-                          canViewDecisions={canViewDecisions}
-                          canViewInventory={canViewInventory}
-                          suppressGlobalAlerts={
-                            locationAccessMode === "SCOPED" ||
-                            Boolean(analyticsError) ||
-                            Boolean(metricsError)
+                        <ExecutiveBranchHighlightsCard
+                          status={branchStatus}
+                          data={branchData}
+                          errorMessage={branchError}
+                          onRetry={() =>
+                            void fetchBranchAsync(appliedFilters, {
+                              showLoading: true,
+                            })
                           }
                           selectedLocationId={appliedFilters.locationId}
-                          scenariosHref={
-                            canViewScenarios ? dashboardScenarioHref : undefined
+                          onSelectLocation={(nextLocId) =>
+                            commitFilters({
+                              ...appliedFilters,
+                              locationId: nextLocId,
+                            })
                           }
+                          reportsHref={storeReportHref}
                         />
                       </div>
                     ) : null}
                   </div>
+                ) : null}
+
+                {/* F. Rủi ro & Việc ưu tiên hợp nhất (không lặp cảnh báo, tách ngày mốc tồn/hạn) */}
+                {canViewAnalytics && !isEmptyUnfilteredAnalytics ? (
+                  <div
+                    data-testid="dashboard-widget-cell-priority_recommendations"
+                    data-widget-id="priority_recommendations"
+                  >
+                    <UnifiedRisksActionsCard
+                      advisorOverview={advisorOverview}
+                      status={advisorStatus}
+                      errorMessage={advisorError}
+                      onRetry={() =>
+                        void fetchAdvisorOverviewAsync(appliedFilters, {
+                          showLoading: true,
+                        })
+                      }
+                      appliedFilters={appliedFilters}
+                      canViewInventory={canViewInventory}
+                      canViewCost={canViewCost}
+                      canViewDecisions={canViewDecisions}
+                    />
+                  </div>
+                ) : null}
+
+                {/* G. Khối AI gọn: Giải thích tình hình kinh doanh (mở panel gắn cạnh, 0 gọi tự động) */}
+                {canUseAssistant && canViewAnalytics && !isEmptyUnfilteredAnalytics ? (
+                  <DashboardAiTriggerBar
+                    canViewCost={canViewCost}
+                    onOpenAi={(preset) => {
+                      setAiPanelOpen(true);
+                      if (preset) {
+                        setAiPendingQuestion(preset);
+                      }
+                    }}
+                  />
+                ) : null}
+
+                {/* H. Chủ doanh nghiệp / Điều phối: Tình hình các cửa hàng cần hỗ trợ & Nhắn quản lý */}
+                {currentUser &&
+                currentUser.location_access_mode === "ALL_LOCATIONS" &&
+                (currentUser.role === "admin" || currentUser.role === "manager") ? (
+                  <StoreManagerHeaderAndQueue
+                    user={currentUser}
+                    selectedLocationId={appliedFilters.locationId}
+                  />
                 ) : null}
               </section>
 
@@ -4511,48 +4899,105 @@ export function DashboardView({
           )}
         </div>
       )}
+        </>
+      )}
 
-      <MetricDefinitionsDrawer
-        open={definitionsOpen}
-        onClose={() => setDefinitionsOpen(false)}
-      />
+      {definitionsOpen ? (
+        <MetricDefinitionsDrawer
+          open={definitionsOpen}
+          onClose={() => setDefinitionsOpen(false)}
+        />
+      ) : null}
 
-      <DashboardBuilderDrawer
-        open={builderOpen}
-        activeTab={builderTab}
-        onTabChange={setBuilderTab}
-        onClose={() => setBuilderOpen(false)}
-        canShare={effectiveCanShare}
-        activeLayoutCode={activeLayoutCode}
-        widgets={effectiveActiveWidgets}
-        widgetCatalog={activeWidgetCatalog}
-        rolePresets={workspace?.role_presets ?? []}
-        savedLayouts={workspace?.saved_layouts ?? []}
-        snapshots={workspace?.snapshots ?? []}
-        shareableUsers={workspace?.shareable_users ?? []}
-        isBusy={builderBusy}
-        feedback={builderFeedback}
-        onMoveWidget={handleDrawerMoveWidget}
-        onReorderWidget={handleReorderWidget}
-        onToggleWidgetVisible={handleToggleWidgetVisible}
-        onChangeWidgetSize={handleChangeWidgetSize}
-        onSelectLayoutCode={handleSelectLayoutCode}
-        onResetDefault={handleResetDefaultDashboard}
-        onSaveNewLayout={handleSaveNewLayout}
-        onUpdateLayout={handleUpdateLayout}
-        onDeleteLayout={handleDeleteLayout}
-        onCreateSnapshot={handleCreateSnapshot}
-        onOpenSnapshot={handleOpenSnapshot}
-        onDeleteSnapshot={handleDeleteSnapshot}
-      />
+      {builderOpen ? (
+        <DashboardBuilderDrawer
+          open={builderOpen}
+          activeTab={builderTab}
+          onTabChange={setBuilderTab}
+          onClose={() => setBuilderOpen(false)}
+          canShare={effectiveCanShare}
+          activeLayoutCode={activeLayoutCode}
+          widgets={effectiveActiveWidgets}
+          widgetCatalog={activeWidgetCatalog}
+          rolePresets={workspace?.role_presets ?? []}
+          savedLayouts={workspace?.saved_layouts ?? []}
+          snapshots={workspace?.snapshots ?? []}
+          shareableUsers={workspace?.shareable_users ?? []}
+          isBusy={builderBusy}
+          feedback={builderFeedback}
+          onMoveWidget={handleDrawerMoveWidget}
+          onReorderWidget={handleReorderWidget}
+          onToggleWidgetVisible={handleToggleWidgetVisible}
+          onChangeWidgetSize={handleChangeWidgetSize}
+          onSelectLayoutCode={handleSelectLayoutCode}
+          onResetDefault={handleResetDefaultDashboard}
+          onSaveNewLayout={handleSaveNewLayout}
+          onUpdateLayout={handleUpdateLayout}
+          onDeleteLayout={handleDeleteLayout}
+          onCreateSnapshot={handleCreateSnapshot}
+          onOpenSnapshot={handleOpenSnapshot}
+          onDeleteSnapshot={handleDeleteSnapshot}
+        />
+      ) : null}
 
-      <DashboardSnapshotModal
-        snapshot={openSnapshot}
-        shareableUsers={workspace?.shareable_users ?? []}
-        isUpdatingAcl={isUpdatingSnapshotAcl}
-        onClose={() => setOpenSnapshot(null)}
-        onUpdateAcl={handleUpdateSnapshotAcl}
-      />
+      {openSnapshot ? (
+        <DashboardSnapshotModal
+          snapshot={openSnapshot}
+          shareableUsers={workspace?.shareable_users ?? []}
+          isUpdatingAcl={isUpdatingSnapshotAcl}
+          onClose={() => setOpenSnapshot(null)}
+          onUpdateAcl={handleUpdateSnapshotAcl}
+        />
+      ) : null}
+
+      {executiveExportOpen ? (
+        <DashboardExportModal
+          open={executiveExportOpen}
+          onClose={() => setExecutiveExportOpen(false)}
+          appliedFilters={appliedFilters}
+          draftFilters={draftFilters}
+          availableMinDate={availableMinDate}
+          availableMaxDate={availableMaxDate}
+          orgLocations={orgLocations}
+          productOptions={productOptions}
+          canViewCost={canViewCost}
+          canViewOrg={canViewOrg}
+          canViewInventory={canViewInventory}
+          onExportComplete={(info) =>
+            setExportFeedback({
+              kind: "success",
+              text: `Đã tạo và tải xuống báo cáo tổng quan Excel (${info.filename}).`,
+            })
+          }
+        />
+      ) : null}
+      </div>
+
+      {/* Non-blocking Docked Contextual AI Side Panel */}
+      {aiPanelOpen && canUseAssistant ? (
+        <aside
+          aria-label="Bảng trợ lý AI theo ngữ cảnh tổng quan"
+          className="w-full shrink-0 xl:sticky xl:top-4 xl:w-[390px]"
+        >
+          <AdvisorAiPanel
+            open={aiPanelOpen}
+            canViewCost={canViewCost}
+            activeTab="overview"
+            periodDays={Math.min(365, Math.max(1, aiEffectivePeriodDays))}
+            startDate={appliedFilters.startDate}
+            endDate={appliedFilters.endDate}
+            compareMode={appliedFilters.compareMode}
+            locationId={appliedFilters.locationId}
+            category={appliedFilters.category}
+            focusedProductId={appliedFilters.productId || null}
+            focusedProductName={focusedProductNameForAi}
+            pendingQuestion={aiPendingQuestion}
+            scopeSignature={aiScopeSignature}
+            onClearPendingQuestion={() => setAiPendingQuestion(null)}
+            onClose={() => setAiPanelOpen(false)}
+          />
+        </aside>
+      ) : null}
     </div>
   );
 }

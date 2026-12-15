@@ -29,15 +29,32 @@ import {
   markAllAlertsRead,
   snoozeAlertEvent,
 } from "@/lib/api/client";
+import {
+  invalidateShellProbeCache,
+  readShellProbeCache,
+  runDeduplicatedShellProbe,
+} from "@/lib/api/runtime-cache";
 import { formatDateTimeVi, formatNumberVi } from "@/lib/formatters/retail";
 import { formatUserFacingError } from "@/lib/plain-language";
 import { cn } from "@/lib/utils";
 import type { AlertInboxSummaryResponse } from "@/types/alerts";
 
-export function NotificationBellMenu({ canViewAlerts }: { canViewAlerts: boolean }) {
+export function NotificationBellMenu({
+  canViewAlerts,
+  userId,
+}: {
+  canViewAlerts: boolean;
+  userId?: number;
+}) {
+  const cacheKey = `u:${userId ?? 0}:alerts-inbox`;
+  const initialCached = readShellProbeCache<AlertInboxSummaryResponse>(cacheKey);
   const [open, setOpen] = useState(false);
-  const [summary, setSummary] = useState<AlertInboxSummaryResponse | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [summary, setSummary] = useState<AlertInboxSummaryResponse | null>(
+    initialCached,
+  );
+  const [status, setStatus] = useState<"loading" | "ready" | "error">(
+    initialCached ? "ready" : "loading",
+  );
   const [errorText, setErrorText] = useState("");
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [politeActionAnnouncement, setPoliteActionAnnouncement] = useState("");
@@ -46,7 +63,7 @@ export function NotificationBellMenu({ canViewAlerts }: { canViewAlerts: boolean
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   const loadSummary = useCallback(
-    async (signal?: AbortSignal, silent = false) => {
+    async (silent = false, force = false) => {
       if (!canViewAlerts) {
         return;
       }
@@ -54,7 +71,11 @@ export function NotificationBellMenu({ canViewAlerts }: { canViewAlerts: boolean
         setStatus("loading");
       }
       try {
-        const res = await fetchAlertsInboxSummary({ limit: 6 }, signal);
+        const res = await runDeduplicatedShellProbe(
+          cacheKey,
+          () => fetchAlertsInboxSummary({ limit: 6 }),
+          { force, ttlMs: 30_000 },
+        );
         setSummary(res);
         setErrorText("");
         setStatus("ready");
@@ -71,31 +92,31 @@ export function NotificationBellMenu({ canViewAlerts }: { canViewAlerts: boolean
         setStatus("error");
       }
     },
-    [canViewAlerts],
+    [cacheKey, canViewAlerts],
   );
 
   useEffect(() => {
     if (!canViewAlerts) {
       return;
     }
-    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      void loadSummary(controller.signal, false);
+      void loadSummary(initialCached !== null, false);
     }, 0);
 
     const handleRefresh = () => {
-      void loadSummary(undefined, true);
+      invalidateShellProbeCache(cacheKey);
+      void loadSummary(true, true);
     };
     window.addEventListener(ALERTS_REFRESH_EVENT, handleRefresh);
     window.addEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
 
     return () => {
       window.clearTimeout(timer);
-      controller.abort();
       window.removeEventListener(ALERTS_REFRESH_EVENT, handleRefresh);
       window.removeEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
     };
-  }, [canViewAlerts, loadSummary]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey, canViewAlerts, loadSummary]);
 
   useEffect(() => {
     if (!open) {
@@ -190,7 +211,7 @@ export function NotificationBellMenu({ canViewAlerts }: { canViewAlerts: boolean
           const nextOpen = !open;
           setOpen(nextOpen);
           if (nextOpen) {
-            void loadSummary(undefined, true);
+            void loadSummary(true, true);
           }
         }}
         className="relative inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-neutral/60 text-on-surface transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8 sm:w-8"
@@ -264,7 +285,7 @@ export function NotificationBellMenu({ canViewAlerts }: { canViewAlerts: boolean
                   variant="outline"
                   size="sm"
                   className="mt-2"
-                  onClick={() => void loadSummary(undefined, false)}
+                  onClick={() => void loadSummary(false, true)}
                 >
                   <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Thử lại</span>

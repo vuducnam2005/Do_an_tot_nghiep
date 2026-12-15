@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
@@ -51,11 +52,28 @@ import {
   YAxis,
 } from "recharts";
 import { API_STATUS_REFRESH_EVENT } from "@/components/layout/api-status-badge";
+import {
+  buildAdvisorHref,
+  parseAdvisorFiltersFromSearchParams,
+} from "@/components/advisor/advisor-helpers";
 import { buildReportsHrefFromDashboardFilters } from "@/components/dashboard/dashboard-helpers";
-import { BusinessAdvisorWorkspace } from "@/components/advisor/business-advisor-workspace";
-import { BusinessHealthWorkspace } from "@/components/health/business-health-workspace";
 import { parseHealthWindowParam } from "@/components/health/health-helpers";
 import { MetricDefinitionsDrawer } from "@/components/metrics/metric-definitions-drawer";
+
+const BusinessHealthWorkspace = dynamic(
+  () =>
+    import("@/components/health/business-health-workspace").then(
+      (mod) => mod.BusinessHealthWorkspace,
+    ),
+  {
+    loading: () => (
+      <div className="space-y-4" aria-label="Đang tải sức khỏe doanh nghiệp">
+        <Skeleton className="h-14 w-full rounded-xl" />
+        <Skeleton className="h-80 w-full rounded-xl" />
+      </div>
+    ),
+  },
+);
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -317,9 +335,6 @@ export function AnalyticsView({
   canViewOrg = false,
   canViewSales = false,
   canViewProducts = false,
-  canViewCost = false,
-  canViewInventory = false,
-  canAdjustInventory = false,
   canUseAi = false,
 }: AnalyticsViewProps = {}) {
   const router = useRouter();
@@ -332,6 +347,7 @@ export function AnalyticsView({
     [searchParamsString],
   );
   const activeTab = parseTabParam(searchParams.get("tab"));
+  const isDeepAnalyticsTab = activeTab !== "health" && activeTab !== "advisor";
 
   const [status, setStatus] = useState<"loading" | "ready" | "error">(
     "loading",
@@ -471,9 +487,9 @@ export function AnalyticsView({
     [canViewAnalytics],
   );
 
-  // Load Org Locations once when authorized
+  // Load Org Locations once when authorized AND a deep-analytics tab is active
   useEffect(() => {
-    if (!canViewOrg) return;
+    if (!canViewOrg || !isDeepAnalyticsTab) return;
     const controller = new AbortController();
     void fetchOrgLocations(false, controller.signal)
       .then((res) => {
@@ -486,7 +502,7 @@ export function AnalyticsView({
       })
       .catch(() => undefined);
     return () => controller.abort();
-  }, [canViewOrg]);
+  }, [canViewOrg, isDeepAnalyticsTab]);
 
   useEffect(() => {
     return () => {
@@ -494,12 +510,18 @@ export function AnalyticsView({
     };
   }, []);
 
-  // Sync URL -> state on initial mount or browser Back/Forward
+  // Redirect legacy client-side tab=advisor directly to /advisor without fetching deep analytics
   useEffect(() => {
-    if (!canViewAnalytics) return;
+    if (activeTab !== "advisor") return;
+    const sp = new URLSearchParams(searchParamsString);
+    router.replace(buildAdvisorHref(parseAdvisorFiltersFromSearchParams(sp)));
+  }, [activeTab, router, searchParamsString]);
+
+  // Sync URL -> state on initial mount or browser Back/Forward (ONLY for deep-analytics tabs!)
+  useEffect(() => {
+    if (!canViewAnalytics || !isDeepAnalyticsTab) return;
     const sp = new URLSearchParams(searchParamsString);
     const parsedFilters = parseFiltersFromParams(sp);
-    const parsedTab = parseTabParam(sp.get("tab"));
     const filterOnlyKey = serializeStateToQuery(parsedFilters, "overview");
 
     if (
@@ -526,9 +548,6 @@ export function AnalyticsView({
       });
     }, 0);
 
-    // Keep unused parsedTab referenced cleanly for URL canonicalization
-    void parsedTab;
-
     return () => {
       window.clearTimeout(timer);
       controller.abort();
@@ -539,7 +558,7 @@ export function AnalyticsView({
         committedQueryRef.current = previousCommitted;
       }
     };
-  }, [canViewAnalytics, loadWorkspace, searchParamsString]);
+  }, [canViewAnalytics, isDeepAnalyticsTab, loadWorkspace, searchParamsString]);
 
   const commitFiltersAndTab = useCallback(
     (nextFilters: FilterFormState, nextTab: AnalyticsWorkspaceTab) => {
@@ -562,9 +581,12 @@ export function AnalyticsView({
       const filtersChanged = committedQueryRef.current !== filterOnlyKey;
       committedQueryRef.current = filterOnlyKey;
 
-      router.push(fullQuery ? `${pathname}?${fullQuery}` : pathname, {
-        scroll: false,
-      });
+      const nextHref = fullQuery ? `${pathname}?${fullQuery}` : pathname;
+      if (typeof window !== "undefined") {
+        window.history.replaceState(null, "", nextHref);
+      } else {
+        router.replace(nextHref, { scroll: false });
+      }
 
       if (filtersChanged) {
         abortRef.current?.abort();
@@ -580,10 +602,27 @@ export function AnalyticsView({
   );
 
   const handleTabSwitch = (nextTab: AnalyticsWorkspaceTab) => {
+    if (nextTab === "advisor") {
+      router.push(
+        buildAdvisorHref({
+          locationId: appliedFilters.locationId,
+          category: appliedFilters.category,
+          startDate: appliedFilters.startDate,
+          endDate: appliedFilters.endDate,
+        }),
+      );
+      return;
+    }
+    if (nextTab === activeTab) {
+      return;
+    }
     const fullQuery = serializeStateToQuery(appliedFilters, nextTab);
-    router.replace(fullQuery ? `${pathname}?${fullQuery}` : pathname, {
-      scroll: false,
-    });
+    const nextHref = fullQuery ? `${pathname}?${fullQuery}` : pathname;
+    if (typeof window !== "undefined") {
+      window.history.pushState(null, "", nextHref);
+    } else {
+      router.push(nextHref, { scroll: false });
+    }
   };
 
   const handleApplyForm = (ev: React.FormEvent<HTMLFormElement>) => {
@@ -781,6 +820,105 @@ export function AnalyticsView({
     );
   }
 
+  // Independent tabs (health / advisor redirect) NEVER wait for or get blocked by deep-analytics fetches!
+  if (activeTab === "advisor") {
+    return <AnalyticsSkeleton />;
+  }
+
+  if (activeTab === "health") {
+    return (
+      <div className="space-y-5">
+        <Card>
+          <CardContent className="p-3.5 sm:p-4">
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <div
+                  role="tablist"
+                  aria-label="Các không gian phân tích chính"
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  {PRIMARY_WORKSPACE_TABS.map((tab) => {
+                    const Icon = tab.icon;
+                    const isSelected = activeTab === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        data-testid={`analytics-tab-${tab.key}`}
+                        onClick={() => handleTabSwitch(tab.key)}
+                        className={cn(
+                          "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                          isSelected
+                            ? "bg-primary text-white shadow-xs"
+                            : "border border-border bg-surface text-text-secondary hover:bg-surface-subtle hover:text-on-surface",
+                        )}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center">
+                  <label className="sr-only" htmlFor="analytics-deep-tool-select">
+                    Chọn công cụ phân tích chuyên sâu
+                  </label>
+                  <select
+                    id="analytics-deep-tool-select"
+                    data-testid="analytics-deep-tool-select"
+                    value=""
+                    onChange={(e) => {
+                      const next = e.target.value as AnalyticsWorkspaceTab | "";
+                      if (next) handleTabSwitch(next);
+                    }}
+                    className="h-8 cursor-pointer rounded-lg border border-border bg-surface px-2.5 text-xs font-semibold text-text-secondary transition-colors hover:bg-surface-subtle hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <option value="" className="bg-surface text-on-surface">
+                      Công cụ chuyên sâu…
+                    </option>
+                    {DEEP_TOOL_TABS.map((t) => (
+                      <option
+                        key={t.key}
+                        value={t.key}
+                        className="bg-surface text-on-surface"
+                      >
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setDefinitionsOpen(true)}
+                className="shrink-0 whitespace-nowrap"
+              >
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Định nghĩa chỉ số</span>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        <BusinessHealthWorkspace
+          initialLocationId={appliedFilters.locationId}
+          initialWindowDays={parseHealthWindowParam(
+            searchParams.get("window_days"),
+          )}
+          canUseAi={canUseAi}
+        />
+
+        <MetricDefinitionsDrawer
+          open={definitionsOpen}
+          onClose={() => setDefinitionsOpen(false)}
+        />
+      </div>
+    );
+  }
+
   if (status === "loading" && !data) {
     return <AnalyticsSkeleton />;
   }
@@ -937,7 +1075,6 @@ export function AnalyticsView({
               </div>
             </div>
 
-            {activeTab !== "advisor" ? (
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Link
                 href={buildReportsHrefFromDashboardFilters(appliedFilters)}
@@ -988,19 +1125,6 @@ export function AnalyticsView({
                 <span>Làm mới</span>
               </Button>
             </div>
-            ) : (
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setDefinitionsOpen(true)}
-                className="shrink-0 whitespace-nowrap"
-              >
-                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Định nghĩa chỉ số</span>
-              </Button>
-            </div>
-            )}
           </div>
 
           {/* Saved Views Strip */}
@@ -1094,8 +1218,7 @@ export function AnalyticsView({
             </div>
           ) : null}
 
-          {/* Compact Filter Form (hidden on Business Advisor & Health tabs which have their own focused scope bars) */}
-          {activeTab !== "health" && activeTab !== "advisor" ? (
+          {/* Compact Filter Form */}
             <form noValidate onSubmit={handleApplyForm} className="space-y-2.5">
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-8">
               <div>
@@ -1391,7 +1514,6 @@ export function AnalyticsView({
               </p>
             ) : null}
           </form>
-          ) : null}
         </CardContent>
       </Card>
 
@@ -1431,8 +1553,7 @@ export function AnalyticsView({
         </Card>
       ) : null}
 
-      {/* Reconciled KPI Strip — hidden on Business Advisor & Health tabs */}
-      {activeTab !== "health" && activeTab !== "advisor" ? (
+      {/* Reconciled KPI Strip */}
       <section
         aria-label="Tổng hợp chỉ số phạm vi đang chọn"
         className={cn(isRefreshing && "opacity-65 transition-opacity")}
@@ -1563,10 +1684,9 @@ export function AnalyticsView({
           </div>
         </div>
       </section>
-      ) : null}
 
-      {/* Empty Scope Guard (except Targets, Health & Advisor tabs) */}
-      {isEmpty && activeTab !== "targets" && activeTab !== "health" && activeTab !== "advisor" ? (
+      {/* Empty Scope Guard (except Targets tab) */}
+      {isEmpty && activeTab !== "targets" ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center px-6 py-12 text-center">
             <Layers
@@ -1591,27 +1711,6 @@ export function AnalyticsView({
             ) : null}
           </CardContent>
         </Card>
-      ) : null}
-
-      {/* TAB -1: BUSINESS ADVISOR 5-TAB OWNER WORKSPACE (BUSINESS-ADVISOR) */}
-      {activeTab === "advisor" ? (
-        <BusinessAdvisorWorkspace
-          canViewCost={canViewCost}
-          canAdjustInventory={canAdjustInventory}
-          canViewInventory={canViewInventory}
-          canUseAi={canUseAi}
-        />
-      ) : null}
-
-      {/* TAB 0: BUSINESS HEALTH 6-PILLAR WORKSPACE & AI DIAGNOSIS (V5-P5) */}
-      {activeTab === "health" ? (
-        <BusinessHealthWorkspace
-          initialLocationId={appliedFilters.locationId}
-          initialWindowDays={parseHealthWindowParam(
-            searchParams.get("window_days"),
-          )}
-          canUseAi={canUseAi}
-        />
       ) : null}
 
       {/* TAB 1: MULTI-DIMENSIONAL OVERVIEW & TIME GRAINS */}

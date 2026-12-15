@@ -30,8 +30,21 @@ BranchRequestType = Literal[
     "STOCK_TRANSFER_REQUEST",
     "LOCAL_PRICE_CHANGE",
     "STAFF_ACCOUNT_REQUEST",
+    "EXPIRY_DAMAGE_HANDLING",
 ]
 BranchRequestStatus = Literal["PENDING_APPROVAL", "APPROVED", "REJECTED", "CANCELLED"]
+BranchRequestPriority = Literal["LOW", "MEDIUM", "HIGH", "URGENT"]
+BranchRequestExecutionStatus = Literal[
+    "NOT_APPLICABLE",
+    "PENDING_EXECUTION",
+    "IN_PROGRESS",
+    "COMPLETED",
+    "VERIFIED_OUTCOME",
+]
+ClosingReconciliationScope = Literal[
+    "REVENUE_DECLARATION_ONLY",
+    "POS_PAYMENT_BREAKDOWN_REFERENCE",
+]
 
 
 def _clean_text(value: str, *, field_label: str, min_len: int, max_len: int) -> str:
@@ -66,6 +79,14 @@ class BranchDailyClosingPreviewResponse(BaseModel):
     system_cogs_vnd: str | None = None
     system_gross_profit_vnd: str | None = None
     cost_coverage_pct: float = Field(ge=0, le=100)
+    reconciliation_scope: ClosingReconciliationScope = "REVENUE_DECLARATION_ONLY"
+    reconciliation_scope_note_vi: str = (
+        "Phạm vi chốt doanh thu và khai báo thực thu (chưa bao gồm sổ quỹ tiền mặt đầu ca, thu chi lẻ hoặc nộp quỹ)."
+    )
+    pos_cash_revenue_vnd: str | None = None
+    pos_non_cash_revenue_vnd: str | None = None
+    pos_orders_count: int = Field(default=0, ge=0)
+    imported_orders_count: int = Field(default=0, ge=0)
     existing_closing_id: str | None = None
     existing_status: DailyClosingStatus | None = None
 
@@ -118,6 +139,22 @@ class ReviewBranchDailyClosingRequest(BaseModel):
         return self
 
 
+class BranchDailyClosingEventItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: str
+    event_type: str
+    from_status: str | None = None
+    to_status: str
+    revision_number: int = Field(ge=1)
+    declared_cash_vnd: str
+    declared_transfer_vnd: str
+    variance_vnd: str
+    note: str | None = None
+    actor_display_name: str | None = None
+    created_at: datetime
+
+
 class BranchDailyClosingItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -134,6 +171,15 @@ class BranchDailyClosingItem(BaseModel):
     system_cogs_vnd: str | None = None
     system_gross_profit_vnd: str | None = None
     cost_coverage_pct: float = Field(ge=0, le=100)
+    reconciliation_scope: ClosingReconciliationScope = "REVENUE_DECLARATION_ONLY"
+    reconciliation_scope_note_vi: str = (
+        "Phạm vi chốt doanh thu và khai báo thực thu (chưa bao gồm đối soát tồn két quỹ tiền mặt đầy đủ)."
+    )
+    pos_cash_revenue_vnd: str | None = None
+    pos_non_cash_revenue_vnd: str | None = None
+    pos_orders_count: int = Field(default=0, ge=0)
+    imported_orders_count: int = Field(default=0, ge=0)
+    revision_number: int = Field(default=1, ge=1)
     declared_cash_vnd: str
     declared_transfer_vnd: str
     variance_vnd: str
@@ -147,6 +193,7 @@ class BranchDailyClosingItem(BaseModel):
     reviewed_at: datetime | None = None
     review_note: str | None = None
     cost_visibility: Literal["VISIBLE", "RESTRICTED"] = "VISIBLE"
+    events: list[BranchDailyClosingEventItem] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
 
@@ -182,6 +229,13 @@ class CreateBranchRequestPayload(BaseModel):
     reason_vi: str = Field(min_length=5, max_length=1500)
     payload: dict[str, Any] = Field(default_factory=dict)
     estimated_value_vnd: Decimal | None = Field(default=None, ge=0, le=Decimal("999999999999999"))
+    priority_level: BranchRequestPriority = "MEDIUM"
+    product_id: str | None = Field(default=None, max_length=128)
+    lot_id: str | None = Field(default=None, max_length=40)
+    assigned_to_user_id: int | None = Field(default=None, ge=1)
+    evidence_summary: dict[str, Any] | None = None
+    attachment_ids: list[str] = Field(default_factory=list, max_length=5)
+    source_message_id: str | None = Field(default=None, max_length=32)
     idempotency_key: str | None = Field(default=None, min_length=4, max_length=64)
 
     @field_validator("title")
@@ -217,6 +271,21 @@ class DecideBranchRequestPayload(BaseModel):
         return self
 
 
+class UpdateBranchRequestExecutionPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    execution_status: Literal["IN_PROGRESS", "COMPLETED", "VERIFIED_OUTCOME"]
+    execution_note: str | None = Field(default=None, max_length=500)
+    execution_doc_ref: str | None = Field(default=None, max_length=64)
+
+    @field_validator("execution_note")
+    @classmethod
+    def _clean_exec_note(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _clean_text(value, field_label="Ghi chú thực hiện", min_len=1, max_len=500)
+
+
 class BranchOperationalRequestItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -226,6 +295,7 @@ class BranchOperationalRequestItem(BaseModel):
     location_name: str
     request_type: BranchRequestType
     status: BranchRequestStatus
+    priority_level: BranchRequestPriority = "MEDIUM"
     title: str
     reason_vi: str
     payload: dict[str, Any]
@@ -238,6 +308,15 @@ class BranchOperationalRequestItem(BaseModel):
     decided_at: datetime | None = None
     linked_artifact_type: str | None = None
     linked_artifact_id: str | None = None
+    assigned_to_display_name: str | None = None
+    evidence_summary: dict[str, Any] | None = None
+    attachment_ids: list[str] = Field(default_factory=list)
+    source_message_id: str | None = None
+    execution_status: BranchRequestExecutionStatus = "NOT_APPLICABLE"
+    execution_note: str | None = None
+    execution_doc_ref: str | None = None
+    executed_by_display_name: str | None = None
+    executed_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -321,3 +400,69 @@ class BranchStaffListResponse(BaseModel):
     items: list[AuthUserSummary]
     total: int = Field(ge=0)
     allowed_locations: list[AssignedLocationSummary]
+
+
+class ManagerActionQueueItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: str
+    category: Literal[
+        "CLOSING_MISSING",
+        "CLOSING_DISCREPANCY",
+        "REQUEST_PENDING",
+        "REQUEST_REJECTED",
+        "REQUEST_EXECUTION",
+        "LOW_STOCK",
+        "EXPIRY_ALERT",
+        "TASK_ASSIGNED",
+        "UNREAD_MESSAGE",
+        "ANNOUNCEMENT_ACK",
+    ]
+    severity: Literal["CRITICAL", "HIGH", "MEDIUM", "INFO"]
+    title: str
+    detail_vi: str
+    location_name: str | None = None
+    due_label_vi: str | None = None
+    status_label_vi: str
+    target_href: str
+
+
+class StoreAttentionSummaryItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str
+    location_code: str
+    location_name: str
+    today_closing_status: TodayClosingBoardStatus
+    pending_requests_count: int = 0
+    flagged_closings_count: int = 0
+    open_tasks_count: int = 0
+    low_stock_count: int = 0
+    near_expiry_lots_count: int = 0
+    manager_user_id: int | None = None
+    manager_display_name: str | None = None
+
+
+class BranchManagerWorkspaceResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    as_of_date: date
+    generated_at: datetime
+    is_scoped_mode: bool
+    has_assigned_locations: bool
+    active_location: AssignedLocationSummary | None = None
+    assigned_locations: list[AssignedLocationSummary] = Field(default_factory=list)
+    coordinator_user_id: int | None = None
+    coordinator_display_name: str | None = None
+    today_closing: BranchTodayClosingStatusItem | None = None
+    pending_requests: list[BranchOperationalRequestItem] = Field(default_factory=list)
+    recent_decided_requests: list[BranchOperationalRequestItem] = Field(default_factory=list)
+    today_actions: list[ManagerActionQueueItem] = Field(default_factory=list)
+    unread_messages_count: int = 0
+    unacked_announcements_count: int = 0
+    open_tasks_count: int = 0
+    low_stock_count: int = 0
+    expired_lots_count: int = 0
+    near_expiry_14d_lots_count: int = 0
+    untracked_stock_units: int = 0
+    store_attention_board: list[StoreAttentionSummaryItem] = Field(default_factory=list)

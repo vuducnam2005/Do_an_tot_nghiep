@@ -96,6 +96,14 @@ export interface CategoryBreakdownItem {
   cost_coverage_pct?: number | null;
 }
 
+export interface ChannelBreakdownItem {
+  channel: string;
+  revenue: number;
+  units_sold: number;
+  orders_count: number;
+  share_percent: number;
+}
+
 export interface AnalyticsFilterState {
   start_date: string | null;
   end_date: string | null;
@@ -127,6 +135,7 @@ export interface BusinessAnalyticsResponse {
   cost_coverage_pct?: number | null;
   daily_trend: RevenueTrendPoint[];
   category_breakdown: CategoryBreakdownItem[];
+  channel_breakdown?: ChannelBreakdownItem[];
   product_breakdown: TopProductItem[];
 }
 

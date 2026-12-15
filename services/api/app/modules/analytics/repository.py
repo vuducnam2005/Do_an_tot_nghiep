@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
@@ -30,6 +31,7 @@ from app.modules.analytics.schemas import (
     BusinessAnalyticsFilterState,
     BusinessAnalyticsResponse,
     CategoryBreakdownItem,
+    ChannelBreakdownItem,
     DashboardSummaryResponse,
     DateRange,
     LakehouseStatusResponse,
@@ -46,20 +48,17 @@ from app.modules.analytics.service import (
 from app.modules.metrics.registry import compute_average_order_value_int
 
 
-def repository_has_direct_location_ids(repository: AnalyticsDataRepository) -> bool:
-    """Return True when the active Gold/Silver repository has populated physical location_id values."""
-    if not isinstance(repository, GoldDuckDbAnalyticsRepository):
-        return False
-    try:
-        snapshot = repository._load_snapshot()  # noqa: SLF001
-    except Exception:  # noqa: BLE001
-        return False
-    silver = snapshot.silver_valid_parquet
-    if silver is None or not silver.is_file():
-        return False
+@lru_cache(maxsize=64)
+def _probe_silver_direct_location_ids_cached(
+    silver_posix: str,
+    mtime_ns: int,
+    size_bytes: int,
+) -> bool:
+    """Cached probe checking whether a Silver Parquet file has populated physical location_id values."""
+    _ = (mtime_ns, size_bytes)
     conn = duckdb.connect(":memory:")
     try:
-        lit = _sql_literal(silver.as_posix())
+        lit = _sql_literal(silver_posix)
         cols = {
             str(col[0])
             for col in conn.execute(f"DESCRIBE SELECT * FROM read_parquet({lit})").fetchall()
@@ -81,6 +80,28 @@ def repository_has_direct_location_ids(repository: AnalyticsDataRepository) -> b
         return False
     finally:
         conn.close()
+
+
+def repository_has_direct_location_ids(repository: AnalyticsDataRepository) -> bool:
+    """Return True when the active Gold/Silver repository has populated physical location_id values."""
+    if not isinstance(repository, GoldDuckDbAnalyticsRepository):
+        return False
+    try:
+        snapshot = repository._load_snapshot()  # noqa: SLF001
+    except Exception:  # noqa: BLE001
+        return False
+    silver = snapshot.silver_valid_parquet
+    if silver is None or not silver.is_file():
+        return False
+    try:
+        st = silver.stat()
+    except OSError:
+        return False
+    return _probe_silver_direct_location_ids_cached(
+        silver.as_posix(),
+        st.st_mtime_ns,
+        st.st_size,
+    )
 
 
 class AnalyticsDataRepository(Protocol):
@@ -259,6 +280,9 @@ class CsvDemoAnalyticsRepository:
         cat_map: dict[str, dict[str, object]] = defaultdict(
             lambda: {"rev": 0, "qty": 0, "orders": set(), "products": set()}
         )
+        ch_map: dict[str, dict[str, object]] = defaultdict(
+            lambda: {"rev": 0, "qty": 0, "orders": set()}
+        )
         prod_map: dict[str, dict[str, object]] = {}
 
         for r in filtered:
@@ -272,6 +296,13 @@ class CsvDemoAnalyticsRepository:
             c_bucket["qty"] = int(c_bucket["qty"]) + r.quantity  # type: ignore[arg-type]
             c_bucket["orders"].add(r.order_id)  # type: ignore[union-attr]
             c_bucket["products"].add(r.product_id)  # type: ignore[union-attr]
+
+            ch_key = (r.channel or "").strip()
+            if ch_key:
+                ch_bucket = ch_map[ch_key]
+                ch_bucket["rev"] = int(ch_bucket["rev"]) + r.line_revenue  # type: ignore[arg-type]
+                ch_bucket["qty"] = int(ch_bucket["qty"]) + r.quantity  # type: ignore[arg-type]
+                ch_bucket["orders"].add(r.order_id)  # type: ignore[union-attr]
 
             p_bucket = prod_map.get(r.product_id)
             if p_bucket is None:
@@ -331,6 +362,24 @@ class CsvDemoAnalyticsRepository:
             for idx, p in enumerate(ranked_prods, start=1)
         ]
 
+        channel_breakdown = sorted(
+            [
+                ChannelBreakdownItem(
+                    channel=ch_name,
+                    revenue=int(vals["rev"]),  # type: ignore[arg-type]
+                    units_sold=int(vals["qty"]),  # type: ignore[arg-type]
+                    orders_count=len(vals["orders"]),  # type: ignore[arg-type]
+                    share_percent=(
+                        round(int(vals["rev"]) * 100.0 / total_revenue, 2)  # type: ignore[arg-type]
+                        if total_revenue > 0
+                        else 0.0
+                    ),
+                )
+                for ch_name, vals in ch_map.items()
+            ],
+            key=lambda item: (-item.revenue, -item.units_sold, item.channel),
+        )
+
         return BusinessAnalyticsResponse(
             available_date_range=available_range,
             available_categories=available_categories,
@@ -350,6 +399,7 @@ class CsvDemoAnalyticsRepository:
             average_order_value=aov,
             daily_trend=daily_trend,
             category_breakdown=category_breakdown,
+            channel_breakdown=channel_breakdown,
             product_breakdown=product_breakdown,
         )
 
@@ -705,6 +755,8 @@ class GoldDuckDbAnalyticsRepository:
                     return None
                 return round(profit_val * 100.0 / covered_rev_val, 2)
 
+            channel_breakdown: list[ChannelBreakdownItem] = []
+
             if is_unfiltered and category_parquet is not None and category_parquet.is_file():
                 daily_cols = {
                     str(col[0])
@@ -800,6 +852,33 @@ class GoldDuckDbAnalyticsRepository:
                     )
                     for r in cat_rows
                 ]
+                if silver_parquet is not None and silver_parquet.is_file() and "channel" in silver_columns:
+                    ch_rows = conn.execute(
+                        f"""
+                        SELECT
+                            COALESCE(NULLIF(TRIM(CAST(channel AS VARCHAR)), ''), 'Không rõ kênh') AS ch,
+                            CAST(SUM(line_revenue) AS BIGINT) AS revenue,
+                            CAST(SUM(quantity) AS BIGINT) AS units_sold,
+                            CAST(COUNT(DISTINCT order_id) AS BIGINT) AS orders_count
+                        FROM read_parquet({_sql_literal(silver_parquet.as_posix())})
+                        GROUP BY 1
+                        ORDER BY revenue DESC, units_sold DESC, ch ASC
+                        """
+                    ).fetchall()
+                    channel_breakdown = [
+                        ChannelBreakdownItem(
+                            channel=str(r[0]),
+                            revenue=int(r[1]),
+                            units_sold=int(r[2]),
+                            orders_count=int(r[3]),
+                            share_percent=(
+                                round(int(r[1]) * 100.0 / total_rev, 2)
+                                if total_rev > 0
+                                else 0.0
+                            ),
+                        )
+                        for r in ch_rows
+                    ]
             else:
                 if silver_parquet is None or not silver_parquet.is_file():
                     raise GoldDatasetNotReadyError()
@@ -956,6 +1035,36 @@ class GoldDuckDbAnalyticsRepository:
                     for r in filtered_cats
                 ]
 
+                if "channel" in silver_columns:
+                    filtered_ch = conn.execute(
+                        f"""
+                        SELECT
+                            COALESCE(NULLIF(TRIM(CAST(channel AS VARCHAR)), ''), 'Không rõ kênh') AS ch,
+                            CAST(SUM(line_revenue) AS BIGINT) AS revenue,
+                            CAST(SUM(quantity) AS BIGINT) AS units_sold,
+                            CAST(COUNT(DISTINCT order_id) AS BIGINT) AS orders_count
+                        FROM read_parquet({silver_lit})
+                        WHERE {where_sql}
+                        GROUP BY 1
+                        ORDER BY revenue DESC, units_sold DESC, ch ASC
+                        """,
+                        params,
+                    ).fetchall()
+                    channel_breakdown = [
+                        ChannelBreakdownItem(
+                            channel=str(r[0]),
+                            revenue=int(r[1]),
+                            units_sold=int(r[2]),
+                            orders_count=int(r[3]),
+                            share_percent=(
+                                round(int(r[1]) * 100.0 / total_rev, 2)
+                                if total_rev > 0
+                                else 0.0
+                            ),
+                        )
+                        for r in filtered_ch
+                    ]
+
                 prod_rows = conn.execute(
                     f"""
                     SELECT
@@ -1046,6 +1155,7 @@ class GoldDuckDbAnalyticsRepository:
             cost_coverage_pct=cost_coverage_pct,
             daily_trend=daily_trend,
             category_breakdown=category_breakdown,
+            channel_breakdown=channel_breakdown,
             product_breakdown=product_breakdown,
         )
 

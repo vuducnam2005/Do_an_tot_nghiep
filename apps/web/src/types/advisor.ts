@@ -14,6 +14,7 @@ export type AdvisorSalesViewMode =
   | "all"
   | "best_sellers"
   | "slow_movers"
+  | "no_sales"
   | "rising"
   | "declining";
 
@@ -36,7 +37,8 @@ export type AdvisorStockFilter =
   | "out_of_stock"
   | "low_stock"
   | "overstock"
-  | "expiry_risk";
+  | "expiry_risk"
+  | "untracked_expiry";
 
 export type AdvisorActionCode =
   | "CHECK_EXPIRY_OR_DATA"
@@ -174,6 +176,7 @@ export interface AdvisorOverviewResponse {
   unsold_in_stock_count: number;
   out_of_stock_products_count: number;
   low_stock_products_count: number;
+  overstock_products_count?: number;
   expired_or_near_7d_lots_count: number;
   near_30d_lots_count: number;
   has_lot_data: boolean;
@@ -185,7 +188,13 @@ export interface AdvisorOverviewResponse {
   cost_coverage_pct: number | null;
   cost_basis_label_vi: string | null;
   loss_making_products_count: number | null;
+  low_margin_products_count?: number | null;
   health_summary: AdvisorCompactHealthSummary;
+  trend_series?: AdvisorTrendPoint[];
+  top_categories?: AdvisorCategoryMixItem[];
+  channel_mix?: AdvisorChannelBranchMixItem[];
+  top_products?: AdvisorSalesProductItem[];
+  slow_or_declining_products?: AdvisorSalesProductItem[];
   top_opportunities_vi: string[];
   top_risks_vi: string[];
   priority_actions: AdvisorActionItem[];
@@ -347,6 +356,7 @@ export interface AdvisorStockRiskItem {
   untracked_stock_units: number;
   expired_units: number;
   near_expiry_7d_units: number;
+  near_expiry_14d_units?: number;
   near_expiry_30d_units: number;
   earliest_expiry_date: string | null;
 }
@@ -368,6 +378,8 @@ export interface AdvisorInventoryExpiryResponse {
   untracked_products_count: number;
   lot_coverage_pct: number | null;
   expiry_buckets: ExpiryBucketSummaryItem[];
+  near_14d_lots_count?: number;
+  near_14d_units?: number;
   stock_filter: AdvisorStockFilter;
   total_stock_items: number;
   page: number;

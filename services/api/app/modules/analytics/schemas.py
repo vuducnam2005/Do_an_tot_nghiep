@@ -120,6 +120,16 @@ class CategoryBreakdownItem(BaseModel):
     cost_coverage_pct: float | None = None
 
 
+class ChannelBreakdownItem(BaseModel):
+    """Aggregated revenue and volume breakdown by sales channel."""
+
+    channel: str
+    revenue: int = Field(ge=0)
+    units_sold: int = Field(ge=0)
+    orders_count: int = Field(ge=0)
+    share_percent: float = Field(ge=0.0, le=100.0)
+
+
 class AnalyticsFilterState(BaseModel):
     """Echoed query filters applied to AI and legacy analytics payloads."""
 
@@ -162,6 +172,7 @@ class BusinessAnalyticsResponse(BaseModel):
     cost_coverage_pct: float | None = None
     daily_trend: list[RevenueTrendPoint]
     category_breakdown: list[CategoryBreakdownItem]
+    channel_breakdown: list[ChannelBreakdownItem] = Field(default_factory=list)
     product_breakdown: list[TopProductItem]
 
     @field_validator("applied_filters", mode="before")

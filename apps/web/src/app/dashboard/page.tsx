@@ -38,10 +38,18 @@ async function DashboardContent() {
       ? (auth.user.location_access_mode ?? "ALL_LOCATIONS")
       : "ALL_LOCATIONS";
 
+  const userScopeKey =
+    auth.status === "authenticated"
+      ? `${auth.user.id}:${auth.user.role}:${locationAccessMode}:${permissions.includes("finance:view_cost") ? "cost" : "nocost"}`
+      : "anon";
+
   return (
     <DashboardView
+      currentUser={auth.status === "authenticated" ? auth.user : undefined}
+      userScopeKey={userScopeKey}
       locationAccessMode={locationAccessMode}
       canViewAnalytics={permissions.includes("analytics:view")}
+      canViewCost={permissions.includes("finance:view_cost")}
       canShareDashboard={permissions.includes("dashboard:share")}
       canManageTargets={permissions.includes("analytics:manage_targets")}
       canViewSales={permissions.includes("sales:view")}

@@ -36,6 +36,7 @@ SCOPED_MANAGER_REVOKED_PERMISSIONS: frozenset[str] = frozenset(
         "jobs:manage",
         "lakehouse:manage",
         "assistant:manage",
+        "messages:broadcast",
     }
 )
 
@@ -107,6 +108,9 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "identity:manage",
         "saas:view",
         "saas:manage",
+        "messages:use",
+        "messages:manage_groups",
+        "messages:broadcast",
     ),
     "manager": (
         "dashboard:view",
@@ -168,6 +172,9 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "audit:view",
         "ops:view",
         "saas:view",
+        "messages:use",
+        "messages:manage_groups",
+        "messages:broadcast",
     ),
     "branch_manager": (
         "dashboard:view",
@@ -205,6 +212,8 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "branch_closing:submit",
         "branch_requests:create",
         "branch_users:manage_own",
+        "messages:use",
+        "messages:manage_groups",
     ),
     "branch_staff": (
         "dashboard:view",
@@ -214,6 +223,7 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "inventory:view",
         "org:view",
         "branch_closing:view",
+        "messages:use",
     ),
     "analyst": (
         "dashboard:view",
@@ -245,6 +255,7 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "sources:view",
         "jobs:view",
         "lakehouse:view",
+        "messages:use",
     ),
     "viewer": (
         "dashboard:view",
@@ -258,6 +269,7 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "products:view",
         "inventory:view",
         "org:view",
+        "messages:use",
     ),
 }
 

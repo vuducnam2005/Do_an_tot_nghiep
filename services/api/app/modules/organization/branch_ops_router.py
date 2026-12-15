@@ -17,6 +17,7 @@ from app.modules.organization.branch_ops_schemas import (
     BranchDailyClosingListResponse,
     BranchDailyClosingPreviewRequest,
     BranchDailyClosingPreviewResponse,
+    BranchManagerWorkspaceResponse,
     BranchOperationalRequestItem,
     BranchOperationalRequestListResponse,
     BranchRequestStatus,
@@ -27,6 +28,7 @@ from app.modules.organization.branch_ops_schemas import (
     DailyClosingStatus,
     DecideBranchRequestPayload,
     ReviewBranchDailyClosingRequest,
+    UpdateBranchRequestExecutionPayload,
     UpdateBranchStaffRequest,
     UpsertBranchDailyClosingRequest,
 )
@@ -34,11 +36,13 @@ from app.modules.organization.branch_ops_service import (
     create_branch_request,
     create_branch_staff,
     decide_branch_request,
+    get_branch_manager_workspace,
     list_branch_daily_closings,
     list_branch_requests,
     list_branch_staff,
     preview_branch_daily_closing,
     review_branch_daily_closing,
+    update_branch_request_execution,
     update_branch_staff,
     upsert_branch_daily_closing,
 )
@@ -79,6 +83,25 @@ def _require_requests_viewer(
     if not allowed:
         raise RolePermissionDeniedError("Tài khoản không có quyền xem đề xuất vận hành chi nhánh.")
     return current_user
+
+
+@branch_ops_router.get(
+    "/manager-workspace",
+    response_model=BranchManagerWorkspaceResponse,
+    summary="Tổng hợp tác vụ trong ngày cho Dashboard Quản lý cửa hàng, Nhân viên và bảng cửa hàng cần hỗ trợ của Điều phối",
+)
+def get_branch_manager_workspace_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("dashboard:view"))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    location_id: str | None = Query(default=None, max_length=40),
+) -> BranchManagerWorkspaceResponse:
+    with session_scope(settings) as session:
+        return get_branch_manager_workspace(
+            session,
+            settings=settings,
+            current_user=current_user,
+            location_id=location_id,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -234,6 +257,27 @@ def decide_branch_request_endpoint(
 ) -> BranchOperationalRequestItem:
     with session_scope(settings) as session:
         return decide_branch_request(
+            session,
+            settings=settings,
+            current_user=current_user,
+            request_id=request_id,
+            payload=payload,
+        )
+
+
+@branch_ops_router.post(
+    "/requests/{request_id}/execution",
+    response_model=BranchOperationalRequestItem,
+    summary="Cập nhật tiến độ thực hiện và chứng từ đối chiếu sau khi đề xuất đã được phê duyệt",
+)
+def update_branch_request_execution_endpoint(
+    request_id: Annotated[str, FastApiPath(pattern=_REQUEST_ID_PATTERN)],
+    payload: UpdateBranchRequestExecutionPayload,
+    current_user: Annotated[AuthUserPublic, Depends(_require_requests_viewer)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> BranchOperationalRequestItem:
+    with session_scope(settings) as session:
+        return update_branch_request_execution(
             session,
             settings=settings,
             current_user=current_user,

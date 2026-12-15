@@ -2,6 +2,7 @@ import type { DataMode, DateRange } from "@/types/dashboard";
 import type { MetricCompareMode } from "@/types/metrics";
 
 export type ReportType =
+  | "executive_overview"
   | "multi_branch_consolidated"
   | "branch_profitability"
   | "daily_revenue"
@@ -276,7 +277,17 @@ export interface ReportBranchProfitabilityRow {
   cost_basis_source: string;
 }
 
+export interface ReportExecutiveOverviewRow {
+  row_kind: "executive_overview";
+  section_vi: string;
+  metric_label_vi: string;
+  value_display: string;
+  comparison_display: string | null;
+  note_vi: string | null;
+}
+
 export type ReportRowItem =
+  | ReportExecutiveOverviewRow
   | ReportMultiBranchRow
   | ReportBranchProfitabilityRow
   | ReportDailyRevenueRow

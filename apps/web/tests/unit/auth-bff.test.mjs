@@ -2370,3 +2370,99 @@ test("V5-P5 health-analytics BFF routes and AI diagnosis 90s timeout are allowli
     DEFAULT_BFF_UPSTREAM_TIMEOUT_MS,
   );
 });
+
+test("Branch manager workspace and internal messaging BFF routes are strictly allowlisted", () => {
+  assert.equal(sanitizeInternalRedirect("/messages"), "/messages");
+  assert.equal(
+    sanitizeInternalRedirect("/messages?conversation=mconv_0123456789abcdef01"),
+    "/messages?conversation=mconv_0123456789abcdef01",
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("GET", ["branch-ops", "manager-workspace"]),
+    { ok: true, upstreamPath: "/api/v1/branch-ops/manager-workspace" },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", [
+      "branch-ops",
+      "requests",
+      "breq_0123456789abcdef01",
+      "execution",
+    ]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/branch-ops/requests/breq_0123456789abcdef01/execution",
+    },
+  );
+  assert.deepEqual(resolveAllowedBffRoute("GET", ["messages", "directory"]), {
+    ok: true,
+    upstreamPath: "/api/v1/messages/directory",
+  });
+  assert.deepEqual(resolveAllowedBffRoute("GET", ["messages", "conversations"]), {
+    ok: true,
+    upstreamPath: "/api/v1/messages/conversations",
+  });
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["messages", "conversations", "direct"]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/messages/conversations/direct",
+    },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["messages", "conversations", "group"]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/messages/conversations/group",
+    },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["messages", "conversations", "work-thread"]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/messages/conversations/work-thread",
+    },
+  );
+  assert.equal(
+    resolveAllowedBffRoute("POST", ["messages", "conversations"]).ok,
+    false,
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", [
+      "messages",
+      "conversations",
+      "mconv_0123456789abcdef01",
+      "messages",
+    ]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/messages/conversations/mconv_0123456789abcdef01/messages",
+    },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", [
+      "messages",
+      "conversations",
+      "mconv_0123456789abcdef01",
+      "ai-assist",
+    ]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/messages/conversations/mconv_0123456789abcdef01/ai-assist",
+    },
+  );
+  assert.equal(
+    getUpstreamTimeoutMsForPath(
+      "/api/v1/messages/conversations/mconv_0123456789abcdef01/ai-assist",
+    ),
+    AI_BFF_UPSTREAM_TIMEOUT_MS,
+  );
+  // Dedicated streaming/binary/multipart handlers are NOT proxied via generic JSON catch-all
+  assert.equal(
+    resolveAllowedBffRoute("GET", ["messages", "stream"]).ok,
+    false,
+  );
+  assert.equal(
+    resolveAllowedBffRoute("POST", ["messages", "attachments"]).ok,
+    false,
+  );
+});

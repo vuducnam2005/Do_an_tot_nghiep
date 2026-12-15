@@ -48,36 +48,50 @@ export const ADVISOR_AI_PRESETS: readonly {
   label: string;
   question: string;
   tabHint?: AdvisorTabKey;
+  requiresCost?: boolean;
 }[] = [
   {
-    id: "period_summary",
-    label: "Tóm tắt tình hình kỳ này",
-    question: "Tóm tắt tình hình kinh doanh kỳ này và những điểm đáng chú ý nhất?",
+    id: "rising_items",
+    label: "Mặt hàng nào đang bán tốt lên?",
+    question: "Mặt hàng nào đang bán tốt lên trong kỳ này và vì sao?",
+    tabHint: "sales",
   },
   {
-    id: "priority_items",
-    label: "Mặt hàng nào cần ưu tiên xử lý?",
-    question: "Mặt hàng nào cần ưu tiên xử lý trước và vì sao?",
-  },
-  {
-    id: "restock_check",
-    label: "Mặt hàng nào nên nhập thêm?",
-    question: "Mặt hàng nào nên cân nhắc nhập thêm và dựa vào dữ liệu nào?",
-  },
-  {
-    id: "slow_thin",
-    label: "Nhóm nào bán chậm và biên thấp?",
-    question: "Nhóm hàng hoặc mặt hàng nào đang bán chậm và cần kiểm tra hiệu quả?",
+    id: "overstock_slow",
+    label: "Hàng nào tồn nhiều nhưng bán chậm?",
+    question: "Hàng nào đang tồn nhiều nhưng bán chậm hoặc chưa phát sinh bán?",
+    tabHint: "inventory",
   },
   {
     id: "expiry_priority",
-    label: "Ưu tiên xử lý lô nào?",
-    question: "Ưu tiên xử lý lô hàng cận hạn hoặc quá hạn nào trước?",
+    label: "Lô nào cần xử lý trước khi hết hạn?",
+    question: "Lô nào cần xử lý trước khi hết hạn hoặc đã quá hạn?",
+    tabHint: "inventory",
   },
   {
-    id: "period_change",
-    label: "Thay đổi nổi bật so kỳ trước",
-    question: "So với kỳ trước, thay đổi nào đáng chú ý nhất và quản lý nên kiểm tra gì trước?",
+    id: "high_rev_low_margin",
+    label: "Doanh thu cao nhưng lãi gộp thấp?",
+    question: "Mặt hàng nào doanh thu cao nhưng lãi gộp thấp hoặc biên mỏng?",
+    tabHint: "profit",
+    requiresCost: true,
+  },
+  {
+    id: "restock_check",
+    label: "Nên ưu tiên nhập mặt hàng nào?",
+    question: "Tôi nên ưu tiên nhập mặt hàng nào, vì sao và cần kiểm tra điều gì trước?",
+    tabHint: "actions",
+  },
+  {
+    id: "revenue_drop",
+    label: "Vì sao kỳ này doanh thu thay đổi?",
+    question: "Vì sao kỳ này doanh thu thay đổi so với kỳ đối chiếu và cần kiểm tra nhóm hàng nào?",
+    tabHint: "overview",
+  },
+  {
+    id: "reduce_restock_watch",
+    label: "Giảm nhập nhóm này cần theo dõi gì?",
+    question: "Nếu giảm nhập nhóm hàng bán chậm trong phạm vi này thì cần theo dõi điều gì?",
+    tabHint: "actions",
   },
 ] as const;
 
@@ -128,7 +142,6 @@ export function buildAdvisorHref(
   filters: Partial<AdvisorFilterState>,
 ): string {
   const sp = new URLSearchParams();
-  sp.set("tab", "advisor");
   if (filters.advisorTab && filters.advisorTab !== "overview") {
     sp.set("advisor_tab", filters.advisorTab);
   }
@@ -143,7 +156,8 @@ export function buildAdvisorHref(
   if (filters.locationId) sp.set("location_id", filters.locationId);
   if (filters.category) sp.set("category", filters.category);
   if (filters.search) sp.set("q", filters.search);
-  return `/analytics?${sp.toString()}`;
+  const qs = sp.toString();
+  return qs ? `/advisor?${qs}` : "/advisor";
 }
 
 export function formatGrowthDisplayVi(

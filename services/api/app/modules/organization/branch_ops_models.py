@@ -57,6 +57,11 @@ class BranchDailyClosing(Base):
         ),
         CheckConstraint("declared_cash_vnd >= 0", name="ck_bdc_cash_nonneg"),
         CheckConstraint("declared_transfer_vnd >= 0", name="ck_bdc_transfer_nonneg"),
+        CheckConstraint(
+            "reconciliation_scope IN ('REVENUE_DECLARATION_ONLY', 'POS_PAYMENT_BREAKDOWN_REFERENCE')",
+            name="ck_bdc_reconciliation_scope",
+        ),
+        CheckConstraint("revision_number >= 1", name="ck_bdc_revision_pos"),
         Index(
             "ix_branch_daily_closings_ns_date_status",
             "source_namespace",
@@ -133,6 +138,32 @@ class BranchDailyClosing(Base):
     )
     variance_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
     operational_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reconciliation_scope: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False,
+        default="REVENUE_DECLARATION_ONLY",
+        server_default=sa.text("'REVENUE_DECLARATION_ONLY'"),
+    )
+    pos_cash_revenue_vnd: Mapped[Decimal | None] = mapped_column(Numeric(18, 0), nullable=True)
+    pos_non_cash_revenue_vnd: Mapped[Decimal | None] = mapped_column(Numeric(18, 0), nullable=True)
+    pos_orders_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=sa.text("0"),
+    )
+    imported_orders_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=sa.text("0"),
+    )
+    revision_number: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default=sa.text("1"),
+    )
     submitted_by_user_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("auth_users.id", ondelete="SET NULL"),
@@ -161,6 +192,46 @@ class BranchDailyClosing(Base):
     )
 
 
+class BranchDailyClosingEvent(Base):
+    """Immutable audit trail for every draft/submit/explanation/review action on a daily closing."""
+
+    __tablename__ = "branch_daily_closing_events"
+    __table_args__ = (
+        CheckConstraint(
+            "event_type IN ('DRAFT_SAVED', 'SUBMITTED', 'RESUBMITTED_EXPLANATION', 'VERIFIED', 'DISCREPANCY_FLAGGED')",
+            name="ck_bdc_events_type",
+        ),
+        Index("ix_bdc_events_closing_created", "closing_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    closing_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("branch_daily_closings.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    from_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    to_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    declared_cash_vnd: Mapped[Decimal] = mapped_column(Numeric(18, 0), nullable=False)
+    declared_transfer_vnd: Mapped[Decimal] = mapped_column(Numeric(18, 0), nullable=False)
+    variance_vnd: Mapped[Decimal] = mapped_column(Numeric(18, 0), nullable=False)
+    note: Mapped[str | None] = mapped_column(String(800), nullable=True)
+    actor_user_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("auth_users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utc_now,
+        server_default=sa.func.now(),
+    )
+
+
 class BranchOperationalRequest(Base):
     """Two-level operational request raised by a branch manager for Head Office approval."""
 
@@ -175,12 +246,20 @@ class BranchOperationalRequest(Base):
         ),
         CheckConstraint(
             "request_type IN ('REPLENISHMENT_REQUEST', 'STOCK_TRANSFER_REQUEST', "
-            "'LOCAL_PRICE_CHANGE', 'STAFF_ACCOUNT_REQUEST')",
+            "'LOCAL_PRICE_CHANGE', 'STAFF_ACCOUNT_REQUEST', 'EXPIRY_DAMAGE_HANDLING')",
             name="ck_branch_op_req_type",
         ),
         CheckConstraint(
             "status IN ('PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CANCELLED')",
             name="ck_branch_op_req_status",
+        ),
+        CheckConstraint(
+            "priority_level IN ('LOW', 'MEDIUM', 'HIGH', 'URGENT')",
+            name="ck_branch_op_req_priority",
+        ),
+        CheckConstraint(
+            "execution_status IN ('NOT_APPLICABLE', 'PENDING_EXECUTION', 'IN_PROGRESS', 'COMPLETED', 'VERIFIED_OUTCOME')",
+            name="ck_branch_op_req_exec_status",
         ),
         CheckConstraint(
             "estimated_value_vnd IS NULL OR estimated_value_vnd >= 0",
@@ -228,6 +307,44 @@ class BranchOperationalRequest(Base):
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     linked_artifact_type: Mapped[str | None] = mapped_column(String(40), nullable=True)
     linked_artifact_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    priority_level: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        default="MEDIUM",
+        server_default=sa.text("'MEDIUM'"),
+    )
+    product_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("products.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    lot_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("inventory_lots.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    assigned_to_user_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("auth_users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    evidence_summary_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attachment_ids_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_message_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    execution_status: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="NOT_APPLICABLE",
+        server_default=sa.text("'NOT_APPLICABLE'"),
+    )
+    execution_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    execution_doc_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    executed_by_user_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("auth_users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

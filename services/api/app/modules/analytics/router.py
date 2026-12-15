@@ -324,6 +324,31 @@ def get_business_analytics_overview(
         response.available_channels = [
             ch for ch in response.available_channels if ch in allowed_set
         ]
+        response.channel_breakdown = [
+            item for item in response.channel_breakdown if item.channel in allowed_set
+        ]
+    can_view_cost = current_user.is_admin or (
+        "finance:view_cost" in current_user.permissions
+    )
+    if not can_view_cost:
+        response.total_cogs = None
+        response.total_gross_profit = None
+        response.gross_margin_pct = None
+        response.cost_coverage_pct = None
+        for pt in response.daily_trend:
+            pt.total_cogs = None
+            pt.total_gross_profit = None
+            pt.cost_coverage_pct = None
+        for cat in response.category_breakdown:
+            cat.total_cogs = None
+            cat.total_gross_profit = None
+            cat.gross_margin_pct = None
+            cat.cost_coverage_pct = None
+        for prod in response.product_breakdown:
+            prod.total_cogs = None
+            prod.total_gross_profit = None
+            prod.gross_margin_pct = None
+            prod.cost_coverage_pct = None
     return response
 
 

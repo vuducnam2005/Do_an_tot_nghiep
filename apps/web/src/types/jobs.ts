@@ -22,6 +22,7 @@ export type LateArrivalAction =
   | "REJECT_LATE";
 
 export type ReportSnapshotTarget =
+  | "executive_overview"
   | "multi_branch_consolidated"
   | "branch_profitability"
   | "daily_revenue"

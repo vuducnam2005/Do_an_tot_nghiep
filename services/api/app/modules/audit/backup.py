@@ -344,6 +344,23 @@ def create_consistent_backup_bundle(
             file_checksums[rel_key] = compute_file_sha256(dst)
             total_bytes += dst.stat().st_size
 
+    # Copy internal messaging attachments read-only into FULL_SYSTEM_CONSISTENT backups
+    msg_copied_count = 0
+    if bundle_scope == "FULL_SYSTEM_CONSISTENT" and settings.messaging_storage_dir.is_dir():
+        msg_root = settings.messaging_storage_dir.resolve()
+        msg_dst_root = bundle_dir / "messaging_attachments"
+        for src_file in sorted(msg_root.rglob("*")):
+            if not src_file.is_file():
+                continue
+            rel_sub = src_file.relative_to(msg_root).as_posix()
+            dst = msg_dst_root / rel_sub
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src_file, dst)
+            rel_key = f"messaging_attachments/{rel_sub}"
+            file_checksums[rel_key] = compute_file_sha256(dst)
+            total_bytes += dst.stat().st_size
+            msg_copied_count += 1
+
     manifest_doc = {
         "bundle_code": bundle_code,
         "source_namespace": source_namespace,

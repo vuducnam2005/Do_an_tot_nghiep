@@ -1,15 +1,18 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Banknote,
   BarChart3,
   Bot,
   Boxes,
   Building2,
   ClipboardCheck,
+  Compass,
   Database,
   FileSpreadsheet,
   LayoutDashboard,
   Lightbulb,
+  MessageSquare,
   Package,
   RotateCcw,
   Settings,
@@ -30,6 +33,15 @@ export type NavSectionKey =
 
 export type NavGroupKey = NavSectionKey;
 
+export interface NavSubItem {
+  href: string;
+  tabKey: string;
+  label: string;
+  icon: LucideIcon;
+  requiredPermission?: string;
+  requiredAnyPermissions?: readonly string[];
+}
+
 export interface NavItem {
   href: string;
   label: string;
@@ -41,6 +53,7 @@ export interface NavItem {
   section: NavSectionKey;
   requiredPermission?: string;
   requiredAnyPermissions?: readonly string[];
+  subItems?: readonly NavSubItem[];
 }
 
 export const NAV_GROUPS: readonly { key: NavGroupKey; label: string }[] = [
@@ -108,6 +121,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     section: "tong_quan",
     requiredPermission: "dashboard:view",
   },
+  {
+    href: "/messages",
+    label: "Trao đổi nội bộ",
+    pageTitle: "Trao đổi nội bộ",
+    description:
+      "Nhắn tin giữa chủ doanh nghiệp, quản lý và nhân viên cửa hàng kèm ảnh, tệp và thẻ công việc.",
+    icon: MessageSquare,
+    implemented: true,
+    group: "tong_quan",
+    section: "tong_quan",
+    requiredPermission: "messages:use",
+  },
 
   // 2) Dữ liệu & Sản phẩm
   {
@@ -169,6 +194,52 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
 
   // 4) Dự báo & Quyết định
+  {
+    href: "/advisor",
+    label: "Cố vấn kinh doanh",
+    pageTitle: "Cố vấn kinh doanh",
+    description:
+      "Đọc nhanh sức bán, tồn kho, hạn dùng, lãi gộp, việc ưu tiên và hỏi đáp AI có căn cứ.",
+    icon: Compass,
+    implemented: true,
+    group: "du_bao_quyet_dinh",
+    section: "du_bao_quyet_dinh",
+    requiredPermission: "analytics:view",
+    subItems: [
+      {
+        href: "/advisor",
+        tabKey: "overview",
+        label: "Tổng quan",
+        icon: LayoutDashboard,
+      },
+      {
+        href: "/advisor?advisor_tab=sales",
+        tabKey: "sales",
+        label: "Sức bán & xu hướng",
+        icon: TrendingUp,
+      },
+      {
+        href: "/advisor?advisor_tab=inventory",
+        tabKey: "inventory",
+        label: "Tồn kho & hạn dùng",
+        icon: Boxes,
+        requiredPermission: "inventory:view",
+      },
+      {
+        href: "/advisor?advisor_tab=profit",
+        tabKey: "profit",
+        label: "Lãi gộp",
+        icon: Banknote,
+        requiredPermission: "finance:view_cost",
+      },
+      {
+        href: "/advisor?advisor_tab=actions",
+        tabKey: "actions",
+        label: "Việc nên làm",
+        icon: ClipboardCheck,
+      },
+    ],
+  },
   {
     href: "/forecasting",
     label: "Dự báo nhu cầu",

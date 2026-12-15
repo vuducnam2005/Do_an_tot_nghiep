@@ -28,6 +28,7 @@ from app.modules.advisor.schemas import (
     AdvisorSalesSortBy,
     AdvisorSalesTrendResponse,
     AdvisorSalesViewMode,
+    AdvisorStockFilter,
 )
 from app.modules.advisor.service import (
     export_advisor_csv,
@@ -82,6 +83,8 @@ def get_advisor_overview_endpoint(
     compare_mode: MetricCompareMode = Query(default="previous_period"),
     location_id: str | None = Query(default=None, max_length=40),
     category: str | None = Query(default=None, max_length=120),
+    channel: str | None = Query(default=None, max_length=120),
+    product_id: str | None = Query(default=None, max_length=128),
     search: str | None = Query(default=None, max_length=120),
 ) -> AdvisorOverviewResponse:
     with session_scope(settings) as session:
@@ -95,6 +98,8 @@ def get_advisor_overview_endpoint(
             compare_mode=compare_mode,
             location_id=location_id,
             category=category,
+            channel=channel,
+            product_id=product_id,
             search=search,
         )
 
@@ -157,9 +162,7 @@ def get_advisor_inventory_expiry_endpoint(
     location_id: str | None = Query(default=None, max_length=40),
     category: str | None = Query(default=None, max_length=120),
     search: str | None = Query(default=None, max_length=120),
-    stock_filter: Literal["all", "out_of_stock", "low_stock", "overstock", "expiry_risk"] = Query(
-        default="all"
-    ),
+    stock_filter: AdvisorStockFilter = Query(default="all"),
     page: int = Query(default=1, ge=1, le=5000),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> AdvisorInventoryExpiryResponse:

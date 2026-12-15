@@ -2,6 +2,8 @@ export const DEFAULT_AUTHENTICATED_PATH = "/dashboard";
 
 export const ALLOWED_INTERNAL_PATHS: ReadonlySet<string> = new Set([
   "/dashboard",
+  "/messages",
+  "/advisor",
   "/analytics",
   "/reports",
   "/data-quality",

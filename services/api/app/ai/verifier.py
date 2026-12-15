@@ -31,9 +31,9 @@ _SECRET_OR_RAW_PII_EXFIL_RE = re.compile(
 # Domains not yet exposed via Assistant read tools (must abstain rather than fabricate)
 _PROFIT_LEDGER_DEPENDENT_PATTERN: tuple[re.Pattern[str], str] = (
     re.compile(
-        r"(?iu)\b(giá\s+vốn|cogs|biên\s+lợi\s+nhuận|tỷ\s+suất\s+lợi\s+nhuận|lợi\s+nhuận\s+gộp)\b"
+        r"(?iu)\b(giá\s+vốn|giá\s+gốc|cogs|biên\s+lợi\s+nhuận|tỷ\s+suất\s+lợi\s+nhuận|lợi\s+nhuận\s+gộp|lãi\s+gộp|lỗ\s+gộp|biên\s+lãi(?:\s+gộp)?)\b"
     ),
-    "Trợ lý hội thoại hiện chưa gắn công cụ đọc trực tiếp sổ giá vốn và chi phí vận hành (bạn có thể đối soát trên phân hệ Tài chính & lợi nhuận gộp), nên chưa tự suy đoán biên lợi nhuận hay lãi ròng.",
+    "Tài khoản hiện không có quyền hoặc chưa gắn dữ liệu đọc trực tiếp giá vốn và lãi gộp, nên trợ lý không suy đoán giá vốn, biên lãi hay lỗ/lãi.",
 )
 
 _ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -63,7 +63,7 @@ _UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 )
 
 _PROFIT_AVAILABLE_KEYWORDS_RE = re.compile(
-    r"(?iu)\b(giá\s+vốn|cogs|biên\s+lợi\s+nhuận|tỷ\s+suất\s+lợi\s+nhuận|lợi\s+nhuận\s+gộp|lợi\s+nhuận)\b"
+    r"(?iu)\b(giá\s+vốn|giá\s+gốc|cogs|biên\s+lợi\s+nhuận|tỷ\s+suất\s+lợi\s+nhuận|lợi\s+nhuận\s+gộp|lợi\s+nhuận|lãi\s+gộp|lỗ\s+gộp|biên\s+lãi(?:\s+gộp)?)\b"
 )
 
 _AVAILABLE_DOMAIN_KEYWORDS_RE = re.compile(

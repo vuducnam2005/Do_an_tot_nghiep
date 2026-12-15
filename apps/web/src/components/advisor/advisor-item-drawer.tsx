@@ -404,6 +404,7 @@ export function AdvisorItemDrawer({
                 {detail.cross_links.products ? (
                   <Link
                     href={detail.cross_links.products}
+                    prefetch={false}
                     className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-neutral"
                   >
                     <span>Mở trong Sản phẩm</span>
@@ -413,6 +414,7 @@ export function AdvisorItemDrawer({
                 {detail.cross_links.inventory ? (
                   <Link
                     href={detail.cross_links.inventory}
+                    prefetch={false}
                     className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-neutral"
                   >
                     <span>Mở Sổ kho</span>
@@ -422,6 +424,7 @@ export function AdvisorItemDrawer({
                 {detail.cross_links.reports ? (
                   <Link
                     href={detail.cross_links.reports}
+                    prefetch={false}
                     className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-neutral"
                   >
                     <span>Mở Báo cáo</span>
@@ -431,6 +434,7 @@ export function AdvisorItemDrawer({
                 {detail.cross_links.decisions ? (
                   <Link
                     href={detail.cross_links.decisions}
+                    prefetch={false}
                     className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-subtle px-2.5 py-1.5 text-xs font-medium text-on-surface hover:bg-neutral"
                   >
                     <span>Hỗ trợ quyết định</span>

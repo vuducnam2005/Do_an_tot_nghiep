@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ClipboardCheck, FileSpreadsheet, Users } from "lucide-react";
 import {
   BranchClosingsPanel,
@@ -18,6 +19,7 @@ export interface BranchOpsViewProps {
 type BranchOpsTab = "closings" | "requests" | "staff";
 
 export function BranchOpsView({ user }: BranchOpsViewProps) {
+  const searchParams = useSearchParams();
   const canSubmitClosing = userHasPermission(user, "branch_closing:submit");
   const canReviewClosing = userHasPermission(user, "branch_closing:review");
   const canCreateRequest = userHasPermission(user, "branch_requests:create");
@@ -57,9 +59,21 @@ export function BranchOpsView({ user }: BranchOpsViewProps) {
   ];
 
   const visibleTabs = tabs.filter((t) => t.visible);
-  const [activeTab, setActiveTab] = useState<BranchOpsTab>(
-    visibleTabs[0]?.key ?? "closings",
-  );
+  const urlTab = searchParams.get("tab");
+  const initialTab: BranchOpsTab =
+    urlTab && visibleTabs.some((t) => t.key === urlTab)
+      ? (urlTab as BranchOpsTab)
+      : (visibleTabs[0]?.key ?? "closings");
+
+  const [activeTab, setActiveTab] = useState<BranchOpsTab>(initialTab);
+  const [prevUrlTab, setPrevUrlTab] = useState<string | null>(urlTab);
+
+  if (urlTab !== prevUrlTab) {
+    setPrevUrlTab(urlTab);
+    if (urlTab && visibleTabs.some((t) => t.key === urlTab)) {
+      setActiveTab(urlTab as BranchOpsTab);
+    }
+  }
 
   return (
     <div className="space-y-5">

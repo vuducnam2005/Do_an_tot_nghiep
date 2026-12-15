@@ -36,7 +36,6 @@ import { cn } from "@/lib/utils";
 import type {
   AdvisorInventoryExpiryResponse,
   AdvisorStockFilter,
-  ExpiryBucketCode,
   InventoryLotItem,
 } from "@/types/advisor";
 
@@ -58,9 +57,12 @@ const STOCK_FILTERS: readonly { key: AdvisorStockFilter; label: string }[] = [
   { key: "all", label: "Toàn bộ tồn kho" },
   { key: "out_of_stock", label: "Hết hàng" },
   { key: "low_stock", label: "Sắp thiếu" },
-  { key: "overstock", label: "Tồn cao" },
-  { key: "expiry_risk", label: "Có rủi ro hạn dùng" },
+  { key: "overstock", label: "Tồn cao / quay vòng chậm" },
+  { key: "expiry_risk", label: "Cận hạn / quá hạn" },
+  { key: "untracked_expiry", label: "Chưa có hạn dùng" },
 ] as const;
+
+type ExpiryWindowFilter = "ALL" | "EXPIRED" | "7D" | "14D" | "30D" | "NO_EXPIRY" | "HEALTHY";
 
 export function AdvisorInventoryExpiryTab({
   data,
@@ -75,17 +77,44 @@ export function AdvisorInventoryExpiryTab({
   onLotMutated,
   onExportCsv,
 }: AdvisorInventoryExpiryTabProps) {
-  const [bucketFilter, setBucketFilter] = useState<ExpiryBucketCode | "ALL">(
-    "ALL",
-  );
+  const [windowFilter, setWindowFilter] = useState<ExpiryWindowFilter>("ALL");
   const [busyLotId, setBusyLotId] = useState<string | null>(null);
   const [lotActionErr, setLotActionErr] = useState("");
   const canSeeCost = data.scope.cost_visibility === "VISIBLE";
 
-  const filteredLots =
-    bucketFilter === "ALL"
-      ? data.urgent_lots
-      : data.urgent_lots.filter((lt) => lt.expiry_bucket === bucketFilter);
+  const expiredLotsCount = data.urgent_lots.filter(
+    (lt) => lt.expiry_bucket === "EXPIRED",
+  ).length;
+  const near7dLotsCount = data.urgent_lots.filter(
+    (lt) => lt.days_until_expiry !== null && lt.days_until_expiry >= 0 && lt.days_until_expiry <= 7,
+  ).length;
+  const near14dLotsCount =
+    data.near_14d_lots_count ??
+    data.urgent_lots.filter(
+      (lt) =>
+        lt.days_until_expiry !== null &&
+        lt.days_until_expiry >= 0 &&
+        lt.days_until_expiry <= 14,
+    ).length;
+  const near30dLotsCount = data.urgent_lots.filter(
+    (lt) => lt.days_until_expiry !== null && lt.days_until_expiry >= 0 && lt.days_until_expiry <= 30,
+  ).length;
+
+  const filteredLots = data.urgent_lots.filter((lt) => {
+    if (windowFilter === "ALL") return true;
+    if (windowFilter === "EXPIRED") return lt.expiry_bucket === "EXPIRED";
+    if (windowFilter === "7D") {
+      return lt.days_until_expiry !== null && lt.days_until_expiry >= 0 && lt.days_until_expiry <= 7;
+    }
+    if (windowFilter === "14D") {
+      return lt.days_until_expiry !== null && lt.days_until_expiry >= 0 && lt.days_until_expiry <= 14;
+    }
+    if (windowFilter === "30D") {
+      return lt.days_until_expiry !== null && lt.days_until_expiry >= 0 && lt.days_until_expiry <= 30;
+    }
+    if (windowFilter === "NO_EXPIRY") return lt.expiry_bucket === "NO_EXPIRY";
+    return lt.expiry_bucket === "HEALTHY";
+  });
 
   async function handleLotAction(
     lot: InventoryLotItem,
@@ -151,6 +180,7 @@ export function AdvisorInventoryExpiryTab({
           </Button>
           <Link
             href="/inventory"
+            prefetch={false}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-on-surface hover:bg-neutral"
           >
             <Warehouse className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
@@ -159,72 +189,84 @@ export function AdvisorInventoryExpiryTab({
         </div>
       </div>
 
-      {/* Stock Position Summary Cards */}
+      {/* Stock Position Summary Cards (Interactive quick filters) */}
       <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardContent className="p-4">
-            <span className="text-xs text-text-secondary">
-              Tồn khả dụng hiện tại
-            </span>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-on-surface">
-              {formatNumberVi(data.total_sellable_units)}
-            </p>
-            <p className="mt-1 text-xs text-text-muted">
-              Tổng tồn {formatNumberVi(data.total_on_hand_units)} • Giữ chỗ{" "}
-              {formatNumberVi(data.total_reserved_units)} • Đang về{" "}
-              {formatNumberVi(data.total_inbound_units)}
-            </p>
-          </CardContent>
-        </Card>
+        <button
+          type="button"
+          onClick={() => onChangeStockFilter("all")}
+          className="cursor-pointer rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="text-xs text-text-secondary">
+            Tồn khả dụng hiện tại
+          </span>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-on-surface">
+            {formatNumberVi(data.total_sellable_units)}
+          </p>
+          <p className="mt-1 text-xs text-text-muted">
+            Tổng tồn {formatNumberVi(data.total_on_hand_units)} • Giữ chỗ{" "}
+            {formatNumberVi(data.total_reserved_units)} • Đang về{" "}
+            {formatNumberVi(data.total_inbound_units)}
+          </p>
+        </button>
 
-        <Card>
-          <CardContent className="p-4">
-            <span className="text-xs text-text-secondary">
-              Nguy cơ thiếu hàng
-            </span>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-red-700">
-              {formatNumberVi(data.out_of_stock_count)} hết ·{" "}
-              {formatNumberVi(data.low_stock_count)} sắp thiếu
-            </p>
-            <p className="mt-1 text-xs text-text-muted">
-              {data.supplier_terms_configured_count > 0
-                ? `${formatNumberVi(data.supplier_terms_configured_count)} mặt hàng đã có điều khoản nhà cung cấp`
-                : "Chưa có điều khoản giao hàng nhà cung cấp — chưa tự sinh lượng đặt"}
-            </p>
-          </CardContent>
-        </Card>
+        <button
+          type="button"
+          onClick={() =>
+            onChangeStockFilter(
+              data.out_of_stock_count > 0 ? "out_of_stock" : "low_stock",
+            )
+          }
+          className="cursor-pointer rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="text-xs text-text-secondary">
+            Nguy cơ thiếu hàng
+          </span>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-danger-text">
+            {formatNumberVi(data.out_of_stock_count)} hết ·{" "}
+            {formatNumberVi(data.low_stock_count)} sắp thiếu
+          </p>
+          <p className="mt-1 text-xs text-text-muted">
+            {data.supplier_terms_configured_count > 0
+              ? `${formatNumberVi(data.supplier_terms_configured_count)} mặt hàng đã có điều khoản nhà cung cấp`
+              : "Chưa có điều khoản giao hàng nhà cung cấp — chưa tự sinh lượng đặt"}
+          </p>
+        </button>
 
-        <Card>
-          <CardContent className="p-4">
-            <span className="text-xs text-text-secondary">
-              Tồn cao kéo dài
-            </span>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-amber-700">
-              {formatNumberVi(data.overstock_count)} mặt hàng
-            </p>
-            <p className="mt-1 text-xs text-text-muted">
-              Ước lượng đủ bán ≥ 60 ngày hoặc vượt 3 lần ngưỡng định mức
-            </p>
-          </CardContent>
-        </Card>
+        <button
+          type="button"
+          onClick={() => onChangeStockFilter("overstock")}
+          className="cursor-pointer rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="text-xs text-text-secondary">
+            Tồn cao / quay vòng chậm
+          </span>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-warning-text">
+            {formatNumberVi(data.overstock_count)} mặt hàng
+          </p>
+          <p className="mt-1 text-xs text-text-muted">
+            Ước lượng đủ bán ≥ 60 ngày hoặc vượt 3 lần ngưỡng định mức
+          </p>
+        </button>
 
-        <Card>
-          <CardContent className="p-4">
-            <span className="text-xs text-text-secondary">
-              Độ phủ theo dõi lô & hạn dùng
-            </span>
-            <p className="mt-1.5 text-2xl font-bold tabular-nums text-on-surface">
-              {data.lot_coverage_pct !== null
-                ? `${data.lot_coverage_pct.toFixed(1).replace(".", ",")}%`
-                : "0%"}
-            </p>
-            <p className="mt-1 text-xs text-text-muted">
-              Đã gắn lô {formatNumberVi(data.total_tracked_lot_units)} • Chưa gắn{" "}
-              {formatNumberVi(data.untracked_stock_units)} (
-              {formatNumberVi(data.untracked_products_count)} mặt hàng)
-            </p>
-          </CardContent>
-        </Card>
+        <button
+          type="button"
+          onClick={() => onChangeStockFilter("untracked_expiry")}
+          className="cursor-pointer rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <span className="text-xs text-text-secondary">
+            Độ phủ theo dõi lô &amp; hạn dùng
+          </span>
+          <p className="mt-1.5 text-2xl font-bold tabular-nums text-on-surface">
+            {data.lot_coverage_pct !== null
+              ? `${data.lot_coverage_pct.toFixed(1).replace(".", ",")}%`
+              : "0%"}
+          </p>
+          <p className="mt-1 text-xs text-text-muted">
+            Đã gắn lô {formatNumberVi(data.total_tracked_lot_units)} • Chưa có hạn dùng{" "}
+            {formatNumberVi(data.untracked_stock_units)} (
+            {formatNumberVi(data.untracked_products_count)} mặt hàng)
+          </p>
+        </button>
       </div>
 
       {/* Expiry Buckets (Mutually Exclusive) + Honest Empty Lot State */}
@@ -241,36 +283,32 @@ export function AdvisorInventoryExpiryTab({
               </CardDescription>
             </div>
             {data.has_lot_data ? (
-              <div className="flex flex-wrap items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setBucketFilter("ALL")}
-                  className={cn(
-                    "rounded-md px-2 py-1 text-[11px] font-medium",
-                    bucketFilter === "ALL"
-                      ? "bg-primary text-white"
-                      : "border border-border text-text-secondary hover:bg-neutral",
-                  )}
-                >
-                  Tất cả lô ({data.urgent_lots.length})
-                </button>
-                {data.expiry_buckets
-                  .filter((b) => b.lots_count > 0)
-                  .map((b) => (
-                    <button
-                      key={b.bucket}
-                      type="button"
-                      onClick={() => setBucketFilter(b.bucket)}
-                      className={cn(
-                        "rounded-md px-2 py-1 text-[11px] font-medium",
-                        bucketFilter === b.bucket
-                          ? "bg-primary text-white"
-                          : "border border-border text-text-secondary hover:bg-neutral",
-                      )}
-                    >
-                      {b.label_vi} ({b.lots_count})
-                    </button>
-                  ))}
+              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Lọc mốc hạn sử dụng 7/14/30 ngày">
+                {(
+                  [
+                    { key: "ALL", label: `Tất cả lô (${data.urgent_lots.length})` },
+                    { key: "EXPIRED", label: `Quá hạn (${expiredLotsCount})` },
+                    { key: "7D", label: `≤ 7 ngày (${near7dLotsCount})` },
+                    { key: "14D", label: `≤ 14 ngày (${near14dLotsCount})` },
+                    { key: "30D", label: `≤ 30 ngày (${near30dLotsCount})` },
+                    { key: "NO_EXPIRY", label: "Không gắn hạn" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => setWindowFilter(opt.key)}
+                    data-testid={`advisor-expiry-window-${opt.key.toLowerCase()}`}
+                    className={cn(
+                      "cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
+                      windowFilter === opt.key
+                        ? "bg-primary text-white"
+                        : "border border-border text-text-secondary hover:bg-neutral",
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             ) : null}
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Calculator,
@@ -10,9 +11,12 @@ import {
   EyeOff,
   FilePlus2,
   Flag,
+  History,
+  Info,
   Loader2,
   Lock,
   LogOut,
+  MessageSquare,
   Plus,
   RefreshCw,
   Send,
@@ -23,6 +27,8 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  BRANCH_REQUEST_EXECUTION_LABELS,
+  BRANCH_REQUEST_PRIORITY_LABELS,
   BRANCH_REQUEST_STATUS_LABELS,
   BRANCH_REQUEST_TYPE_OPTIONS,
   CLOSING_STATUS_LABELS,
@@ -32,6 +38,10 @@ import {
   getClosingStatusBadgeVariant,
   parseVndAmount,
 } from "@/components/branch-ops/branch-ops-helpers";
+import {
+  openWorkThread,
+  updateBranchRequestExecution,
+} from "@/lib/api/messaging-client";
 import { generateTemporaryPassword } from "@/components/settings/user-role-helpers";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,6 +75,7 @@ import type {
   BranchDailyClosingPreviewResponse,
   BranchOperationalRequestItem,
   BranchOperationalRequestListResponse,
+  BranchRequestPriority,
   BranchRequestType,
 } from "@/types/branch-ops";
 import type { ProductSummaryItem } from "@/types/products";
@@ -109,6 +120,25 @@ export function BranchClosingsPanel({
   canReview,
   availableBranches,
 }: BranchClosingsPanelProps) {
+  const router = useRouter();
+  const [openingThreadId, setOpeningThreadId] = useState<string | null>(null);
+  const canUseMessages = user.permissions.includes("messages:use");
+
+  const handleOpenClosingThread = async (item: BranchDailyClosingItem) => {
+    setOpeningThreadId(item.closing_id);
+    try {
+      const conv = await openWorkThread({
+        work_entity_type: "DAILY_CLOSING",
+        work_entity_id: item.closing_id,
+        title: `Chốt sổ ${item.location_name} (${formatDateVi(item.closing_date)})`,
+      });
+      router.push(`/messages?conversation=${encodeURIComponent(conv.conversation_id)}`);
+    } catch (err) {
+      setErrorMsg(formatUserFacingError(err, "Không thể mở hội thoại chốt sổ."));
+    } finally {
+      setOpeningThreadId(null);
+    }
+  };
   const branches = useMemo(
     () =>
       availableBranches && availableBranches.length > 0
@@ -419,7 +449,7 @@ export function BranchClosingsPanel({
               <span>Lập phiếu chốt sổ cuối ngày</span>
             </CardTitle>
             <p className="mt-1 text-xs text-text-secondary">
-              Hệ thống tự tổng hợp doanh thu, trả hàng, giá vốn và lợi nhuận gộp trong ngày. Quản lý chi nhánh kê khai thực thu tiền mặt, chuyển khoản và gửi lên Tổng công ty đối soát.
+              Phạm vi: <strong>Chốt doanh thu &amp; khai báo thực thu cuối ngày</strong>. Hệ thống tổng hợp doanh thu thuần từ dữ liệu bán hàng và trả hàng (chưa bao gồm số dư quỹ đầu ca, thu chi lẻ hay nộp quỹ ngân hàng nên không thay thế sổ quỹ tiền mặt đầy đủ).
             </p>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -485,7 +515,18 @@ export function BranchClosingsPanel({
             </div>
 
             {preview ? (
-              <div className="grid grid-cols-2 gap-3 rounded-xl border border-primary/25 bg-primary-soft/40 p-4 text-xs sm:grid-cols-3 lg:grid-cols-6">
+              <div className="space-y-2.5">
+                <div className="flex items-start gap-2 rounded-lg border border-border bg-neutral/80 px-3 py-2 text-[11px] text-text-secondary">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    {preview.reconciliation_scope_note_vi ||
+                      "Phạm vi chốt doanh thu và khai báo thực thu cuối ngày."}
+                    {preview.pos_orders_count && preview.pos_orders_count > 0
+                      ? ` Tham chiếu đơn tại quầy: Tiền mặt ${formatVndStr(preview.pos_cash_revenue_vnd)} · Phi tiền mặt ${formatVndStr(preview.pos_non_cash_revenue_vnd)}.`
+                      : ""}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-primary/25 bg-primary-soft/40 p-4 text-xs sm:grid-cols-3 lg:grid-cols-6">
                 <div>
                   <p className="text-text-muted">Số đơn hàng</p>
                   <p className="mt-1 text-sm font-bold tabular-nums text-on-surface">
@@ -522,6 +563,7 @@ export function BranchClosingsPanel({
                     {formatVndStr(preview.system_gross_profit_vnd)}
                   </p>
                 </div>
+              </div>
               </div>
             ) : null}
 
@@ -688,6 +730,26 @@ export function BranchClosingsPanel({
                           <Badge variant={getClosingStatusBadgeVariant(item.status)}>
                             {CLOSING_STATUS_LABELS[item.status]}
                           </Badge>
+                          {item.revision_number && item.revision_number > 1 ? (
+                            <Badge variant="neutral">Lần #{item.revision_number}</Badge>
+                          ) : null}
+                          {canUseMessages ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-[11px]"
+                              disabled={openingThreadId === item.closing_id}
+                              onClick={() => void handleOpenClosingThread(item)}
+                            >
+                              {openingThreadId === item.closing_id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <MessageSquare className="h-3 w-3 text-primary" aria-hidden="true" />
+                              )}
+                              <span>Trao đổi</span>
+                            </Button>
+                          ) : null}
                         </div>
                         <p className="mt-1 text-[11px] text-text-muted">
                           {item.submitted_by_display_name
@@ -765,6 +827,29 @@ export function BranchClosingsPanel({
                       </div>
                     ) : null}
 
+                    {item.events && item.events.length > 0 ? (
+                      <div className="space-y-1 rounded-lg border border-border/70 bg-surface-subtle/40 px-3 py-2 text-[11px] text-text-secondary">
+                        <p className="flex items-center gap-1.5 font-semibold text-on-surface">
+                          <History className="h-3 w-3 text-primary" aria-hidden="true" />
+                          <span>Lịch sử thao tác &amp; giải trình ({item.events.length})</span>
+                        </p>
+                        <ul className="space-y-1">
+                          {item.events.slice(0, 5).map((ev) => (
+                            <li key={ev.event_id} className="flex flex-wrap items-center gap-x-2">
+                              <span className="font-medium text-on-surface">
+                                {ev.actor_display_name ?? "Hệ thống"}
+                              </span>
+                              <span>· {ev.to_status} (lần #{ev.revision_number})</span>
+                              <span className="text-text-muted">
+                                · {formatDateTimeVi(ev.created_at)}
+                              </span>
+                              {ev.note ? <span className="italic">— {ev.note}</span> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+
                     {canReview &&
                     (item.status === "SUBMITTED" ||
                       item.status === "DISCREPANCY_FLAGGED") ? (
@@ -836,6 +921,53 @@ export function BranchRequestsPanel({
   canApprove,
   availableBranches,
 }: BranchRequestsPanelProps) {
+  const router = useRouter();
+  const canUseMessages = user.permissions.includes("messages:use");
+  const [priorityLevel, setPriorityLevel] = useState<BranchRequestPriority>("MEDIUM");
+  const [openingReqThreadId, setOpeningReqThreadId] = useState<string | null>(null);
+  const [execBusyId, setExecBusyId] = useState<string | null>(null);
+  const [execDocRefMap, setExecDocRefMap] = useState<Record<string, string>>({});
+  const [execNoteMap, setExecNoteMap] = useState<Record<string, string>>({});
+
+  const handleOpenRequestThread = async (item: BranchOperationalRequestItem) => {
+    setOpeningReqThreadId(item.request_id);
+    try {
+      const conv = await openWorkThread({
+        work_entity_type: "BRANCH_REQUEST",
+        work_entity_id: item.request_id,
+        title: item.title,
+      });
+      router.push(`/messages?conversation=${encodeURIComponent(conv.conversation_id)}`);
+    } catch (err) {
+      setErrorMsg(formatUserFacingError(err, "Không thể mở hội thoại cho đề xuất."));
+    } finally {
+      setOpeningReqThreadId(null);
+    }
+  };
+
+  const handleUpdateExecution = async (
+    item: BranchOperationalRequestItem,
+    nextStatus: "IN_PROGRESS" | "COMPLETED" | "VERIFIED_OUTCOME",
+  ) => {
+    setExecBusyId(item.request_id);
+    setErrorMsg("");
+    setNoticeMsg("");
+    try {
+      await updateBranchRequestExecution(item.request_id, {
+        execution_status: nextStatus,
+        execution_doc_ref: (execDocRefMap[item.request_id] ?? "").trim() || null,
+        execution_note: (execNoteMap[item.request_id] ?? "").trim() || null,
+      });
+      setNoticeMsg(
+        `Đã cập nhật tiến độ thực hiện đề xuất "${item.title}": ${BRANCH_REQUEST_EXECUTION_LABELS[nextStatus]}.`,
+      );
+      await loadRequests();
+    } catch (err) {
+      setErrorMsg(formatUserFacingError(err, "Không thể cập nhật tiến độ thực hiện."));
+    } finally {
+      setExecBusyId(null);
+    }
+  };
   const branches = useMemo(
     () =>
       availableBranches && availableBranches.length > 0
@@ -956,7 +1088,8 @@ export function BranchRequestsPanel({
       payload.effective_from = effectiveFrom;
     } else if (
       requestType === "REPLENISHMENT_REQUEST" ||
-      requestType === "STOCK_TRANSFER_REQUEST"
+      requestType === "STOCK_TRANSFER_REQUEST" ||
+      requestType === "EXPIRY_DAMAGE_HANDLING"
     ) {
       const qtyNum = Number(requestedQty);
       if (!Number.isInteger(qtyNum) || qtyNum <= 0) {
@@ -978,6 +1111,8 @@ export function BranchRequestsPanel({
         request_type: requestType,
         title: title.trim(),
         reason_vi: reasonVi.trim(),
+        priority_level: priorityLevel,
+        product_id: selectedProductId || null,
         payload,
       });
       setTitle("");
@@ -1269,8 +1404,31 @@ export function BranchRequestsPanel({
                   ) : null}
                 </div>
               ) : requestType === "REPLENISHMENT_REQUEST" ||
-                requestType === "STOCK_TRANSFER_REQUEST" ? (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                requestType === "STOCK_TRANSFER_REQUEST" ||
+                requestType === "EXPIRY_DAMAGE_HANDLING" ? (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="req-priority-select"
+                      className="block text-xs font-semibold text-on-surface"
+                    >
+                      Mức ưu tiên
+                    </label>
+                    <select
+                      id="req-priority-select"
+                      value={priorityLevel}
+                      onChange={(e) =>
+                        setPriorityLevel(e.target.value as BranchRequestPriority)
+                      }
+                      className="h-10 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      {(["LOW", "MEDIUM", "HIGH", "URGENT"] as const).map((p) => (
+                        <option key={p} value={p}>
+                          {BRANCH_REQUEST_PRIORITY_LABELS[p]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div className="space-y-1">
                     <label
                       htmlFor="req-stock-product"
@@ -1397,6 +1555,43 @@ export function BranchRequestsPanel({
                           >
                             {BRANCH_REQUEST_STATUS_LABELS[item.status]}
                           </Badge>
+                          {item.priority_level && item.priority_level !== "MEDIUM" ? (
+                            <Badge
+                              variant={
+                                item.priority_level === "URGENT"
+                                  ? "danger"
+                                  : item.priority_level === "HIGH"
+                                    ? "warning"
+                                    : "neutral"
+                              }
+                            >
+                              Ưu tiên: {BRANCH_REQUEST_PRIORITY_LABELS[item.priority_level]}
+                            </Badge>
+                          ) : null}
+                          {item.status === "APPROVED" &&
+                          item.execution_status &&
+                          item.execution_status !== "NOT_APPLICABLE" ? (
+                            <Badge variant="teal">
+                              Thực hiện: {BRANCH_REQUEST_EXECUTION_LABELS[item.execution_status]}
+                            </Badge>
+                          ) : null}
+                          {canUseMessages ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-[11px]"
+                              disabled={openingReqThreadId === item.request_id}
+                              onClick={() => void handleOpenRequestThread(item)}
+                            >
+                              {openingReqThreadId === item.request_id ? (
+                                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <MessageSquare className="h-3 w-3 text-primary" aria-hidden="true" />
+                              )}
+                              <span>Trao đổi</span>
+                            </Button>
+                          ) : null}
                         </div>
                         <p className="text-text-secondary">{item.reason_vi}</p>
                         <p className="text-[11px] text-text-muted">
@@ -1450,6 +1645,103 @@ export function BranchRequestsPanel({
                         <strong>Phản hồi phê duyệt ({item.decided_by_display_name ?? "Quản trị"}):</strong>{" "}
                         {item.decision_note}
                       </p>
+                    ) : null}
+
+                    {item.status === "APPROVED" &&
+                    item.execution_status &&
+                    item.execution_status !== "NOT_APPLICABLE" ? (
+                      <div className="space-y-2 rounded-lg border border-border bg-neutral/40 p-3 text-[11px]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-on-surface">
+                            Theo dõi thực hiện chứng từ (tách riêng với bước phê duyệt):{" "}
+                            <span className="text-primary">
+                              {BRANCH_REQUEST_EXECUTION_LABELS[item.execution_status]}
+                            </span>
+                          </span>
+                          {item.execution_doc_ref ? (
+                            <span className="font-mono text-text-secondary">
+                              Chứng từ: {item.execution_doc_ref}
+                            </span>
+                          ) : null}
+                        </div>
+                        {item.execution_note ? (
+                          <p className="text-text-secondary">
+                            Ghi chú thực hiện: {item.execution_note}
+                          </p>
+                        ) : null}
+                        {(item.execution_status === "PENDING_EXECUTION" ||
+                          item.execution_status === "IN_PROGRESS" ||
+                          (item.execution_status === "COMPLETED" && canApprove)) ? (
+                          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                            <input
+                              type="text"
+                              value={execDocRefMap[item.request_id] ?? item.execution_doc_ref ?? ""}
+                              onChange={(e) =>
+                                setExecDocRefMap((prev) => ({
+                                  ...prev,
+                                  [item.request_id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Mã phiếu kho / PO / chuyển kho (nếu có)"
+                              className="h-8 rounded-lg border border-border-strong bg-surface px-2.5 text-xs text-on-surface sm:w-52"
+                            />
+                            <input
+                              type="text"
+                              value={execNoteMap[item.request_id] ?? ""}
+                              onChange={(e) =>
+                                setExecNoteMap((prev) => ({
+                                  ...prev,
+                                  [item.request_id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Ghi chú kết quả thực hiện..."
+                              className="h-8 flex-1 rounded-lg border border-border-strong bg-surface px-2.5 text-xs text-on-surface"
+                            />
+                            <div className="flex flex-wrap gap-1.5">
+                              {item.execution_status === "PENDING_EXECUTION" ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={execBusyId === item.request_id}
+                                  onClick={() =>
+                                    void handleUpdateExecution(item, "IN_PROGRESS")
+                                  }
+                                >
+                                  Bắt đầu thực hiện
+                                </Button>
+                              ) : null}
+                              {(item.execution_status === "PENDING_EXECUTION" ||
+                                item.execution_status === "IN_PROGRESS") ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="primary"
+                                  disabled={execBusyId === item.request_id}
+                                  onClick={() =>
+                                    void handleUpdateExecution(item, "COMPLETED")
+                                  }
+                                >
+                                  Đánh dấu hoàn tất
+                                </Button>
+                              ) : null}
+                              {item.execution_status === "COMPLETED" && canApprove ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="primary"
+                                  disabled={execBusyId === item.request_id}
+                                  onClick={() =>
+                                    void handleUpdateExecution(item, "VERIFIED_OUTCOME")
+                                  }
+                                >
+                                  Đối chiếu hoàn tất
+                                </Button>
+                              ) : null}
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
                     ) : null}
 
                     {canApprove && item.status === "PENDING_APPROVAL" ? (

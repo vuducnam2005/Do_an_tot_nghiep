@@ -161,6 +161,18 @@ function normalizeFormFilters(
   reportType: ReportType,
   raw: FilterFormValues,
 ): FilterFormValues {
+  if (reportType === "executive_overview") {
+    return {
+      ...EMPTY_FILTERS,
+      startDate: raw.startDate.trim(),
+      endDate: raw.endDate.trim(),
+      category: raw.category.trim(),
+      channel: raw.channel.trim(),
+      productId: raw.productId.trim(),
+      locationId: raw.locationId.trim(),
+      compareMode: raw.compareMode,
+    };
+  }
   if (reportType === "multi_branch_consolidated") {
     return {
       ...EMPTY_FILTERS,
@@ -437,6 +449,9 @@ export function ReportsView({
 
   const permittedReportTypes = useMemo(() => {
     return REPORT_TYPE_DEFINITIONS.filter((item) => {
+      if (item.type === "executive_overview") {
+        return canViewSalesReports;
+      }
       if (item.type === "multi_branch_consolidated") {
         return canViewSalesReports && canViewOrg;
       }
@@ -648,6 +663,7 @@ export function ReportsView({
         location: n.location || undefined,
         grain: targetType === "period_revenue" ? n.grain : undefined,
         compareMode:
+          targetType === "executive_overview" ||
           targetType === "multi_branch_consolidated" ||
           targetType === "period_revenue" ||
           targetType === "store_performance" ||

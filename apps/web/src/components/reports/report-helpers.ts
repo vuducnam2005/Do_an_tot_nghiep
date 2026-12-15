@@ -27,6 +27,12 @@ export interface ReportTypeMeta {
 
 export const REPORT_TYPE_DEFINITIONS: readonly ReportTypeMeta[] = [
   {
+    type: "executive_overview",
+    label: "Tổng quan quản trị (Excel nhiều trang)",
+    shortDescription:
+      "Báo cáo quản trị đầy đủ gồm Tổng quan kèm biểu đồ, Xu hướng, Sản phẩm, Nhóm hàng, Chi nhánh, Tồn kho & hạn dùng và Việc ưu tiên.",
+  },
+  {
     type: "multi_branch_consolidated",
     label: "Tổng hợp đa chi nhánh",
     shortDescription:
@@ -173,6 +179,7 @@ export function getInventoryStatusBadgeVariant(
 
 export function isSalesScopedReportType(reportType: ReportType): boolean {
   return (
+    reportType === "executive_overview" ||
     reportType === "multi_branch_consolidated" ||
     reportType === "branch_profitability" ||
     reportType === "daily_revenue" ||
@@ -219,7 +226,8 @@ export function buildFilterSummaryText(
       parts.push(filters.grain === "week" ? "Gộp theo tuần" : "Gộp theo tháng");
     }
     if (
-      (reportType === "multi_branch_consolidated" ||
+      (reportType === "executive_overview" ||
+        reportType === "multi_branch_consolidated" ||
         reportType === "period_revenue" ||
         reportType === "store_performance" ||
         reportType === "variance_comparison") &&
@@ -293,6 +301,8 @@ export function buildFilterSummaryText(
 
 export function getDefaultReportSummaryQuestion(reportType: ReportType): string {
   switch (reportType) {
+    case "executive_overview":
+      return "Hãy tóm tắt tình hình kinh doanh tổng quan, nhóm hàng đóng góp chính, rủi ro tồn kho và các việc nên ưu tiên xử lý trước.";
     case "multi_branch_consolidated":
       return "Hãy phân tích xu hướng doanh thu, lợi nhuận gộp và mức đóng góp giữa các chi nhánh trong báo cáo.";
     case "branch_profitability":

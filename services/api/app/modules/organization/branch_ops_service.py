@@ -23,6 +23,7 @@ from app.core.errors import (
     UserNotFoundError,
     UsernameAlreadyExistsError,
 )
+from app.modules.alerts.models import AlertOperationalTask
 from app.modules.audit.writer import record_central_audit_event_safe
 from app.modules.auth.models import AuthSession, AuthUser
 from app.modules.auth.schemas import (
@@ -37,6 +38,10 @@ from app.modules.auth.service import (
     load_assigned_locations_map,
 )
 from app.modules.finance.models import SalesCustomerReturn
+from app.modules.inventory.lot_models import InventoryLot
+from app.modules.inventory.models import StockBalance
+from app.modules.messaging.models import MsgConversation, MsgParticipant
+from app.modules.messaging.service import emit_work_event_system_message_post_commit
 from app.modules.organization.access import (
     UserLocationScope,
     assert_location_id_permitted,
@@ -44,14 +49,17 @@ from app.modules.organization.access import (
 )
 from app.modules.organization.branch_ops_models import (
     BranchDailyClosing,
+    BranchDailyClosingEvent,
     BranchOperationalRequest,
     BranchPriceOverride,
 )
 from app.modules.organization.branch_ops_schemas import (
+    BranchDailyClosingEventItem,
     BranchDailyClosingItem,
     BranchDailyClosingListResponse,
     BranchDailyClosingPreviewRequest,
     BranchDailyClosingPreviewResponse,
+    BranchManagerWorkspaceResponse,
     BranchOperationalRequestItem,
     BranchOperationalRequestListResponse,
     BranchRequestStatus,
@@ -62,7 +70,10 @@ from app.modules.organization.branch_ops_schemas import (
     CreateBranchStaffRequest,
     DailyClosingStatus,
     DecideBranchRequestPayload,
+    ManagerActionQueueItem,
     ReviewBranchDailyClosingRequest,
+    StoreAttentionSummaryItem,
+    UpdateBranchRequestExecutionPayload,
     UpdateBranchStaffRequest,
     UpsertBranchDailyClosingRequest,
 )
@@ -79,7 +90,7 @@ from app.modules.products.profitability import (
 )
 from app.modules.products.repository import resolve_product_by_identifier
 from app.modules.products.schemas import format_decimal_amount
-from app.modules.sales.models import SalesOrder, SalesOrderItem
+from app.modules.sales.models import OperationalSaleOrder, SalesOrder, SalesOrderItem
 from app.modules.sales.profiles import resolve_sales_source_profile
 
 
@@ -143,6 +154,22 @@ class _DailySystemMetrics:
     cogs_vnd: Decimal | None
     gross_profit_vnd: Decimal | None
     cost_coverage_pct: Decimal
+    reconciliation_scope: str
+    pos_cash_revenue_vnd: Decimal | None
+    pos_non_cash_revenue_vnd: Decimal | None
+    pos_orders_count: int
+    imported_orders_count: int
+
+
+def _scope_note_vi(scope_code: str, pos_orders: int, imported_orders: int) -> str:
+    if scope_code == "POS_PAYMENT_BREAKDOWN_REFERENCE" and pos_orders > 0:
+        return (
+            f"Phạm vi chốt doanh thu & đối chiếu tham khảo theo phương thức thanh toán từ {pos_orders} đơn tại quầy "
+            f"({imported_orders} đơn nhập từ tệp không tách phương thức thanh toán; chưa bao gồm số dư quỹ đầu ca, thu chi lẻ và nộp quỹ)."
+        )
+    return (
+        "Phạm vi chốt doanh thu và khai báo thực thu cuối ngày (chưa có sổ quỹ đầu ca, phiếu thu/chi lẻ, nộp tiền về quỹ nên không phải đối soát tồn két tiền mặt đầy đủ)."
+    )
 
 
 def _compute_daily_system_metrics(
@@ -232,6 +259,39 @@ def _compute_daily_system_metrics(
     else:
         cov_pct = Decimal("100.00") if orders_count == 0 else Decimal("0.00")
 
+    # Compute optional payment breakdown from confirmed OperationalSaleOrder rows (never fabricated for CSV imports)
+    pos_rows = session.execute(
+        select(
+            OperationalSaleOrder.payment_method,
+            func.count(OperationalSaleOrder.id),
+            func.coalesce(func.sum(OperationalSaleOrder.net_revenue_amount), 0),
+        )
+        .where(
+            OperationalSaleOrder.source_namespace == source_namespace,
+            OperationalSaleOrder.location_id == location.id,
+            OperationalSaleOrder.sale_date == closing_date,
+            OperationalSaleOrder.status == "CONFIRMED",
+        )
+        .group_by(OperationalSaleOrder.payment_method)
+    ).all()
+    pos_cash = Decimal("0")
+    pos_non_cash = Decimal("0")
+    pos_orders_cnt = 0
+    for pm, cnt, amt in pos_rows:
+        c_int = int(cnt or 0)
+        a_dec = _quantize_vnd(Decimal(amt or 0))
+        pos_orders_cnt += c_int
+        if str(pm) == "CASH_MANUAL":
+            pos_cash += a_dec
+        else:
+            pos_non_cash += a_dec
+    imported_cnt = max(0, orders_count - pos_orders_cnt)
+    rec_scope = (
+        "POS_PAYMENT_BREAKDOWN_REFERENCE"
+        if pos_orders_cnt > 0
+        else "REVENUE_DECLARATION_ONLY"
+    )
+
     return _DailySystemMetrics(
         orders_count=orders_count,
         gross_revenue_vnd=gross_rev,
@@ -240,6 +300,11 @@ def _compute_daily_system_metrics(
         cogs_vnd=cogs_val,
         gross_profit_vnd=gross_profit,
         cost_coverage_pct=cov_pct,
+        reconciliation_scope=rec_scope,
+        pos_cash_revenue_vnd=pos_cash if pos_orders_cnt > 0 else None,
+        pos_non_cash_revenue_vnd=pos_non_cash if pos_orders_cnt > 0 else None,
+        pos_orders_count=pos_orders_cnt,
+        imported_orders_count=imported_cnt,
     )
 
 
@@ -249,9 +314,13 @@ def _closing_to_item(
     location: OrgLocation,
     users_by_id: dict[int, AuthUser],
     can_view_cost: bool,
+    events: list[BranchDailyClosingEventItem] | None = None,
 ) -> BranchDailyClosingItem:
     sub_user = users_by_id.get(row.submitted_by_user_id) if row.submitted_by_user_id else None
     rev_user = users_by_id.get(row.reviewed_by_user_id) if row.reviewed_by_user_id else None
+    rec_scope = str(getattr(row, "reconciliation_scope", None) or "REVENUE_DECLARATION_ONLY")
+    pos_cnt = int(getattr(row, "pos_orders_count", 0) or 0)
+    imp_cnt = int(getattr(row, "imported_orders_count", 0) or 0)
     return BranchDailyClosingItem(
         closing_id=row.public_id,
         location_id=location.public_id,
@@ -274,6 +343,21 @@ def _closing_to_item(
             else None
         ),
         cost_coverage_pct=float(row.cost_coverage_pct or 0),
+        reconciliation_scope=rec_scope,  # type: ignore[arg-type]
+        reconciliation_scope_note_vi=_scope_note_vi(rec_scope, pos_cnt, imp_cnt),
+        pos_cash_revenue_vnd=(
+            _fmt_vnd_str(Decimal(row.pos_cash_revenue_vnd))
+            if row.pos_cash_revenue_vnd is not None
+            else None
+        ),
+        pos_non_cash_revenue_vnd=(
+            _fmt_vnd_str(Decimal(row.pos_non_cash_revenue_vnd))
+            if row.pos_non_cash_revenue_vnd is not None
+            else None
+        ),
+        pos_orders_count=pos_cnt,
+        imported_orders_count=imp_cnt,
+        revision_number=int(getattr(row, "revision_number", 1) or 1),
         declared_cash_vnd=_fmt_vnd_str(Decimal(row.declared_cash_vnd)),
         declared_transfer_vnd=_fmt_vnd_str(Decimal(row.declared_transfer_vnd)),
         variance_vnd=_fmt_vnd_str(Decimal(row.variance_vnd)),
@@ -287,6 +371,7 @@ def _closing_to_item(
         reviewed_at=row.reviewed_at,
         review_note=row.review_note,
         cost_visibility="VISIBLE" if can_view_cost else "RESTRICTED",
+        events=events or [],
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -346,6 +431,24 @@ def preview_branch_daily_closing(
             else None
         ),
         cost_coverage_pct=float(metrics.cost_coverage_pct),
+        reconciliation_scope=metrics.reconciliation_scope,  # type: ignore[arg-type]
+        reconciliation_scope_note_vi=_scope_note_vi(
+            metrics.reconciliation_scope,
+            metrics.pos_orders_count,
+            metrics.imported_orders_count,
+        ),
+        pos_cash_revenue_vnd=(
+            _fmt_vnd_str(metrics.pos_cash_revenue_vnd)
+            if metrics.pos_cash_revenue_vnd is not None
+            else None
+        ),
+        pos_non_cash_revenue_vnd=(
+            _fmt_vnd_str(metrics.pos_non_cash_revenue_vnd)
+            if metrics.pos_non_cash_revenue_vnd is not None
+            else None
+        ),
+        pos_orders_count=metrics.pos_orders_count,
+        imported_orders_count=metrics.imported_orders_count,
         existing_closing_id=existing.public_id if existing else None,
         existing_status=existing.status if existing else None,  # type: ignore[arg-type]
     )
@@ -409,12 +512,45 @@ def list_branch_daily_closings(
     )
 
     user_ids: set[int] = set()
+    closing_ids = [row.id for row in rows]
+    event_rows = (
+        list(
+            session.scalars(
+                select(BranchDailyClosingEvent)
+                .where(BranchDailyClosingEvent.closing_id.in_(closing_ids))
+                .order_by(BranchDailyClosingEvent.created_at.desc(), BranchDailyClosingEvent.id.desc())
+            )
+        )
+        if closing_ids
+        else []
+    )
     for row in rows:
         if row.submitted_by_user_id:
             user_ids.add(row.submitted_by_user_id)
         if row.reviewed_by_user_id:
             user_ids.add(row.reviewed_by_user_id)
+    for ev in event_rows:
+        if ev.actor_user_id:
+            user_ids.add(ev.actor_user_id)
     users_by_id = _load_users_by_id(session, user_ids)
+    events_by_closing: dict[int, list[BranchDailyClosingEventItem]] = {}
+    for ev in event_rows:
+        actor = users_by_id.get(ev.actor_user_id) if ev.actor_user_id else None
+        events_by_closing.setdefault(ev.closing_id, []).append(
+            BranchDailyClosingEventItem(
+                event_id=ev.public_id,
+                event_type=ev.event_type,
+                from_status=ev.from_status,
+                to_status=ev.to_status,
+                revision_number=int(ev.revision_number),
+                declared_cash_vnd=_fmt_vnd_str(Decimal(ev.declared_cash_vnd)),
+                declared_transfer_vnd=_fmt_vnd_str(Decimal(ev.declared_transfer_vnd)),
+                variance_vnd=_fmt_vnd_str(Decimal(ev.variance_vnd)),
+                note=ev.note,
+                actor_display_name=actor.display_name if actor else None,
+                created_at=ev.created_at,
+            )
+        )
     can_view_cost = user_can_view_cost(current_user)
 
     items = [
@@ -423,6 +559,7 @@ def list_branch_daily_closings(
             location=locs_by_id[row.location_id],
             users_by_id=users_by_id,
             can_view_cost=can_view_cost,
+            events=events_by_closing.get(row.id, [])[:15],
         )
         for row in rows
         if row.location_id in locs_by_id
@@ -532,6 +669,7 @@ def upsert_branch_daily_closing(
         )
 
     next_status: DailyClosingStatus = "SUBMITTED" if payload.submit_now else "DRAFT"
+    prev_status: str | None = existing.status if existing is not None else None
     if existing is None:
         row = BranchDailyClosing(
             public_id=_gen_id("bdc"),
@@ -546,6 +684,12 @@ def upsert_branch_daily_closing(
             system_cogs_vnd=metrics.cogs_vnd,
             system_gross_profit_vnd=metrics.gross_profit_vnd,
             cost_coverage_pct=metrics.cost_coverage_pct,
+            reconciliation_scope=metrics.reconciliation_scope,
+            pos_cash_revenue_vnd=metrics.pos_cash_revenue_vnd,
+            pos_non_cash_revenue_vnd=metrics.pos_non_cash_revenue_vnd,
+            pos_orders_count=metrics.pos_orders_count,
+            imported_orders_count=metrics.imported_orders_count,
+            revision_number=1,
             declared_cash_vnd=declared_cash,
             declared_transfer_vnd=declared_transfer,
             variance_vnd=variance_vnd,
@@ -568,6 +712,12 @@ def upsert_branch_daily_closing(
         row.system_cogs_vnd = metrics.cogs_vnd
         row.system_gross_profit_vnd = metrics.gross_profit_vnd
         row.cost_coverage_pct = metrics.cost_coverage_pct
+        row.reconciliation_scope = metrics.reconciliation_scope
+        row.pos_cash_revenue_vnd = metrics.pos_cash_revenue_vnd
+        row.pos_non_cash_revenue_vnd = metrics.pos_non_cash_revenue_vnd
+        row.pos_orders_count = metrics.pos_orders_count
+        row.imported_orders_count = metrics.imported_orders_count
+        row.revision_number = int(row.revision_number or 1) + 1
         row.declared_cash_vnd = declared_cash
         row.declared_transfer_vnd = declared_transfer
         row.variance_vnd = variance_vnd
@@ -577,6 +727,28 @@ def upsert_branch_daily_closing(
             row.submitted_by_user_id = current_user.id
             row.submitted_at = now
         row.updated_at = now
+
+    ev_type = (
+        "RESUBMITTED_EXPLANATION"
+        if (payload.submit_now and prev_status == "DISCREPANCY_FLAGGED")
+        else ("SUBMITTED" if payload.submit_now else "DRAFT_SAVED")
+    )
+    ev_row = BranchDailyClosingEvent(
+        public_id=_gen_id("bdce"),
+        closing_id=row.id,
+        event_type=ev_type,
+        from_status=prev_status,
+        to_status=next_status,
+        revision_number=int(row.revision_number),
+        declared_cash_vnd=declared_cash,
+        declared_transfer_vnd=declared_transfer,
+        variance_vnd=variance_vnd,
+        note=payload.variance_note or payload.operational_notes,
+        actor_user_id=current_user.id,
+        created_at=now,
+    )
+    session.add(ev_row)
+    session.flush()
 
     record_central_audit_event_safe(
         session,
@@ -594,27 +766,73 @@ def upsert_branch_daily_closing(
         summary_vi=(
             f"Chi nhánh {loc.location_name} "
             f"{'gửi chốt sổ' if payload.submit_now else 'lưu nháp chốt sổ'} "
-            f"ngày {payload.closing_date.isoformat()} (chênh lệch {variance_vnd} ₫)."
+            f"ngày {payload.closing_date.isoformat()} (chênh lệch khai báo {variance_vnd} ₫)."
         ),
         details={
             "location_id": loc.public_id,
             "closing_date": payload.closing_date.isoformat(),
             "status": next_status,
+            "revision_number": int(row.revision_number),
             "system_net_revenue_vnd": str(metrics.net_revenue_vnd),
             "variance_vnd": str(variance_vnd),
         },
     )
     session.commit()
     session.refresh(row)
-    users_by_id = _load_users_by_id(
-        session,
-        {uid for uid in (row.submitted_by_user_id, row.reviewed_by_user_id) if uid},
+
+    # Strictly post-commit notification into linked work thread (never fires on rollback)
+    if payload.submit_now:
+        emit_work_event_system_message_post_commit(
+            settings=settings,
+            source_namespace=ns,
+            work_entity_type="DAILY_CLOSING",
+            work_entity_id=row.public_id,
+            summary_vi=(
+                f"{current_user.display_name} đã "
+                f"{'gửi lại giải trình chốt sổ' if ev_type == 'RESUBMITTED_EXPLANATION' else 'gửi phiếu chốt sổ'} "
+                f"ngày {row.closing_date.strftime('%d/%m/%Y')} ({loc.location_name}) — lần {row.revision_number}."
+            ),
+            actor_user_id=current_user.id,
+            dedupe_key=f"cls_{row.public_id}_rev_{row.revision_number}_{ev_type}",
+        )
+
+    all_events = list(
+        session.scalars(
+            select(BranchDailyClosingEvent)
+            .where(BranchDailyClosingEvent.closing_id == row.id)
+            .order_by(BranchDailyClosingEvent.created_at.desc(), BranchDailyClosingEvent.id.desc())
+            .limit(15)
+        )
     )
+    uid_set = {uid for uid in (row.submitted_by_user_id, row.reviewed_by_user_id) if uid}
+    uid_set.update(e.actor_user_id for e in all_events if e.actor_user_id)
+    users_by_id = _load_users_by_id(session, uid_set)
+    event_items = [
+        BranchDailyClosingEventItem(
+            event_id=e.public_id,
+            event_type=e.event_type,
+            from_status=e.from_status,
+            to_status=e.to_status,
+            revision_number=int(e.revision_number),
+            declared_cash_vnd=_fmt_vnd_str(Decimal(e.declared_cash_vnd)),
+            declared_transfer_vnd=_fmt_vnd_str(Decimal(e.declared_transfer_vnd)),
+            variance_vnd=_fmt_vnd_str(Decimal(e.variance_vnd)),
+            note=e.note,
+            actor_display_name=(
+                users_by_id[e.actor_user_id].display_name
+                if e.actor_user_id and e.actor_user_id in users_by_id
+                else None
+            ),
+            created_at=e.created_at,
+        )
+        for e in all_events
+    ]
     return _closing_to_item(
         row,
         location=loc,
         users_by_id=users_by_id,
         can_view_cost=user_can_view_cost(current_user),
+        events=event_items,
     )
 
 
@@ -644,17 +862,45 @@ def review_branch_daily_closing(
             error_code="BRANCH_CLOSING_NOT_SUBMITTED",
             message="Phiếu chốt sổ đang ở trạng thái nháp và chưa được chi nhánh gửi lên.",
         )
+    if row.status == "VERIFIED":
+        raise AppServiceError(
+            status_code=status.HTTP_409_CONFLICT,
+            error_code="BRANCH_CLOSING_ALREADY_VERIFIED",
+            message="Phiếu chốt sổ đã được xác nhận chốt và không thể đối soát lại.",
+        )
+    if row.submitted_by_user_id is not None and row.submitted_by_user_id == current_user.id:
+        raise RolePermissionDeniedError(
+            "Không được phép tự đối soát phiếu chốt sổ do chính mình gửi lên."
+        )
 
     loc = session.get(OrgLocation, row.location_id)
     if loc is None:
         raise OrgResourceNotFoundError("Không tìm thấy chi nhánh của phiếu chốt sổ.")
 
+    prev_status = row.status
     now = _utc_now()
     row.status = payload.decision
     row.reviewed_by_user_id = current_user.id
     row.reviewed_at = now
     row.review_note = payload.review_note
     row.updated_at = now
+
+    session.add(
+        BranchDailyClosingEvent(
+            public_id=_gen_id("bdce"),
+            closing_id=row.id,
+            event_type=payload.decision,
+            from_status=prev_status,
+            to_status=payload.decision,
+            revision_number=int(row.revision_number or 1),
+            declared_cash_vnd=Decimal(row.declared_cash_vnd),
+            declared_transfer_vnd=Decimal(row.declared_transfer_vnd),
+            variance_vnd=Decimal(row.variance_vnd),
+            note=payload.review_note,
+            actor_user_id=current_user.id,
+            created_at=now,
+        )
+    )
 
     record_central_audit_event_safe(
         session,
@@ -680,15 +926,59 @@ def review_branch_daily_closing(
     )
     session.commit()
     session.refresh(row)
-    users_by_id = _load_users_by_id(
-        session,
-        {uid for uid in (row.submitted_by_user_id, row.reviewed_by_user_id) if uid},
+
+    emit_work_event_system_message_post_commit(
+        settings=settings,
+        source_namespace=ns,
+        work_entity_type="DAILY_CLOSING",
+        work_entity_id=row.public_id,
+        summary_vi=(
+            f"{current_user.display_name} đã "
+            f"{'xác nhận khớp phiếu chốt sổ' if payload.decision == 'VERIFIED' else 'yêu cầu giải trình chênh lệch phiếu chốt sổ'} "
+            f"ngày {row.closing_date.strftime('%d/%m/%Y')} ({loc.location_name})"
+            + (f": {payload.review_note}" if payload.review_note else ".")
+        ),
+        actor_user_id=current_user.id,
+        dedupe_key=f"cls_rev_{row.public_id}_{row.revision_number}_{payload.decision}",
     )
+
+    all_events = list(
+        session.scalars(
+            select(BranchDailyClosingEvent)
+            .where(BranchDailyClosingEvent.closing_id == row.id)
+            .order_by(BranchDailyClosingEvent.created_at.desc(), BranchDailyClosingEvent.id.desc())
+            .limit(15)
+        )
+    )
+    uid_set = {uid for uid in (row.submitted_by_user_id, row.reviewed_by_user_id) if uid}
+    uid_set.update(e.actor_user_id for e in all_events if e.actor_user_id)
+    users_by_id = _load_users_by_id(session, uid_set)
+    event_items = [
+        BranchDailyClosingEventItem(
+            event_id=e.public_id,
+            event_type=e.event_type,
+            from_status=e.from_status,
+            to_status=e.to_status,
+            revision_number=int(e.revision_number),
+            declared_cash_vnd=_fmt_vnd_str(Decimal(e.declared_cash_vnd)),
+            declared_transfer_vnd=_fmt_vnd_str(Decimal(e.declared_transfer_vnd)),
+            variance_vnd=_fmt_vnd_str(Decimal(e.variance_vnd)),
+            note=e.note,
+            actor_display_name=(
+                users_by_id[e.actor_user_id].display_name
+                if e.actor_user_id and e.actor_user_id in users_by_id
+                else None
+            ),
+            created_at=e.created_at,
+        )
+        for e in all_events
+    ]
     return _closing_to_item(
         row,
         location=loc,
         users_by_id=users_by_id,
         can_view_cost=user_can_view_cost(current_user),
+        events=event_items,
     )
 
 
@@ -705,12 +995,26 @@ def _request_to_item(
 ) -> BranchOperationalRequestItem:
     req_user = users_by_id.get(row.requested_by_user_id) if row.requested_by_user_id else None
     dec_user = users_by_id.get(row.decided_by_user_id) if row.decided_by_user_id else None
+    assigned_user = users_by_id.get(row.assigned_to_user_id) if row.assigned_to_user_id else None
+    exec_user = users_by_id.get(row.executed_by_user_id) if row.executed_by_user_id else None
     try:
         parsed_payload = json.loads(row.payload_json) if row.payload_json else {}
         if not isinstance(parsed_payload, dict):
             parsed_payload = {}
     except Exception:
         parsed_payload = {}
+    try:
+        parsed_evidence = json.loads(row.evidence_summary_json) if row.evidence_summary_json else None
+        if not isinstance(parsed_evidence, dict):
+            parsed_evidence = None
+    except Exception:
+        parsed_evidence = None
+    try:
+        parsed_atts = json.loads(row.attachment_ids_json) if row.attachment_ids_json else []
+        if not isinstance(parsed_atts, list):
+            parsed_atts = []
+    except Exception:
+        parsed_atts = []
     return BranchOperationalRequestItem(
         request_id=row.public_id,
         location_id=location.public_id,
@@ -718,6 +1022,7 @@ def _request_to_item(
         location_name=location.location_name,
         request_type=row.request_type,  # type: ignore[arg-type]
         status=row.status,  # type: ignore[arg-type]
+        priority_level=getattr(row, "priority_level", "MEDIUM") or "MEDIUM",  # type: ignore[arg-type]
         title=row.title,
         reason_vi=row.reason_vi,
         payload=parsed_payload,
@@ -734,6 +1039,15 @@ def _request_to_item(
         decided_at=row.decided_at,
         linked_artifact_type=row.linked_artifact_type,
         linked_artifact_id=row.linked_artifact_id,
+        assigned_to_display_name=assigned_user.display_name if assigned_user else None,
+        evidence_summary=parsed_evidence,
+        attachment_ids=[str(a) for a in parsed_atts],
+        source_message_id=row.source_message_id,
+        execution_status=getattr(row, "execution_status", "NOT_APPLICABLE") or "NOT_APPLICABLE",  # type: ignore[arg-type]
+        execution_note=row.execution_note,
+        execution_doc_ref=row.execution_doc_ref,
+        executed_by_display_name=exec_user.display_name if exec_user else None,
+        executed_at=row.executed_at,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -838,7 +1152,11 @@ def _validate_and_enrich_request_payload(
         }
         return enriched, _quantize_vnd(proposed_price)
 
-    if request_type in ("REPLENISHMENT_REQUEST", "STOCK_TRANSFER_REQUEST"):
+    if request_type in (
+        "REPLENISHMENT_REQUEST",
+        "STOCK_TRANSFER_REQUEST",
+        "EXPIRY_DAMAGE_HANDLING",
+    ):
         qty_raw = clean.get("requested_quantity")
         if qty_raw is not None and str(qty_raw).strip() != "":
             try:
@@ -929,10 +1247,14 @@ def list_branch_requests(
 
     user_ids: set[int] = set()
     for r in rows:
-        if r.requested_by_user_id:
-            user_ids.add(r.requested_by_user_id)
-        if r.decided_by_user_id:
-            user_ids.add(r.decided_by_user_id)
+        for uid in (
+            r.requested_by_user_id,
+            r.decided_by_user_id,
+            r.assigned_to_user_id,
+            r.executed_by_user_id,
+        ):
+            if uid:
+                user_ids.add(uid)
     users_by_id = _load_users_by_id(session, user_ids)
 
     items = [
@@ -1000,6 +1322,36 @@ def create_branch_request(
         if payload.estimated_value_vnd is not None
         else derived_value
     )
+    resolved_product_id: int | None = None
+    prod_ref = payload.product_id or str(enriched_payload.get("product_id") or "").strip()
+    if prod_ref:
+        try:
+            prod_obj = resolve_product_by_identifier(
+                session,
+                source_namespace=ns,
+                product_ref=prod_ref,
+            )
+            resolved_product_id = prod_obj.id
+            enriched_payload.setdefault("product_id", prod_obj.public_id)
+            enriched_payload.setdefault("external_product_id", prod_obj.external_product_id)
+            enriched_payload.setdefault("product_name", prod_obj.product_name)
+        except Exception:
+            resolved_product_id = None
+
+    resolved_lot_id: int | None = None
+    if payload.lot_id and payload.lot_id.strip():
+        lot_obj = session.scalar(
+            select(InventoryLot).where(
+                InventoryLot.source_namespace == ns,
+                InventoryLot.location_id == loc.id,
+                InventoryLot.public_id == payload.lot_id.strip(),
+            )
+        )
+        if lot_obj is not None:
+            resolved_lot_id = lot_obj.id
+            enriched_payload["lot_id"] = lot_obj.public_id
+            enriched_payload["lot_code"] = lot_obj.lot_code
+
     now = _utc_now()
     row = BranchOperationalRequest(
         public_id=_gen_id("breq"),
@@ -1007,11 +1359,27 @@ def create_branch_request(
         location_id=loc.id,
         request_type=payload.request_type,
         status="PENDING_APPROVAL",
+        priority_level=payload.priority_level,
         title=payload.title,
         reason_vi=payload.reason_vi,
         payload_json=json.dumps(enriched_payload, ensure_ascii=False),
         estimated_value_vnd=est_val,
         requested_by_user_id=current_user.id,
+        product_id=resolved_product_id,
+        lot_id=resolved_lot_id,
+        assigned_to_user_id=payload.assigned_to_user_id,
+        evidence_summary_json=(
+            json.dumps(payload.evidence_summary, ensure_ascii=False)
+            if payload.evidence_summary is not None
+            else None
+        ),
+        attachment_ids_json=(
+            json.dumps(payload.attachment_ids, ensure_ascii=False)
+            if payload.attachment_ids
+            else None
+        ),
+        source_message_id=payload.source_message_id,
+        execution_status="NOT_APPLICABLE",
         idempotency_key=payload.idempotency_key,
         created_at=now,
         updated_at=now,
@@ -1073,6 +1441,10 @@ def decide_branch_request(
             error_code="BRANCH_REQUEST_ALREADY_DECIDED",
             message="Đề xuất này đã được xử lý trước đó.",
         )
+    if row.requested_by_user_id is not None and row.requested_by_user_id == current_user.id:
+        raise RolePermissionDeniedError(
+            "Không được phép tự phê duyệt hoặc từ chối đề xuất do chính mình tạo."
+        )
 
     loc = session.get(OrgLocation, row.location_id)
     if loc is None:
@@ -1133,9 +1505,16 @@ def decide_branch_request(
             session.flush()
             row.linked_artifact_type = "BRANCH_PRICE_OVERRIDE"
             row.linked_artifact_id = override.public_id
+            row.execution_status = "COMPLETED"
+            row.executed_by_user_id = current_user.id
+            row.executed_at = now
         else:
+            # STRICT SEPARATION: Approval NEVER mutates stock directly; requires operational execution doc!
             row.linked_artifact_type = "OPERATIONAL_APPROVAL_RECORD"
             row.linked_artifact_id = _gen_id("apr")
+            row.execution_status = "PENDING_EXECUTION"
+    else:
+        row.execution_status = "NOT_APPLICABLE"
 
     record_central_audit_event_safe(
         session,
@@ -1158,13 +1537,158 @@ def decide_branch_request(
             "decision_note": payload.decision_note,
             "linked_artifact_type": row.linked_artifact_type,
             "linked_artifact_id": row.linked_artifact_id,
+            "execution_status": row.execution_status,
         },
     )
     session.commit()
     session.refresh(row)
+
+    # Strictly post-commit work-thread notification (never fires on rollback)
+    emit_work_event_system_message_post_commit(
+        settings=settings,
+        source_namespace=ns,
+        work_entity_type="BRANCH_REQUEST",
+        work_entity_id=row.public_id,
+        summary_vi=(
+            f"{current_user.display_name} đã "
+            f"{'phê duyệt' if payload.decision == 'APPROVED' else 'từ chối'} đề xuất \"{row.title}\" ({loc.location_name})"
+            + (
+                " — cần thực hiện chứng từ kho/mua hàng và cập nhật hoàn tất."
+                if payload.decision == "APPROVED" and row.execution_status == "PENDING_EXECUTION"
+                else ""
+            )
+            + (f" Ghi chú: {payload.decision_note}" if payload.decision_note else "")
+        ),
+        actor_user_id=current_user.id,
+        dedupe_key=f"req_dec_{row.public_id}_{payload.decision}",
+    )
+
     users = _load_users_by_id(
         session,
-        {uid for uid in (row.requested_by_user_id, row.decided_by_user_id) if uid},
+        {
+            uid
+            for uid in (
+                row.requested_by_user_id,
+                row.decided_by_user_id,
+                row.assigned_to_user_id,
+                row.executed_by_user_id,
+            )
+            if uid
+        },
+    )
+    return _request_to_item(row, location=loc, users_by_id=users)
+
+
+def update_branch_request_execution(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    request_id: str,
+    payload: UpdateBranchRequestExecutionPayload,
+) -> BranchOperationalRequestItem:
+    """Record operational execution/completion separately from approval (never mutates stock automatically)."""
+    profile = resolve_sales_source_profile(settings, None)
+    ns = profile.source_namespace
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=ns,
+    )
+    row = session.scalar(
+        select(BranchOperationalRequest)
+        .where(
+            BranchOperationalRequest.source_namespace == ns,
+            BranchOperationalRequest.public_id == request_id,
+        )
+        .with_for_update()
+    )
+    if row is None:
+        raise OrgResourceNotFoundError("Không tìm thấy đề xuất cần cập nhật tiến độ thực hiện.")
+    if scope.enforced and not scope.has_all_access and row.location_id not in scope.allowed_location_ids:
+        raise LocationAccessDeniedError("Bạn không có quyền cập nhật đề xuất ngoài phạm vi cửa hàng của mình.")
+    if row.status != "APPROVED":
+        raise AppServiceError(
+            status_code=status.HTTP_409_CONFLICT,
+            error_code="BRANCH_REQUEST_NOT_APPROVED",
+            message="Chỉ có thể cập nhật tiến độ thực hiện sau khi đề xuất đã được phê duyệt.",
+        )
+
+    allowed_transitions: dict[str, set[str]] = {
+        "PENDING_EXECUTION": {"IN_PROGRESS", "COMPLETED"},
+        "IN_PROGRESS": {"COMPLETED"},
+        "COMPLETED": {"VERIFIED_OUTCOME"},
+    }
+    if payload.execution_status not in allowed_transitions.get(row.execution_status, set()):
+        raise AppServiceError(
+            status_code=status.HTTP_409_CONFLICT,
+            error_code="INVALID_EXECUTION_TRANSITION",
+            message=f"Không thể chuyển trạng thái thực hiện từ {row.execution_status} sang {payload.execution_status}.",
+        )
+    if payload.execution_status == "VERIFIED_OUTCOME" and "branch_requests:approve" not in current_user.permissions:
+        raise RolePermissionDeniedError("Chỉ cấp điều phối mới có quyền đối chiếu hoàn tất cuối cùng.")
+
+    loc = session.get(OrgLocation, row.location_id)
+    if loc is None:
+        raise OrgResourceNotFoundError("Không tìm thấy chi nhánh của đề xuất.")
+
+    now = _utc_now()
+    row.execution_status = payload.execution_status
+    row.execution_note = payload.execution_note or row.execution_note
+    if payload.execution_doc_ref and payload.execution_doc_ref.strip():
+        row.execution_doc_ref = payload.execution_doc_ref.strip()
+    row.executed_by_user_id = current_user.id
+    row.executed_at = now
+    row.updated_at = now
+
+    record_central_audit_event_safe(
+        session,
+        source_namespace=ns,
+        event_domain="OPERATIONS",
+        event_action="BRANCH_REQUEST_EXECUTION_UPDATED",
+        severity="INFO",
+        actor_user_id=current_user.id,
+        actor_username=current_user.username,
+        actor_role=current_user.role,
+        location_id=loc.id,
+        target_type="BRANCH_OPERATIONAL_REQUEST",
+        target_id=row.public_id,
+        outcome="SUCCEEDED",
+        summary_vi=f"Cập nhật thực hiện đề xuất {row.public_id} ({loc.location_name}): {payload.execution_status}.",
+        details={
+            "execution_status": payload.execution_status,
+            "execution_doc_ref": row.execution_doc_ref,
+        },
+    )
+    session.commit()
+    session.refresh(row)
+
+    emit_work_event_system_message_post_commit(
+        settings=settings,
+        source_namespace=ns,
+        work_entity_type="BRANCH_REQUEST",
+        work_entity_id=row.public_id,
+        summary_vi=(
+            f"{current_user.display_name} đã cập nhật trạng thái thực hiện đề xuất \"{row.title}\" -> {payload.execution_status}"
+            + (f" (Chứng từ: {row.execution_doc_ref})" if row.execution_doc_ref else "")
+            + "."
+        ),
+        actor_user_id=current_user.id,
+        dedupe_key=f"req_exec_{row.public_id}_{payload.execution_status}",
+    )
+
+    users = _load_users_by_id(
+        session,
+        {
+            uid
+            for uid in (
+                row.requested_by_user_id,
+                row.decided_by_user_id,
+                row.assigned_to_user_id,
+                row.executed_by_user_id,
+            )
+            if uid
+        },
     )
     return _request_to_item(row, location=loc, users_by_id=users)
 
@@ -1474,4 +1998,526 @@ def update_branch_staff(
         target_user,
         active_sessions_count=counts_map.get(target_user.id, 0),
         assigned_locations=assigned_after,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Unified Store Manager & Coordinator Operational Summary
+# ---------------------------------------------------------------------------
+
+
+def get_branch_manager_workspace(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    location_id: str | None = None,
+) -> BranchManagerWorkspaceResponse:
+    """
+    Lightweight operational summary for Dashboard (Store Manager, Store Staff, and Owner Store-Attention).
+    Never falls back to chain-wide data when a scoped user has zero assigned stores.
+    """
+    from datetime import timedelta
+
+    profile = resolve_sales_source_profile(settings, None)
+    ns = profile.source_namespace
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=ns,
+    )
+    now = _utc_now()
+    today = date.today()
+    is_scoped = bool(scope.enforced and not scope.has_all_access)
+
+    # Find primary active coordinator so Store Manager has 1-click "Nhắn chủ doanh nghiệp"
+    coord = session.scalar(
+        select(AuthUser)
+        .where(AuthUser.is_active.is_(True), AuthUser.role == "admin", AuthUser.id != current_user.id)
+        .order_by(AuthUser.id.asc())
+    )
+
+    if is_scoped and not scope.allowed_location_ids:
+        return BranchManagerWorkspaceResponse(
+            as_of_date=today,
+            generated_at=now,
+            is_scoped_mode=True,
+            has_assigned_locations=False,
+            coordinator_user_id=coord.id if coord else None,
+            coordinator_display_name=coord.display_name if coord else None,
+        )
+
+    loc_stmt = select(OrgLocation).where(
+        OrgLocation.source_namespace == ns,
+        OrgLocation.is_system_unknown.is_(False),
+        OrgLocation.status == "ACTIVE",
+    )
+    if is_scoped:
+        loc_stmt = loc_stmt.where(OrgLocation.id.in_(scope.allowed_location_ids))
+    locs = list(session.scalars(loc_stmt.order_by(OrgLocation.location_name.asc(), OrgLocation.id.asc())))
+    locs_by_id = {l.id: l for l in locs}
+
+    assigned_summaries = [
+        AssignedLocationSummary(
+            location_id=l.public_id,
+            location_code=l.location_code,
+            location_name=l.location_name,
+            location_type=l.location_type,
+        )
+        for l in locs
+    ]
+
+    active_loc: OrgLocation | None = None
+    if location_id and location_id.strip():
+        assert_location_id_permitted(scope, location_id.strip())
+        active_loc = next((l for l in locs if l.public_id == location_id.strip()), None)
+    elif is_scoped and locs:
+        active_loc = locs[0]
+
+    target_loc_ids = [active_loc.id] if active_loc is not None else [l.id for l in locs]
+    target_loc_pub_ids = [active_loc.public_id] if active_loc is not None else [l.public_id for l in locs]
+
+    # Unread messages & unacknowledged announcements for current_user
+    unread_msgs = 0
+    unacked_ann = 0
+    my_parts = list(
+        session.execute(
+            select(MsgParticipant, MsgConversation)
+            .join(MsgConversation, MsgConversation.id == MsgParticipant.conversation_id)
+            .where(
+                MsgConversation.source_namespace == ns,
+                MsgConversation.is_archived.is_(False),
+                MsgParticipant.user_id == current_user.id,
+                MsgParticipant.is_active.is_(True),
+            )
+        ).all()
+    )
+    for part, conv in my_parts:
+        floor = max(int(part.visible_from_seq), int(part.last_read_seq))
+        unread_msgs += max(0, int(conv.last_seq) - floor)
+        if (
+            conv.conversation_type == "ANNOUNCEMENT"
+            and part.member_role == "READ_ONLY"
+            and int(conv.last_seq) > 0
+            and int(part.announcement_ack_seq) < int(conv.last_seq)
+        ):
+            unacked_ann += 1
+
+    # Daily closing status for today (active store) + flagged closings
+    today_closings_map = {
+        r.location_id: r
+        for r in session.scalars(
+            select(BranchDailyClosing).where(
+                BranchDailyClosing.source_namespace == ns,
+                BranchDailyClosing.closing_date == today,
+                BranchDailyClosing.location_id.in_(target_loc_ids or [-1]),
+            )
+        )
+    }
+    flagged_closings = list(
+        session.scalars(
+            select(BranchDailyClosing)
+            .where(
+                BranchDailyClosing.source_namespace == ns,
+                BranchDailyClosing.location_id.in_(target_loc_ids or [-1]),
+                BranchDailyClosing.status == "DISCREPANCY_FLAGGED",
+            )
+            .order_by(BranchDailyClosing.closing_date.desc())
+            .limit(10)
+        )
+    )
+
+    today_closing_item: BranchTodayClosingStatusItem | None = None
+    if active_loc is not None:
+        tc_row = today_closings_map.get(active_loc.id)
+        if tc_row is not None:
+            today_closing_item = BranchTodayClosingStatusItem(
+                location_id=active_loc.public_id,
+                location_code=active_loc.location_code,
+                location_name=active_loc.location_name,
+                closing_date=today,
+                closing_id=tc_row.public_id,
+                status=tc_row.status,  # type: ignore[arg-type]
+                system_net_revenue_vnd=_fmt_vnd_str(Decimal(tc_row.system_net_revenue_vnd)),
+                variance_vnd=_fmt_vnd_str(Decimal(tc_row.variance_vnd)),
+            )
+        else:
+            sys_m = _compute_daily_system_metrics(
+                session,
+                source_namespace=ns,
+                location=active_loc,
+                closing_date=today,
+            )
+            today_closing_item = BranchTodayClosingStatusItem(
+                location_id=active_loc.public_id,
+                location_code=active_loc.location_code,
+                location_name=active_loc.location_name,
+                closing_date=today,
+                closing_id=None,
+                status="NOT_SUBMITTED",
+                system_net_revenue_vnd=_fmt_vnd_str(sys_m.net_revenue_vnd),
+                variance_vnd=None,
+            )
+
+    # Operational requests (if user has create/approve permission)
+    can_view_reqs = (
+        "branch_requests:create" in current_user.permissions
+        or "branch_requests:approve" in current_user.permissions
+    )
+    pending_reqs: list[BranchOperationalRequestItem] = []
+    recent_decided_reqs: list[BranchOperationalRequestItem] = []
+    pending_exec_rows: list[BranchOperationalRequest] = []
+    if can_view_reqs and target_loc_ids:
+        req_rows = list(
+            session.scalars(
+                select(BranchOperationalRequest)
+                .where(
+                    BranchOperationalRequest.source_namespace == ns,
+                    BranchOperationalRequest.location_id.in_(target_loc_ids),
+                )
+                .order_by(BranchOperationalRequest.updated_at.desc(), BranchOperationalRequest.id.desc())
+                .limit(30)
+            )
+        )
+        req_uids = {
+            uid
+            for r in req_rows
+            for uid in (r.requested_by_user_id, r.decided_by_user_id, r.assigned_to_user_id, r.executed_by_user_id)
+            if uid
+        }
+        req_users = _load_users_by_id(session, req_uids)
+        for r in req_rows:
+            if r.location_id not in locs_by_id:
+                continue
+            item = _request_to_item(r, location=locs_by_id[r.location_id], users_by_id=req_users)
+            if r.status == "PENDING_APPROVAL" and len(pending_reqs) < 8:
+                pending_reqs.append(item)
+            elif r.status in ("APPROVED", "REJECTED") and len(recent_decided_reqs) < 8:
+                recent_decided_reqs.append(item)
+            if r.status == "APPROVED" and r.execution_status in ("PENDING_EXECUTION", "IN_PROGRESS"):
+                pending_exec_rows.append(r)
+
+    # Open AlertOperationalTask items scoped to store / user
+    open_tasks: list[AlertOperationalTask] = []
+    if "alerts:view" in current_user.permissions:
+        t_conds = [
+            AlertOperationalTask.source_namespace == ns,
+            AlertOperationalTask.status.in_(("OPEN", "IN_PROGRESS")),
+        ]
+        if target_loc_pub_ids and is_scoped:
+            t_conds.append(
+                or_(
+                    AlertOperationalTask.location_public_id.in_(target_loc_pub_ids),
+                    AlertOperationalTask.assignee_user_id == current_user.id,
+                )
+            )
+        elif active_loc is not None:
+            t_conds.append(AlertOperationalTask.location_public_id == active_loc.public_id)
+        open_tasks = list(
+            session.scalars(
+                select(AlertOperationalTask)
+                .where(*t_conds)
+                .order_by(AlertOperationalTask.due_date.asc().nullslast(), AlertOperationalTask.created_at.desc())
+                .limit(15)
+            )
+        )
+
+    # Inventory low stock & expiry counts (honest as-of today, separate from revenue period!)
+    low_stock_cnt = 0
+    expired_lots_cnt = 0
+    near14_lots_cnt = 0
+    untracked_units = 0
+    if "inventory:view" in current_user.permissions and target_loc_ids:
+        bal_rows = session.execute(
+            select(
+                StockBalance.location_id,
+                StockBalance.product_id,
+                StockBalance.on_hand_quantity,
+                StockBalance.reorder_level,
+            ).where(
+                StockBalance.source_namespace == ns,
+                StockBalance.location_id.in_(target_loc_ids),
+            )
+        ).all()
+        total_on_hand = 0
+        for _, _, on_hand, rop in bal_rows:
+            oh = int(on_hand or 0)
+            total_on_hand += max(0, oh)
+            if oh <= 0 or (rop is not None and oh <= int(rop)):
+                low_stock_cnt += 1
+
+        lot_rows = list(
+            session.scalars(
+                select(InventoryLot).where(
+                    InventoryLot.source_namespace == ns,
+                    InventoryLot.location_id.in_(target_loc_ids),
+                    InventoryLot.remaining_quantity > 0,
+                    InventoryLot.status.in_(("ACTIVE", "QUARANTINED")),
+                )
+            )
+        )
+        tracked_units = 0
+        d14 = today + timedelta(days=14)
+        for lt in lot_rows:
+            tracked_units += int(lt.remaining_quantity)
+            if lt.expiry_date is not None:
+                if lt.expiry_date < today:
+                    expired_lots_cnt += 1
+                elif lt.expiry_date <= d14:
+                    near14_lots_cnt += 1
+        untracked_units = max(0, total_on_hand - tracked_units)
+
+    # Unified, de-duplicated "Việc cần làm hôm nay" queue
+    actions: list[ManagerActionQueueItem] = []
+    if active_loc is not None and "branch_closing:submit" in current_user.permissions:
+        if today_closing_item and today_closing_item.status in ("NOT_SUBMITTED", "DRAFT"):
+            actions.append(
+                ManagerActionQueueItem(
+                    item_id=f"cls_today_{active_loc.public_id}",
+                    category="CLOSING_MISSING",
+                    severity="HIGH",
+                    title="Chưa gửi chốt sổ cuối ngày hôm nay",
+                    detail_vi=f"{active_loc.location_name} cần đối chiếu doanh thu ngày {today.strftime('%d/%m/%Y')} và gửi chốt sổ.",
+                    location_name=active_loc.location_name,
+                    due_label_vi="Cuối ngày hôm nay",
+                    status_label_vi="Chưa gửi" if today_closing_item.status == "NOT_SUBMITTED" else "Bản nháp",
+                    target_href=f"/branch-ops?tab=closings&closing_date={today.isoformat()}",
+                )
+            )
+    for fc in flagged_closings[:3]:
+        floc = locs_by_id.get(fc.location_id)
+        actions.append(
+            ManagerActionQueueItem(
+                item_id=f"cls_flag_{fc.public_id}",
+                category="CLOSING_DISCREPANCY",
+                severity="CRITICAL",
+                title=f"Chốt sổ ngày {fc.closing_date.strftime('%d/%m/%Y')} cần giải trình",
+                detail_vi=fc.review_note or "Cấp điều phối đã gắn cờ chênh lệch cần cập nhật giải trình.",
+                location_name=floc.location_name if floc else None,
+                due_label_vi="Ưu tiên xử lý ngay",
+                status_label_vi="Cần giải trình",
+                target_href=f"/branch-ops?tab=closings&closing_date={fc.closing_date.isoformat()}",
+            )
+        )
+    for pr in pending_reqs[:3]:
+        actions.append(
+            ManagerActionQueueItem(
+                item_id=f"req_pend_{pr.request_id}",
+                category="REQUEST_PENDING",
+                severity="HIGH" if pr.priority_level in ("HIGH", "URGENT") else "MEDIUM",
+                title=pr.title,
+                detail_vi=f"{pr.location_name} · Đang chờ phê duyệt.",
+                location_name=pr.location_name,
+                status_label_vi="Chờ duyệt",
+                target_href=f"/branch-ops?tab=requests&request_id={pr.request_id}",
+            )
+        )
+    for er in pending_exec_rows[:3]:
+        eloc = locs_by_id.get(er.location_id)
+        actions.append(
+            ManagerActionQueueItem(
+                item_id=f"req_exec_{er.public_id}",
+                category="REQUEST_EXECUTION",
+                severity="MEDIUM",
+                title=f"Thực hiện đề xuất đã duyệt: {er.title}",
+                detail_vi="Đề xuất đã được duyệt, cần hoàn tất chứng từ nhập/điều chuyển kho và cập nhật kết quả.",
+                location_name=eloc.location_name if eloc else None,
+                status_label_vi="Chờ thực hiện" if er.execution_status == "PENDING_EXECUTION" else "Đang thực hiện",
+                target_href=f"/branch-ops?tab=requests&request_id={er.public_id}",
+            )
+        )
+    if expired_lots_cnt > 0 or near14_lots_cnt > 0:
+        actions.append(
+            ManagerActionQueueItem(
+                item_id="inv_expiry_summary",
+                category="EXPIRY_ALERT",
+                severity="CRITICAL" if expired_lots_cnt > 0 else "HIGH",
+                title=f"Kiểm tra hạn dùng ({expired_lots_cnt} lô quá hạn, {near14_lots_cnt} lô cận hạn ≤14 ngày)",
+                detail_vi="Rà soát lô hàng cận/quá hạn tại cửa hàng và lập đề xuất xử lý nếu cần.",
+                location_name=active_loc.location_name if active_loc else None,
+                status_label_vi="Cảnh báo hạn dùng",
+                target_href=(
+                    f"/advisor?advisor_tab=inventory&location_id={active_loc.public_id}"
+                    if active_loc
+                    else "/advisor?advisor_tab=inventory"
+                ),
+            )
+        )
+    if low_stock_cnt > 0:
+        actions.append(
+            ManagerActionQueueItem(
+                item_id="inv_low_stock_summary",
+                category="LOW_STOCK",
+                severity="HIGH",
+                title=f"{low_stock_cnt} mặt hàng sắp thiếu hoặc hết tồn",
+                detail_vi="Mở danh sách tồn kho để kiểm tra và gửi đề xuất nhập thêm.",
+                location_name=active_loc.location_name if active_loc else None,
+                status_label_vi="Cần bổ sung",
+                target_href=(
+                    f"/advisor?advisor_tab=inventory&location_id={active_loc.public_id}"
+                    if active_loc
+                    else "/advisor?advisor_tab=inventory"
+                ),
+            )
+        )
+    for tk in open_tasks[:3]:
+        actions.append(
+            ManagerActionQueueItem(
+                item_id=f"task_{tk.public_id}",
+                category="TASK_ASSIGNED",
+                severity="HIGH" if tk.priority in ("CRITICAL", "HIGH") else "MEDIUM",
+                title=tk.title,
+                detail_vi=(tk.description or "Công việc vận hành được giao cần cập nhật tiến độ.")[:140],
+                location_name=tk.location_name,
+                due_label_vi=tk.due_date.strftime("%d/%m/%Y") if tk.due_date else None,
+                status_label_vi="Đang làm" if tk.status == "IN_PROGRESS" else "Chưa xử lý",
+                target_href=tk.source_link_path or "/decisions",
+            )
+        )
+    if unacked_ann > 0:
+        actions.append(
+            ManagerActionQueueItem(
+                item_id="msg_unacked_ann",
+                category="ANNOUNCEMENT_ACK",
+                severity="HIGH",
+                title=f"{unacked_ann} thông báo nội bộ chờ xác nhận đã đọc",
+                detail_vi="Mở Trao đổi nội bộ để xem thông báo mới từ ban điều hành và bấm xác nhận.",
+                status_label_vi="Chưa xác nhận",
+                target_href="/messages?type=ANNOUNCEMENT",
+            )
+        )
+    if unread_msgs > 0:
+        actions.append(
+            ManagerActionQueueItem(
+                item_id="msg_unread_summary",
+                category="UNREAD_MESSAGE",
+                severity="INFO",
+                title=f"{unread_msgs} tin nhắn nội bộ chưa đọc",
+                detail_vi="Phản hồi trao đổi mới trong hộp thư nội bộ.",
+                status_label_vi="Chưa đọc",
+                target_href="/messages?unread=1",
+            )
+        )
+
+    # Owner / Coordinator store attention board (compact view of which store needs help)
+    store_board: list[StoreAttentionSummaryItem] = []
+    if not is_scoped and locs:
+        all_loc_ids = [l.id for l in locs]
+        bm_rows = session.execute(
+            select(UserLocationMembership.location_id, AuthUser.id, AuthUser.display_name)
+            .join(AuthUser, AuthUser.id == UserLocationMembership.user_id)
+            .where(
+                UserLocationMembership.source_namespace == ns,
+                UserLocationMembership.is_active.is_(True),
+                UserLocationMembership.location_id.in_(all_loc_ids),
+                AuthUser.role == "branch_manager",
+                AuthUser.is_active.is_(True),
+            )
+        ).all()
+        bm_by_loc: dict[int, tuple[int, str]] = {}
+        for lid, uid, dname in bm_rows:
+            bm_by_loc.setdefault(int(lid), (int(uid), str(dname)))
+
+        pend_req_by_loc = dict(
+            session.execute(
+                select(BranchOperationalRequest.location_id, func.count(BranchOperationalRequest.id))
+                .where(
+                    BranchOperationalRequest.source_namespace == ns,
+                    BranchOperationalRequest.location_id.in_(all_loc_ids),
+                    BranchOperationalRequest.status == "PENDING_APPROVAL",
+                )
+                .group_by(BranchOperationalRequest.location_id)
+            ).all()
+        )
+        flagged_by_loc = dict(
+            session.execute(
+                select(BranchDailyClosing.location_id, func.count(BranchDailyClosing.id))
+                .where(
+                    BranchDailyClosing.source_namespace == ns,
+                    BranchDailyClosing.location_id.in_(all_loc_ids),
+                    BranchDailyClosing.status == "DISCREPANCY_FLAGGED",
+                )
+                .group_by(BranchDailyClosing.location_id)
+            ).all()
+        )
+        d14 = today + timedelta(days=14)
+        exp_by_loc = dict(
+            session.execute(
+                select(InventoryLot.location_id, func.count(InventoryLot.id))
+                .where(
+                    InventoryLot.source_namespace == ns,
+                    InventoryLot.location_id.in_(all_loc_ids),
+                    InventoryLot.remaining_quantity > 0,
+                    InventoryLot.expiry_date.is_not(None),
+                    InventoryLot.expiry_date <= d14,
+                )
+                .group_by(InventoryLot.location_id)
+            ).all()
+        )
+        low_by_loc = dict(
+            session.execute(
+                select(StockBalance.location_id, func.count(StockBalance.id))
+                .where(
+                    StockBalance.source_namespace == ns,
+                    StockBalance.location_id.in_(all_loc_ids),
+                    or_(
+                        StockBalance.on_hand_quantity <= 0,
+                        and_(
+                            StockBalance.reorder_level.is_not(None),
+                            StockBalance.on_hand_quantity <= StockBalance.reorder_level,
+                        ),
+                    ),
+                )
+                .group_by(StockBalance.location_id)
+            ).all()
+        )
+        for loc in locs:
+            tc = today_closings_map.get(loc.id)
+            bm_pair = bm_by_loc.get(loc.id)
+            store_board.append(
+                StoreAttentionSummaryItem(
+                    location_id=loc.public_id,
+                    location_code=loc.location_code,
+                    location_name=loc.location_name,
+                    today_closing_status=tc.status if tc else "NOT_SUBMITTED",  # type: ignore[arg-type]
+                    pending_requests_count=int(pend_req_by_loc.get(loc.id, 0) or 0),
+                    flagged_closings_count=int(flagged_by_loc.get(loc.id, 0) or 0),
+                    open_tasks_count=sum(1 for t in open_tasks if t.location_public_id == loc.public_id),
+                    low_stock_count=int(low_by_loc.get(loc.id, 0) or 0),
+                    near_expiry_lots_count=int(exp_by_loc.get(loc.id, 0) or 0),
+                    manager_user_id=bm_pair[0] if bm_pair else None,
+                    manager_display_name=bm_pair[1] if bm_pair else None,
+                )
+            )
+
+    return BranchManagerWorkspaceResponse(
+        as_of_date=today,
+        generated_at=now,
+        is_scoped_mode=is_scoped,
+        has_assigned_locations=len(assigned_summaries) > 0,
+        active_location=(
+            AssignedLocationSummary(
+                location_id=active_loc.public_id,
+                location_code=active_loc.location_code,
+                location_name=active_loc.location_name,
+                location_type=active_loc.location_type,
+            )
+            if active_loc
+            else None
+        ),
+        assigned_locations=assigned_summaries,
+        coordinator_user_id=coord.id if coord else None,
+        coordinator_display_name=coord.display_name if coord else None,
+        today_closing=today_closing_item,
+        pending_requests=pending_reqs,
+        recent_decided_requests=recent_decided_reqs,
+        today_actions=actions[:12],
+        unread_messages_count=unread_msgs,
+        unacked_announcements_count=unacked_ann,
+        open_tasks_count=len(open_tasks),
+        low_stock_count=low_stock_cnt,
+        expired_lots_count=expired_lots_cnt,
+        near_expiry_14d_lots_count=near14_lots_cnt,
+        untracked_stock_units=untracked_units,
+        store_attention_board=store_board,
     )

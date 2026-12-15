@@ -37,6 +37,7 @@ import {
 import {
   formatCompactVnd,
   formatCurrency,
+  formatDateVi,
   formatNumberVi,
 } from "@/lib/formatters/retail";
 import { cn } from "@/lib/utils";
@@ -44,8 +45,127 @@ import type {
   AdvisorSalesSortBy,
   AdvisorSalesTrendResponse,
   AdvisorSalesViewMode,
+  AdvisorTrendPoint,
 } from "@/types/advisor";
 import type { MetricGrain } from "@/types/metrics";
+
+function SalesTrendTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: readonly { payload?: AdvisorTrendPoint }[];
+}) {
+  const pt = payload?.[0]?.payload;
+  if (!active || !pt) return null;
+  const dateLabel =
+    pt.bucket_start === pt.bucket_end
+      ? formatDateVi(pt.bucket_start)
+      : `${formatDateVi(pt.bucket_start)} – ${formatDateVi(pt.bucket_end)}`;
+  return (
+    <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-md">
+      <p className="font-semibold text-on-surface">
+        {dateLabel}
+        {pt.is_partial ? " (chưa trọn mốc)" : ""}
+      </p>
+      <div className="mt-1 space-y-0.5 text-text-secondary">
+        <div className="flex items-center justify-between gap-4">
+          <span>Doanh thu kỳ đang xem:</span>
+          <strong className="tabular-nums text-primary">
+            {pt.revenue_vnd !== null
+              ? formatCurrency(pt.revenue_vnd)
+              : "Chưa ghi nhận"}
+          </strong>
+        </div>
+        {pt.orders_count !== null ? (
+          <div className="flex items-center justify-between gap-4">
+            <span>Số đơn hàng:</span>
+            <span className="tabular-nums text-on-surface">
+              {formatNumberVi(pt.orders_count)} đơn
+            </span>
+          </div>
+        ) : null}
+        {pt.units_sold !== null ? (
+          <div className="flex items-center justify-between gap-4">
+            <span>Tổng sản lượng:</span>
+            <span className="tabular-nums text-on-surface">
+              {formatNumberVi(pt.units_sold)} đơn vị
+            </span>
+          </div>
+        ) : null}
+        {pt.comparison_revenue_vnd !== null ? (
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-1">
+            <span>Kỳ đối chiếu:</span>
+            <span className="tabular-nums text-on-surface">
+              {formatCurrency(pt.comparison_revenue_vnd)}
+            </span>
+          </div>
+        ) : null}
+        {pt.forecast_revenue_vnd !== null ? (
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-1">
+            <span>Dự báo tổng doanh thu:</span>
+            <strong className="tabular-nums text-secondary">
+              {formatCurrency(pt.forecast_revenue_vnd)}
+            </strong>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+interface BarDatum {
+  product_id: string;
+  shortName: string;
+  fullName: string;
+  revenue: number;
+  share: number;
+  orders: number;
+  units: number;
+  unitLabel: string;
+}
+
+function ProductRankTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: readonly { payload?: BarDatum }[];
+}) {
+  const item = payload?.[0]?.payload;
+  if (!active || !item) return null;
+  return (
+    <div className="rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-md">
+      <p className="font-semibold text-on-surface">{item.fullName}</p>
+      <div className="mt-1 space-y-0.5 text-text-secondary">
+        <div className="flex items-center justify-between gap-4">
+          <span>Doanh thu:</span>
+          <strong className="tabular-nums text-primary">
+            {formatCurrency(item.revenue)}
+          </strong>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span>Tỷ trọng doanh thu:</span>
+          <span className="tabular-nums text-on-surface">
+            {item.share.toFixed(1).replace(".", ",")}%
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span>Số đơn có mặt hàng:</span>
+          <span className="tabular-nums text-on-surface">
+            {formatNumberVi(item.orders)} đơn
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span>Sản lượng:</span>
+          <span className="tabular-nums text-on-surface">
+            {formatNumberVi(item.units)} {item.unitLabel}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 interface AdvisorSalesTrendTabProps {
   data: AdvisorSalesTrendResponse;
@@ -65,8 +185,9 @@ interface AdvisorSalesTrendTabProps {
 
 const VIEW_MODES: readonly { key: AdvisorSalesViewMode; label: string }[] = [
   { key: "all", label: "Toàn bộ danh mục" },
-  { key: "best_sellers", label: "Bán tốt" },
-  { key: "slow_movers", label: "Bán chậm / chưa bán" },
+  { key: "best_sellers", label: "Bán chạy" },
+  { key: "slow_movers", label: "Bán chậm" },
+  { key: "no_sales", label: "Chưa phát sinh bán" },
   { key: "rising", label: "Đang tăng" },
   { key: "declining", label: "Đang giảm" },
 ] as const;
@@ -89,7 +210,7 @@ export function AdvisorSalesTrendTab({
   const [showTrendTable, setShowTrendTable] = useState(false);
   const canSeeCost = data.scope.cost_visibility === "VISIBLE";
 
-  const barData = data.top_chart_items.slice(0, 8).map((item) => ({
+  const barData: BarDatum[] = data.top_chart_items.slice(0, 8).map((item) => ({
     product_id: item.product_id,
     shortName:
       item.product_name.length > 26
@@ -99,6 +220,8 @@ export function AdvisorSalesTrendTab({
     revenue: item.revenue_vnd,
     share: item.revenue_share_pct ?? 0,
     orders: item.distinct_orders,
+    units: item.units_sold,
+    unitLabel: item.unit ?? "đơn vị",
   }));
 
   const hasComparisonLine = data.trend_series.some(
@@ -184,7 +307,7 @@ export function AdvisorSalesTrendTab({
 
       {/* Charts Row: Trend Comparison + Top Horizontal Bar */}
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <Card className="xl:col-span-7">
+        <Card className="min-w-0 xl:col-span-7">
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -227,19 +350,13 @@ export function AdvisorSalesTrendTab({
                       tick={{ fontSize: 11, fill: "#64748b" }}
                       width={62}
                     />
-                    <Tooltip
-                      formatter={(val, name) => [
-                        typeof val === "number" ? formatCurrency(val) : "Chưa ghi nhận",
-                        String(name),
-                      ]}
-                      labelFormatter={(lbl) => `Mốc ${lbl}`}
-                    />
+                    <Tooltip content={<SalesTrendTooltip />} />
                     <Legend wrapperStyle={{ fontSize: 11 }} />
                     <Line
                       type="linear"
                       dataKey="revenue_vnd"
                       name="Kỳ đang xem"
-                      stroke="#2563eb"
+                      stroke="#2457D6"
                       strokeWidth={2.2}
                       dot={false}
                       connectNulls={false}
@@ -250,7 +367,7 @@ export function AdvisorSalesTrendTab({
                         type="linear"
                         dataKey="comparison_revenue_vnd"
                         name="Kỳ đối chiếu"
-                        stroke="#94a3b8"
+                        stroke="#94A3B8"
                         strokeWidth={1.6}
                         strokeDasharray="5 4"
                         dot={false}
@@ -263,9 +380,9 @@ export function AdvisorSalesTrendTab({
                         type="linear"
                         dataKey="forecast_revenue_vnd"
                         name="Dự báo tổng doanh thu"
-                        stroke="#d97706"
+                        stroke="#0F766E"
                         strokeWidth={2}
-                        strokeDasharray="2 3"
+                        strokeDasharray="3 3"
                         dot={{ r: 2.5 }}
                         connectNulls={false}
                         isAnimationActive={false}
@@ -327,7 +444,7 @@ export function AdvisorSalesTrendTab({
           </CardContent>
         </Card>
 
-        <Card className="xl:col-span-5">
+        <Card className="min-w-0 xl:col-span-5">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">
               Mặt hàng nổi bật theo bộ lọc ({formatNumberVi(data.total_items)} mặt hàng)
@@ -361,18 +478,10 @@ export function AdvisorSalesTrendTab({
                       width={132}
                       tick={{ fontSize: 11, fill: "#334155" }}
                     />
-                    <Tooltip
-                      formatter={(val) => [
-                        typeof val === "number" ? formatCurrency(val) : "—",
-                        "Doanh thu",
-                      ]}
-                      labelFormatter={(_lbl, payload) =>
-                        String(payload?.[0]?.payload?.fullName ?? "")
-                      }
-                    />
+                    <Tooltip content={<ProductRankTooltip />} />
                     <Bar
                       dataKey="revenue"
-                      fill="#2563eb"
+                      fill="#2457D6"
                       radius={[0, 4, 4, 0]}
                       isAnimationActive={false}
                       className="cursor-pointer"
@@ -392,7 +501,7 @@ export function AdvisorSalesTrendTab({
 
       {/* Category & Branch/Channel Mix + Denominator Explanations */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-8">
+        <Card className="min-w-0 lg:col-span-8">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">
               Cơ cấu mua theo danh mục (Top 7 + Khác đối soát tổng)
@@ -472,7 +581,7 @@ export function AdvisorSalesTrendTab({
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-4">
+        <Card className="min-w-0 lg:col-span-4">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm">Cơ cấu chi nhánh & kênh bán</CardTitle>
             <CardDescription className="text-xs">
@@ -508,11 +617,40 @@ export function AdvisorSalesTrendTab({
               )}
             </div>
 
-            <div className="rounded-lg border border-border bg-surface-subtle/60 p-2.5 text-[11px] leading-relaxed text-text-secondary">
+            {data.channel_mix.length > 0 ? (
+              <div className="space-y-1.5 border-t border-border pt-2.5">
+                <p className="font-semibold text-on-surface">Theo kênh bán</p>
+                {data.channel_mix.map((ch) => (
+                  <div key={ch.key} className="space-y-0.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-on-surface">{ch.label}</span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {ch.revenue_share_pct !== null
+                          ? `${ch.revenue_share_pct.toFixed(1).replace(".", ",")}%`
+                          : "—"}
+                      </span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-subtle">
+                      <div
+                        className="h-full rounded-full bg-secondary"
+                        style={{
+                          width: `${Math.min(100, Math.max(0, ch.revenue_share_pct ?? 0))}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            <div className="rounded-lg border border-border bg-surface-subtle/60 p-2.5 text-[11px] leading-relaxed text-text-secondary space-y-1">
               <div className="flex items-start gap-1.5">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
                 <span>{data.unit_compatibility_note_vi}</span>
               </div>
+              <p className="pl-5 text-text-muted">
+                Tỷ lệ đơn có mặt hàng tính trên tổng số đơn trong kỳ, không phải số người mua riêng lẻ; hệ thống không suy diễn sở thích hay tỷ lệ mua lại khi thiếu định danh khách hàng.
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -527,7 +665,7 @@ export function AdvisorSalesTrendTab({
                 Xếp hạng đầy đủ mặt hàng trong phạm vi
               </CardTitle>
               <CardDescription className="text-xs">
-                Đã bao gồm cả mặt hàng không phát sinh bán trong kỳ; xếp hạng trên toàn tập trước khi phân trang
+                Phân nhóm Bán chạy / Bán chậm được xếp hạng tương đối theo kết quả trong kỳ đang lọc (ngưỡng tham khảo phân tích, không phải quy chuẩn cố định của doanh nghiệp). Đã bao gồm mặt hàng chưa phát sinh bán.
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -614,9 +752,15 @@ export function AdvisorSalesTrendTab({
                             </div>
                           </td>
                           <td className="px-2 py-2.5">
-                            <Badge variant={getSalesTierBadgeVariant(item.sales_tier)}>
+                            <Badge
+                              variant={getSalesTierBadgeVariant(item.sales_tier)}
+                              title={item.tier_basis_vi}
+                            >
                               {item.sales_tier_label_vi}
                             </Badge>
+                            <div className="mt-0.5 max-w-[220px] truncate text-[10.5px] text-text-muted" title={item.tier_basis_vi}>
+                              {item.tier_basis_vi}
+                            </div>
                           </td>
                           <td className="px-2 py-2.5 text-right font-semibold tabular-nums">
                             {formatCurrency(item.revenue_vnd)}
@@ -663,10 +807,11 @@ export function AdvisorSalesTrendTab({
                             <Button
                               size="sm"
                               variant="outline"
+                              aria-label={`Xem chi tiết ${item.product_name}`}
                               onClick={() => onInspectProduct(item.product_id)}
                             >
                               <Package className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span className="sr-only sm:not-sr-only">Xem</span>
+                              <span className="hidden sm:inline">Xem</span>
                             </Button>
                           </td>
                         </tr>

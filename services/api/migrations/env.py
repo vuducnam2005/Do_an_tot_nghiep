@@ -45,6 +45,8 @@ import app.modules.tenant.saas_models  # noqa: F401 - register SAAS-70 subscript
 import app.modules.mobile.models  # noqa: F401 - register MOBILE-54 registered devices, encrypted push subscriptions, and fail-closed push dispatch logs on Base.metadata
 import app.modules.health.models  # noqa: F401 - register V5-P5 business health snapshots on Base.metadata
 import app.modules.inventory.lot_models  # noqa: F401 - register inventory lots and expiry movements on Base.metadata
+import app.modules.organization.branch_ops_models  # noqa: F401 - register branch closing/request/event tables on Base.metadata
+import app.modules.messaging.models  # noqa: F401 - register internal messaging tables on Base.metadata
 
 _SCHEMA_NAME_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 

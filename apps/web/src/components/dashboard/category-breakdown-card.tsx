@@ -4,6 +4,7 @@ import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
+  BarChart3,
   ChevronDown,
   PieChart as PieChartIcon,
   Table2,
@@ -27,23 +28,32 @@ import {
   formatNumberVi,
 } from "@/lib/formatters/retail";
 import { cn } from "@/lib/utils";
-import type { CategoryBreakdownItem } from "@/types/dashboard";
+import type {
+  CategoryBreakdownItem,
+  ChannelBreakdownItem,
+} from "@/types/dashboard";
 
-const CATEGORY_COLORS = [
+const STRUCTURE_COLORS = [
+  "#102A43",
   "#2457D6",
   "#0F766E",
-  "#B45309",
-  "#1B3A5C",
+  "#1D4ED8",
   "#047857",
-  "#475569",
+  "#64748B",
 ] as const;
+
+type StructureDimension = "category" | "channel";
+type StructureViewMode = "bars" | "donut" | "table";
 
 interface CategoryBreakdownCardProps {
   categories: CategoryBreakdownItem[];
+  channels?: ChannelBreakdownItem[];
   totalRevenue: number;
   currency: string;
   selectedCategory: string;
+  selectedChannel?: string;
   onSelectCategory: (category: string) => void;
+  onSelectChannel?: (channel: string) => void;
   analyticsHref?: string;
   decompositionHref?: string;
 }
@@ -58,7 +68,7 @@ interface DonutTooltipProps {
   currency: string;
 }
 
-function CategoryDonutTooltip({ active, payload, currency }: DonutTooltipProps) {
+function StructureDonutTooltip({ active, payload, currency }: DonutTooltipProps) {
   const item = payload?.[0]?.payload;
   if (!active || !item) {
     return null;
@@ -88,21 +98,19 @@ function CategoryDonutTooltip({ active, payload, currency }: DonutTooltipProps) 
           <span>{formatNumberVi(item.orders_count)}</span>
         </p>
       </div>
-      {item.isOtherGroup ? (
-        <p className="mt-1 border-t border-border pt-1 text-[10px] text-text-muted">
-          Nhấn để mở danh sách nhóm con
-        </p>
-      ) : null}
     </div>
   );
 }
 
 export function CategoryBreakdownCard({
   categories,
+  channels = [],
   totalRevenue,
   currency,
   selectedCategory,
+  selectedChannel = "",
   onSelectCategory,
+  onSelectChannel,
   analyticsHref = "/analytics",
   decompositionHref,
 }: CategoryBreakdownCardProps) {
@@ -111,103 +119,227 @@ export function CategoryBreakdownCard({
     () => true,
     () => false,
   );
+  const [dimension, setDimension] = useState<StructureDimension>("category");
   const [otherExpanded, setOtherExpanded] = useState(false);
-  const [showTable, setShowTable] = useState(false);
+  const [userViewMode, setUserViewMode] = useState<StructureViewMode | null>(
+    null,
+  );
+
+  const hasChannels = channels.length > 0;
+  const activeDimension: StructureDimension =
+    dimension === "channel" && hasChannels ? "channel" : "category";
+
+  const activeItemsAsCategoryShape: CategoryBreakdownItem[] = useMemo(() => {
+    if (activeDimension === "channel") {
+      return channels.map((ch) => ({
+        category: ch.channel,
+        revenue: ch.revenue,
+        units_sold: ch.units_sold,
+        orders_count: ch.orders_count,
+        product_count: 0,
+        share_percent: ch.share_percent,
+      }));
+    }
+    return categories;
+  }, [activeDimension, categories, channels]);
 
   const slices = useMemo(
-    () => buildReconciledCategorySlices(categories, totalRevenue, 5),
-    [categories, totalRevenue],
+    () =>
+      buildReconciledCategorySlices(
+        activeItemsAsCategoryShape,
+        totalRevenue,
+        5,
+      ),
+    [activeItemsAsCategoryShape, totalRevenue],
   );
+
+  const defaultViewMode: StructureViewMode =
+    activeItemsAsCategoryShape.length > 5 ? "bars" : "donut";
+  const viewMode: StructureViewMode = userViewMode ?? defaultViewMode;
+
+  const selectedValue =
+    activeDimension === "channel" ? selectedChannel : selectedCategory;
+
+  const handleSelectItem = (value: string) => {
+    if (activeDimension === "channel") {
+      onSelectChannel?.(value);
+    } else {
+      onSelectCategory(value);
+    }
+  };
+
   const otherSlice = slices.find((s) => s.isOtherGroup) ?? null;
   const isSelectedInsideOther = Boolean(
     otherSlice &&
-      selectedCategory &&
-      otherSlice.groupedItems.some((item) => item.category === selectedCategory),
+      selectedValue &&
+      otherSlice.groupedItems.some((item) => item.category === selectedValue),
   );
   const totalSliceRevenue = useMemo(
     () => slices.reduce((sum, s) => sum + s.revenue, 0),
     [slices],
   );
+  const maxSliceRevenue = useMemo(
+    () => slices.reduce((max, s) => (s.revenue > max ? s.revenue : max), 0),
+    [slices],
+  );
 
   return (
     <Card className="@container" data-testid="dashboard-d08-category-card">
-      <CardHeader className="flex flex-col gap-1.5 pb-3">
+      <CardHeader className="flex flex-col gap-2 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-[15px]">
-            <PieChartIcon
+            <BarChart3
               className="h-4 w-4 shrink-0 text-primary"
               aria-hidden="true"
             />
-            <span>Phân bổ theo danh mục</span>
+            <span>Cơ cấu doanh thu</span>
           </CardTitle>
-          <div className="flex shrink-0 items-center gap-2">
+
+          <div className="flex shrink-0 items-center gap-1.5">
             {slices.length > 0 ? (
-              <button
-                type="button"
-                aria-pressed={showTable}
-                data-testid="dashboard-d08-table-toggle"
-                onClick={() => setShowTable((prev) => !prev)}
-                className={cn(
-                  "inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                  showTable
-                    ? "border-primary/40 bg-primary-soft text-primary"
-                    : "border-border bg-neutral text-text-secondary hover:text-on-surface",
-                )}
-              title={showTable ? "Chuyển về biểu đồ" : "Xem dạng bảng số liệu"}
-            >
-              <Table2 className="h-3 w-3" aria-hidden="true" />
-              <span className="hidden @xs:inline">
-                {showTable ? "Biểu đồ" : "Bảng"}
-              </span>
-            </button>
-          ) : null}
-          {decompositionHref ? (
+              <div
+                role="group"
+                aria-label="Kiểu hiển thị cơ cấu"
+                className="inline-flex items-center rounded-lg border border-border bg-neutral/70 p-0.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "bars"}
+                  onClick={() => setUserViewMode("bars")}
+                  title="Biểu đồ thanh ngang"
+                  className={cn(
+                    "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    viewMode === "bars"
+                      ? "bg-surface text-primary shadow-2xs"
+                      : "text-text-secondary hover:text-on-surface",
+                  )}
+                >
+                  <BarChart3 className="h-3 w-3" aria-hidden="true" />
+                  <span className="hidden @sm:inline">Thanh</span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "donut"}
+                  onClick={() => setUserViewMode("donut")}
+                  title="Biểu đồ tỷ trọng"
+                  className={cn(
+                    "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    viewMode === "donut"
+                      ? "bg-surface text-primary shadow-2xs"
+                      : "text-text-secondary hover:text-on-surface",
+                  )}
+                >
+                  <PieChartIcon className="h-3 w-3" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewMode === "table"}
+                  data-testid="dashboard-d08-table-toggle"
+                  onClick={() => setUserViewMode("table")}
+                  title="Xem bảng số liệu"
+                  className={cn(
+                    "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    viewMode === "table"
+                      ? "bg-surface text-primary shadow-2xs"
+                      : "text-text-secondary hover:text-on-surface",
+                  )}
+                >
+                  <Table2 className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+
             <Link
-              href={decompositionHref}
-              className="hidden items-center gap-1 rounded text-xs font-medium text-text-secondary hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary @md:inline-flex"
+              href={analyticsHref}
+              prefetch={false}
+              className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <span>Đóng góp</span>
+              <span>Chi tiết</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
-          ) : null}
-          <Link
-            href={analyticsHref}
-            className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <span>Chi tiết</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
           </div>
         </div>
-        <CardDescription className="text-xs">
-          Tỷ trọng doanh thu ({formatNumberVi(categories.length)} danh mục · đối soát 100%)
-        </CardDescription>
+
+        {/* Dimension Switcher (Nhóm hàng / Kênh bán) + Subtitle */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardDescription className="text-xs">
+            {activeDimension === "channel"
+              ? `Theo kênh bán (${formatNumberVi(channels.length)} kênh · đối soát 100%)`
+              : `Theo nhóm hàng (${formatNumberVi(categories.length)} nhóm · đối soát 100%)`}
+          </CardDescription>
+
+          {hasChannels ? (
+            <div
+              role="tablist"
+              aria-label="Góc nhìn cơ cấu"
+              className="inline-flex rounded-lg border border-border bg-neutral p-0.5 text-[11px]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeDimension === "category"}
+                data-testid="dashboard-structure-tab-category"
+                onClick={() => {
+                  setDimension("category");
+                  setOtherExpanded(false);
+                }}
+                className={cn(
+                  "cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                  activeDimension === "category"
+                    ? "bg-surface font-semibold text-navy-900 shadow-2xs"
+                    : "text-text-secondary hover:text-on-surface",
+                )}
+              >
+                Nhóm hàng
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeDimension === "channel"}
+                data-testid="dashboard-structure-tab-channel"
+                onClick={() => {
+                  setDimension("channel");
+                  setOtherExpanded(false);
+                }}
+                className={cn(
+                  "cursor-pointer rounded-md px-2 py-0.5 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                  activeDimension === "channel"
+                    ? "bg-surface font-semibold text-navy-900 shadow-2xs"
+                    : "text-text-secondary hover:text-on-surface",
+                )}
+              >
+                Kênh bán
+              </button>
+            </div>
+          ) : null}
+        </div>
       </CardHeader>
 
       <CardContent>
         {slices.length === 0 || totalRevenue <= 0 ? (
-          <div className="flex h-[220px] flex-col items-center justify-center rounded-lg border border-dashed border-border bg-neutral px-4 text-center">
-            <PieChartIcon
+          <div className="flex h-[240px] flex-col items-center justify-center rounded-lg border border-dashed border-border bg-neutral px-4 text-center">
+            <BarChart3
               className="h-8 w-8 text-text-muted"
               strokeWidth={1.5}
               aria-hidden="true"
             />
             <p className="mt-2 text-sm font-medium text-on-surface">
-              Chưa có dữ liệu phân bổ danh mục
+              Chưa có dữ liệu cơ cấu doanh thu
             </p>
             <p className="mt-1 text-xs text-text-muted">
-              Không có phát sinh doanh thu dương trong phạm vi hiện tại.
+              Không có phát sinh doanh thu dương trong phạm vi đang lọc.
             </p>
           </div>
-        ) : showTable ? (
+        ) : viewMode === "table" ? (
           <div
-            className="max-h-[250px] overflow-auto rounded-lg border border-border"
+            className="max-h-[290px] overflow-auto rounded-lg border border-border"
             data-testid="dashboard-d08-data-table"
           >
             <table className="w-full border-collapse text-left text-xs">
               <thead className="sticky top-0 bg-neutral font-semibold text-text-secondary">
                 <tr className="border-b border-border">
                   <th scope="col" className="px-2.5 py-2">
-                    Danh mục
+                    {activeDimension === "channel" ? "Kênh bán" : "Nhóm hàng"}
                   </th>
                   <th scope="col" className="px-2 py-2 text-right">
                     Đơn
@@ -221,8 +353,8 @@ export function CategoryBreakdownCard({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border bg-surface tabular-nums">
-                {categories.map((item) => {
-                  const active = selectedCategory === item.category;
+                {activeItemsAsCategoryShape.map((item) => {
+                  const active = selectedValue === item.category;
                   const share =
                     totalRevenue > 0 ? (item.revenue / totalRevenue) * 100 : 0;
                   return (
@@ -237,9 +369,9 @@ export function CategoryBreakdownCard({
                         <button
                           type="button"
                           onClick={() =>
-                            onSelectCategory(active ? "" : item.category)
+                            handleSelectItem(active ? "" : item.category)
                           }
-                          className="cursor-pointer text-left font-medium text-on-surface hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                          className="cursor-pointer rounded text-left font-medium text-on-surface hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         >
                           {item.category}
                         </button>
@@ -262,6 +394,158 @@ export function CategoryBreakdownCard({
                 })}
               </tbody>
             </table>
+          </div>
+        ) : viewMode === "bars" ? (
+          <div className="space-y-2.5" data-testid="dashboard-d08-horizontal-bars">
+            <div className="space-y-2">
+              {slices.map((item, idx) => {
+                const isSelected = item.isOtherGroup
+                  ? isSelectedInsideOther
+                  : selectedValue === item.category;
+                const barWidth =
+                  maxSliceRevenue > 0
+                    ? Math.max(4, Math.min(100, (item.revenue / maxSliceRevenue) * 100))
+                    : 0;
+                const barColor = item.isOtherGroup
+                  ? STRUCTURE_COLORS[5]
+                  : STRUCTURE_COLORS[idx % 5];
+
+                return (
+                  <button
+                    key={item.category}
+                    type="button"
+                    data-testid={
+                      item.isOtherGroup
+                        ? "dashboard-d08-other-toggle"
+                        : `dashboard-d08-slice-${idx}`
+                    }
+                    aria-pressed={item.isOtherGroup ? undefined : isSelected}
+                    aria-expanded={item.isOtherGroup ? otherExpanded : undefined}
+                    onClick={() => {
+                      if (item.isOtherGroup) {
+                        setOtherExpanded((prev) => !prev);
+                      } else {
+                        handleSelectItem(isSelected ? "" : item.category);
+                      }
+                    }}
+                    className={cn(
+                      "block w-full cursor-pointer rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                      isSelected
+                        ? "border-primary/45 bg-primary-soft/50"
+                        : "border-transparent bg-neutral/55 hover:border-border hover:bg-neutral",
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-xs"
+                          style={{ backgroundColor: barColor }}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className="truncate font-medium text-on-surface"
+                          title={item.category}
+                        >
+                          {item.category}
+                        </span>
+                        {item.isOtherGroup ? (
+                          <ChevronDown
+                            className={cn(
+                              "h-3 w-3 shrink-0 text-text-muted transition-transform duration-150",
+                              otherExpanded && "rotate-180",
+                            )}
+                            aria-hidden="true"
+                          />
+                        ) : null}
+                      </span>
+                      <span className="shrink-0 tabular-nums whitespace-nowrap">
+                        <strong className="font-semibold text-navy-900">
+                          {currency.toUpperCase() === "VND"
+                            ? formatCompactVnd(item.revenue)
+                            : formatCurrency(item.revenue, currency)}
+                        </strong>
+                        <span className="ml-1.5 text-[11px] font-semibold text-primary">
+                          {item.share_percent.toLocaleString("vi-VN", {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          })}
+                          %
+                        </span>
+                      </span>
+                    </div>
+                    <div
+                      className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-surface-subtle"
+                      aria-hidden="true"
+                    >
+                      <div
+                        className="h-full rounded-full transition-[width] duration-150"
+                        style={{
+                          width: `${barWidth.toFixed(1)}%`,
+                          backgroundColor: barColor,
+                        }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {otherSlice && (otherExpanded || isSelectedInsideOther) ? (
+              <div
+                data-testid="dashboard-d08-other-detail"
+                className="space-y-1 rounded-lg border border-border bg-neutral/70 p-2.5 text-xs"
+              >
+                <div className="flex items-center justify-between text-[11px] font-semibold text-text-secondary">
+                  <span>Chi tiết nhóm Khác</span>
+                  <span className="tabular-nums">
+                    {formatCurrency(otherSlice.revenue, currency)}
+                  </span>
+                </div>
+                {otherSlice.groupedItems.map((sub) => {
+                  const active = selectedValue === sub.category;
+                  const subShare =
+                    totalRevenue > 0 ? (sub.revenue / totalRevenue) * 100 : 0;
+                  return (
+                    <button
+                      key={sub.category}
+                      type="button"
+                      onClick={() =>
+                        handleSelectItem(active ? "" : sub.category)
+                      }
+                      aria-pressed={active}
+                      className={cn(
+                        "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                        active
+                          ? "bg-primary-soft font-semibold text-primary"
+                          : "text-on-surface hover:bg-surface",
+                      )}
+                    >
+                      <span className="truncate">{sub.category}</span>
+                      <span className="shrink-0 text-[11px] text-text-secondary tabular-nums">
+                        {formatCompactVnd(sub.revenue)} ·{" "}
+                        <strong className="text-on-surface">
+                          {subShare.toLocaleString("vi-VN", {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          })}
+                          %
+                        </strong>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            <div className="flex items-center justify-between border-t border-border/70 pt-2 text-[11px] text-text-muted tabular-nums">
+              <span>Nhấn vào dòng để lọc nhanh</span>
+              <span>
+                Tổng:{" "}
+                <strong className="text-on-surface">
+                  {formatCurrency(totalSliceRevenue, currency)}
+                </strong>
+              </span>
+            </div>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -296,17 +580,17 @@ export function CategoryBreakdownCard({
                         >
                           {slices.map((entry, idx) => {
                             const isDimmed =
-                              Boolean(selectedCategory) &&
+                              Boolean(selectedValue) &&
                               ((entry.isOtherGroup && !isSelectedInsideOther) ||
                                 (!entry.isOtherGroup &&
-                                  selectedCategory !== entry.category));
+                                  selectedValue !== entry.category));
                             return (
                               <Cell
                                 key={entry.category}
                                 fill={
                                   entry.isOtherGroup
-                                    ? CATEGORY_COLORS[5]
-                                    : CATEGORY_COLORS[idx % 5]
+                                    ? STRUCTURE_COLORS[5]
+                                    : STRUCTURE_COLORS[idx % 5]
                                 }
                                 fillOpacity={isDimmed ? 0.35 : 1}
                                 stroke="#FFFFFF"
@@ -316,8 +600,8 @@ export function CategoryBreakdownCard({
                                   if (entry.isOtherGroup) {
                                     setOtherExpanded((prev) => !prev);
                                   } else {
-                                    onSelectCategory(
-                                      selectedCategory === entry.category
+                                    handleSelectItem(
+                                      selectedValue === entry.category
                                         ? ""
                                         : entry.category,
                                     );
@@ -330,7 +614,7 @@ export function CategoryBreakdownCard({
                         <Tooltip
                           offset={24}
                           wrapperStyle={{ zIndex: 40, pointerEvents: "none" }}
-                          content={<CategoryDonutTooltip currency={currency} />}
+                          content={<StructureDonutTooltip currency={currency} />}
                         />
                       </PieChart>
                     </ResponsiveContainer>
@@ -342,10 +626,10 @@ export function CategoryBreakdownCard({
                 {slices.map((item, idx) => {
                   const isSelected = item.isOtherGroup
                     ? isSelectedInsideOther
-                    : selectedCategory === item.category;
+                    : selectedValue === item.category;
                   const dotColor = item.isOtherGroup
-                    ? CATEGORY_COLORS[5]
-                    : CATEGORY_COLORS[idx % 5];
+                    ? STRUCTURE_COLORS[5]
+                    : STRUCTURE_COLORS[idx % 5];
                   return (
                     <button
                       key={item.category}
@@ -359,7 +643,7 @@ export function CategoryBreakdownCard({
                         if (item.isOtherGroup) {
                           setOtherExpanded((prev) => !prev);
                         } else {
-                          onSelectCategory(isSelected ? "" : item.category);
+                          handleSelectItem(isSelected ? "" : item.category);
                         }
                       }}
                       aria-pressed={item.isOtherGroup ? undefined : isSelected}
@@ -385,15 +669,6 @@ export function CategoryBreakdownCard({
                         >
                           {item.category}
                         </span>
-                        {item.isOtherGroup ? (
-                          <ChevronDown
-                            className={cn(
-                              "h-3 w-3 shrink-0 text-text-muted transition-transform duration-150",
-                              otherExpanded && "rotate-180",
-                            )}
-                            aria-hidden="true"
-                          />
-                        ) : null}
                       </span>
                       <span className="shrink-0 font-semibold text-on-surface tabular-nums">
                         {item.share_percent.toLocaleString("vi-VN", {
@@ -408,57 +683,20 @@ export function CategoryBreakdownCard({
               </div>
             </div>
 
-            {otherSlice && (otherExpanded || isSelectedInsideOther) ? (
-              <div
-                data-testid="dashboard-d08-other-detail"
-                className="space-y-1 rounded-lg border border-border bg-neutral/70 p-2.5 text-xs"
-              >
-                <div className="flex items-center justify-between text-[11px] font-semibold text-text-secondary">
-                  <span>Chi tiết nhóm Khác</span>
-                  <span className="tabular-nums">
-                    {formatCurrency(otherSlice.revenue, currency)}
-                  </span>
-                </div>
-                {otherSlice.groupedItems.map((sub) => {
-                  const active = selectedCategory === sub.category;
-                  const subShare =
-                    totalRevenue > 0 ? (sub.revenue / totalRevenue) * 100 : 0;
-                  return (
-                    <button
-                      key={sub.category}
-                      type="button"
-                      onClick={() =>
-                        onSelectCategory(active ? "" : sub.category)
-                      }
-                      aria-pressed={active}
-                      className={cn(
-                        "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                        active
-                          ? "bg-primary-soft font-semibold text-primary"
-                          : "hover:bg-surface text-on-surface",
-                      )}
-                    >
-                      <span className="truncate">{sub.category}</span>
-                      <span className="shrink-0 text-[11px] tabular-nums text-text-secondary">
-                        {formatCompactVnd(sub.revenue)} ·{" "}
-                        <strong className="text-on-surface">
-                          {subShare.toLocaleString("vi-VN", {
-                            minimumFractionDigits: 1,
-                            maximumFractionDigits: 1,
-                          })}
-                          %
-                        </strong>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
             <div className="flex items-center justify-between border-t border-border/70 pt-2 text-[11px] text-text-muted tabular-nums">
-              <span>Nhấn danh mục để lọc nhanh</span>
+              {decompositionHref ? (
+                <Link
+                  href={decompositionHref}
+                  prefetch={false}
+                  className="font-medium text-primary hover:underline"
+                >
+                  Xem đóng góp chi tiết
+                </Link>
+              ) : (
+                <span>Nhấn vào mục để lọc nhanh</span>
+              )}
               <span>
-                Tổng đối soát:{" "}
+                Tổng:{" "}
                 <strong className="text-on-surface">
                   {formatCurrency(totalSliceRevenue, currency)}
                 </strong>

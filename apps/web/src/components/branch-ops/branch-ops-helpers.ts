@@ -1,4 +1,6 @@
 import type {
+  BranchRequestExecutionStatus,
+  BranchRequestPriority,
   BranchRequestStatus,
   BranchRequestType,
   TodayClosingBoardStatus,
@@ -50,11 +52,31 @@ export const BRANCH_REQUEST_TYPE_OPTIONS: readonly {
     hint: "Đề xuất mức giá bán riêng cho chi nhánh mà không làm thay đổi giá gốc chuẩn.",
   },
   {
+    value: "EXPIRY_DAMAGE_HANDLING",
+    label: "Xử lý hàng cận hạn / hư hỏng",
+    hint: "Đề xuất giảm giá xả nhanh, tách lô cận hạn hoặc hủy hàng hư hỏng có đối soát.",
+  },
+  {
     value: "STAFF_ACCOUNT_REQUEST",
     label: "Đề xuất nhân sự chi nhánh",
     hint: "Gửi yêu cầu điều phối nhân sự hoặc mở rộng tài khoản vận hành chi nhánh.",
   },
 ] as const;
+
+export const BRANCH_REQUEST_PRIORITY_LABELS: Readonly<Record<BranchRequestPriority, string>> = {
+  LOW: "Thấp",
+  MEDIUM: "Trung bình",
+  HIGH: "Cao",
+  URGENT: "Khẩn cấp",
+};
+
+export const BRANCH_REQUEST_EXECUTION_LABELS: Readonly<Record<BranchRequestExecutionStatus, string>> = {
+  NOT_APPLICABLE: "Chưa cần thực hiện",
+  PENDING_EXECUTION: "Chờ thực hiện",
+  IN_PROGRESS: "Đang thực hiện",
+  COMPLETED: "Đã hoàn tất",
+  VERIFIED_OUTCOME: "Đã đối chiếu kết quả",
+};
 
 export function getBranchRequestTypeLabel(type: BranchRequestType): string {
   const found = BRANCH_REQUEST_TYPE_OPTIONS.find((item) => item.value === type);
