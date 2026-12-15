@@ -8,12 +8,18 @@ import {
   getInternalApiBaseUrl,
   getMaxBodyBytesForPath,
   getUpstreamTimeoutMsForPath,
+  HOST_MFA_CHALLENGE_COOKIE_NAME,
+  HOST_SESSION_COOKIE_NAME,
   isBinaryDownloadRoute,
   isJsonContentType,
   MFA_CHALLENGE_COOKIE_NAME,
   readBoundedRequestBody,
+  readMfaChallengeFromCookies,
+  readSessionTokenFromCookies,
   resolveAllowedBffRoute,
   resolveEffectiveRequestOrigin,
+  resolveMfaChallengeCookieName,
+  resolveSessionCookieName,
   sanitizeAttachmentContentDisposition,
   SESSION_COOKIE_NAME,
   stripAccessTokenForBrowser,
@@ -141,7 +147,7 @@ async function handleBffRequest(
     /^\/api\/v1\/auth\/oidc\/(?:google|microsoft)\/start$/.test(routeCheck.upstreamPath);
   const isLogoutRoute = routeCheck.upstreamPath === "/api/v1/auth/logout";
 
-  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const sessionToken = readSessionTokenFromCookies(request.cookies);
   if (!isPublicAuthRoute && sessionToken) {
     upstreamHeaders.set("Authorization", `Bearer ${sessionToken}`);
   }
@@ -166,7 +172,7 @@ async function handleBffRequest(
     bodyText = bodyResult.bodyText;
 
     if (isMfaVerifyLoginRoute) {
-      const mfaCookie = request.cookies.get(MFA_CHALLENGE_COOKIE_NAME)?.value;
+      const mfaCookie = readMfaChallengeFromCookies(request.cookies);
       if (mfaCookie) {
         try {
           const parsedBody = JSON.parse(bodyText || "{}") as Record<string, unknown>;
@@ -323,7 +329,7 @@ async function handleBffRequest(
       }
       const res = noStoreJson(safeChallenge, 200);
       res.cookies.set(
-        MFA_CHALLENGE_COOKIE_NAME,
+        resolveMfaChallengeCookieName({ requestOrigin }),
         rawChallengeToken,
         buildMfaChallengeCookieOptions(safeChallenge.challenge_expires_at, {
           requestOrigin,
@@ -350,35 +356,41 @@ async function handleBffRequest(
     }
 
     const res = noStoreJson(publicSession, 200);
+    const clearOpts = buildClearSessionCookieOptions({ requestOrigin });
+    const secureOpts = buildClearSessionCookieOptions({
+      requestOrigin: "https://retail.local",
+    });
     res.cookies.set(
-      SESSION_COOKIE_NAME,
+      resolveSessionCookieName({ requestOrigin }),
       rawAccessToken,
       buildSessionCookieOptions(publicSession.expires_at, { requestOrigin }),
     );
-    res.cookies.set(
-      MFA_CHALLENGE_COOKIE_NAME,
-      "",
-      buildClearSessionCookieOptions({ requestOrigin }),
-    );
+    res.cookies.set(MFA_CHALLENGE_COOKIE_NAME, "", clearOpts);
+    if (clearOpts.secure) {
+      res.cookies.set(HOST_MFA_CHALLENGE_COOKIE_NAME, "", secureOpts);
+    }
     return res;
   }
 
   if (isLogoutRoute) {
+    const clearOpts = buildClearSessionCookieOptions({ requestOrigin });
+    const clearHostOpts = { ...clearOpts, secure: true };
     if (upstreamResponse.status === 200 || upstreamResponse.status === 401) {
       const res = noStoreJson(
         parsedPayload ?? { success: true },
         upstreamResponse.status,
       );
-      res.cookies.set(
-        SESSION_COOKIE_NAME,
-        "",
-        buildClearSessionCookieOptions({ requestOrigin }),
-      );
+      res.cookies.set(SESSION_COOKIE_NAME, "", clearOpts);
+      res.cookies.set(MFA_CHALLENGE_COOKIE_NAME, "", clearOpts);
+      if (clearOpts.secure) {
+        res.cookies.set(HOST_SESSION_COOKIE_NAME, "", clearHostOpts);
+        res.cookies.set(HOST_MFA_CHALLENGE_COOKIE_NAME, "", clearHostOpts);
+      }
       return res;
     }
 
-    // Preserve 503/errors without clearing cookie or faking server revocation.
-    return noStoreJson(
+    // Return upstream error status accurately, while still clearing any stale MFA challenge cookie.
+    const errRes = noStoreJson(
       parsedPayload ?? {
         error_code: "DATABASE_UNAVAILABLE",
         message: "Không thể thu hồi phiên tại cơ sở dữ liệu.",
@@ -386,6 +398,11 @@ async function handleBffRequest(
       },
       upstreamResponse.status,
     );
+    errRes.cookies.set(MFA_CHALLENGE_COOKIE_NAME, "", clearOpts);
+    if (clearOpts.secure) {
+      errRes.cookies.set(HOST_MFA_CHALLENGE_COOKIE_NAME, "", clearHostOpts);
+    }
+    return errRes;
   }
 
   if (parsedPayload === null) {

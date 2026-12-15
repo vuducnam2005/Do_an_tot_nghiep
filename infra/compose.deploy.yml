@@ -51,12 +51,39 @@ services:
       GEMINI_API_KEY: ${DEPLOY_GEMINI_API_KEY:-}
       GEMINI_MODEL: ${DEPLOY_GEMINI_MODEL:-gemini-2.5-flash}
       GEMINI_BASE_URL: ${DEPLOY_GEMINI_BASE_URL:-}
+      VNPAY_ENABLED: ${DEPLOY_VNPAY_ENABLED:-false}
+      VNPAY_ENV: ${DEPLOY_VNPAY_ENV:-sandbox}
+      VNPAY_LIVE_ENABLED: ${DEPLOY_VNPAY_LIVE_ENABLED:-false}
+      VNPAY_TMN_CODE: ${DEPLOY_VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${DEPLOY_VNPAY_HASH_SECRET:-}
+      VNPAY_RETURN_URL: ${DEPLOY_VNPAY_RETURN_URL:-https://retail.ducnamdev.site/api/v1/payments/vnpay/return}
+      VNPAY_SANDBOX_TMN_CODE: ${DEPLOY_VNPAY_SANDBOX_TMN_CODE:-}
+      VNPAY_SANDBOX_HASH_SECRET: ${DEPLOY_VNPAY_SANDBOX_HASH_SECRET:-}
+      VNPAY_SANDBOX_RETURN_URL: ${DEPLOY_VNPAY_SANDBOX_RETURN_URL:-}
+      VNPAY_SANDBOX_IPN_URL: ${DEPLOY_VNPAY_SANDBOX_IPN_URL:-}
+      VNPAY_PROD_TMN_CODE: ${DEPLOY_VNPAY_PROD_TMN_CODE:-}
+      VNPAY_PROD_HASH_SECRET: ${DEPLOY_VNPAY_PROD_HASH_SECRET:-}
+      VNPAY_PROD_RETURN_URL: ${DEPLOY_VNPAY_PROD_RETURN_URL:-}
+      VNPAY_PROD_IPN_URL: ${DEPLOY_VNPAY_PROD_IPN_URL:-}
+      COMMERCE_PAYMENT_METHODS: ${DEPLOY_COMMERCE_PAYMENT_METHODS:-BANK_TRANSFER_MANUAL}
+      BANK_TRANSFER_MANUAL_ENABLED: ${DEPLOY_BANK_TRANSFER_MANUAL_ENABLED:-true}
+      BANK_TRANSFER_BANK_BIN: ${DEPLOY_BANK_TRANSFER_BANK_BIN:-970422}
+      BANK_TRANSFER_BANK_SHORT_NAME: ${DEPLOY_BANK_TRANSFER_BANK_SHORT_NAME:-MB}
+      BANK_TRANSFER_BANK_NAME: ${DEPLOY_BANK_TRANSFER_BANK_NAME:-Ngân hàng TMCP Quân Đội (MB)}
+      BANK_TRANSFER_ACCOUNT_NUMBER: ${DEPLOY_BANK_TRANSFER_ACCOUNT_NUMBER:-023620059999}
+      BANK_TRANSFER_ACCOUNT_NAME: ${DEPLOY_BANK_TRANSFER_ACCOUNT_NAME:-VU DUC NAM}
+      SEPAY_ENABLED: ${DEPLOY_SEPAY_ENABLED:-false}
+      STOREFRONT_APP_ORIGIN: ${DEPLOY_STOREFRONT_ORIGIN:-http://127.0.0.1:13200}
+      COMMERCE_WORKER_ENABLED: ${DEPLOY_COMMERCE_WORKER_ENABLED:-true}
       REPORT_EMAIL_DELIVERY_ENABLED: "false"
       LAKEHOUSE_DIR: /app/data/lake/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
       METADATA_DIR: /app/data/metadata/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
       QUALITY_DIR: /app/data/quality/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
       FORECAST_MODELS_DIR: /app/data/models/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
       MESSAGING_STORAGE_DIR: /app/data/messaging
+      AVATAR_STORAGE_DIR: /app/data/avatars
+      COMMERCE_STORAGE_DIR: /app/data/commerce
+      CSKH_STORAGE_DIR: /app/data/cskh
     ports:
       - "127.0.0.1:18100:8000"
     extra_hosts:
@@ -88,11 +115,43 @@ services:
     networks:
       - retail_net
 
+  storefront:
+    build:
+      context: ..
+      dockerfile: apps/storefront/Dockerfile
+      args:
+        API_INTERNAL_BASE_URL: http://api:8000
+    container_name: retail_ai_storefront
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_BASE_URL: http://api:8000
+      STOREFRONT_APP_ORIGIN: ${DEPLOY_STOREFRONT_ORIGIN:-http://127.0.0.1:13200,http://localhost:13200}
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:13200:3000"
+    networks:
+      - retail_net
+
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.11.2
+    profiles: ["quick-tunnel"]
     container_name: retail_ai_cloudflared
     restart: unless-stopped
     command: tunnel --no-autoupdate --protocol ${DEPLOY_TUNNEL_PROTOCOL:-http2} --url http://web:3000
+    networks:
+      - retail_net
+
+  storefront_cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["storefront-quick-tunnel"]
+    container_name: retail_ai_storefront_cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --protocol ${DEPLOY_TUNNEL_PROTOCOL:-http2} --url http://storefront:3000
     networks:
       - retail_net
 

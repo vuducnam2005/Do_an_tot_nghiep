@@ -31,6 +31,8 @@ const UI_FILES = [
   "src/screens/ForecastScreen.tsx",
   "src/screens/AlertsScreen.tsx",
   "src/screens/DecisionsScreen.tsx",
+  "src/screens/OrdersFulfillmentScreen.tsx",
+  "src/screens/SupportInboxScreen.tsx",
   "src/screens/AssistantScreen.tsx",
   "src/screens/DeviceSecurityScreen.tsx",
   "src/utils/plainLanguage.ts",

@@ -135,6 +135,16 @@ def get_dashboard_summary(
         allowed_channels=allowed_channels,
         allowed_location_ids=allowed_location_ids if has_direct_loc else None,
     )
+    can_view_cost = current_user.is_admin or (
+        "finance:view_cost" in current_user.permissions
+    )
+    top_products = ba.product_breakdown[:top_limit]
+    if not can_view_cost:
+        for prod in top_products:
+            prod.total_cogs = None
+            prod.total_gross_profit = None
+            prod.gross_margin_pct = None
+            prod.cost_coverage_pct = None
     return DashboardSummaryResponse(
         data_mode=ba.data_mode,
         is_demo=ba.is_demo,
@@ -148,7 +158,7 @@ def get_dashboard_summary(
         total_orders=ba.summary.total_orders,
         total_units_sold=ba.summary.total_units_sold,
         total_records=ba.summary.total_records,
-        top_products=ba.product_breakdown[:top_limit],
+        top_products=top_products,
     )
 
 
@@ -218,6 +228,14 @@ def get_revenue_trend(
         from app.modules.analytics.schemas import DateRange
 
         date_range = DateRange(start_date=pts[0].date, end_date=pts[-1].date)
+    can_view_cost = current_user.is_admin or (
+        "finance:view_cost" in current_user.permissions
+    )
+    if not can_view_cost:
+        for pt in pts:
+            pt.total_cogs = None
+            pt.total_gross_profit = None
+            pt.cost_coverage_pct = None
     return RevenueTrendResponse(
         data_mode=ba.data_mode,
         is_demo=ba.is_demo,

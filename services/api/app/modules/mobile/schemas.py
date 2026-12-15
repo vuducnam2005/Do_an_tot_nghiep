@@ -230,6 +230,20 @@ class MobileReportCatalogItem(BaseModel):
     description_vi: str
 
 
+class MobileCommerceOpsSummary(BaseModel):
+    awaiting_prep_count: int = 0
+    ready_for_pickup_count: int = 0
+    pickup_overdue_count: int = 0
+    transfer_pending_count: int = 0
+    pending_returns_qc_count: int = 0
+
+
+class MobileCskhSummary(BaseModel):
+    open_tickets_count: int = 0
+    unread_tickets_count: int = 0
+    unassigned_tickets_count: int = 0
+
+
 class MobileReadSyncBundleResponse(BaseModel):
     not_modified: bool = False
     snapshot_token: str
@@ -246,4 +260,6 @@ class MobileReadSyncBundleResponse(BaseModel):
     forecast_highlight: MobileForecastHighlight | None = None
     alerts_summary: AlertInboxSummaryResponse | None = None
     decisions_summary: DecisionOverviewSummaryResponse | None = None
+    commerce_ops_summary: MobileCommerceOpsSummary | None = None
+    cskh_summary: MobileCskhSummary | None = None
     available_reports: list[MobileReportCatalogItem] = Field(default_factory=list)

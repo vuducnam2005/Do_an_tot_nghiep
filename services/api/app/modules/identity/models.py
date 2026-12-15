@@ -63,6 +63,28 @@ class IdentityUserProfile(Base):
     )
 
 
+class IdentityUserAvatar(Base):
+    """Server-validated profile avatar metadata stored 1:1 per user outside public web roots."""
+
+    __tablename__ = "identity_user_avatars"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("auth_users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    avatar_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    storage_relpath: Mapped[str] = mapped_column(String(256), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256_hex: Mapped[str] = mapped_column(String(64), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now, server_default=sa.func.now()
+    )
+
+
 class IdentitySecurityPolicy(Base):
     """Organizational policy governing self-registration, recovery TTL, concurrent sessions, and MFA enforcement."""
 

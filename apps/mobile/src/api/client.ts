@@ -8,7 +8,10 @@ import type {
   LoginResponse,
   MobileBiometricType,
   MobileBootstrapResponse,
+  MobileCommerceOrderItem,
   MobileCompatibilityResponse,
+  MobileCskhTicketDetail,
+  MobileCskhTicketSummary,
   MobileDeviceItem,
   MobileDevicesWorkspaceResponse,
   MobilePlatform,
@@ -394,6 +397,47 @@ export class SharedMobileApiClient {
     return this.request<TestMobilePushDispatchResponse>("/api/v1/mobile/push/test-dispatch", {
       method: "POST",
       body: payload,
+    });
+  }
+
+  listCommerceOrders(statusFilter?: string): Promise<{ items: MobileCommerceOrderItem[]; total: number }> {
+    const q = new URLSearchParams({ page: "1", page_size: "30" });
+    if (statusFilter && statusFilter !== "ALL") q.set("order_status", statusFilter);
+    return this.request(`/api/v1/commerce/admin/orders?${q.toString()}`);
+  }
+
+  transitionCommerceOrder(orderId: string, action: string): Promise<unknown> {
+    return this.request(`/api/v1/commerce/admin/orders/${encodeURIComponent(orderId)}/fulfillment`, {
+      method: "POST",
+      body: { action },
+    });
+  }
+
+  verifyPickupCode(orderId: string, pickupCode: string): Promise<{ verified: boolean }> {
+    return this.request(`/api/v1/commerce/admin/orders/${encodeURIComponent(orderId)}/verify-pickup`, {
+      method: "POST",
+      body: { pickup_code: pickupCode.trim() },
+    });
+  }
+
+  listCskhTickets(): Promise<MobileCskhTicketSummary[]> {
+    return this.request<MobileCskhTicketSummary[]>("/api/v1/cskh/staff/tickets");
+  }
+
+  getCskhTicketDetail(conversationId: string): Promise<MobileCskhTicketDetail> {
+    return this.request<MobileCskhTicketDetail>(
+      `/api/v1/cskh/staff/tickets/${encodeURIComponent(conversationId)}`,
+    );
+  }
+
+  sendCskhMessage(
+    conversationId: string,
+    bodyText: string,
+    visibility: "PUBLIC_THREAD" | "STAFF_INTERNAL_NOTE",
+  ): Promise<unknown> {
+    return this.request(`/api/v1/cskh/staff/tickets/${encodeURIComponent(conversationId)}/messages`, {
+      method: "POST",
+      body: { body_text: bodyText.trim(), visibility },
     });
   }
 }

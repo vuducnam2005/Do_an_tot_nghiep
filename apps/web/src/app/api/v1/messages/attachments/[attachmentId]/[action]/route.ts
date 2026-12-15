@@ -2,10 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   buildUpstreamUrl,
   getInternalApiBaseUrl,
-  SESSION_COOKIE_NAME,
+  readSessionTokenFromCookies,
+  sanitizeAttachmentContentDisposition,
 } from "@/lib/auth/bff";
 
 const ATTACHMENT_ID_RE = /^matt_[0-9a-f]{16,24}$/;
+const IMAGE_THUMBNAIL_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const SAFE_BINARY_MIMES = new Set([
   "image/jpeg",
   "image/png",
@@ -35,7 +37,7 @@ export async function GET(
     );
   }
 
-  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const sessionToken = readSessionTokenFromCookies(request.cookies);
   if (!sessionToken) {
     return NextResponse.json(
       {
@@ -105,7 +107,8 @@ export async function GET(
 
   const rawContentType = upstreamRes.headers.get("content-type") ?? "";
   const mediaType = rawContentType.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (!SAFE_BINARY_MIMES.has(mediaType)) {
+  const allowedMimes = action === "thumbnail" ? IMAGE_THUMBNAIL_MIMES : SAFE_BINARY_MIMES;
+  if (!allowedMimes.has(mediaType)) {
     return NextResponse.json(
       {
         error_code: "UNSAFE_UPSTREAM_MEDIA_TYPE",
@@ -121,14 +124,13 @@ export async function GET(
     "Content-Type": rawContentType || mediaType,
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "default-src 'none'; sandbox",
   });
   if (action === "download") {
     const disp = upstreamRes.headers.get("content-disposition");
     resHeaders.set(
       "Content-Disposition",
-      disp && disp.toLowerCase().startsWith("attachment;")
-        ? disp
-        : `attachment; filename="${attachmentId}"`,
+      sanitizeAttachmentContentDisposition(disp, `${attachmentId}.bin`),
     );
   }
   return new NextResponse(buffer, {

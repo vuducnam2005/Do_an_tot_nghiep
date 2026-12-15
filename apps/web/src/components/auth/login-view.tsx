@@ -345,7 +345,20 @@ export function LoginView({
     setErrorMessage("");
     try {
       const started = await postOidcStart(providerKey);
-      window.location.assign(started.authorize_url);
+      let safeRedirectUrl: string;
+      try {
+        const parsed = new URL(started.authorize_url);
+        const isAllowedLoopbackHttp =
+          parsed.protocol === "http:" &&
+          (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
+        if (parsed.protocol !== "https:" && !isAllowedLoopbackHttp) {
+          throw new Error("UNSAFE_OIDC_REDIRECT");
+        }
+        safeRedirectUrl = parsed.toString();
+      } catch {
+        throw new Error("Địa chỉ xác thực từ nhà cung cấp không hợp lệ.");
+      }
+      window.location.assign(safeRedirectUrl);
     } catch (error) {
       setErrorMessage(mapLoginErrorMessage(error));
       setIsSubmitting(false);

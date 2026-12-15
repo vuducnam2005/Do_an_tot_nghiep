@@ -73,6 +73,7 @@ export interface IdentityUserProfilePublic {
   user_id: number;
   username: string;
   display_name: string;
+  avatar_url?: string | null;
   role: UserRole;
   location_access_mode: "ALL_LOCATIONS" | "SCOPED";
   email: string | null;

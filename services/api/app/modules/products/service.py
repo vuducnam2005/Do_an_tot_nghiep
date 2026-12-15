@@ -162,6 +162,26 @@ def _record_price_audit(
     )
 
 
+def _require_chain_catalog_write_access(
+    session: Session,
+    *,
+    current_user: AuthUserPublic,
+    source_namespace: str,
+) -> None:
+    """Enforce that chain-wide master catalog mutations are restricted to ALL_LOCATIONS callers."""
+    if current_user.is_admin or current_user.role == "admin":
+        return
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=source_namespace,
+    )
+    if scope.enforced and not scope.has_all_access:
+        raise LocationAccessDeniedError(
+            "Tài khoản chi nhánh không được phép chỉnh sửa danh mục hoặc giá bán toàn chuỗi. Vui lòng gửi đề xuất điều chỉnh giá qua Vận hành chi nhánh."
+        )
+
+
 def create_product(
     session: Session,
     *,
@@ -170,6 +190,11 @@ def create_product(
     payload: CreateProductRequest,
 ) -> ProductSummaryItem:
     profile = resolve_sales_source_profile(settings, None)
+    _require_chain_catalog_write_access(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
     _acquire_namespace_lock(session, profile.source_namespace)
 
     existing = session.execute(
@@ -314,6 +339,11 @@ def update_product(
     payload: UpdateProductRequest,
 ) -> ProductSummaryItem:
     profile = resolve_sales_source_profile(settings, None)
+    _require_chain_catalog_write_access(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
     product = resolve_product_by_identifier(
         session,
         source_namespace=profile.source_namespace,
@@ -575,6 +605,11 @@ def create_product_import_preview(
     payload: ProductImportPreviewRequest,
 ) -> ProductImportPreviewResponse:
     profile = resolve_sales_source_profile(settings, payload.source_profile)
+    _require_chain_catalog_write_access(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
 
     initial = parse_and_validate_product_csv(
         filename=payload.filename,
@@ -692,6 +727,11 @@ def commit_product_import_preview(
     import_id: str,
 ) -> ProductImportCommitResponse:
     profile = resolve_sales_source_profile(settings, None)
+    _require_chain_catalog_write_access(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
     _acquire_namespace_lock(session, profile.source_namespace)
 
     batch = session.execute(
@@ -1475,9 +1515,16 @@ def create_category(
     session: Session,
     *,
     settings: Settings,
+    current_user: AuthUserPublic | None = None,
     payload: CreateCategoryRequest,
 ) -> CategoryTreeItem:
     profile = resolve_sales_source_profile(settings, None)
+    if current_user is not None:
+        _require_chain_catalog_write_access(
+            session,
+            current_user=current_user,
+            source_namespace=profile.source_namespace,
+        )
     _acquire_namespace_lock(session, profile.source_namespace)
     norm = normalize_category_key(payload.name)
     existing = session.execute(
@@ -1523,10 +1570,17 @@ def update_category(
     session: Session,
     *,
     settings: Settings,
+    current_user: AuthUserPublic | None = None,
     category_id: str,
     payload: UpdateCategoryRequest,
 ) -> CategoryTreeItem:
     profile = resolve_sales_source_profile(settings, None)
+    if current_user is not None:
+        _require_chain_catalog_write_access(
+            session,
+            current_user=current_user,
+            source_namespace=profile.source_namespace,
+        )
     _acquire_namespace_lock(session, profile.source_namespace)
     cat = session.execute(
         select(ProductCategory).where(
@@ -1606,6 +1660,11 @@ def create_product_variant(
     payload: CreateVariantRequest,
 ) -> ProductVariantItem:
     profile = resolve_sales_source_profile(settings, None)
+    _require_chain_catalog_write_access(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
     _acquire_namespace_lock(session, profile.source_namespace)
     product = resolve_product_by_identifier(
         session,
@@ -1698,6 +1757,11 @@ def update_product_variant(
     payload: UpdateVariantRequest,
 ) -> ProductVariantItem:
     profile = resolve_sales_source_profile(settings, None)
+    _require_chain_catalog_write_access(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
     _acquire_namespace_lock(session, profile.source_namespace)
     product = resolve_product_by_identifier(
         session,

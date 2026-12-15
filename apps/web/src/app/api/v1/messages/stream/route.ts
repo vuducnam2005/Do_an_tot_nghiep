@@ -2,11 +2,11 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   buildUpstreamUrl,
   getInternalApiBaseUrl,
-  SESSION_COOKIE_NAME,
+  readSessionTokenFromCookies,
 } from "@/lib/auth/bff";
 
 export async function GET(request: NextRequest): Promise<Response> {
-  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const sessionToken = readSessionTokenFromCookies(request.cookies);
   if (!sessionToken) {
     return NextResponse.json(
       {

@@ -47,6 +47,9 @@ import app.modules.health.models  # noqa: F401 - register V5-P5 business health 
 import app.modules.inventory.lot_models  # noqa: F401 - register inventory lots and expiry movements on Base.metadata
 import app.modules.organization.branch_ops_models  # noqa: F401 - register branch closing/request/event tables on Base.metadata
 import app.modules.messaging.models  # noqa: F401 - register internal messaging tables on Base.metadata
+import app.modules.payments.models  # noqa: F401 - register isolated VNPAY sandbox attempts
+import app.modules.commerce.models  # noqa: F401 - register Commerce, Storefront Customer, VNPAY, Returns & Refunds tables
+import app.modules.cskh.models  # noqa: F401 - register public CSKH tables isolated from internal msg_*
 
 _SCHEMA_NAME_RE = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 

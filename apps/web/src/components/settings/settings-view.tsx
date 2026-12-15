@@ -27,6 +27,8 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import { ChangePasswordCard } from "@/components/account/change-password-card";
+import { UserAvatar } from "@/components/account/user-avatar";
 import { BranchOwnStaffPanel } from "@/components/branch-ops/branch-ops-panels";
 import { getAuthMethodLabelVi } from "@/components/settings/identity-helpers";
 import {
@@ -58,7 +60,6 @@ import {
   fetchSaasCapabilities,
   fetchUsersDirectory,
   issueAdminRecoveryHandoff,
-  postAuthChangePassword,
   revokeOwnSession,
   revokeUserSessions,
   updateMemberUser,
@@ -134,14 +135,6 @@ export function SettingsView({ user }: SettingsViewProps) {
   const [adminIdentityWs, setAdminIdentityWs] = useState<IdentityAdminWorkspaceResponse | null>(null);
   const [recoveryHandoffOnce, setRecoveryHandoffOnce] =
     useState<AdminRecoveryHandoffResponse | null>(null);
-
-  // Password change state (inline inside Tài khoản cá nhân)
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [isChangingPassword, setIsChangingPassword] = useState(false);
-  const [passwordError, setPasswordError] = useState("");
-  const [passwordSuccess, setPasswordSuccess] = useState("");
 
   // Personal sessions state
   const [sessionsStatus, setSessionsStatus] = useState<"loading" | "success" | "error">("loading");
@@ -333,7 +326,7 @@ export function SettingsView({ user }: SettingsViewProps) {
   }, [canManageUsers]);
 
   useEffect(() => {
-    if (!canManageUsers || typeof window === "undefined") {
+    if (typeof window === "undefined") {
       return;
     }
     const timer = window.setTimeout(() => {
@@ -341,10 +334,16 @@ export function SettingsView({ user }: SettingsViewProps) {
       const tabParam = params.get("tab");
       const createParam = params.get("create");
       const locParam = params.get("location_id");
-      if (tabParam === "users" || createParam === "1") {
+      if (tabParam === "sessions" || tabParam === "requests" || tabParam === "account") {
+        setActiveTab(tabParam);
+      } else if (tabParam === "branch-staff" && canManageOwnBranchStaff) {
+        setActiveTab("branch-staff");
+      } else if (tabParam === "policies" && canManageUsers) {
+        setActiveTab("policies");
+      } else if (canManageUsers && (tabParam === "users" || createParam === "1")) {
         setActiveTab("users");
       }
-      if (createParam === "1") {
+      if (canManageUsers && createParam === "1") {
         setCreateOpen(true);
         setNewRole("branch_manager");
         setNewScopeMode("SCOPED");
@@ -354,62 +353,7 @@ export function SettingsView({ user }: SettingsViewProps) {
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [canManageUsers]);
-
-  const handleChangePassword = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (isChangingPassword) {
-      return;
-    }
-
-    setPasswordError("");
-    setPasswordSuccess("");
-
-    if (!currentPassword) {
-      setPasswordError("Vui lòng nhập mật khẩu hiện tại.");
-      return;
-    }
-    if (newPassword.length < 12 || newPassword.length > 128) {
-      setPasswordError("Mật khẩu mới phải có độ dài từ 12 đến 128 ký tự.");
-      return;
-    }
-    if (!newPassword.trim()) {
-      setPasswordError("Mật khẩu mới không được chỉ gồm khoảng trắng.");
-      return;
-    }
-    if (newPassword === currentPassword) {
-      setPasswordError("Mật khẩu mới phải khác mật khẩu hiện tại.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError("Xác nhận mật khẩu mới chưa khớp.");
-      return;
-    }
-
-    setIsChangingPassword(true);
-    try {
-      await postAuthChangePassword({
-        current_password: currentPassword,
-        new_password: newPassword,
-      });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      setPasswordSuccess(
-        "Đã đổi mật khẩu thành công. Các phiên đăng nhập cũ đã được thu hồi.",
-      );
-      void loadSessions();
-    } catch (error) {
-      setPasswordError(
-        formatSettingActionError(
-          error,
-          "Không thể đổi mật khẩu lúc này. Vui lòng thử lại.",
-        ),
-      );
-    } finally {
-      setIsChangingPassword(false);
-    }
-  };
+  }, [canManageOwnBranchStaff, canManageUsers]);
 
   const handleRevokeOwnSession = async (sessionId: string) => {
     if (revokingSessionId) {
@@ -824,13 +768,17 @@ export function SettingsView({ user }: SettingsViewProps) {
           <Card>
             <CardContent className="grid grid-cols-1 gap-4 p-4 lg:grid-cols-12 lg:items-center">
               <div className="flex items-start gap-3 lg:col-span-6">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
-                  <UserCircle2 className="h-5 w-5" aria-hidden="true" />
-                </div>
+                <UserAvatar
+                  displayName={identityWs?.profile.display_name ?? user.display_name}
+                  username={user.username}
+                  avatarUrl={identityWs?.profile.avatar_url ?? user.avatar_url}
+                  size="md"
+                  tone="light"
+                />
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="truncate text-sm font-semibold text-on-surface">
-                      {user.display_name}
+                      {identityWs?.profile.display_name ?? user.display_name}
                     </p>
                     <span className="font-mono text-xs text-text-muted">
                       @{user.username}
@@ -879,112 +827,18 @@ export function SettingsView({ user }: SettingsViewProps) {
 
           {identityWs ? (
             <SelfProfileAndMfaPanel
+              user={user}
               workspace={identityWs}
               onReload={handleIdentityReload}
             />
           ) : null}
 
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle>Đổi mật khẩu đăng nhập</CardTitle>
-              <p className="text-xs text-text-secondary">
-                Khi đổi mật khẩu thành công, toàn bộ phiên đăng nhập trên các thiết bị khác sẽ tự động đăng xuất.
-              </p>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={(e) => void handleChangePassword(e)} className="space-y-4" noValidate>
-                {passwordError ? (
-                  <div
-                    role="alert"
-                    className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-text"
-                  >
-                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{passwordError}</span>
-                  </div>
-                ) : null}
-
-                {passwordSuccess ? (
-                  <div
-                    role="status"
-                    className="flex items-start gap-2 rounded-xl border border-success-border bg-success-bg px-3.5 py-2.5 text-xs text-success-text"
-                  >
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{passwordSuccess}</span>
-                  </div>
-                ) : null}
-
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="settings-current-password"
-                      className="block text-xs font-semibold text-on-surface"
-                    >
-                      Mật khẩu hiện tại
-                    </label>
-                    <input
-                      id="settings-current-password"
-                      type="password"
-                      autoComplete="current-password"
-                      value={currentPassword}
-                      disabled={isChangingPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      placeholder="Nhập mật khẩu đang dùng"
-                      className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="settings-new-password"
-                      className="block text-xs font-semibold text-on-surface"
-                    >
-                      Mật khẩu mới
-                    </label>
-                    <input
-                      id="settings-new-password"
-                      type="password"
-                      autoComplete="new-password"
-                      value={newPassword}
-                      disabled={isChangingPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Tối thiểu 12 ký tự"
-                      className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor="settings-confirm-password"
-                      className="block text-xs font-semibold text-on-surface"
-                    >
-                      Xác nhận mật khẩu mới
-                    </label>
-                    <input
-                      id="settings-confirm-password"
-                      type="password"
-                      autoComplete="new-password"
-                      value={confirmPassword}
-                      disabled={isChangingPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Nhập lại mật khẩu mới"
-                      className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex justify-end">
-                  <Button type="submit" variant="primary" size="sm" disabled={isChangingPassword}>
-                    {isChangingPassword ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <KeyRound className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    <span>{isChangingPassword ? "Đang cập nhật..." : "Cập nhật mật khẩu"}</span>
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
+          <ChangePasswordCard
+            idPrefix="settings"
+            onPasswordChanged={() => {
+              void loadSessions();
+            }}
+          />
         </div>
       ) : null}
 

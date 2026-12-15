@@ -19,6 +19,7 @@ const advisorCache = new Map<string, CacheEntry<unknown>>();
 const advisorInFlight = new Map<string, Promise<unknown>>();
 
 export function readShellProbeCache<T>(key: string): T | null {
+  if (typeof window === "undefined") return null;
   const hit = shellCache.get(key);
   if (!hit) return null;
   if (Date.now() >= hit.expiresAt) {
@@ -33,6 +34,7 @@ export function writeShellProbeCache<T>(
   value: T,
   ttlMs = SHELL_PROBE_TTL_MS,
 ): void {
+  if (typeof window === "undefined") return;
   shellCache.set(key, { value, expiresAt: Date.now() + ttlMs });
 }
 
@@ -80,6 +82,7 @@ export function invalidateShellProbeCache(prefix?: string): void {
 }
 
 export function readAdvisorCache<T>(key: string): T | null {
+  if (typeof window === "undefined") return null;
   const hit = advisorCache.get(key);
   if (!hit) return null;
   if (Date.now() >= hit.expiresAt) {
@@ -94,6 +97,7 @@ export function writeAdvisorCache<T>(
   value: T,
   ttlMs = ADVISOR_CACHE_TTL_MS,
 ): void {
+  if (typeof window === "undefined") return;
   if (advisorCache.size > 60) {
     const oldestKey = advisorCache.keys().next().value;
     if (oldestKey) advisorCache.delete(oldestKey);
@@ -153,4 +157,20 @@ export function clearAllClientRuntimeCaches(): void {
   shellInFlight.clear();
   advisorCache.clear();
   advisorInFlight.clear();
+  if (typeof window !== "undefined") {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.sessionStorage.length; i += 1) {
+        const key = window.sessionStorage.key(i);
+        if (key && key.startsWith("rda.msg.draft.")) {
+          toRemove.push(key);
+        }
+      }
+      for (const k of toRemove) {
+        window.sessionStorage.removeItem(k);
+      }
+    } catch {
+      // Ignore storage access errors in restricted contexts.
+    }
+  }
 }

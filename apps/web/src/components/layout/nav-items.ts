@@ -20,6 +20,7 @@ import {
   ShoppingCart,
   SlidersHorizontal,
   TrendingUp,
+  UserCog,
   Warehouse,
 } from "lucide-react";
 
@@ -29,8 +30,7 @@ export type NavSectionKey =
   | "phan_tich_bao_cao"
   | "du_bao_quyet_dinh"
   | "tro_ly_ai"
-  | "quan_tri"
-  | "trao_doi";
+  | "quan_tri";
 
 export type NavGroupKey = NavSectionKey;
 
@@ -52,7 +52,6 @@ export interface NavItem {
   implemented: boolean;
   group: NavGroupKey;
   section: NavSectionKey;
-  pinToBottom?: boolean;
   requiredPermission?: string;
   requiredAnyPermissions?: readonly string[];
   subItems?: readonly NavSubItem[];
@@ -65,7 +64,6 @@ export const NAV_GROUPS: readonly { key: NavGroupKey; label: string }[] = [
   { key: "du_bao_quyet_dinh", label: "Dự báo & Quyết định" },
   { key: "tro_ly_ai", label: "Trợ lý AI" },
   { key: "quan_tri", label: "Quản trị" },
-  { key: "trao_doi", label: "Trao đổi nội bộ" },
 ] as const;
 
 export const NAV_SECTIONS: readonly {
@@ -74,7 +72,6 @@ export const NAV_SECTIONS: readonly {
   group: NavGroupKey;
   defaultOpen?: boolean;
   hideHeader?: boolean;
-  pinToBottom?: boolean;
 }[] = [
   {
     key: "tong_quan",
@@ -112,18 +109,10 @@ export const NAV_SECTIONS: readonly {
     label: "Quản trị",
     group: "quan_tri",
   },
-  {
-    key: "trao_doi",
-    label: "Trao đổi nội bộ",
-    group: "trao_doi",
-    defaultOpen: true,
-    hideHeader: true,
-    pinToBottom: true,
-  },
 ] as const;
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  // 1) Tổng quan
+  // 1) Tổng quan & Trao đổi nội bộ (khu điều hướng chính phía trên)
   {
     href: "/dashboard",
     label: "Tổng quan",
@@ -134,6 +123,18 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "tong_quan",
     section: "tong_quan",
     requiredPermission: "dashboard:view",
+  },
+  {
+    href: "/messages",
+    label: "Trao đổi nội bộ",
+    pageTitle: "Trao đổi nội bộ",
+    description:
+      "Nhắn tin giữa chủ doanh nghiệp, quản lý và nhân viên cửa hàng kèm ảnh, tệp và thẻ công việc.",
+    icon: MessageSquare,
+    implemented: true,
+    group: "tong_quan",
+    section: "tong_quan",
+    requiredPermission: "messages:use",
   },
 
   // 2) Dữ liệu & Sản phẩm
@@ -343,21 +344,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
       "lakehouse:view",
     ],
   },
-
-  // 7) Trao đổi nội bộ (cố định ở cuối thanh sidebar)
-  {
-    href: "/messages",
-    label: "Trao đổi nội bộ",
-    pageTitle: "Trao đổi nội bộ",
-    description:
-      "Nhắn tin giữa chủ doanh nghiệp, quản lý và nhân viên cửa hàng kèm ảnh, tệp và thẻ công việc.",
-    icon: MessageSquare,
-    implemented: true,
-    group: "trao_doi",
-    section: "trao_doi",
-    pinToBottom: true,
-    requiredPermission: "messages:use",
-  },
 ] as const;
 
 /**
@@ -422,9 +408,23 @@ export const EXTENSION_ROUTE_ITEMS: readonly NavItem[] = [
   },
 ] as const;
 
+export const ACCOUNT_ROUTE_ITEMS: readonly NavItem[] = [
+  {
+    href: "/account",
+    label: "Quản lý tài khoản",
+    pageTitle: "Quản lý tài khoản",
+    description: "Cập nhật ảnh đại diện, thông tin cá nhân và mật khẩu tài khoản.",
+    icon: UserCog,
+    implemented: true,
+    group: "tong_quan",
+    section: "tong_quan",
+  },
+] as const;
+
 const ALL_ROUTE_ITEMS: readonly NavItem[] = [
   ...NAV_ITEMS,
   ...EXTENSION_ROUTE_ITEMS,
+  ...ACCOUNT_ROUTE_ITEMS,
 ];
 
 export function canUserAccessNavItem(
@@ -464,3 +464,14 @@ export function getDefaultExpandedNavSections(
   }
   return defaults;
 }
+
+/**
+ * Separate new-tab launcher for /website-admin (kept outside NAV_ITEMS so the
+ * core 16-item Retail dashboard navigation contract remains unchanged).
+ */
+export const WEBSITE_ADMIN_LAUNCHER = {
+  href: "/website-admin",
+  label: "Quản lý website",
+  description: "Mở khu quản trị bán hàng trực tuyến, đơn hàng, thanh toán và CSKH ở thẻ mới.",
+  requiredPermission: "website_admin:view",
+} as const;

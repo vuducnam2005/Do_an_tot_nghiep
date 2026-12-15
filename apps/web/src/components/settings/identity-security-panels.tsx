@@ -7,7 +7,6 @@ import {
   ChevronDown,
   KeyRound,
   Link2,
-  Loader2,
   Lock,
   Save,
   ShieldAlert,
@@ -15,6 +14,7 @@ import {
   Unlink,
   UserCheck,
 } from "lucide-react";
+import { PersonalProfileCard } from "@/components/account/personal-profile-card";
 import {
   getAbacActionLabelVi,
   getAbacDomainLabelVi,
@@ -23,7 +23,6 @@ import {
   getAccessStatusMetaVi,
   getRecoveryModeLabelVi,
   getSelfRegModeLabelVi,
-  validateEmailInputVi,
 } from "@/components/settings/identity-helpers";
 import { getRoleLabel, USER_ROLE_OPTIONS } from "@/components/settings/user-role-helpers";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +42,6 @@ import {
   unlinkSsoProvider,
   updateAbacPolicy,
   updateIdentitySecurityPolicy,
-  updateIdentitySelfProfile,
   upsertOidcProviderConfig,
 } from "@/lib/api/client";
 import { formatDateTimeVi, formatNumberVi } from "@/lib/formatters/retail";
@@ -65,26 +63,15 @@ import type {
 } from "@/types/identity";
 
 export function SelfProfileAndMfaPanel({
+  user,
   workspace,
   onReload,
 }: {
+  user: AuthUserPublic;
   workspace: IdentityMeWorkspaceResponse;
   onReload: () => Promise<void>;
 }) {
   const { profile, mfa, sso_links } = workspace;
-
-  const [displayName, setDisplayName] = useState(profile.display_name);
-  const [email, setEmail] = useState(profile.email ?? "");
-  const [phoneMasked, setPhoneMasked] = useState(profile.phone_masked ?? "");
-  const [department, setDepartment] = useState(profile.department ?? "");
-  const [jobTitle, setJobTitle] = useState(profile.job_title ?? "");
-  const [locale, setLocale] = useState<"vi-VN" | "en-US">(
-    profile.preferred_locale === "en-US" ? "en-US" : "vi-VN",
-  );
-  const [timezoneVal, setTimezoneVal] = useState(profile.preferred_timezone);
-  const [profileBusy, setProfileBusy] = useState(false);
-  const [profileErr, setProfileErr] = useState("");
-  const [profileOk, setProfileOk] = useState("");
 
   // MFA setup & disable
   const [mfaSetup, setMfaSetup] = useState<MfaEnrollStartResponse | null>(null);
@@ -96,35 +83,6 @@ export function SelfProfileAndMfaPanel({
   const [mfaBusy, setMfaBusy] = useState(false);
   const [mfaErr, setMfaErr] = useState("");
   const [mfaOk, setMfaOk] = useState("");
-
-  const handleSaveProfile = async (e: FormEvent) => {
-    e.preventDefault();
-    const emailErr = validateEmailInputVi(email);
-    if (emailErr) {
-      setProfileErr(emailErr);
-      return;
-    }
-    setProfileBusy(true);
-    setProfileErr("");
-    setProfileOk("");
-    try {
-      await updateIdentitySelfProfile({
-        display_name: displayName.trim() || undefined,
-        email: email.trim() || undefined,
-        phone_masked: phoneMasked.trim() || undefined,
-        department: department.trim() || undefined,
-        job_title: jobTitle.trim() || undefined,
-        preferred_locale: locale,
-        preferred_timezone: timezoneVal.trim() || "Asia/Ho_Chi_Minh",
-      });
-      setProfileOk("Đã cập nhật hồ sơ cá nhân thành công.");
-      await onReload();
-    } catch (err) {
-      setProfileErr(formatUserFacingError(err, "Không thể cập nhật hồ sơ cá nhân."));
-    } finally {
-      setProfileBusy(false);
-    }
-  };
 
   const handleStartMfa = async () => {
     setMfaBusy(true);
@@ -199,169 +157,15 @@ export function SelfProfileAndMfaPanel({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Self-editable Profile Card */}
-      <Card className="lg:col-span-6">
-        <CardHeader>
-          <CardTitle>Hồ sơ liên hệ &amp; Tùy chọn hiển thị</CardTitle>
-          <p className="text-xs text-text-secondary">
-            Cập nhật thông tin liên hệ, ngôn ngữ và múi giờ hiển thị của bạn. Vai trò và phạm vi truy cập được bảo vệ bởi quản trị viên.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={(e) => void handleSaveProfile(e)} className="space-y-3.5" noValidate>
-            {profileErr ? (
-              <div
-                role="alert"
-                className="flex items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-xs text-danger-text"
-              >
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{profileErr}</span>
-              </div>
-            ) : null}
-            {profileOk ? (
-              <div
-                role="status"
-                data-testid="self-profile-saved-banner"
-                className="flex items-start gap-2 rounded-xl border border-success-border bg-success-bg px-3.5 py-2.5 text-xs text-success-text"
-              >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{profileOk}</span>
-              </div>
-            ) : null}
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label htmlFor="prof-display" className="block text-xs font-semibold text-on-surface">
-                  Tên hiển thị
-                </label>
-                <input
-                  id="prof-display"
-                  data-testid="self-profile-display-name"
-                  type="text"
-                  value={displayName}
-                  disabled={profileBusy}
-                  onChange={(e) => setDisplayName(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="prof-email" className="block text-xs font-semibold text-on-surface">
-                  Thư điện tử công việc
-                </label>
-                <input
-                  id="prof-email"
-                  data-testid="self-profile-email"
-                  type="email"
-                  value={email}
-                  disabled={profileBusy}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="ten@congty.vn"
-                  className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="prof-phone" className="block text-xs font-semibold text-on-surface">
-                  Số điện thoại (che một phần)
-                </label>
-                <input
-                  id="prof-phone"
-                  type="text"
-                  value={phoneMasked}
-                  disabled={profileBusy}
-                  onChange={(e) => setPhoneMasked(e.target.value)}
-                  placeholder="090***4567"
-                  className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="prof-dept" className="block text-xs font-semibold text-on-surface">
-                  Phòng ban
-                </label>
-                <input
-                  id="prof-dept"
-                  data-testid="self-profile-dept"
-                  type="text"
-                  value={department}
-                  disabled={profileBusy}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="Kinh doanh / Vận hành"
-                  className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="prof-title" className="block text-xs font-semibold text-on-surface">
-                  Chức danh
-                </label>
-                <input
-                  id="prof-title"
-                  type="text"
-                  value={jobTitle}
-                  disabled={profileBusy}
-                  onChange={(e) => setJobTitle(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface"
-                />
-              </div>
-              <div className="space-y-1">
-                <label htmlFor="prof-locale" className="block text-xs font-semibold text-on-surface">
-                  Ngôn ngữ &amp; Múi giờ
-                </label>
-                <div className="flex min-w-0 gap-2">
-                  <div className="relative w-28 shrink-0">
-                    <select
-                      id="prof-locale"
-                      value={locale}
-                      onChange={(e) => setLocale(e.target.value as "vi-VN" | "en-US")}
-                      className="h-9 w-full appearance-none rounded-lg border border-border-strong bg-surface pl-2.5 pr-7 text-xs text-on-surface"
-                    >
-                      <option value="vi-VN">Tiếng Việt</option>
-                      <option value="en-US">English</option>
-                    </select>
-                    <ChevronDown
-                      className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="relative min-w-0 flex-1">
-                    <select
-                      aria-label="Múi giờ"
-                      value={timezoneVal}
-                      onChange={(e) => setTimezoneVal(e.target.value)}
-                      className="h-9 w-full appearance-none rounded-lg border border-border-strong bg-surface pl-2.5 pr-7 text-xs text-on-surface"
-                    >
-                      <option value="Asia/Ho_Chi_Minh">Giờ Việt Nam (GMT+7)</option>
-                      <option value="Asia/Bangkok">Giờ Đông Dương (GMT+7)</option>
-                      <option value="Asia/Singapore">Giờ Singapore (GMT+8)</option>
-                      <option value="UTC">Giờ chuẩn quốc tế (UTC)</option>
-                      {!["Asia/Ho_Chi_Minh", "Asia/Bangkok", "Asia/Singapore", "UTC"].includes(
-                        timezoneVal,
-                      ) && timezoneVal ? (
-                        <option value={timezoneVal}>{timezoneVal}</option>
-                      ) : null}
-                    </select>
-                    <ChevronDown
-                      className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-muted"
-                      aria-hidden="true"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <span className="text-[11px] text-text-muted tabular-nums">
-                {profile.self_updated_at
-                  ? `Cập nhật gần nhất: ${formatDateTimeVi(profile.self_updated_at)}`
-                  : "Chưa chỉnh sửa hồ sơ lần nào"}
-              </span>
-              <Button type="submit" variant="primary" size="sm" disabled={profileBusy} data-testid="save-self-profile-btn">
-                {profileBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-                <span>Lưu hồ sơ</span>
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+      {/* Shared Personal Profile Card */}
+      <div className="lg:col-span-6">
+        <PersonalProfileCard
+          user={user}
+          profile={profile}
+          onProfileSaved={onReload}
+        />
+      </div>
 
       {/* MFA Enrollment & External SSO Links */}
       <Card className="lg:col-span-6">

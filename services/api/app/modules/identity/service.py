@@ -167,11 +167,17 @@ def get_or_create_user_profile(session: Session, user: AuthUser) -> IdentityUser
     return row
 
 
-def _to_profile_public(user: AuthUser, prof: IdentityUserProfile) -> IdentityUserProfilePublic:
+def _to_profile_public(
+    user: AuthUser,
+    prof: IdentityUserProfile,
+    *,
+    avatar_url: str | None = None,
+) -> IdentityUserProfilePublic:
     return IdentityUserProfilePublic(
         user_id=user.id,
         username=user.username,
         display_name=user.display_name,
+        avatar_url=avatar_url,
         role=user.role,  # type: ignore[arg-type]
         location_access_mode=user.location_access_mode,  # type: ignore[arg-type]
         email=prof.email,
@@ -192,39 +198,46 @@ def update_self_profile(
     payload: UpdateSelfProfileRequest,
 ) -> IdentityUserProfilePublic:
     """Allow an authenticated user to update only non-privileged self-profile attributes."""
+    from app.modules.identity.avatars import load_user_avatar_url
+
     user = session.scalar(select(AuthUser).where(AuthUser.id == current_user.id))
     if user is None or not user.is_active:
         raise UserNotFoundError()
 
     now = _utc_now()
     prof = get_or_create_user_profile(session, user)
+    provided = payload.model_fields_set
 
-    if payload.email is not None:
-        dup_email = session.scalar(
-            select(IdentityUserProfile.user_id).where(
-                func.lower(IdentityUserProfile.email) == payload.email.lower(),
-                IdentityUserProfile.user_id != user.id,
-            )
-        )
-        if dup_email is not None:
-            raise IdentityConflictError(
-                "Địa chỉ thư điện tử này đã được sử dụng cho tài khoản khác.",
-                error_code="IDENTITY_EMAIL_TAKEN",
-            )
-        prof.email = payload.email
-
-    if payload.display_name is not None:
+    if "display_name" in provided:
+        if payload.display_name is None:
+            raise IdentityValidationError("Tên hiển thị không được để trống.")
         user.display_name = payload.display_name
         user.updated_at = now
-    if payload.phone_masked is not None:
+
+    if "email" in provided:
+        if payload.email is not None:
+            dup_email = session.scalar(
+                select(IdentityUserProfile.user_id).where(
+                    func.lower(IdentityUserProfile.email) == payload.email.lower(),
+                    IdentityUserProfile.user_id != user.id,
+                )
+            )
+            if dup_email is not None:
+                raise IdentityConflictError(
+                    "Địa chỉ thư điện tử này đã được sử dụng cho tài khoản khác.",
+                    error_code="IDENTITY_EMAIL_TAKEN",
+                )
+        prof.email = payload.email
+
+    if "phone_masked" in provided:
         prof.phone_masked = payload.phone_masked
-    if payload.department is not None:
+    if "department" in provided:
         prof.department = payload.department
-    if payload.job_title is not None:
+    if "job_title" in provided:
         prof.job_title = payload.job_title
-    if payload.preferred_locale is not None:
+    if "preferred_locale" in provided and payload.preferred_locale is not None:
         prof.preferred_locale = payload.preferred_locale
-    if payload.preferred_timezone is not None:
+    if "preferred_timezone" in provided and payload.preferred_timezone is not None:
         prof.preferred_timezone = payload.preferred_timezone
 
     prof.self_updated_at = now
@@ -249,7 +262,11 @@ def update_self_profile(
     session.commit()
     session.refresh(user)
     session.refresh(prof)
-    return _to_profile_public(user, prof)
+    return _to_profile_public(
+        user,
+        prof,
+        avatar_url=load_user_avatar_url(session, user.id),
+    )
 
 
 def _issue_session_with_policy_tx(
@@ -1361,6 +1378,11 @@ def decide_access_request(
                         existing_mem.granted_by_user_id = admin_user.id
                         existing_mem.updated_at = now
         req.status = "APPROVED"
+        session.execute(
+            update(AuthSession)
+            .where(AuthSession.user_id == target_user.id, AuthSession.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
 
     auth_ns = settings.sales_default_namespace.strip() or "default_retail"
     record_central_audit_event_safe(
@@ -1694,9 +1716,15 @@ def get_me_workspace(
             .order_by(IdentityAbacPolicy.priority.asc(), IdentityAbacPolicy.id.asc())
         )
     )
+    from app.modules.identity.avatars import load_user_avatar_url
+
     session.commit()
     return IdentityMeWorkspaceResponse(
-        profile=_to_profile_public(user, prof),
+        profile=_to_profile_public(
+            user,
+            prof,
+            avatar_url=load_user_avatar_url(session, user.id),
+        ),
         mfa=get_mfa_status(session, user=current_user),
         sso_links=list_user_sso_links(session, user_id=current_user.id),
         sessions=list_enriched_user_sessions(

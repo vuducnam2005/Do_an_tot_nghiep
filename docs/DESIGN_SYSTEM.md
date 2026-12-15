@@ -59,7 +59,7 @@ Toàn bộ token trong `DESIGN.md` được xuất thành biến CSS `@theme` tr
   - Sidebar Group Header: `11.5px` / line-height `16px` (`text-[11.5px] leading-4 font-semibold`, chữ thường tiếng Việt chuẩn xác, không viết hoa toàn bộ `ALL-CAPS`, không gắn số đếm bên phải).
   - Meta / Caption / Axis: `12px` / line-height `1.4`.
 - **Khung & Container:**
-  - Sidebar desktop: `240px` (`bg-navy-900`, thu gọn `68px`), thanh cuộn mảnh trong suốt `.sidebar-scroll` (`5px`), chân trang gom gọn khối tài khoản + `Đổi mật khẩu` / `Đăng xuất` (không lặp slogan).
+  - Sidebar desktop: `240px` (`bg-navy-900`, thu gọn `68px`), thanh cuộn mảnh trong suốt `.sidebar-scroll` (`5px`), mục **Trao đổi nội bộ** đặt trong khu điều hướng chính phía trên cùng các mục chức năng; chân sidebar cố định một hàng gọn gồm ảnh đại diện (ảnh thật hoặc chữ viết tắt) và tên hiển thị, bấm mở menu bật lên gồm đúng 2 mục **Quản lý tài khoản** (`/account`) và **Đăng xuất** (không hiển thị vai trò, `@username`, nút thường trực hay lặp slogan).
   - Header ứng dụng: 1 dòng cố định `h-14` (`56px`), tinh giản `ApiStatusBadge` (chip gọn khi ổn định, badge rõ khi suy giảm/ngắt kết nối) và nút tắt `Trợ lý AI` sạch gọn khi tài khoản có quyền `assistant:use`.
   - Chuẩn hóa control lọc `<select>`: đặt `align-self: center` mặc định trong `@layer base` tại `globals.css` để thẻ `<select>` không bị kéo giãn chiều cao bất thường trong flex/grid.
   - Vùng nội dung chính AppShell: `max-w-[1560px]` với padding `px-3.5 py-4 sm:px-5 sm:py-5 xl:px-7` để tận dụng hợp lý màn hình `1280px`, `1440px` và `1920px`; token khoảng cách dùng `space-1`/`space-2`/`space-4`/`space-6`/`space-8` để không trùng key `max-w-sm`/`max-w-md`/`max-w-xl` của Tailwind v4.

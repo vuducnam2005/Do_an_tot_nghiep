@@ -1083,6 +1083,21 @@ def update_user_memberships(
             .where(AuthSession.user_id == target.id, AuthSession.revoked_at.is_(None))
             .values(revoked_at=now)
         )
+        if next_mode == "SCOPED":
+            try:
+                from app.modules.messaging.service import (
+                    deactivate_user_branch_memberships_in_tx,
+                )
+
+                deactivate_user_branch_memberships_in_tx(
+                    session,
+                    source_namespace=profile_meta.source_namespace,
+                    user_id=target.id,
+                    allowed_location_ids=next_loc_ids,
+                    now=now,
+                )
+            except ImportError:
+                pass
 
     record_central_audit_event_safe(
         session,

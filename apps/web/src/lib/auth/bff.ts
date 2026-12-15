@@ -1,5 +1,41 @@
 export const SESSION_COOKIE_NAME = "retail_decision_session";
+export const HOST_SESSION_COOKIE_NAME = "__Host-retail_decision_session";
 export const MFA_CHALLENGE_COOKIE_NAME = "retail_decision_mfa_challenge";
+export const HOST_MFA_CHALLENGE_COOKIE_NAME = "__Host-retail_decision_mfa_challenge";
+
+export function resolveSessionCookieName(options?: {
+  requestOrigin?: string;
+  env?: NodeJS.ProcessEnv;
+}): string {
+  return shouldUseSecureCookie(options) ? HOST_SESSION_COOKIE_NAME : SESSION_COOKIE_NAME;
+}
+
+export function resolveMfaChallengeCookieName(options?: {
+  requestOrigin?: string;
+  env?: NodeJS.ProcessEnv;
+}): string {
+  return shouldUseSecureCookie(options)
+    ? HOST_MFA_CHALLENGE_COOKIE_NAME
+    : MFA_CHALLENGE_COOKIE_NAME;
+}
+
+export function readSessionTokenFromCookies(cookieStore: {
+  get(name: string): { value: string } | undefined;
+}): string | undefined {
+  return (
+    cookieStore.get(HOST_SESSION_COOKIE_NAME)?.value ??
+    cookieStore.get(SESSION_COOKIE_NAME)?.value
+  );
+}
+
+export function readMfaChallengeFromCookies(cookieStore: {
+  get(name: string): { value: string } | undefined;
+}): string | undefined {
+  return (
+    cookieStore.get(HOST_MFA_CHALLENGE_COOKIE_NAME)?.value ??
+    cookieStore.get(MFA_CHALLENGE_COOKIE_NAME)?.value
+  );
+}
 export const MAX_BFF_JSON_BODY_BYTES = 65_536;
 export const MAX_SALES_PREVIEW_BODY_BYTES = 3_000_000;
 export const DEFAULT_BFF_UPSTREAM_TIMEOUT_MS = 60_000;
@@ -13,6 +49,8 @@ const DEFAULT_ALLOWED_ORIGINS = [
 
 const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "auth/login": ["POST"],
+  "payments/vnpay/status": ["GET"],
+  "payments/vnpay/attempts": ["POST"],
   "auth/public-options": ["GET"],
   "auth/register": ["POST"],
   "auth/recovery/request": ["POST"],
@@ -289,12 +327,98 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "ops/deployments": ["POST"],
   "mobile/compatibility": ["GET"],
   "mobile/devices": ["GET"],
+  "commerce/admin/overview": ["GET"],
+  "commerce/admin/products": ["GET"],
+  "commerce/admin/stores": ["GET"],
+  "commerce/admin/cms/versions": ["GET"],
+  "commerce/admin/cms/drafts": ["POST"],
+  "commerce/admin/orders": ["GET"],
+  "commerce/admin/bank-transfers": ["GET"],
+  "commerce/admin/payments": ["GET"],
+  "commerce/admin/reconciliation-exceptions": ["GET"],
+  "commerce/admin/returns": ["GET"],
+  "commerce/admin/refunds": ["GET"],
+  "commerce/admin/reviews": ["GET"],
+  "commerce/admin/analytics/funnel": ["GET"],
+  "cskh/staff/tickets": ["GET"],
 };
 
 const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
   pattern: RegExp;
   methods: readonly string[];
 }[] = [
+  {
+    pattern: /^payments\/vnpay\/attempts\/vpa_[0-9a-f]{20}$/,
+    methods: ["GET"],
+  },
+  {
+    pattern: /^commerce\/admin\/products\/[A-Za-z0-9._:-]{1,128}\/profile$/,
+    methods: ["PUT"],
+  },
+  {
+    pattern: /^commerce\/admin\/products\/[A-Za-z0-9._:-]{1,128}\/media\/cmed_[0-9a-f]{16,24}$/,
+    methods: ["DELETE"],
+  },
+  {
+    pattern: /^commerce\/admin\/stores\/[A-Za-z0-9._:-]{1,128}\/config$/,
+    methods: ["PUT"],
+  },
+  {
+    pattern: /^commerce\/admin\/stores\/[A-Za-z0-9._:-]{1,128}\/listings$/,
+    methods: ["GET"],
+  },
+  {
+    pattern: /^commerce\/admin\/stores\/[A-Za-z0-9._:-]{1,128}\/listings\/[A-Za-z0-9._:-]{1,128}$/,
+    methods: ["PUT"],
+  },
+  {
+    pattern: /^commerce\/admin\/cms\/versions\/cms_[0-9a-f]{16,24}\/(?:publish|rollback)$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/orders\/[A-Za-z0-9._:-]{1,128}$/,
+    methods: ["GET"],
+  },
+  {
+    pattern: /^commerce\/admin\/orders\/[A-Za-z0-9._:-]{1,128}\/(?:fulfillment|verify-pickup|refunds)$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/payments\/cpay_[0-9a-f]{16,24}\/querydr$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/bank-transfers\/btr_[0-9a-f]{16,24}\/verify$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/refunds\/cref_[0-9a-f]{16,24}\/confirm-manual-payout$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/reconciliation-exceptions\/rexc_[0-9a-f]{16,24}\/resolve$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/returns\/cret_[0-9a-f]{16,24}\/qc$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/reviews\/crev_[0-9a-f]{16,24}$/,
+    methods: ["PATCH"],
+  },
+  {
+    pattern: /^cskh\/staff\/tickets\/[A-Za-z0-9._:-]{4,64}$/,
+    methods: ["GET"],
+  },
+  {
+    pattern: /^cskh\/staff\/tickets\/[A-Za-z0-9._:-]{4,64}\/(?:messages|assign|ai-suggest)$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^cskh\/staff\/tickets\/[A-Za-z0-9._:-]{4,64}\/status$/,
+    methods: ["PATCH"],
+  },
   {
     pattern: /^sales\/orders\/ord_[0-9a-f]{16,24}$/,
     methods: ["GET"],
@@ -1387,6 +1511,64 @@ export function isBinaryDownloadRoute(upstreamPath: string): boolean {
   );
 }
 
+export async function readBoundedRequestBytes(
+  request: Request,
+  maxBytes: number,
+): Promise<
+  | { ok: true; bytes: ArrayBuffer }
+  | { ok: false; status: number; errorCode: string; message: string }
+> {
+  const rawLen = request.headers.get("content-length");
+  if (rawLen !== null) {
+    const parsedLen = Number(rawLen);
+    if (!Number.isFinite(parsedLen) || parsedLen < 0 || parsedLen > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        errorCode: "PAYLOAD_TOO_LARGE",
+        message: "Dung lượng yêu cầu vượt quá giới hạn an toàn cho phép.",
+      };
+    }
+  }
+  if (!request.body) {
+    return { ok: true, bytes: new ArrayBuffer(0) };
+  }
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!value || value.byteLength === 0) {
+        continue;
+      }
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel();
+        return {
+          ok: false,
+          status: 413,
+          errorCode: "PAYLOAD_TOO_LARGE",
+          message: "Dung lượng yêu cầu vượt quá giới hạn an toàn cho phép.",
+        };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: combined.buffer as ArrayBuffer };
+}
+
 export function sanitizeAttachmentContentDisposition(
   rawHeader: string | null,
   fallbackFilename = "bao-cao.csv",
@@ -1396,7 +1578,7 @@ export function sanitizeAttachmentContentDisposition(
     return safeFallback;
   }
   const match = rawHeader.match(
-    /^attachment;\s*filename="([a-z0-9._-]+\.(?:csv|xlsx|zip|json))"$/i,
+    /^attachment;\s*filename="([a-z0-9._-]+\.(?:csv|xlsx|zip|json|jpg|jpeg|png|webp|pdf|docx))"$/i,
   );
   if (!match) {
     return safeFallback;

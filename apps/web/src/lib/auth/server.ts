@@ -1,7 +1,7 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { getInternalApiBaseUrl, SESSION_COOKIE_NAME } from "@/lib/auth/bff";
+import { getInternalApiBaseUrl, readSessionTokenFromCookies } from "@/lib/auth/bff";
 import type { AuthUserPublic } from "@/types/auth";
 
 export type ServerAuthState =
@@ -16,7 +16,7 @@ export type ServerAuthState =
 
 export async function getServerAuthState(): Promise<ServerAuthState> {
   const cookieStore = await cookies();
-  const sessionToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  const sessionToken = readSessionTokenFromCookies(cookieStore);
 
   if (!sessionToken || sessionToken.trim().length === 0) {
     return { status: "unauthenticated", user: null };
@@ -43,6 +43,7 @@ export async function getServerAuthState(): Promise<ServerAuthState> {
         Authorization: `Bearer ${sessionToken}`,
       },
       cache: "no-store",
+      signal: AbortSignal.timeout(8_000),
     });
   } catch {
     return {

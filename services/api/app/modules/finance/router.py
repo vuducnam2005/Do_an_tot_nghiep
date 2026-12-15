@@ -251,6 +251,12 @@ async def update_customer_return_refund_endpoint(
         max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
         model_cls=UpdateCustomerRefundRequest,
     )
+    if current_user.role == "branch_staff":
+        from app.core.errors import RolePermissionDeniedError
+
+        raise RolePermissionDeniedError(
+            "Nhân viên cửa hàng không có quyền tự hoàn tất hoàn tiền. Vui lòng chuyển quản lý cửa hàng hoặc quản trị viên duyệt."
+        )
     with session_scope(settings) as session:
         return update_customer_return_refund(
             session,

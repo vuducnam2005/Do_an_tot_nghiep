@@ -5,7 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.core.config import Settings, get_settings
-from app.core.errors import InvalidMetricQueryError, LocationAccessDeniedError
+from app.core.errors import (
+    InvalidMetricQueryError,
+    LocationAccessDeniedError,
+    RolePermissionDeniedError,
+)
 from app.modules.analytics.repository import (
     repository_has_direct_location_ids,
     resolve_analytics_repository,
@@ -34,6 +38,15 @@ metrics_router = APIRouter(
 )
 
 
+_COST_METRIC_IDS: frozenset[str] = frozenset(
+    {"total_cogs", "gross_profit", "gross_margin_pct", "cost_coverage_pct"}
+)
+
+
+def _caller_can_view_cost(current_user: AuthUserPublic) -> bool:
+    return bool(current_user.is_admin or "finance:view_cost" in current_user.permissions)
+
+
 @metrics_router.get(
     "/definitions",
     response_model=MetricDefinitionsResponse,
@@ -46,6 +59,10 @@ def list_metric_definitions_endpoint(
     """Return governed metric registry definitions and available dimensions."""
     repository = resolve_analytics_repository(settings)
     catalog = get_metric_definitions_catalog(repository)
+    if not _caller_can_view_cost(current_user):
+        catalog.metrics = [
+            m for m in catalog.metrics if m.metric_id not in _COST_METRIC_IDS
+        ]
     profile = resolve_sales_source_profile(settings)
     scope = resolve_user_location_scope(
         settings,
@@ -71,6 +88,12 @@ def query_metrics_endpoint(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> MetricQueryResponse:
     """Execute governed semantic metric query with optional period comparison."""
+    if not _caller_can_view_cost(current_user):
+        requested_cost = [m for m in payload.metric_ids if m in _COST_METRIC_IDS]
+        if requested_cost:
+            raise RolePermissionDeniedError(
+                "Tài khoản không có quyền truy cập chỉ số giá vốn hoặc lãi gộp (finance:view_cost)."
+            )
     profile = resolve_sales_source_profile(settings)
     scope = resolve_user_location_scope(
         settings,
@@ -106,9 +129,13 @@ def query_metrics_endpoint(
             raise InvalidMetricQueryError(
                 "Đơn vị đã chọn chưa có dữ liệu bán hàng gắn kết để truy vấn chỉ số."
             )
-    return execute_metric_query(
+    res = execute_metric_query(
         repository,
         payload,
         allowed_channels=allowed_channels,
         allowed_location_ids=allowed_location_ids,
     )
+    if not _caller_can_view_cost(current_user):
+        for cm in _COST_METRIC_IDS:
+            res.metrics.pop(cm, None)
+    return res

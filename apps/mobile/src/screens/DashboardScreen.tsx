@@ -202,6 +202,40 @@ export function DashboardScreen({
             </Pressable>
           </View>
 
+          {bundle.commerce_ops_summary || bundle.cskh_summary ? (
+            <View style={styles.quickRow}>
+              {bundle.commerce_ops_summary ? (
+                <Pressable
+                  testID="mobile-quick-orders"
+                  style={styles.quickCard}
+                  onPress={() => onNavigateTab("orders")}
+                >
+                  <Text style={styles.quickTitle}>Đơn online chờ xử lý</Text>
+                  <Text style={styles.quickNum}>
+                    {formatNumberVi(
+                      bundle.commerce_ops_summary.awaiting_prep_count +
+                        bundle.commerce_ops_summary.ready_for_pickup_count,
+                    )}
+                  </Text>
+                  <Text style={styles.quickLink}>Mở đơn hàng →</Text>
+                </Pressable>
+              ) : null}
+              {bundle.cskh_summary ? (
+                <Pressable
+                  testID="mobile-quick-support"
+                  style={styles.quickCard}
+                  onPress={() => onNavigateTab("support")}
+                >
+                  <Text style={styles.quickTitle}>Hỗ trợ khách hàng</Text>
+                  <Text style={styles.quickNum}>
+                    {formatNumberVi(bundle.cskh_summary.open_tickets_count)}
+                  </Text>
+                  <Text style={styles.quickLink}>Mở hộp thư →</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+
           {/* Revenue Trend Chart */}
           <MobileCard testID="mobile-revenue-trend-card">
             <MobileSectionHeader

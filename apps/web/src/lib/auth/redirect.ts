@@ -27,6 +27,8 @@ export const ALLOWED_INTERNAL_PATHS: ReadonlySet<string> = new Set([
   "/lakehouse",
   "/audit",
   "/ops",
+  "/website-admin",
+  "/account",
   "/settings",
 ]);
 

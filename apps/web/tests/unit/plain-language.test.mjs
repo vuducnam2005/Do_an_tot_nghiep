@@ -72,10 +72,16 @@ test("user-facing view components contain no banned technical UI copy", () => {
   const srcRoot = path.resolve(import.meta.dirname, "../../src");
   const filesToInspect = [
     "components/layout/app-shell.tsx",
+    "components/layout/sidebar-account-menu.tsx",
     "components/layout/notification-bell-menu.tsx",
     "components/layout/api-status-badge.tsx",
     "components/layout/nav-items.ts",
     "components/layout/app-section-layout.tsx",
+    "components/account/user-avatar.tsx",
+    "components/account/personal-profile-card.tsx",
+    "components/account/change-password-card.tsx",
+    "components/account/account-management-view.tsx",
+    "app/account/page.tsx",
     "components/auth/login-view.tsx",
     "components/auth/change-password-view.tsx",
     "components/auth/auth-service-unavailable.tsx",

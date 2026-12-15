@@ -4,19 +4,26 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path as FastApiPath, Request, Response, status
+from fastapi import APIRouter, Depends, File, Path as FastApiPath, Request, Response, UploadFile, status
 
 from app.core.config import Settings, get_settings
-from app.core.errors import ErrorResponse
+from app.core.errors import AppServiceError, ErrorResponse
 from app.db.session import session_scope
 from app.modules.auth.dependencies import (
     extract_bearer_token,
+    get_current_user,
     require_admin_business_user,
     require_business_user,
 )
 from app.modules.auth.schemas import AuthUserPublic, LoginResponse
 from app.modules.auth.service import hash_session_token, sanitize_client_ip
 from app.modules.identity.abac import evaluate_abac_access
+from app.modules.identity.avatars import (
+    MAX_AVATAR_BYTES,
+    delete_own_avatar,
+    read_own_avatar,
+    upload_own_avatar,
+)
 from app.modules.identity.oidc_service import (
     link_user_sso_subject_admin,
     unlink_own_sso_link,
@@ -135,6 +142,77 @@ def update_me_profile_endpoint(
         )
 
 
+@identity_router.get(
+    "/me/avatar",
+    summary="Tải ảnh đại diện của chính người dùng đang đăng nhập",
+    responses={
+        200: {"content": {"image/webp": {}, "image/jpeg": {}, "image/png": {}}},
+        404: {"model": ErrorResponse},
+    },
+)
+def get_me_avatar_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    with session_scope(settings) as session:
+        raw_bytes, mime_type = read_own_avatar(
+            session,
+            settings=settings,
+            current_user=current_user,
+        )
+    return Response(
+        content=raw_bytes,
+        media_type=mime_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        },
+    )
+
+
+@identity_router.post(
+    "/me/avatar",
+    response_model=IdentityUserProfilePublic,
+    summary="Tải lên ảnh đại diện mới (kiểm tra định dạng thực tế, tối đa 2 MB, tự xóa siêu dữ liệu EXIF)",
+    responses={413: {"model": ErrorResponse}, 415: {"model": ErrorResponse}},
+)
+def upload_me_avatar_endpoint(
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(require_business_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    file: UploadFile = File(...),
+) -> IdentityUserProfilePublic:
+    response.headers.update(_NO_STORE)
+    raw_bytes = file.file.read(MAX_AVATAR_BYTES + 1)
+    with session_scope(settings) as session:
+        return upload_own_avatar(
+            session,
+            settings=settings,
+            current_user=current_user,
+            raw_bytes=raw_bytes,
+        )
+
+
+@identity_router.delete(
+    "/me/avatar",
+    response_model=IdentityUserProfilePublic,
+    summary="Gỡ ảnh đại diện cá nhân hiện tại",
+)
+def delete_me_avatar_endpoint(
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(require_business_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> IdentityUserProfilePublic:
+    response.headers.update(_NO_STORE)
+    with session_scope(settings) as session:
+        return delete_own_avatar(
+            session,
+            settings=settings,
+            current_user=current_user,
+        )
+
+
 @identity_router.post(
     "/mfa/enroll/start",
     response_model=MfaEnrollStartResponse,
@@ -181,19 +259,35 @@ def mfa_enroll_confirm_endpoint(
 )
 def mfa_disable_endpoint(
     payload: MfaDisableRequest,
+    request: Request,
     response: Response,
     current_user: Annotated[AuthUserPublic, Depends(require_business_user)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> MfaDisableResponse:
+    from app.modules.auth.rate_limiter import get_login_rate_limiter
+    from app.modules.auth.router import _resolve_client_ip
+    from app.core.errors import InvalidCredentialsError
+
     response.headers.update(_NO_STORE)
-    with session_scope(settings) as session:
-        return disable_mfa(
-            session,
-            settings=settings,
-            current_user=current_user,
-            current_password=payload.current_password,
-            code=payload.code,
-        )
+    rl = get_login_rate_limiter()
+    client_ip = _resolve_client_ip(request)
+    rl_key = f"mfa_off:{current_user.username}"
+    rl.check_allowed(rl_key, client_ip)
+    try:
+        with session_scope(settings) as session:
+            res = disable_mfa(
+                session,
+                settings=settings,
+                current_user=current_user,
+                current_password=payload.current_password,
+                code=payload.code,
+            )
+    except (InvalidCredentialsError, AppServiceError) as exc:
+        if getattr(exc, "status_code", 0) in (401, 403):
+            rl.record_failure(rl_key, client_ip)
+        raise
+    rl.clear_key(rl_key, client_ip)
+    return res
 
 
 @identity_router.post(

@@ -25,6 +25,7 @@ from app.modules.auth.schemas import AuthUserPublic
 _require_sales_view = require_permission("sales:view")
 _require_sales_operate = require_permission("sales:operate")
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 from app.modules.organization.access import (
     assert_location_id_permitted,
     resolve_user_location_scope_from_session,
@@ -298,19 +299,41 @@ def get_sales_order_detail(
     responses={422: {"model": ErrorResponse}},
 )
 def get_sales_imports(
-    _: Annotated[AuthUserPublic, Depends(_require_sales_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_sales_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=50)] = 10,
 ) -> SalesImportListResponse:
     profile = resolve_sales_source_profile(settings, None)
     with session_scope(settings) as session:
-        return list_imports(
+        scope = resolve_user_location_scope_from_session(
+            session,
+            current_user=current_user,
+            source_namespace=profile.source_namespace,
+        )
+        res = list_imports(
             session,
             source_namespace=profile.source_namespace,
             page=page,
             page_size=page_size,
         )
+        if scope.enforced and not scope.has_all_access:
+            # Restrict scoped callers to import batches they created themselves.
+            from app.modules.sales.models import SalesImportBatch
+
+            own_pub_ids = set(
+                session.scalars(
+                    select(SalesImportBatch.public_id).where(
+                        SalesImportBatch.source_namespace == profile.source_namespace,
+                        SalesImportBatch.created_by_user_id == current_user.id,
+                    )
+                )
+            )
+            filtered = [item for item in res.items if item.import_id in own_pub_ids]
+            res.items = filtered
+            res.total_items = len(filtered)
+            res.total_pages = max(1, (len(filtered) + page_size - 1) // page_size)
+        return res
 
 
 @sales_router.post(
@@ -489,6 +512,36 @@ async def batch_commit_sales_imports(
         )
 
 
+def _assert_import_batch_readable(
+    session: Session,
+    *,
+    current_user: AuthUserPublic,
+    source_namespace: str,
+    import_public_id: str,
+) -> None:
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=source_namespace,
+    )
+    if not (scope.enforced and not scope.has_all_access):
+        return
+    from app.core.errors import SalesImportForbiddenError
+    from app.modules.sales.models import SalesImportBatch
+
+    owner_id = session.scalar(
+        select(SalesImportBatch.created_by_user_id).where(
+            SalesImportBatch.source_namespace == source_namespace,
+            SalesImportBatch.public_id == import_public_id,
+        )
+    )
+    if owner_id is not None and owner_id != current_user.id:
+        raise SalesImportForbiddenError(
+            "Tài khoản chi nhánh chỉ được xem các phiên nhập dữ liệu do chính mình khởi tạo.",
+            error_code="IMPORT_SCOPE_DENIED",
+        )
+
+
 @sales_router.get(
     "/imports/{import_id}",
     response_model=SalesImportDetailResponse,
@@ -497,11 +550,17 @@ async def batch_commit_sales_imports(
 )
 def get_sales_import_detail(
     import_id: Annotated[str, FastApiPath(pattern=_IMPORT_ID_PATTERN)],
-    _: Annotated[AuthUserPublic, Depends(_require_sales_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_sales_view)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> SalesImportDetailResponse:
     profile = resolve_sales_source_profile(settings, None)
     with session_scope(settings) as session:
+        _assert_import_batch_readable(
+            session,
+            current_user=current_user,
+            source_namespace=profile.source_namespace,
+            import_public_id=import_id,
+        )
         return get_import_detail(
             session,
             source_namespace=profile.source_namespace,
@@ -517,13 +576,19 @@ def get_sales_import_detail(
 )
 def get_sales_import_errors(
     import_id: Annotated[str, FastApiPath(pattern=_IMPORT_ID_PATTERN)],
-    _: Annotated[AuthUserPublic, Depends(_require_sales_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_sales_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     page: Annotated[int, Query(ge=1, le=10_000)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> SalesImportErrorListResponse:
     profile = resolve_sales_source_profile(settings, None)
     with session_scope(settings) as session:
+        _assert_import_batch_readable(
+            session,
+            current_user=current_user,
+            source_namespace=profile.source_namespace,
+            import_public_id=import_id,
+        )
         return list_import_errors(
             session,
             source_namespace=profile.source_namespace,
@@ -540,11 +605,17 @@ def get_sales_import_errors(
 )
 def download_sales_import_errors_csv(
     import_id: Annotated[str, FastApiPath(pattern=_IMPORT_ID_PATTERN)],
-    _: Annotated[AuthUserPublic, Depends(_require_sales_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_sales_view)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> Response:
     profile = resolve_sales_source_profile(settings, None)
     with session_scope(settings) as session:
+        _assert_import_batch_readable(
+            session,
+            current_user=current_user,
+            source_namespace=profile.source_namespace,
+            import_public_id=import_id,
+        )
         csv_bytes, download_name = export_import_errors_csv(
             session,
             source_namespace=profile.source_namespace,

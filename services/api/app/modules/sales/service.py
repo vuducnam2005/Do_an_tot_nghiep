@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.errors import (
     InvalidSalesDataError,
+    LocationAccessDeniedError,
     SalesImportConflictError,
     SalesImportForbiddenError,
     SalesImportNotFoundError,
@@ -434,6 +435,10 @@ def create_import_preview(
         current_user=current_user,
         source_namespace=profile.source_namespace,
     )
+    if scope.enforced and not scope.has_all_access and not scope.allowed_location_ids:
+        raise LocationAccessDeniedError(
+            "Tài khoản chi nhánh chưa được phân công cửa hàng hoạt động nên không thể nhập dữ liệu bán hàng."
+        )
     default_location_id: int | None = None
     if scope.enforced and not scope.has_all_access and len(scope.allowed_location_ids) == 1:
         default_location_id = scope.allowed_location_ids[0]
@@ -442,6 +447,25 @@ def create_import_preview(
     has_any_branch_code = any(
         entry.order.branch_code for entry in parsed.classified_orders
     )
+    if (
+        scope.enforced
+        and not scope.has_all_access
+        and len(scope.allowed_location_ids) > 1
+    ):
+        for entry in parsed.classified_orders:
+            if not entry.order.branch_code:
+                branch_errors.append(
+                    SalesImportErrorItem(
+                        row_number=entry.order.first_row_number,
+                        field_name="branch_code",
+                        error_code="BRANCH_CODE_REQUIRED_FOR_SCOPED",
+                        message=(
+                            "Tài khoản được phân quyền nhiều chi nhánh bắt buộc phải khai báo cột branch_code hợp lệ trên từng dòng đơn."
+                        ),
+                        order_id_ref=entry.order.external_order_id,
+                        product_id_ref=None,
+                    )
+                )
     if has_any_branch_code:
         active_locs = list(
             session.scalars(
@@ -659,6 +683,16 @@ def enqueue_import_commit(
         raise SalesImportForbiddenError(
             "Chỉ người dùng đã tạo bản xem trước mới có quyền xác nhận phiên nhập này.",
             error_code="IMPORT_ACTOR_MISMATCH",
+        )
+    # Re-verify caller's branch scope at commit time in case membership changed after preview.
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
+    if scope.enforced and not scope.has_all_access and not scope.allowed_location_ids:
+        raise LocationAccessDeniedError(
+            "Quyền chi nhánh của bạn đã thay đổi; không thể xác nhận phiên nhập khi chưa được phân công cửa hàng."
         )
 
     if batch.import_status in ("QUEUED", "COMMITTING", "COMMITTED"):

@@ -96,7 +96,7 @@ def _read_zip_member_bounded(zf: zipfile.ZipFile, member_name: str, *, max_remai
             "Tệp Excel giải nén vượt quá giới hạn an toàn cho phép.",
             error_code="XLSX_TOO_LARGE",
         )
-    if _XML_UNSAFE_DOCTYPE_RE.search(data[:4096]):
+    if _XML_UNSAFE_DOCTYPE_RE.search(data):
         raise InvalidSalesDataError("Tệp Excel chứa cấu trúc XML không an toàn.")
     return data
 

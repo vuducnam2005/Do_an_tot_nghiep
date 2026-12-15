@@ -26,6 +26,11 @@ apps/web/.next/
 apps/web/.next-*/
 apps/web/out/
 apps/web/next-env.d.ts
+*.tsbuildinfo
+apps/storefront/.next/
+apps/storefront/.next-*/
+apps/storefront/out/
+apps/storefront/next-env.d.ts
 apps/mobile/.expo/
 apps/mobile/dist/
 apps/mobile/web-build/

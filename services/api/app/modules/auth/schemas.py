@@ -37,6 +37,9 @@ SCOPED_MANAGER_REVOKED_PERMISSIONS: frozenset[str] = frozenset(
         "lakehouse:manage",
         "assistant:manage",
         "messages:broadcast",
+        "website_admin:manage_chain",
+        "commerce_refunds:approve",
+        "cskh:manage_all",
     }
 )
 
@@ -111,6 +114,16 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "messages:use",
         "messages:manage_groups",
         "messages:broadcast",
+        "website_admin:view",
+        "website_admin:manage_chain",
+        "website_admin:manage_branch",
+        "commerce_orders:view",
+        "commerce_orders:fulfill",
+        "commerce_payments:reconcile",
+        "commerce_refunds:request",
+        "commerce_refunds:approve",
+        "cskh:use",
+        "cskh:manage_all",
     ),
     "manager": (
         "dashboard:view",
@@ -175,6 +188,16 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "messages:use",
         "messages:manage_groups",
         "messages:broadcast",
+        "website_admin:view",
+        "website_admin:manage_chain",
+        "website_admin:manage_branch",
+        "commerce_orders:view",
+        "commerce_orders:fulfill",
+        "commerce_payments:reconcile",
+        "commerce_refunds:request",
+        "commerce_refunds:approve",
+        "cskh:use",
+        "cskh:manage_all",
     ),
     "branch_manager": (
         "dashboard:view",
@@ -214,6 +237,13 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "branch_users:manage_own",
         "messages:use",
         "messages:manage_groups",
+        "website_admin:view",
+        "website_admin:manage_branch",
+        "commerce_orders:view",
+        "commerce_orders:fulfill",
+        "commerce_payments:reconcile",
+        "commerce_refunds:request",
+        "cskh:use",
     ),
     "branch_staff": (
         "dashboard:view",
@@ -224,6 +254,8 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "org:view",
         "branch_closing:view",
         "messages:use",
+        "commerce_orders:view",
+        "commerce_orders:fulfill",
     ),
     "analyst": (
         "dashboard:view",
@@ -256,6 +288,7 @@ ROLE_PERMISSIONS: dict[UserRole, tuple[str, ...]] = {
         "jobs:view",
         "lakehouse:view",
         "messages:use",
+        "commerce_orders:view",
     ),
     "viewer": (
         "dashboard:view",
@@ -344,6 +377,7 @@ class AuthUserPublic(BaseModel):
     id: int
     username: str
     display_name: str
+    avatar_url: str | None = None
     is_admin: bool
     role: UserRole = "analyst"
     is_active: bool = True

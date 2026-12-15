@@ -20,6 +20,7 @@ export interface AuthUserPublic {
   id: number;
   username: string;
   display_name: string;
+  avatar_url?: string | null;
   is_admin: boolean;
   role: UserRole;
   is_active?: boolean;

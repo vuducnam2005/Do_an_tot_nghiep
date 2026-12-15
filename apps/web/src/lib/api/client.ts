@@ -6141,6 +6141,70 @@ export function updateIdentitySelfProfile(
   });
 }
 
+export async function uploadIdentitySelfAvatar(
+  file: File,
+  signal?: AbortSignal,
+): Promise<IdentityUserProfilePublic> {
+  const form = new FormData();
+  form.append("file", file);
+
+  let response: Response;
+  try {
+    response = await fetch("/api/v1/identity/me/avatar", {
+      method: "POST",
+      body: form,
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new ApiClientError({
+      message: "Không thể kết nối để tải ảnh đại diện. Vui lòng thử lại.",
+      status: null,
+      errorCode: "NETWORK_ERROR",
+      isNetworkError: true,
+    });
+  }
+
+  const rawText = await response.text();
+  let parsed: unknown = null;
+  if (rawText) {
+    try {
+      parsed = JSON.parse(rawText);
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!response.ok) {
+    const errObj =
+      parsed && typeof parsed === "object"
+        ? (parsed as { error_code?: string; message?: string; details?: string[] | null })
+        : null;
+    throw new ApiClientError({
+      message: errObj?.message || "Không thể cập nhật ảnh đại diện lúc này.",
+      status: response.status,
+      errorCode: errObj?.error_code || "AVATAR_UPLOAD_FAILED",
+      isNetworkError: false,
+      details: errObj?.details ?? null,
+    });
+  }
+
+  return parsed as IdentityUserProfilePublic;
+}
+
+export function deleteIdentitySelfAvatar(
+  signal?: AbortSignal,
+): Promise<IdentityUserProfilePublic> {
+  return requestJson<IdentityUserProfilePublic>("/api/v1/identity/me/avatar", {
+    method: "DELETE",
+    signal,
+  });
+}
+
 export function startMfaEnrollment(
   signal?: AbortSignal,
 ): Promise<MfaEnrollStartResponse> {

@@ -692,8 +692,27 @@ class AllowlistedToolExecutor:
             requested_location_id=eff_loc,
         )
         repo = resolve_analytics_repository(self._settings)
+        allowed_location_ids = (
+            self._scope.allowed_location_public_ids
+            if self._is_scoped
+            else None
+        )
+        can_view_cost = bool(
+            self._current_user.is_admin
+            or "finance:view_cost" in self._current_user.permissions
+        )
+        cost_metric_ids = frozenset(
+            {"total_cogs", "gross_profit", "gross_margin_pct", "cost_coverage_pct"}
+        )
+        filtered_metric_ids = (
+            list(args.metric_ids)
+            if can_view_cost
+            else [m for m in args.metric_ids if m not in cost_metric_ids]
+        )
+        if not filtered_metric_ids:
+            filtered_metric_ids = ["total_revenue", "distinct_orders", "total_units_sold"]
         req = MetricQueryRequest(
-            metric_ids=args.metric_ids,
+            metric_ids=filtered_metric_ids,
             grain=args.grain,
             compare_mode=args.compare_mode,
             fill_missing_days=(args.grain == "day"),
@@ -706,7 +725,15 @@ class AllowlistedToolExecutor:
                 location_id=eff_loc,
             ),
         )
-        res = execute_metric_query(repo, req, allowed_channels=allowed_channels)
+        res = execute_metric_query(
+            repo,
+            req,
+            allowed_channels=allowed_channels,
+            allowed_location_ids=allowed_location_ids,
+        )
+        if not can_view_cost:
+            for cm in cost_metric_ids:
+                res.metrics.pop(cm, None)
         bundle.data_classification = res.data_mode
         bundle.is_demo = res.is_demo
         if res.snapshot_id:

@@ -214,7 +214,7 @@ def _default_tenant_role_for_user(user: AuthUserPublic) -> tuple[str, bool, bool
     if user.is_admin or user.role == "admin":
         can_cross = getattr(user, "location_access_mode", "ALL_LOCATIONS") == "ALL_LOCATIONS"
         return "TENANT_OWNER", True, can_cross
-    if user.role == "manager":
+    if user.role == "manager" and getattr(user, "location_access_mode", "ALL_LOCATIONS") == "ALL_LOCATIONS":
         return "TENANT_ADMIN", False, False
     return "MEMBER", False, False
 

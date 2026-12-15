@@ -48,11 +48,10 @@ function ProtectedShellFallback() {
             </div>
           </div>
 
-          <div className="shrink-0 space-y-2 border-t border-white/10 px-2.5 py-2.5">
-            <div className="h-11 rounded-lg border border-white/10 bg-white/[0.04]" />
-            <div className="grid grid-cols-2 gap-1.5">
-              <div className="h-7 rounded-lg border border-white/10 bg-white/[0.04]" />
-              <div className="h-7 rounded-lg border border-white/10 bg-white/[0.04]" />
+          <div className="shrink-0 border-t border-white/10 px-2 py-2">
+            <div className="flex items-center gap-2.5 px-2 py-1.5">
+              <div className="h-8 w-8 shrink-0 rounded-full bg-white/10" />
+              <div className="h-3.5 w-28 rounded bg-white/10" />
             </div>
           </div>
         </div>

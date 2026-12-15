@@ -57,6 +57,9 @@ _AUTH_EXCLUDED_FROM_PLAINTEXT = frozenset(
         "saas_billing_provider_configs",
         "integration_api_keys",
         "mobile_push_subscriptions",
+        "storefront_customer_accounts",
+        "storefront_customer_sessions",
+        "commerce_pickup_tokens",
     }
 )
 
@@ -361,6 +364,37 @@ def create_consistent_backup_bundle(
             total_bytes += dst.stat().st_size
             msg_copied_count += 1
 
+    # Copy commerce media, CSKH attachments & user avatars read-only into FULL_SYSTEM_CONSISTENT backups
+    commerce_copied_count = 0
+    cskh_copied_count = 0
+    avatars_copied_count = 0
+    if bundle_scope == "FULL_SYSTEM_CONSISTENT":
+        for src_root, dst_folder in (
+            (settings.commerce_storage_dir, "commerce_media"),
+            (settings.cskh_storage_dir, "cskh_attachments"),
+            (settings.avatar_storage_dir, "user_avatars"),
+        ):
+            if not src_root.is_dir():
+                continue
+            resolved_src = src_root.resolve()
+            dst_root = bundle_dir / dst_folder
+            for src_file in sorted(resolved_src.rglob("*")):
+                if not src_file.is_file():
+                    continue
+                rel_sub = src_file.relative_to(resolved_src).as_posix()
+                dst = dst_root / rel_sub
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src_file, dst)
+                rel_key = f"{dst_folder}/{rel_sub}"
+                file_checksums[rel_key] = compute_file_sha256(dst)
+                total_bytes += dst.stat().st_size
+                if dst_folder == "commerce_media":
+                    commerce_copied_count += 1
+                elif dst_folder == "cskh_attachments":
+                    cskh_copied_count += 1
+                else:
+                    avatars_copied_count += 1
+
     manifest_doc = {
         "bundle_code": bundle_code,
         "source_namespace": source_namespace,
@@ -378,6 +412,10 @@ def create_consistent_backup_bundle(
         "gold_copied_files": gold_copied_files,
         "active_model_run_id": active_model_run_id,
         "active_model_sha256": active_model_sha256,
+        "messaging_attachments_count": msg_copied_count,
+        "commerce_media_count": commerce_copied_count,
+        "cskh_attachments_count": cskh_copied_count,
+        "user_avatars_count": avatars_copied_count,
         "files": file_checksums,
         "secrets_included": False,
         "env_files_included": False,
@@ -621,6 +659,53 @@ def run_isolated_restore_verification(
                         ]
                         scoped_conn.execute(u_tbl.insert(), stubs)
 
+            # Insert scrubbed inactive placeholder rows for excluded storefront_customer_accounts FKs
+            if "storefront_customer_accounts" in Base.metadata.tables:
+                cust_tbl = Base.metadata.tables["storefront_customer_accounts"]
+                cust_ref_ids: set[int] = set()
+                cust_fk_cols: dict[str, list[str]] = {}
+                for tbl in Base.metadata.sorted_tables:
+                    if tbl.name == "storefront_customer_accounts":
+                        continue
+                    cols = [
+                        col.name
+                        for col in tbl.columns
+                        if any(
+                            fk.column.table.name == "storefront_customer_accounts" and fk.column.name == "id"
+                            for fk in col.foreign_keys
+                        )
+                    ]
+                    if cols:
+                        cust_fk_cols[tbl.name] = cols
+                for tname_key, rows_list in tables_data.items():
+                    fk_cols = cust_fk_cols.get(tname_key, [])
+                    if not fk_cols:
+                        continue
+                    for r in rows_list:
+                        for fk_col in fk_cols:
+                            val = _json_decode_val(r.get(fk_col))
+                            if isinstance(val, int) and val > 0:
+                                cust_ref_ids.add(val)
+                if cust_ref_ids:
+                    now_dt = _utc_now()
+                    cust_stubs = [
+                        {
+                            "id": cid,
+                            "public_id": f"cust_rst_{cid}",
+                            "source_namespace": source_namespace,
+                            "email_normalized": f"restored_stub_{cid}@invalid.local",
+                            "full_name": "Tài khoản khách mô phỏng khôi phục",
+                            "password_hash": "!RESTORE_SCRUBBED!",
+                            "email_verified": False,
+                            "phone_verified": False,
+                            "status": "DELETED",
+                            "created_at": now_dt,
+                            "updated_at": now_dt,
+                        }
+                        for cid in sorted(cust_ref_ids)
+                    ]
+                    scoped_conn.execute(cust_tbl.insert(), cust_stubs)
+
             for tname in table_order:
                 if tname not in Base.metadata.tables:
                     continue
@@ -670,10 +755,34 @@ def run_isolated_restore_verification(
                     compute_file_sha256(restored_active) == row.active_model_sha256
                 )
 
+        commerce_media_verified = 0
+        if (bundle_dir / "commerce_media").is_dir():
+            shutil.copytree(bundle_dir / "commerce_media", tmp_dir / "commerce_media")
+            commerce_media_verified = sum(
+                1 for p in (tmp_dir / "commerce_media").rglob("*") if p.is_file()
+            )
+        cskh_attachments_verified = 0
+        if (bundle_dir / "cskh_attachments").is_dir():
+            shutil.copytree(bundle_dir / "cskh_attachments", tmp_dir / "cskh_attachments")
+            cskh_attachments_verified = sum(
+                1 for p in (tmp_dir / "cskh_attachments").rglob("*") if p.is_file()
+            )
+
+    expected_commerce_media = int(manifest_doc.get("commerce_media_count") or 0)
+    expected_cskh_attachments = int(manifest_doc.get("cskh_attachments_count") or 0)
+    media_counts_ok = (
+        commerce_media_verified == expected_commerce_media
+        and cskh_attachments_verified == expected_cskh_attachments
+    )
     mismatched_tables = [
         t for t, exp in expected_counts.items() if restored_counts.get(t, -1) != exp
     ]
-    all_passed = (not mismatched_tables) and gold_duckdb_verified and model_checksums_verified
+    all_passed = (
+        (not mismatched_tables)
+        and gold_duckdb_verified
+        and model_checksums_verified
+        and media_counts_ok
+    )
 
     report = {
         "passed": all_passed,
@@ -685,6 +794,8 @@ def run_isolated_restore_verification(
         "auth_partition_decrypted_ok": bool(auth_payload) if row.auth_partition_included else True,
         "gold_duckdb_verified": gold_duckdb_verified,
         "model_checksums_verified": model_checksums_verified,
+        "commerce_media_count": commerce_media_verified,
+        "cskh_attachments_count": cskh_attachments_verified,
         "canonical_db_untouched": True,
     }
 

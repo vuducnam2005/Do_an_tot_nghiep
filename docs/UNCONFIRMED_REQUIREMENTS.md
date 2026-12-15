@@ -373,3 +373,29 @@ Các mục trên là UNCONFIRMED/PROPOSED, không sửa định nghĩa doanh ngh
       - Giới hạn tệp đính kèm cấu hình mặc định: tối đa `10 MB`/tệp, `5` tệp và tổng `25 MB`/lượt gửi; tối đa `25.000.000` điểm ảnh sau giải mã cho ảnh JPG/PNG/WebP; hỗ trợ JPG/PNG/WebP/PDF/XLSX/CSV/DOCX; từ chối HTML/SVG/thực thi. Chưa tích hợp dịch vụ quét virus (antivirus) ngoài và chưa triển khai mã hóa đầu cuối (E2EE) — bảo mật hiện hành dựa trên TLS/HTTPS, phiên `HttpOnly`, kiểm quyền thành viên ở từng yêu cầu tải tệp và tách lưu trữ ngoài thư mục công khai.
       - Thời gian hết hạn trạng thái trực tuyến (`presence`): `60` giây tính từ heartbeat hợp lệ gần nhất; trạng thái đang nhập (`typing`): tự tắt sau `8` giây.
       - Dọn tệp đính kèm mồ côi (`STAGED` chưa gắn vào tin nhắn hợp lệ nào): chỉ dọn tệp cũ hơn `120` phút, tuyệt đối không xóa tệp đang được tin nhắn hợp lệ tham chiếu.
+
+30. **Đề xuất Storefront / Commerce tích hợp Retail (`PROPOSAL_ONLY`):**
+    - Người dùng yêu cầu website bán hàng công khai: catalog/ảnh/giá/lượt mua/review, giỏ hàng, nhận tại chi nhánh, đặt trước khi thiếu hàng, giao tận nơi; chỉ trả trước bằng chuyển khoản/QR hoặc Visa, không COD; admin website mở từ Retail, quản trị toàn chuỗi và quản lý theo cửa hàng; CSKH khách–cửa hàng có phạm vi riêng.
+    - Chưa chọn provider ngân hàng/thẻ, chưa cấu hình merchant hoặc bật thanh toán live. Source bán hàng vận hành hiện có ghi nhận thanh toán thủ công; không coi đó là tích hợp live.
+    - Kiến trúc đề xuất chưa triển khai: một monorepo, thêm `apps/storefront`, tái sử dụng FastAPI/PostgreSQL, khu `/website-admin` trong Web hiện hành. Một đơn thuộc một chi nhánh xử lý trong bản đầu là đề xuất, chưa phải yêu cầu đã chốt.
+    - Cần chốt thời hạn giữ hàng, thu tiền khi chờ bổ sung/điều chuyển, xử lý khách không nhận, mốc ghi doanh thu, quy doanh thu chi nhánh, phí/phạm vi giao hàng, hoàn tiền và quyền thay giá. Đề xuất theo dõi tách tiền đã thu và doanh thu đơn hoàn tất; chưa thay công thức KPI hiện hành.
+    - CSKH cho phép cấp có quyền xem toàn bộ hội thoại hỗ trợ theo yêu cầu người dùng; không thay chính sách riêng tư DIRECT của chat nội bộ. Khách hàng không được cấp vai trò nhân viên để dùng lại chat.
+    - Tên miền tương lai người dùng nêu là `reatail.vn`, storefront là subdomain. Chưa xác minh khả dụng/sở hữu/cách viết cuối cùng; chưa đổi DNS hay địa chỉ triển khai hiện hành `https://retail.ducnamdev.site`.
+    - Xem `docs/STOREFRONT_COMMERCE_PROPOSAL.md` để biết phân tích, luồng và các lựa chọn còn cần chốt. Tác vụ chỉ lập đề xuất, chưa code/deploy storefront.
+
+31. **Bổ sung nghiệp vụ storefront (`PROPOSED_NOT_APPROVED`):**
+    - Đề xuất thêm năng lực nhận đơn/giờ phục vụ của chi nhánh; giữ hàng có hạn và xử lý tiền đến muộn; đặt trước trễ hẹn; mã nhận hàng/khách không đến; hủy–đổi trả–hoàn một phần; đối soát PAID/SETTLED và phí; giao thất bại; phiếu CSKH; thay thế sản phẩm có khách đồng ý; lô/hạn còn lại; khuyến mãi; đánh giá sau mua; nháp/xuất bản; chứng từ; phễu mua hàng và hiệu quả kênh.
+    - Đây là đề xuất theo mức P0/P1/P2 trong `docs/STOREFRONT_COMMERCE_PROPOSAL.md`, chưa phải phê duyệt triển khai toàn bộ. Không tự đặt hạn giữ/nhận hàng, mức phí, thời hạn hoàn, SLA, số ngày hạn dùng tối thiểu, công thức điểm hay quy tắc thuế.
+    - Phân biệt trả hàng/nhập lại kho/hoàn tiền, PAID/SETTLED, lãi gộp/đóng góp kênh/lợi nhuận ròng. Bảo toàn quyền khách và phân công chi nhánh; không dùng chức năng chat để thay phê duyệt hoặc xác nhận thanh toán.
+
+32. **VNPAY sandbox — Yêu cầu chuẩn bị được xác nhận:** Người dùng chọn tích hợp theo video VNPAY, sau đó xác nhận chưa có mã merchant/khóa sandbox và cho phép chuẩn bị code trước. Bản này chỉ sandbox, không nhận tiền thật; 15 phút hiệu lực attempt là quy ước ban đầu có thể rà soát sau. Không có dữ liệu sandbox nào được ghi thành POS payment/doanh thu thực. Nối checkout/live, thời hạn reservation, mốc doanh thu, QueryDr/Refund và merchant production vẫn cần phát triển/kiểm chứng ở chặng tương ứng. Xem `docs/VNPAY_SANDBOX_INTEGRATION.md`.
+
+
+33. **Chuyển khoản ngân hàng thủ công QR MB (`CONFIRMED_BY_USER`, `2026-12-15`) & Các hạng mục ngoài còn mở (`PENDING_USER_ACTION`):**
+    - Đã xác nhận tạm dùng phương thức `BANK_TRANSFER_MANUAL` với ảnh QR tĩnh MB Bank (`BIN 970422`, STK `023620059999`, chủ tài khoản `VU DUC NAM`, không chứa số tiền/nội dung cố định) thay vì TPBank; giữ nguyên toàn bộ tích hợp `VNPAY` v2.1.0 và ranh giới `SEPAY_ENABLED=false` để kích hoạt lại bằng cấu hình sau này.
+    - **Chưa xác minh giao dịch thật:** Chưa có giao dịch sao kê ngân hàng MB thật được đối soát trong môi trường production.
+    - **Chưa cấu hình / chờ người dùng (`PENDING_USER_ACTION`):**
+      - Thông tin merchant `VNPAY_SANDBOX_*` / `VNPAY_PROD_*` và cấu hình **SePay** production.
+      - Gắn tên miền công khai (DNS + Cloudflare tunnel ingress) cho `apps/storefront` (ví dụ `shop.reatail.vn` hoặc subdomain được chốt — hiện chạy nội bộ `http://127.0.0.1:13200`).
+      - Dịch vụ SMTP / SMS OTP, trình quét antivirus tệp đính kèm ngoài, nhà cung cấp hóa đơn điện tử VAT.
+      - Kiểm thử `apps/mobile` trên thiết bị Android/iOS vật lý và rà soát nâng cấp Expo SDK major khi xử lý 26 cảnh báo CLI/build-time.

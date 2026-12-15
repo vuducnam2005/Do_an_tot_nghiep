@@ -85,6 +85,8 @@ EXCLUDED_DIR_NAMES = frozenset({
 EXCLUDED_EXACT_RELPATHS = frozenset({
     "apps/web/next-env.d.ts",
     "apps/web/tsconfig.tsbuildinfo",
+    "apps/storefront/next-env.d.ts",
+    "apps/storefront/tsconfig.tsbuildinfo",
     "docs/ENVIRONMENT_AUDIT.md",
     "skills-lock.json",
 })
@@ -135,19 +137,27 @@ def sha256_file(path: Path) -> str:
 def load_local_secrets_in_memory(repo_root: Path) -> set[str]:
     """Read local ignored env secret values strictly in memory for leak scanning."""
     secret_values: set[str] = set()
-    secret_keys = {"DATABASE_URL", "TEST_DATABASE_URL", "GEMINI_API_KEY", "AUTH_BOOTSTRAP_PASSWORD"}
-    for env_name in (".env", ".env.auth.local", "apps/web/.env.local"):
-        env_path = repo_root / env_name
-        if not env_path.is_file():
+    secret_name_tokens = ("SECRET", "PASSWORD", "KEY", "TOKEN", "DATABASE_URL", "HASH_SECRET")
+    env_candidates: list[Path] = []
+    for rel_dir in (Path("."), Path("infra"), Path("apps/web"), Path("apps/storefront"), Path("apps/mobile")):
+        target_dir = repo_root / rel_dir
+        if not target_dir.is_dir():
             continue
+        for child in target_dir.iterdir():
+            if not child.is_file():
+                continue
+            name = child.name
+            if (name == ".env" or name.startswith(".env.")) and not name.endswith(".example"):
+                env_candidates.append(child)
+    for env_path in env_candidates:
         for raw_line in env_path.read_text("utf-8", errors="ignore").splitlines():
             line = raw_line.strip()
             if not line or line.startswith("#") or "=" not in line:
                 continue
             key, val = line.split("=", 1)
-            key = key.strip()
+            key = key.strip().upper()
             val = val.strip().strip('"').strip("'")
-            if key in secret_keys and len(val) >= 8:
+            if any(tok in key for tok in secret_name_tokens) and len(val) >= 8:
                 secret_values.add(val)
                 if "://" in val and ":" in val.split("://", 1)[1]:
                     dsn_pw = _DSN_PW_RE.search(val)

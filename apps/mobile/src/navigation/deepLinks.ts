@@ -4,6 +4,8 @@ export type MobileTabKey =
   | "forecast"
   | "alerts"
   | "decisions"
+  | "orders"
+  | "support"
   | "assistant"
   | "security";
 
@@ -25,6 +27,8 @@ export const TAB_REQUIRED_PERMISSION: Record<MobileTabKey, string> = {
   alerts: "alerts:view",
   decisions: "decisions:view",
   assistant: "assistant:use",
+  orders: "commerce_orders:view",
+  support: "cskh:use",
   security: "dashboard:view",
 };
 

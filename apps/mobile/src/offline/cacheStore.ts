@@ -18,6 +18,9 @@ const FORBIDDEN_SECRET_KEYS = new Set([
   "push_token",
   "secret",
   "token_ciphertext",
+  "pickup_code",
+  "vnp_securehash",
+  "csts_token",
 ]);
 
 export interface OfflineCacheEnvelope {
@@ -60,13 +63,19 @@ export class ReadFirstOfflineCache {
     this.maxStaleMinutes = maxStaleMinutes;
   }
 
-  static buildScopeKey(userId: number, tenantScopeKey: string): string {
-    return `u:${userId}|t:${tenantScopeKey}`;
+  static buildScopeKey(userId: number, tenantScopeKey: string, branchScopeKey = "default"): string {
+    return `u:${userId}|t:${tenantScopeKey}|loc:${branchScopeKey}`;
   }
 
-  save(userId: number, tenantScopeKey: string, bundle: MobileReadSyncBundleResponse, now = new Date()): OfflineCacheEnvelope {
+  save(
+    userId: number,
+    tenantScopeKey: string,
+    bundle: MobileReadSyncBundleResponse,
+    now = new Date(),
+    branchScopeKey = "default",
+  ): OfflineCacheEnvelope {
     assertNoSecretFields(bundle);
-    const scopeKey = ReadFirstOfflineCache.buildScopeKey(userId, tenantScopeKey);
+    const scopeKey = ReadFirstOfflineCache.buildScopeKey(userId, tenantScopeKey, branchScopeKey);
     const envelope: OfflineCacheEnvelope = {
       scopeKey,
       userId,
@@ -78,13 +87,18 @@ export class ReadFirstOfflineCache {
     return envelope;
   }
 
-  read(userId: number, tenantScopeKey: string): OfflineCacheEnvelope | null {
-    const scopeKey = ReadFirstOfflineCache.buildScopeKey(userId, tenantScopeKey);
+  read(userId: number, tenantScopeKey: string, branchScopeKey = "default"): OfflineCacheEnvelope | null {
+    const scopeKey = ReadFirstOfflineCache.buildScopeKey(userId, tenantScopeKey, branchScopeKey);
     return this.entries.get(scopeKey) ?? null;
   }
 
-  getStatus(userId: number, tenantScopeKey: string, now = new Date()): OfflineCacheStatus {
-    const env = this.read(userId, tenantScopeKey);
+  getStatus(
+    userId: number,
+    tenantScopeKey: string,
+    now = new Date(),
+    branchScopeKey = "default",
+  ): OfflineCacheStatus {
+    const env = this.read(userId, tenantScopeKey, branchScopeKey);
     if (!env) {
       return {
         hasCachedData: false,
@@ -105,8 +119,8 @@ export class ReadFirstOfflineCache {
     };
   }
 
-  clearScope(userId: number, tenantScopeKey: string): void {
-    this.entries.delete(ReadFirstOfflineCache.buildScopeKey(userId, tenantScopeKey));
+  clearScope(userId: number, tenantScopeKey: string, branchScopeKey = "default"): void {
+    this.entries.delete(ReadFirstOfflineCache.buildScopeKey(userId, tenantScopeKey, branchScopeKey));
   }
 
   clearAll(): void {

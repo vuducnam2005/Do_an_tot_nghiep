@@ -969,12 +969,27 @@ def upsert_tenant_membership(
     payload: UpsertTenantMembershipRequest,
     client_ip: str | None = None,
 ) -> TenantMembershipItem:
-    tenant, _ = _resolve_target_tenant_for_management(
+    tenant, actor_membership = _resolve_target_tenant_for_management(
         session,
         current_user=current_user,
         tenant_public_id=tenant_public_id,
         require_owner_or_admin=True,
     )
+    is_global_admin = bool(current_user.is_admin and current_user.role == "admin")
+    is_owner = bool(actor_membership is not None and actor_membership.tenant_role == "TENANT_OWNER")
+    if not is_global_admin and not is_owner:
+        if payload.user_id == current_user.id:
+            raise RolePermissionDeniedError(
+                "Quản trị viên tổ chức không thể tự thay đổi hoặc tự nâng quyền thành viên của chính mình."
+            )
+        if (
+            payload.tenant_role == "TENANT_OWNER"
+            or payload.can_export_portability
+            or payload.can_cross_org_aggregate
+        ):
+            raise RolePermissionDeniedError(
+                "Chỉ chủ sở hữu tổ chức hoặc quản trị viên hệ thống mới được cấp quyền TENANT_OWNER, xuất dữ liệu hoặc tổng hợp liên tổ chức."
+            )
     target_user = session.get(AuthUser, payload.user_id)
     if target_user is None:
         raise UserNotFoundError("Không tìm thấy tài khoản người dùng được phân quyền.")

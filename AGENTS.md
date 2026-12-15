@@ -115,6 +115,11 @@ tuyệt đối ko được tắt tiến trình chạy của 9 router http://loca
 3. Không commit `.env`, API key, token, password, `node_modules`, `.venv`, logs hoặc build artifacts.
 4. Không thay đổi cấu hình global của hệ thống, hook bảo mật, thông tin đăng nhập hoặc endpoint mặc định của coding agent một cách âm thầm.
 5. Nếu một thao tác cần xác thực tài khoản, API key hoặc phê duyệt bảo mật, dừng bước đó và ghi trạng thái `PENDING_USER_ACTION`.
+6. **Ưu tiên bảo mật do người dùng xác nhận:** Mọi kế hoạch, prompt và triển khai tiếp theo phải thiết kế bảo mật ngay từ đầu. Không đổi kiểm soát truy cập, bảo vệ dữ liệu hoặc tính toàn vẹn thanh toán để lấy tốc độ phát triển/tính năng; yêu cầu này là tiêu chí nghiệm thu, không phải tuyên bố hệ thống hiện tại đã được kiểm chứng an toàn.
+7. Áp dụng quyền tối thiểu và từ chối mặc định tại Backend theo danh tính, doanh nghiệp và chi nhánh. Kiểm tra cả tài nguyên chi tiết, báo cáo, hội thoại, sự kiện realtime và tệp; không chỉ ẩn UI. Danh tính khách hàng công khai phải tách khỏi quyền nhân viên nội bộ. Không dùng `source_namespace` nguồn dữ liệu để thay thế kiểm tra quyền tenant/chi nhánh.
+8. Với thương mại điện tử: giá/tổng tiền do server tính; chỉ xác nhận thanh toán từ webhook/đối soát hợp lệ, có kiểm chữ ký, số tiền, tiền tệ và chống xử lý trùng. Không tin redirect của trình duyệt hoặc ảnh chuyển khoản. Không lưu số thẻ/CVV; dùng giải pháp thanh toán của nhà cung cấp phù hợp. Các thao tác hoàn tiền, thay quyền, đổi tài khoản nhận tiền cần kiểm soát và audit theo mức nhạy cảm.
+9. Bảo vệ phiên, dữ liệu khách hàng, secret và tệp đính kèm; giới hạn upload và chống lạm dụng các API công khai. Không ghi nội dung nhạy cảm vào log/URL/cache công khai hoặc gửi cho AI vượt quyền. Quyền CSKH toàn chuỗi không tự mở quyền đọc hội thoại riêng nội bộ.
+10. Trước khi phát hành phần bị ảnh hưởng, kiểm tra truy cập chéo tài khoản/chi nhánh, phiên bị thu hồi, tệp trái quyền và các ranh giới thanh toán liên quan. Lỗi cho phép truy cập/sửa dữ liệu hoặc ghi nhận tiền trái phép phải được xử lý trước khi bật chức năng đó; không bỏ qua kiểm tra hoặc báo “bảo mật tuyệt đối”. Sao lưu và khả năng khôi phục phải phù hợp dữ liệu mới được bổ sung.
 
 ---
 

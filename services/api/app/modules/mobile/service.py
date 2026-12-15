@@ -24,6 +24,7 @@ from app.ml.repository import ForecastRepository
 from app.modules.alerts.models import AlertChannelPreference, AlertEvent, AlertUserState
 from app.modules.alerts.schemas import AlertInboxSummaryResponse
 from app.modules.analytics.repository import resolve_analytics_repository
+from app.modules.audit.redaction import sanitize_audit_text
 from app.modules.audit.writer import record_central_audit_event_safe
 from app.modules.auth.models import AuthSession
 from app.modules.auth.schemas import AuthUserPublic
@@ -43,7 +44,9 @@ from app.modules.mobile.models import (
 from app.modules.mobile.schemas import (
     MobileBiometricPolicy,
     MobileBootstrapResponse,
+    MobileCommerceOpsSummary,
     MobileCompatibilityResponse,
+    MobileCskhSummary,
     MobileDeepLinkRouteSpec,
     MobileDeviceItem,
     MobileDevicesWorkspaceResponse,
@@ -76,7 +79,7 @@ MIN_SUPPORTED_MOBILE_APP_VERSION = "1.0.0"
 RECOMMENDED_MOBILE_APP_VERSION = "1.0.0"
 
 _SAFE_DEEP_LINK_RE = re.compile(
-    r"^(retaildecision|exp\+retail-decision-mobile)://(dashboard|reports|forecast|alerts|decisions|assistant|security)(/[A-Za-z0-9_-]{3,48})?(\?[A-Za-z0-9_=&-]{1,120})?$"
+    r"^(retaildecision|exp\+retail-decision-mobile)://(dashboard|reports|forecast|alerts|decisions|assistant|orders|support|security)(/[A-Za-z0-9_-]{3,48})?(\?[A-Za-z0-9_=&-]{1,120})?$"
 )
 
 _DEEP_LINK_ROUTE_SPECS: tuple[MobileDeepLinkRouteSpec, ...] = (
@@ -115,6 +118,18 @@ _DEEP_LINK_ROUTE_SPECS: tuple[MobileDeepLinkRouteSpec, ...] = (
         url_pattern="retaildecision://assistant",
         required_permission="assistant:use",
         label_vi="Trợ lý phân tích",
+    ),
+    MobileDeepLinkRouteSpec(
+        route_key="orders",
+        url_pattern="retaildecision://orders/{order_id}",
+        required_permission="commerce_orders:view",
+        label_vi="Đơn hàng trực tuyến & giao nhận",
+    ),
+    MobileDeepLinkRouteSpec(
+        route_key="support",
+        url_pattern="retaildecision://support/{ticket_id}",
+        required_permission="cskh:use",
+        label_vi="Hộp thư CSKH trực tuyến",
     ),
     MobileDeepLinkRouteSpec(
         route_key="security",
@@ -353,6 +368,10 @@ def register_mobile_device(
         session.add(device)
         session.flush()
     else:
+        if device.status == "REVOKED":
+            raise MobileDeviceConflictError(
+                "Thiết bị này đã bị thu hồi trước đó. Vui lòng liên hệ quản trị viên để cấp lại quyền truy cập."
+            )
         device.session_id = auth_ses.id
         device.tenant_public_id = tenant_public_id
         device.platform = payload.platform
@@ -624,7 +643,8 @@ def test_mobile_push_dispatch(
         raise MobileValidationError(
             "Liên kết sâu di động không thuộc danh sách đường dẫn an toàn được phép."
         )
-    title_vi = _clean_text(payload.title_vi, 160)
+    sanitized_title, _ = sanitize_audit_text(_clean_text(payload.title_vi, 160))
+    title_vi = sanitized_title or ""
     provider_summary = _resolve_push_provider_summary()
 
     device: MobileDevice | None = None
@@ -762,9 +782,23 @@ def _fast_alerts_summary(
     source_namespace: str,
     data_classification: str,
     current_user: AuthUserPublic,
+    scope: UserLocationScope | None = None,
     location_id: str | None = None,
 ) -> AlertInboxSummaryResponse:
     """Fast single-session alert summary for mobile bootstrap/sync without triggering heavy cold scans."""
+    if scope is not None and scope.enforced and not scope.has_all_access and not scope.allowed_location_public_ids:
+        return AlertInboxSummaryResponse(
+            source_namespace=source_namespace,
+            data_classification=data_classification,  # type: ignore[arg-type]
+            unread_count=0,
+            active_open_count=0,
+            acknowledged_count=0,
+            snoozed_count=0,
+            assigned_open_tasks_count=0,
+            overdue_tasks_count=0,
+            items=[],
+            generated_at=_utc_now(),
+        )
     stmt = (
         select(AlertEvent)
         .where(AlertEvent.source_namespace == source_namespace)
@@ -773,6 +807,8 @@ def _fast_alerts_summary(
     )
     if location_id:
         stmt = stmt.where(AlertEvent.location_public_id == location_id)
+    elif scope is not None and scope.enforced and not scope.has_all_access:
+        stmt = stmt.where(AlertEvent.location_public_id.in_(scope.allowed_location_public_ids))
     events = [
         ev
         for ev in session.scalars(stmt).all()
@@ -810,12 +846,27 @@ def _fast_decisions_summary(
     *,
     source_namespace: str,
     active_snapshot_id: str | None,
+    scope: UserLocationScope | None = None,
     location_id: str | None = None,
 ) -> DecisionOverviewSummaryResponse:
     """Fast single-session decision proposal summary without opening nested DB sessions."""
+    if scope is not None and scope.enforced and not scope.has_all_access and not scope.allowed_location_public_ids:
+        return DecisionOverviewSummaryResponse(
+            active_snapshot_id=active_snapshot_id,
+            pending_approval_count=0,
+            approved_count=0,
+            outcomes_recorded_count=0,
+            stale_pending_count=0,
+            top_proposals=[],
+            causal_note_vi=(
+                "Kết quả sau thực hiện phản ánh quan sát trước–sau có kiểm soát, không tự khẳng định tác động nhân quả."
+            ),
+        )
     stmt = select(DecisionProposal).where(DecisionProposal.source_namespace == source_namespace)
     if location_id:
         stmt = stmt.where(DecisionProposal.location_public_id == location_id)
+    elif scope is not None and scope.enforced and not scope.has_all_access:
+        stmt = stmt.where(DecisionProposal.location_public_id.in_(scope.allowed_location_public_ids))
     proposals = list(session.scalars(stmt).all())
     pending = sum(1 for p in proposals if p.status == "PENDING_APPROVAL")
     approved = sum(1 for p in proposals if p.status == "APPROVED")
@@ -862,6 +913,11 @@ def get_mobile_bootstrap(
     profile = resolve_sales_source_profile(settings)
     repo = resolve_analytics_repository(settings)
     metric_catalog = get_metric_definitions_catalog(repo)
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
 
     tenant_ctx = get_current_tenant_execution_context()
     tenant_summary = (
@@ -883,6 +939,7 @@ def get_mobile_bootstrap(
             source_namespace=profile.source_namespace,
             data_classification=str(metric_catalog.data_mode),
             current_user=current_user,
+            scope=scope,
         )
         unread_alerts = int(inbox.unread_count)
 
@@ -892,6 +949,7 @@ def get_mobile_bootstrap(
             session,
             source_namespace=profile.source_namespace,
             active_snapshot_id=metric_catalog.snapshot_id,
+            scope=scope,
         )
         pending_decisions = int(dec.pending_approval_count)
 
@@ -954,37 +1012,59 @@ def build_mobile_read_sync_bundle(
         current_user=current_user,
         source_namespace=profile.source_namespace,
     )
-    allowed_channels = resolve_sales_channels_for_scope(
-        scope,
-        settings=settings,
-        source_namespace=profile.source_namespace,
-        requested_location_id=location_id,
-    )
-
+    if location_id:
+        assert_location_id_permitted(scope, location_id)
     tenant_ctx = get_current_tenant_execution_context()
     tenant_key = tenant_ctx.cache_scope_key if tenant_ctx is not None else "ten_default_retail:wsp_default_main"
 
-    analytics_overview = repo.get_business_analytics(
-        allowed_channels=allowed_channels,
-    )
-    metrics_overview = execute_metric_query(
-        repo,
-        MetricQueryRequest(
-            grain="day",
-            filters=MetricQueryFilters(location_id=location_id),
-            compare_mode="previous_period",
-        ),
-        allowed_channels=allowed_channels,
-    )
+    analytics_overview = None
+    metrics_overview = None
+    resolved_snapshot_id: str | None = None
+    if "analytics:view" in current_user.permissions:
+        try:
+            allowed_channels = resolve_sales_channels_for_scope(
+                scope,
+                settings=settings,
+                source_namespace=profile.source_namespace,
+                requested_location_id=location_id,
+            )
+            allowed_loc_ids = (
+                scope.allowed_location_public_ids
+                if (scope.enforced and not scope.has_all_access)
+                else None
+            )
+            analytics_overview = repo.get_business_analytics(
+                allowed_channels=allowed_channels,
+                location_id=location_id,
+                allowed_location_ids=allowed_loc_ids,
+            )
+            metrics_overview = execute_metric_query(
+                repo,
+                MetricQueryRequest(
+                    grain="day",
+                    filters=MetricQueryFilters(location_id=location_id),
+                    compare_mode="previous_period",
+                ),
+                allowed_channels=allowed_channels,
+                allowed_location_ids=allowed_loc_ids,
+            )
+            resolved_snapshot_id = metrics_overview.snapshot_id or analytics_overview.source_fingerprint
+            if not (current_user.is_admin or "finance:view_cost" in current_user.permissions):
+                for cm in ("total_cogs", "gross_profit", "gross_margin_pct", "cost_coverage_pct"):
+                    metrics_overview.metrics.pop(cm, None)
+        except Exception:
+            # Valid branch roles without legacy channel mappings should still receive bootstrap/ops counters.
+            analytics_overview = None
+            metrics_overview = None
 
-    resolved_snapshot_id = metrics_overview.snapshot_id or analytics_overview.source_fingerprint
-
+    data_mode_label = str(analytics_overview.data_mode) if analytics_overview is not None else str(profile.data_classification)
     alerts_summary = (
         _fast_alerts_summary(
             session,
             source_namespace=profile.source_namespace,
-            data_classification=str(analytics_overview.data_mode),
+            data_classification=data_mode_label,
             current_user=current_user,
+            scope=scope,
             location_id=location_id,
         )
         if "alerts:view" in current_user.permissions
@@ -995,6 +1075,7 @@ def build_mobile_read_sync_bundle(
             session,
             source_namespace=profile.source_namespace,
             active_snapshot_id=resolved_snapshot_id,
+            scope=scope,
             location_id=location_id,
         )
         if "decisions:view" in current_user.permissions
@@ -1047,14 +1128,71 @@ def build_mobile_read_sync_bundle(
                     note_vi="Chưa có bản dự báo hoạt động cho phạm vi hiện tại.",
                 )
 
+    commerce_ops_summary: MobileCommerceOpsSummary | None = None
+    if current_user.is_admin or "commerce_orders:view" in current_user.permissions:
+        from app.modules.commerce.models import CommerceOrder, CommerceReturnRequest
+
+        if not (scope.enforced and not scope.has_all_access and not scope.allowed_location_ids):
+            ord_stmt = select(CommerceOrder.fulfillment_status, func.count(CommerceOrder.id)).where(
+                CommerceOrder.source_namespace == profile.source_namespace,
+                CommerceOrder.order_status.not_in(("COMPLETED", "CANCELLED", "EXPIRED")),
+            )
+            ret_stmt = select(func.count(CommerceReturnRequest.id)).where(
+                CommerceReturnRequest.source_namespace == profile.source_namespace,
+                CommerceReturnRequest.status == "REQUESTED",
+            )
+            if scope.enforced and not scope.has_all_access:
+                ord_stmt = ord_stmt.where(CommerceOrder.fulfilling_location_id.in_(scope.allowed_location_ids))
+                ret_stmt = ret_stmt.where(CommerceReturnRequest.location_id.in_(scope.allowed_location_ids))
+            counts_map = {str(k): int(v) for k, v in session.execute(ord_stmt.group_by(CommerceOrder.fulfillment_status)).all()}
+            commerce_ops_summary = MobileCommerceOpsSummary(
+                awaiting_prep_count=counts_map.get("PREPARING", 0),
+                ready_for_pickup_count=counts_map.get("READY_FOR_PICKUP", 0),
+                pickup_overdue_count=counts_map.get("PICKUP_OVERDUE", 0),
+                transfer_pending_count=counts_map.get("TRANSFER_PENDING", 0),
+                pending_returns_qc_count=int(session.scalar(ret_stmt) or 0),
+            )
+        else:
+            commerce_ops_summary = MobileCommerceOpsSummary()
+
+    cskh_summary: MobileCskhSummary | None = None
+    if current_user.is_admin or "cskh:use" in current_user.permissions:
+        from app.modules.cskh.models import CskhConversation
+
+        can_all_cskh = bool(
+            (current_user.is_admin or "cskh:manage_all" in current_user.permissions)
+            and scope.has_all_access
+        )
+        if can_all_cskh or scope.allowed_location_ids:
+            c_stmt = select(CskhConversation).where(
+                CskhConversation.source_namespace == profile.source_namespace,
+                CskhConversation.ticket_status.not_in(("RESOLVED",)),
+            )
+            if not can_all_cskh:
+                c_stmt = c_stmt.where(CskhConversation.location_id.in_(scope.allowed_location_ids))
+            open_rows = list(session.scalars(c_stmt).all())
+            cskh_summary = MobileCskhSummary(
+                open_tickets_count=len(open_rows),
+                unread_tickets_count=sum(1 for t in open_rows if int(t.staff_unread_count) > 0),
+                unassigned_tickets_count=sum(1 for t in open_rows if t.location_id is None) if can_all_cskh else 0,
+            )
+        else:
+            cskh_summary = MobileCskhSummary()
+
     token_seed = "|".join(
         [
             tenant_key,
             profile.source_namespace,
+            str(current_user.role),
+            str(scope.location_access_mode),
+            ",".join(scope.allowed_location_public_ids),
             str(resolved_snapshot_id or "none"),
             str(location_id or "all"),
             str(alerts_summary.unread_count if alerts_summary else 0),
             str(decisions_summary.pending_approval_count if decisions_summary else 0),
+            str(commerce_ops_summary.awaiting_prep_count if commerce_ops_summary else 0),
+            str(commerce_ops_summary.ready_for_pickup_count if commerce_ops_summary else 0),
+            str(cskh_summary.unread_tickets_count if cskh_summary else 0),
             str(forecast_highlight.status if forecast_highlight else "none"),
         ]
     )
@@ -1069,7 +1207,7 @@ def build_mobile_read_sync_bundle(
             read_only_offline_scope=True,
             tenant_context_key=tenant_key,
             source_namespace=profile.source_namespace,
-            data_mode=analytics_overview.data_mode,
+            data_mode=analytics_overview.data_mode if analytics_overview is not None else profile.data_classification,
             metric_registry_version=METRIC_REGISTRY_VERSION,
             active_snapshot_id=resolved_snapshot_id,
             available_reports=list(_MOBILE_REPORT_CATALOG),
@@ -1083,7 +1221,7 @@ def build_mobile_read_sync_bundle(
         read_only_offline_scope=True,
         tenant_context_key=tenant_key,
         source_namespace=profile.source_namespace,
-        data_mode=analytics_overview.data_mode,
+        data_mode=analytics_overview.data_mode if analytics_overview is not None else profile.data_classification,
         metric_registry_version=METRIC_REGISTRY_VERSION,
         active_snapshot_id=resolved_snapshot_id,
         metrics_overview=metrics_overview,
@@ -1091,5 +1229,7 @@ def build_mobile_read_sync_bundle(
         forecast_highlight=forecast_highlight,
         alerts_summary=alerts_summary,
         decisions_summary=decisions_summary,
+        commerce_ops_summary=commerce_ops_summary,
+        cskh_summary=cskh_summary,
         available_reports=list(_MOBILE_REPORT_CATALOG),
     )

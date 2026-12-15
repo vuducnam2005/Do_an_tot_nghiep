@@ -21,6 +21,7 @@ export async function GET(): Promise<NextResponse> {
       method: "GET",
       headers: { Accept: "application/json" },
       cache: "no-store",
+      signal: AbortSignal.timeout(5_000),
     });
     const payload = await response.json();
     return NextResponse.json(payload, {

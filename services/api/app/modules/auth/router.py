@@ -80,10 +80,37 @@ auth_router = APIRouter(
 )
 
 
+import ipaddress
+
+_TRUSTED_PROXY_NETWORKS = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def _is_trusted_proxy_ip(host: str) -> bool:
+    try:
+        ip_obj = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(ip_obj in net for net in _TRUSTED_PROXY_NETWORKS)
+
+
 def _resolve_client_ip(request: Request) -> str:
-    # Do not trust client-supplied X-Forwarded-For headers in local/direct deployment.
-    if request.client and request.client.host:
-        return sanitize_client_ip(request.client.host) or "unknown"
+    peer_host = (request.client.host if request.client and request.client.host else "") or ""
+    # Only trust forwarded client IP headers when the TCP peer is an internal proxy/Docker bridge/loopback.
+    if peer_host and _is_trusted_proxy_ip(peer_host):
+        cf_ip = request.headers.get("cf-connecting-ip")
+        if cf_ip and (clean_cf := sanitize_client_ip(cf_ip)):
+            return clean_cf
+        real_ip = request.headers.get("x-real-ip")
+        if real_ip and (clean_real := sanitize_client_ip(real_ip)):
+            return clean_real
+    if peer_host:
+        return sanitize_client_ip(peer_host) or "unknown"
     return "unknown"
 
 
@@ -337,19 +364,27 @@ def change_password(
     request: Request,
     token: Annotated[str, Depends(extract_bearer_token)],
     settings: Annotated[Settings, Depends(get_settings)],
+    rate_limiter: Annotated[LocalLoginRateLimiter, Depends(get_login_rate_limiter)],
 ) -> LoginResponse:
     """Verify current password, rotate to new Argon2id hash, revoke all prior sessions, and issue one new token."""
     client_ip = _resolve_client_ip(request)
     auth_ns = settings.sales_default_namespace.strip() or "default_retail"
     with session_scope(settings) as session:
         current_user, _ = verify_bearer_token(session, raw_token=token)
-        updated_user, new_token, expires_at = change_user_password(
-            session,
-            user_id=current_user.id,
-            current_password=payload.current_password,
-            new_password=payload.new_password,
-            client_ip=client_ip,
-        )
+        rl_key = f"cpw:{current_user.username}"
+        rate_limiter.check_allowed(rl_key, client_ip)
+        try:
+            updated_user, new_token, expires_at = change_user_password(
+                session,
+                user_id=current_user.id,
+                current_password=payload.current_password,
+                new_password=payload.new_password,
+                client_ip=client_ip,
+            )
+        except InvalidCredentialsError:
+            rate_limiter.record_failure(rl_key, client_ip)
+            raise
+        rate_limiter.clear_key(rl_key, client_ip)
         record_central_audit_event_safe(
             session,
             source_namespace=auth_ns,

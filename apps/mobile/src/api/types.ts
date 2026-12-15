@@ -11,7 +11,7 @@ export interface AssignedLocationSummary {
   location_code: string;
   location_name: string;
   location_type: string;
-  status: string;
+  status?: string;
 }
 
 export interface AuthUserPublic {
@@ -360,6 +360,54 @@ export interface MobileReportCatalogItem {
   description_vi: string;
 }
 
+export interface MobileCommerceOpsSummary {
+  awaiting_prep_count: number;
+  ready_for_pickup_count: number;
+  pickup_overdue_count: number;
+  transfer_pending_count: number;
+  pending_returns_qc_count: number;
+}
+
+export interface MobileCskhSummary {
+  open_tickets_count: number;
+  unread_tickets_count: number;
+  unassigned_tickets_count: number;
+}
+
+export interface MobileCommerceOrderItem {
+  order_id: string;
+  order_code: string;
+  location_name: string;
+  fulfillment_mode: string;
+  order_status: string;
+  payment_status: string;
+  fulfillment_status: string;
+  total_payable_vnd: number;
+  created_at: string;
+}
+
+export interface MobileCskhTicketSummary {
+  conversation_id: string;
+  subject: string;
+  ticket_status: string;
+  location_name: string | null;
+  order_code: string | null;
+  customer_display_name: string | null;
+  unread_count: number;
+  last_message_at: string;
+}
+
+export interface MobileCskhTicketDetail extends MobileCskhTicketSummary {
+  messages: Array<{
+    message_id: string;
+    sender_type: string;
+    sender_display_name: string;
+    visibility: "PUBLIC_THREAD" | "STAFF_INTERNAL_NOTE";
+    body_text: string;
+    created_at: string;
+  }>;
+}
+
 export interface MobileReadSyncBundleResponse {
   not_modified: boolean;
   snapshot_token: string;
@@ -376,6 +424,8 @@ export interface MobileReadSyncBundleResponse {
   forecast_highlight: MobileForecastHighlight | null;
   alerts_summary: AlertInboxSummaryResponse | null;
   decisions_summary: DecisionOverviewSummaryResponse | null;
+  commerce_ops_summary?: MobileCommerceOpsSummary | null;
+  cskh_summary?: MobileCskhSummary | null;
   available_reports: MobileReportCatalogItem[];
 }
 

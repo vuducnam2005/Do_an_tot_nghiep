@@ -283,10 +283,13 @@ def build_auth_user_public(
         source_namespace=source_namespace,
     ).get(user.id, [])
 
+    from app.modules.identity.avatars import load_user_avatar_url
+
     return AuthUserPublic(
         id=user.id,
         username=user.username,
         display_name=user.display_name,
+        avatar_url=load_user_avatar_url(session, user.id),
         is_admin=bool(user.is_admin),
         role=role_val,
         is_active=bool(user.is_active),
@@ -441,6 +444,53 @@ def revoke_session(
     _, auth_session = verify_bearer_token(session, raw_token=raw_token, now=current_time)
     auth_session.revoked_at = current_time
     session.commit()
+
+
+def verify_step_up_credentials(
+    session: Session,
+    *,
+    settings: Settings,
+    user_id: int,
+    current_password: str,
+    mfa_code: str | None = None,
+) -> None:
+    """Re-authenticate password (Argon2id) and TOTP code with brute-force rate limiting."""
+    from app.modules.auth.rate_limiter import get_login_rate_limiter
+
+    limiter = get_login_rate_limiter()
+    rl_key = f"stepup:{user_id}"
+    limiter.check_allowed(rl_key, "stepup")
+    user = session.get(AuthUser, user_id)
+    if user is None or not user.is_active:
+        limiter.record_failure(rl_key, "stepup")
+        raise InvalidCredentialsError("Tài khoản không hợp lệ hoặc đã bị vô hiệu hóa.")
+    if not verify_password(current_password, user.password_hash):
+        limiter.record_failure(rl_key, "stepup")
+        raise InvalidCredentialsError("Mật khẩu xác nhận lại không chính xác.")
+    try:
+        from app.modules.identity.models import IdentityMfaCredential
+        from app.modules.identity.crypto import decrypt_totp_secret, verify_totp_code
+
+        mfa_cred = session.scalar(
+            select(IdentityMfaCredential).where(
+                IdentityMfaCredential.user_id == user.id,
+                IdentityMfaCredential.status == "ACTIVE",
+            )
+        )
+        if mfa_cred is not None:
+            cleaned_code = (mfa_code or "").strip().replace(" ", "")
+            if not cleaned_code:
+                limiter.record_failure(rl_key, "stepup")
+                raise InvalidCredentialsError(
+                    "Tài khoản đang bật xác thực hai bước; vui lòng nhập mã TOTP 6 chữ số để xác nhận thao tác nhạy cảm."
+                )
+            secret = decrypt_totp_secret(mfa_cred.secret_ciphertext, settings=settings)
+            if not verify_totp_code(secret, cleaned_code):
+                limiter.record_failure(rl_key, "stepup")
+                raise InvalidCredentialsError("Mã xác thực hai bước (TOTP) không hợp lệ.")
+    except ImportError:
+        pass
+    limiter.clear_key(rl_key, "stepup")
 
 
 def change_user_password(
@@ -930,6 +980,7 @@ def update_member_user(
     # Revoke every active session immediately on deactivation or branch-scope/role change.
     should_revoke_sessions = (
         (was_active and not next_active)
+        or role_changed
         or mode_changed
         or memberships_changed
     )
@@ -939,6 +990,21 @@ def update_member_user(
             .where(AuthSession.user_id == target_user.id, AuthSession.revoked_at.is_(None))
             .values(revoked_at=current_time)
         )
+    if resolved_locs is not None and memberships_changed:
+        try:
+            from app.modules.messaging.service import (
+                deactivate_user_branch_memberships_in_tx,
+            )
+
+            deactivate_user_branch_memberships_in_tx(
+                session,
+                source_namespace=ns,
+                user_id=target_user.id,
+                allowed_location_ids={loc.id for loc in resolved_locs},
+                now=current_time,
+            )
+        except ImportError:
+            pass
 
     session.commit()
     session.refresh(target_user)

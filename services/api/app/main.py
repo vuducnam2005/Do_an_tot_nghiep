@@ -55,6 +55,14 @@ from app.modules.quality.router import quality_router
 from app.modules.recommendations.decision_router import decisions_router
 from app.modules.recommendations.router import recommendations_router
 from app.modules.sales.router import sales_router
+from app.modules.payments.router import payments_router
+from app.modules.payments.access_logging import install_callback_log_filter
+from app.modules.commerce.admin_router import commerce_admin_router
+from app.modules.commerce.fulfillment_service import CommerceOutboxWorker
+from app.modules.commerce.public_router import storefront_public_router
+from app.modules.commerce.webhook_router import commerce_webhook_router
+from app.modules.cskh.customer_router import cskh_customer_router
+from app.modules.cskh.staff_router import cskh_staff_router
 from app.modules.sales.worker import SalesImportWorker
 from app.modules.scenarios.router import scenarios_router
 from app.modules.simulation.router import simulation_router
@@ -78,15 +86,20 @@ async def _app_lifespan(application: FastAPI) -> AsyncIterator[None]:
         _resolve_runtime_settings,
         wake_sales_worker=worker.wake,
     )
+    commerce_worker = CommerceOutboxWorker(_resolve_runtime_settings)
     application.state.sales_worker = worker
     application.state.platform_worker = platform_worker
+    application.state.commerce_worker = commerce_worker
     worker.start()
     platform_worker.start()
+    commerce_worker.start()
     try:
         yield
     finally:
+        commerce_worker.stop(timeout=5.0)
         platform_worker.stop(timeout=5.0)
         worker.stop(timeout=5.0)
+        application.state.commerce_worker = None
         application.state.platform_worker = None
         application.state.sales_worker = None
 
@@ -94,6 +107,7 @@ async def _app_lifespan(application: FastAPI) -> AsyncIterator[None]:
 def create_app() -> FastAPI:
     """Create and configure the Modular Monolith FastAPI application."""
     settings = get_settings()
+    install_callback_log_filter()
 
     application = FastAPI(
         title=settings.app_name,
@@ -245,6 +259,12 @@ def create_app() -> FastAPI:
     application.include_router(scenarios_router)
     application.include_router(simulation_router)
     application.include_router(sales_router)
+    application.include_router(payments_router)
+    application.include_router(storefront_public_router)
+    application.include_router(commerce_webhook_router)
+    application.include_router(commerce_admin_router)
+    application.include_router(cskh_customer_router)
+    application.include_router(cskh_staff_router)
     application.include_router(sources_router)
     application.include_router(jobs_router)
     application.include_router(products_router)

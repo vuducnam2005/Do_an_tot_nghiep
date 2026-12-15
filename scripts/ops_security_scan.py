@@ -39,57 +39,74 @@ def _scan_python_ast_hygiene(py_files: list[Path], repo_root: Path) -> list[str]
 
 def _check_dependency_pins(repo_root: Path) -> tuple[bool, list[str]]:
     issues: list[str] = []
-    req_path = repo_root / "services" / "api" / "requirements.txt"
     pinned_py = 0
-    if not req_path.is_file():
-        issues.append("MISSING_PYTHON_REQUIREMENTS")
-    else:
+    for req_rel in ("services/api/requirements.txt", "services/api/requirements-ai.txt"):
+        req_path = repo_root / req_rel
+        if not req_path.is_file():
+            if req_rel == "services/api/requirements.txt":
+                issues.append("MISSING_PYTHON_REQUIREMENTS")
+            continue
         for line in req_path.read_text(encoding="utf-8").splitlines():
             s = line.strip()
-            if not s or s.startswith("#"):
+            if not s or s.startswith("#") or s.startswith("-r "):
                 continue
             if "==" not in s:
-                issues.append(f"UNPINNED_PYTHON_DEP:{s.split(' ')[0]}")
+                issues.append(f"UNPINNED_PYTHON_DEP:{req_rel}:{s.split(' ')[0]}")
             else:
                 pinned_py += 1
 
-    lock_path = repo_root / "apps" / "web" / "package-lock.json"
-    if not lock_path.is_file():
-        issues.append("MISSING_WEB_PACKAGE_LOCK")
-    else:
-        try:
-            lock_doc = json.loads(lock_path.read_text(encoding="utf-8"))
-            if int(lock_doc.get("lockfileVersion", 0)) < 2:
-                issues.append("OLD_PACKAGE_LOCK_VERSION")
-        except Exception as exc:  # noqa: BLE001
-            issues.append(f"INVALID_PACKAGE_LOCK:{exc}")
-
-    mobile_pkg = repo_root / "apps" / "mobile" / "package.json"
-    if mobile_pkg.is_file():
-        mobile_lock = repo_root / "apps" / "mobile" / "package-lock.json"
-        if not mobile_lock.is_file():
-            issues.append("MISSING_MOBILE_PACKAGE_LOCK")
+    for app_rel in ("apps/web", "apps/storefront", "apps/mobile"):
+        app_pkg = repo_root / app_rel / "package.json"
+        if not app_pkg.is_file():
+            if app_rel == "apps/web":
+                issues.append("MISSING_WEB_PACKAGE_LOCK")
+            continue
+        app_lock = repo_root / app_rel / "package-lock.json"
+        if not app_lock.is_file():
+            issues.append(f"MISSING_PACKAGE_LOCK:{app_rel}")
         else:
             try:
-                mlock_doc = json.loads(mobile_lock.read_text(encoding="utf-8"))
-                if int(mlock_doc.get("lockfileVersion", 0)) < 2:
-                    issues.append("OLD_MOBILE_PACKAGE_LOCK_VERSION")
+                lock_doc = json.loads(app_lock.read_text(encoding="utf-8"))
+                if int(lock_doc.get("lockfileVersion", 0)) < 2:
+                    issues.append(f"OLD_PACKAGE_LOCK_VERSION:{app_rel}")
             except Exception as exc:  # noqa: BLE001
-                issues.append(f"INVALID_MOBILE_PACKAGE_LOCK:{exc}")
+                issues.append(f"INVALID_PACKAGE_LOCK:{app_rel}:{exc}")
 
     return len(issues) == 0, issues
 
 
 def _check_staging_isolation(repo_root: Path) -> list[str]:
     issues: list[str] = []
-    for rel_compose in ("infra/compose.staging.yml", "infra/compose.lakehouse-iceberg.yml"):
-        compose_path = repo_root / rel_compose
-        if compose_path.is_file():
-            raw = compose_path.read_text(encoding="utf-8")
-            # Isolated staging/upgrade compose files must never bind canonical host ports 3000, 8000, 5433, 20128.
+    infra_dir = repo_root / "infra"
+    compose_files = sorted(infra_dir.glob("compose*.yml")) if infra_dir.is_dir() else []
+    port_re = re.compile(r'^\s*-\s*["\']?([^"\'\s]+)["\']?\s*$')
+    for compose_path in compose_files:
+        rel_compose = compose_path.relative_to(repo_root).as_posix()
+        raw = compose_path.read_text(encoding="utf-8")
+        if rel_compose in ("infra/compose.staging.yml", "infra/compose.lakehouse-iceberg.yml"):
             for forbidden_port in ("3000:", "8000:", "5433:", "20128:"):
                 if forbidden_port in raw:
                     issues.append(f"STAGING_FORBIDDEN_HOST_PORT_BIND:{rel_compose}:{forbidden_port}")
+        in_ports = False
+        ports_indent = -1
+        for lineno, line in enumerate(raw.splitlines(), start=1):
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            indent = len(line) - len(line.lstrip(" "))
+            if stripped == "ports:":
+                in_ports = True
+                ports_indent = indent
+                continue
+            if in_ports:
+                if indent <= ports_indent and not stripped.startswith("-"):
+                    in_ports = False
+                    continue
+                m = port_re.match(line)
+                if m and ":" in m.group(1):
+                    mapping = m.group(1)
+                    if not mapping.startswith("127.0.0.1:"):
+                        issues.append(f"NON_LOOPBACK_PORT_BIND:{rel_compose}:{lineno}:{mapping}")
     return issues
 
 

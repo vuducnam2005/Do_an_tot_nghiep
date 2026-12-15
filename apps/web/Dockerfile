@@ -23,12 +23,13 @@ ENV NODE_ENV=production \
     PORT=3000
 
 RUN addgroup -S appgrp && adduser -S appusr -G appgrp
-COPY --from=builder --chown=appusr:appgrp /app/package.json ./package.json
-COPY --from=builder --chown=appusr:appgrp /app/package-lock.json ./package-lock.json
-COPY --from=builder --chown=appusr:appgrp /app/next.config.ts ./next.config.ts
-COPY --from=builder --chown=appusr:appgrp /app/node_modules ./node_modules
-COPY --from=builder --chown=appusr:appgrp /app/.next ./.next
-COPY --from=builder --chown=appusr:appgrp /app/public ./public
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/package-lock.json ./package-lock.json
+COPY --from=builder /app/next.config.ts ./next.config.ts
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/.next ./.next
+COPY --from=builder /app/public ./public
+RUN mkdir -p /app/.next/cache && chown -R appusr:appgrp /app/.next/cache
 
 USER appusr
 EXPOSE 3000

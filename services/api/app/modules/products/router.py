@@ -285,7 +285,7 @@ async def commit_products_csv_endpoint(
 )
 def get_product_preview_errors_endpoint(
     import_id: Annotated[str, FastApiPath(pattern=_IMPORT_ID_PATTERN)],
-    _: Annotated[AuthUserPublic, Depends(_require_products_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     page: int = Query(default=1, ge=1, le=5000),
     page_size: int = Query(default=25, ge=1, le=100),
@@ -298,6 +298,7 @@ def get_product_preview_errors_endpoint(
             import_id=import_id,
             page=page,
             page_size=page_size,
+            current_user=current_user,
         )
 
 
@@ -361,7 +362,7 @@ def get_category_tree_endpoint(
 )
 async def create_category_endpoint(
     request: Request,
-    _: Annotated[AuthUserPublic, Depends(_require_products_write)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_write)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CategoryTreeItem:
     payload = await _read_bounded_json(
@@ -370,7 +371,12 @@ async def create_category_endpoint(
         model_cls=CreateCategoryRequest,
     )
     with session_scope(settings) as session:
-        return create_category(session, settings=settings, payload=payload)
+        return create_category(
+            session,
+            settings=settings,
+            current_user=current_user,
+            payload=payload,
+        )
 
 
 @products_router.patch(
@@ -381,7 +387,7 @@ async def create_category_endpoint(
 async def update_category_endpoint(
     request: Request,
     category_id: Annotated[str, FastApiPath(pattern=_CATEGORY_ID_PATTERN)],
-    _: Annotated[AuthUserPublic, Depends(_require_products_write)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_write)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> CategoryTreeItem:
     payload = await _read_bounded_json(
@@ -393,6 +399,7 @@ async def update_category_endpoint(
         return update_category(
             session,
             settings=settings,
+            current_user=current_user,
             category_id=category_id,
             payload=payload,
         )
@@ -710,7 +717,7 @@ async def commit_inventory_csv_endpoint(
 )
 def get_inventory_preview_errors_endpoint(
     import_id: Annotated[str, FastApiPath(pattern=_INVENTORY_IMPORT_ID_PATTERN)],
-    _: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     page: int = Query(default=1, ge=1, le=5000),
     page_size: int = Query(default=25, ge=1, le=100),
@@ -723,6 +730,7 @@ def get_inventory_preview_errors_endpoint(
             import_id=import_id,
             page=page,
             page_size=page_size,
+            current_user=current_user,
         )
 
 
@@ -733,7 +741,7 @@ def get_inventory_preview_errors_endpoint(
 )
 def get_inventory_history_endpoint(
     product_id: Annotated[str, FastApiPath(pattern=_PRODUCT_REF_PATTERN)],
-    _: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     page: int = Query(default=1, ge=1, le=5000),
     page_size: int = Query(default=20, ge=1, le=100),
@@ -746,4 +754,5 @@ def get_inventory_history_endpoint(
             product_ref=product_id,
             page=page,
             page_size=page_size,
+            current_user=current_user,
         )

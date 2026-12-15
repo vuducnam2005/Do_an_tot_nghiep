@@ -47,7 +47,9 @@ import { DecisionsScreen } from "./src/screens/DecisionsScreen";
 import { DeviceSecurityScreen } from "./src/screens/DeviceSecurityScreen";
 import { ForecastScreen } from "./src/screens/ForecastScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
+import { OrdersFulfillmentScreen } from "./src/screens/OrdersFulfillmentScreen";
 import { ReportsScreen } from "./src/screens/ReportsScreen";
+import { SupportInboxScreen } from "./src/screens/SupportInboxScreen";
 import { COLORS, RADIUS, SPACING } from "./src/theme/tokens";
 import { getRoleLabelVi, sanitizeMobileErrorMessage } from "./src/utils/plainLanguage";
 
@@ -76,6 +78,8 @@ const TAB_ITEMS: Array<{ key: MobileTabKey; label: string }> = [
   { key: "forecast", label: "Dự báo" },
   { key: "alerts", label: "Cảnh báo" },
   { key: "decisions", label: "Quyết định" },
+  { key: "orders", label: "Đơn online" },
+  { key: "support", label: "CSKH" },
   { key: "assistant", label: "Trợ lý" },
   { key: "security", label: "Thiết bị" },
 ];
@@ -370,11 +374,16 @@ export default function App(): React.JSX.Element {
   );
 
   useEffect(() => {
+    if (user) {
+      void Linking.getInitialURL().then((initialUrl) => {
+        if (initialUrl) handleDeepLinkUrl(initialUrl);
+      });
+    }
     const sub = Linking.addEventListener("url", (event) => {
       handleDeepLinkUrl(event.url);
     });
     return () => sub.remove();
-  }, [handleDeepLinkUrl]);
+  }, [user, handleDeepLinkUrl]);
 
   const handleLogout = async () => {
     try {
@@ -521,6 +530,19 @@ export default function App(): React.JSX.Element {
                   permissions={user.permissions}
                   fallbackProposals={syncBundle?.decisions_summary?.top_proposals ?? []}
                   highlightedProposalId={highlightedId}
+                  isOffline={isOffline}
+                  onMutated={() => void syncReadBundle(user, tenantScopeKey, false)}
+                />
+              ) : activeTab === "orders" ? (
+                <OrdersFulfillmentScreen
+                  client={client}
+                  permissions={user.permissions}
+                  isOffline={isOffline}
+                  onMutated={() => void syncReadBundle(user, tenantScopeKey, false)}
+                />
+              ) : activeTab === "support" ? (
+                <SupportInboxScreen
+                  client={client}
                   isOffline={isOffline}
                   onMutated={() => void syncReadBundle(user, tenantScopeKey, false)}
                 />

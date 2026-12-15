@@ -26,12 +26,11 @@ COPY services/api/requirements.txt ./services/api/requirements.txt
 COPY services/api/requirements-ai.txt ./services/api/requirements-ai.txt
 COPY services/api/migrations ./migrations
 COPY services/api/app ./app
-COPY infra ./infra
-COPY scripts ./scripts
 COPY data/demo_sales.csv /app/data/demo_sales.csv
 
-RUN mkdir -p /app/data/lake /app/data/metadata /app/data/quality /app/data/models /app/data/backups /app/data/sources /app/data/messaging \
-    && chown -R appusr:appgrp /app
+RUN mkdir -p /app/data/lake /app/data/metadata /app/data/quality /app/data/models /app/data/backups /app/data/sources /app/data/messaging /app/data/avatars /app/data/commerce /app/data/cskh \
+    && chown -R appusr:appgrp /app/data \
+    && chmod -R a+rX,go-w /app/app /app/migrations
 
 USER appusr
 EXPOSE 8000

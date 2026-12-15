@@ -30,6 +30,16 @@ import {
 } from "../../src/lib/auth/bff.ts";
 import { sanitizeInternalRedirect } from "../../src/lib/auth/redirect.ts";
 
+test("VNPAY BFF exposes only authenticated operator routes; callbacks use a dedicated public handler", () => {
+  assert.equal(resolveAllowedBffRoute("GET", ["payments", "vnpay", "status"]).ok, true);
+  assert.equal(resolveAllowedBffRoute("POST", ["payments", "vnpay", "attempts"]).ok, true);
+  const path = ["payments", "vnpay", "attempts", "vpa_0123456789abcdef0123"];
+  assert.equal(resolveAllowedBffRoute("GET", path).ok, true);
+  assert.equal(resolveAllowedBffRoute("POST", path).ok, false);
+  assert.equal(resolveAllowedBffRoute("GET", ["payments", "vnpay", "ipn"]).ok, false);
+  assert.equal(resolveAllowedBffRoute("GET", ["payments", "vnpay", "return"]).ok, false);
+});
+
 test("sanitizeInternalRedirect allows whitelisted business paths and blocks open redirects", () => {
   assert.equal(sanitizeInternalRedirect("/dashboard"), "/dashboard");
   assert.equal(sanitizeInternalRedirect("/products"), "/products");
@@ -2465,4 +2475,42 @@ test("Branch manager workspace and internal messaging BFF routes are strictly al
     resolveAllowedBffRoute("POST", ["messages", "attachments"]).ok,
     false,
   );
+  // Website Admin & CSKH Staff routes allowlisted; Storefront customer & webhook IPN routes blocked from Retail JSON catch-all
+  assert.deepEqual(resolveAllowedBffRoute("GET", ["commerce", "admin", "overview"]), {
+    ok: true,
+    upstreamPath: "/api/v1/commerce/admin/overview",
+  });
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["commerce", "admin", "orders", "cord_abc123", "verify-pickup"]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/commerce/admin/orders/cord_abc123/verify-pickup",
+    },
+  );
+  assert.deepEqual(resolveAllowedBffRoute("GET", ["commerce", "admin", "bank-transfers"]), {
+    ok: true,
+    upstreamPath: "/api/v1/commerce/admin/bank-transfers",
+  });
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["commerce", "admin", "bank-transfers", "btr_0123456789abcdef0123", "verify"]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/commerce/admin/bank-transfers/btr_0123456789abcdef0123/verify",
+    },
+  );
+  assert.deepEqual(
+    resolveAllowedBffRoute("POST", ["commerce", "admin", "refunds", "cref_0123456789abcdef0123", "confirm-manual-payout"]),
+    {
+      ok: true,
+      upstreamPath: "/api/v1/commerce/admin/refunds/cref_0123456789abcdef0123/confirm-manual-payout",
+    },
+  );
+  assert.deepEqual(resolveAllowedBffRoute("GET", ["cskh", "staff", "tickets"]), {
+    ok: true,
+    upstreamPath: "/api/v1/cskh/staff/tickets",
+  });
+  assert.equal(resolveAllowedBffRoute("GET", ["cskh", "staff", "stream"]).ok, false);
+  assert.equal(resolveAllowedBffRoute("POST", ["cskh", "staff", "attachments"]).ok, false);
+  assert.equal(resolveAllowedBffRoute("GET", ["storefront", "catalog"]).ok, false);
+  assert.equal(resolveAllowedBffRoute("GET", ["commerce", "payments", "vnpay", "sandbox", "ipn"]).ok, false);
 });

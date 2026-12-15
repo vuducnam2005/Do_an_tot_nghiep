@@ -73,27 +73,20 @@ def resolve_user_location_scope_from_session(
     )
 
     if loc_count == 0:
-        if current_user.location_access_mode == "SCOPED" and current_user.role != "admin":
-            # Check if only system UNKNOWN bucket exists with explicit memberships;
-            # legacy schemas without any org_locations keep backwards-compatible open scope.
-            any_loc = int(
-                session.scalar(
-                    select(func.count(OrgLocation.id)).where(
-                        OrgLocation.source_namespace == source_namespace
-                    )
-                )
-                or 0
-            )
-            if any_loc == 0:
+        if current_user.role != "admin":
+            if current_user.location_access_mode == "SCOPED" or current_user.role in (
+                "branch_manager",
+                "branch_staff",
+            ):
                 return UserLocationScope(
-                    enforced=False,
-                    has_all_access=True,
-                    location_access_mode="ALL_LOCATIONS",
+                    enforced=True,
+                    has_all_access=False,
+                    location_access_mode="SCOPED",
                     allowed_location_ids=(),
                     allowed_location_public_ids=(),
                     allowed_location_names=(),
                     allowed_inventory_location_names=(),
-                    allowed_sales_channels=None,
+                    allowed_sales_channels=(),
                 )
 
     all_locations = list(
@@ -103,6 +96,29 @@ def resolve_user_location_scope_from_session(
             .order_by(OrgLocation.location_name.asc(), OrgLocation.id.asc())
         )
     )
+
+    try:
+        from app.modules.tenant.context import (
+            DEFAULT_TENANT_CODE,
+            get_current_tenant_execution_context,
+        )
+        from app.modules.tenant.models import TenantResourceBinding
+
+        tenant_ctx = get_current_tenant_execution_context()
+        if tenant_ctx is not None and tenant_ctx.tenant_code != DEFAULT_TENANT_CODE:
+            bound_refs = set(
+                session.scalars(
+                    select(TenantResourceBinding.resource_ref_id).where(
+                        TenantResourceBinding.tenant_id == tenant_ctx.tenant_db_id,
+                        TenantResourceBinding.resource_type == "LOCATION",
+                    )
+                )
+            )
+            all_locations = [
+                loc for loc in all_locations if loc.public_id in bound_refs
+            ]
+    except Exception:
+        pass
 
     db_user = session.scalar(select(AuthUser).where(AuthUser.id == current_user.id))
     effective_mode = (

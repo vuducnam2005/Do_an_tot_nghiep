@@ -50,6 +50,9 @@ services:
       METADATA_DIR: /app/data/metadata
       QUALITY_DIR: /app/data/quality
       FORECAST_MODELS_DIR: /app/data/models
+      MESSAGING_STORAGE_DIR: /app/data/messaging
+      COMMERCE_STORAGE_DIR: /app/data/commerce
+      CSKH_STORAGE_DIR: /app/data/cskh
     ports:
       - "127.0.0.1:18100:8000"
     volumes:
@@ -65,7 +68,8 @@ services:
         API_INTERNAL_BASE_URL: http://api-staging:8000
     container_name: retail_decision_ai_web_staging
     depends_on:
-      - api-staging
+      api-staging:
+        condition: service_healthy
     environment:
       NODE_ENV: production
       API_INTERNAL_BASE_URL: http://api-staging:8000

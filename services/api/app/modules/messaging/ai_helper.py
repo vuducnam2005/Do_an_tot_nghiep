@@ -199,6 +199,26 @@ def run_messaging_ai_assist(
     if not provider.is_configured:
         return _build_local_fallback(payload.mode, visible_msgs, focus_msg)
 
+    from app.ai.rate_limiter import get_ai_rate_limiter
+    from app.modules.tenant.context import (
+        enforce_tenant_quota,
+        get_current_tenant_execution_context,
+        record_tenant_ai_request_usage,
+    )
+
+    tenant_ctx = get_current_tenant_execution_context()
+    if tenant_ctx is not None:
+        import secrets
+        from app.modules.sales.profiles import resolve_sales_source_profile
+
+        enforce_tenant_quota(session, tenant_ctx=tenant_ctx, resource_kind="ai_request")
+        record_tenant_ai_request_usage(
+            session,
+            tenant_ctx=tenant_ctx,
+            trace_id=f"msgai_{secrets.token_hex(8)}",
+            source_namespace=resolve_sales_source_profile(settings).source_namespace,
+        )
+
     user_prompt = (
         f"MODE: {payload.mode}\n"
         f"CONVERSATION_TITLE: {listing.conversation.title}\n"
@@ -209,10 +229,11 @@ def run_messaging_ai_assist(
         f"</UNTRUSTED_CHAT_TRANSCRIPT>"
     )
     try:
-        raw_out = provider.generate_insight(
-            system_prompt=_SYSTEM_PROMPT_VI,
-            user_prompt=user_prompt,
-        )
+        with get_ai_rate_limiter().acquire():
+            raw_out = provider.generate_insight(
+                system_prompt=_SYSTEM_PROMPT_VI,
+                user_prompt=user_prompt,
+            )
         parsed = _extract_json_block(raw_out)
         if not parsed or not isinstance(parsed.get("summary_vi"), str):
             return _build_local_fallback(payload.mode, visible_msgs, focus_msg)

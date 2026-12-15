@@ -1,0 +1,13 @@
+# Add LAST to the verified release's Compose files; never use as a standalone stack.
+# Runtime CPU quota can be applied with docker update without recreating the API.
+# init and numeric-library settings take effect only at the next planned recreation.
+services:
+  api:
+    cpus: "${DEPLOY_API_CPUS:-1.25}"
+    init: true
+    environment:
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      NUMEXPR_NUM_THREADS: "1"
+      OMP_WAIT_POLICY: PASSIVE

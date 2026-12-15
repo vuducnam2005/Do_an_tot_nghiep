@@ -1284,6 +1284,75 @@ def create_group_conversation(
     )
 
 
+def deactivate_user_branch_memberships_in_tx(
+    session: Session,
+    *,
+    source_namespace: str,
+    user_id: int,
+    allowed_location_ids: set[int],
+    now: datetime,
+) -> int:
+    """Deactivate MsgParticipant rows in branch-bound STORE_GROUP / WORK_THREAD conversations for removed branches."""
+    q = (
+        select(MsgParticipant, MsgConversation)
+        .join(MsgConversation, MsgConversation.id == MsgParticipant.conversation_id)
+        .where(
+            MsgConversation.source_namespace == source_namespace,
+            MsgConversation.conversation_type.in_(("STORE_GROUP", "WORK_THREAD")),
+            MsgConversation.location_id.is_not(None),
+            MsgParticipant.user_id == user_id,
+            MsgParticipant.is_active.is_(True),
+        )
+    )
+    removed = 0
+    for part, conv in session.execute(q).all():
+        if conv.location_id is not None and int(conv.location_id) not in allowed_location_ids:
+            part.is_active = False
+            part.removed_at = now
+            part.updated_at = now
+            removed += 1
+    return removed
+
+
+def _assert_report_attachment_download_allowed(
+    session: Session,
+    *,
+    source_namespace: str,
+    current_user: AuthUserPublic,
+    msg: MsgMessage,
+) -> None:
+    if not msg.business_card_json:
+        return
+    try:
+        ref = json.loads(msg.business_card_json)
+    except Exception:
+        return
+    if not isinstance(ref, dict) or ref.get("card_type") != "REPORT_EXPORT":
+        return
+    entity_id = str(ref.get("entity_id") or "").strip()
+    if not entity_id:
+        return
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=source_namespace,
+    )
+    card = resolve_business_card_for_viewer(
+        session,
+        source_namespace=source_namespace,
+        current_user=current_user,
+        scope=scope,
+        card_type="REPORT_EXPORT",
+        entity_id=entity_id,
+    )
+    if card.access_status != "ACCESSIBLE":
+        raise AppServiceError(
+            status_code=status.HTTP_403_FORBIDDEN,
+            error_code="REPORT_ATTACHMENT_FORBIDDEN",
+            message="Bạn không có quyền tải tệp báo cáo này do giới hạn vai trò hoặc phạm vi chi nhánh.",
+        )
+
+
 def open_or_create_work_thread(
     session: Session,
     *,
@@ -1419,7 +1488,7 @@ def open_or_create_work_thread(
                 user_id=current_user.id,
                 member_role="MEMBER",
                 is_active=True,
-                visible_from_seq=0,
+                visible_from_seq=existing.last_seq,
                 added_by_user_id=current_user.id,
                 joined_at=now,
                 updated_at=now,
@@ -1800,6 +1869,12 @@ def load_attachment_for_download(
                 error_code="ATTACHMENT_NOT_VISIBLE",
                 message="Tệp không nằm trong phạm vi tin nhắn được phép xem.",
             )
+        _assert_report_attachment_download_allowed(
+            session,
+            source_namespace=ns,
+            current_user=current_user,
+            msg=msg,
+        )
 
     rel = att.thumbnail_relpath if (thumbnail and att.thumbnail_relpath) else att.storage_relpath
     mime = "image/jpeg" if (thumbnail and att.thumbnail_relpath) else att.detected_mime

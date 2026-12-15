@@ -176,6 +176,7 @@ class IdentityUserProfilePublic(BaseModel):
     user_id: int
     username: str
     display_name: str
+    avatar_url: str | None = None
     role: UserRole
     location_access_mode: LocationAccessMode
     email: str | None = None

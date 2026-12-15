@@ -4,12 +4,10 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle,
   Building2,
   ChevronDown,
-  KeyRound,
-  Loader2,
-  LogOut,
+  ExternalLink,
+  Globe,
   MapPin,
   Menu,
   MessageSquare,
@@ -18,16 +16,21 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { BrandLogo } from "@/components/brand/brand-logo";
 import {
-  getAiStatusHeaderBadge,
-  getUserInitials,
-} from "@/components/dashboard/dashboard-helpers";
+  ACCOUNT_PROFILE_UPDATED_EVENT,
+  clearAccountProfilePatches,
+  getLatestAccountProfilePatch,
+  type AccountProfileUpdateDetail,
+} from "@/components/account/account-profile-sync";
+import { UserAvatar } from "@/components/account/user-avatar";
+import { BrandLogo } from "@/components/brand/brand-logo";
+import { getAiStatusHeaderBadge } from "@/components/dashboard/dashboard-helpers";
 import {
   API_STATUS_REFRESH_EVENT,
   ApiStatusBadge,
 } from "@/components/layout/api-status-badge";
 import { NotificationBellMenu } from "@/components/layout/notification-bell-menu";
+import { SidebarAccountMenu } from "@/components/layout/sidebar-account-menu";
 import {
   MessagingRealtimeProvider,
   useMessagingRealtime,
@@ -38,6 +41,7 @@ import {
   getNavItemByPath,
   NAV_ITEMS,
   NAV_SECTIONS,
+  WEBSITE_ADMIN_LAUNCHER,
   type NavItem,
   type NavSectionKey,
 } from "@/components/layout/nav-items";
@@ -254,8 +258,10 @@ function SidebarContent({
   onLogout,
   onNavigate,
 }: SidebarContentProps) {
-  const userInitials = getUserInitials(user.display_name, user.username);
-  const roleLabel = getRoleLabel(user.role);
+  const canOpenWebsiteAdmin = userHasPermission(
+    user,
+    WEBSITE_ADMIN_LAUNCHER.requiredPermission,
+  );
   const [expandedParents, setExpandedParents] = useState<string[]>(() => [
     "/advisor",
   ]);
@@ -340,14 +346,15 @@ function SidebarContent({
           collapsed ? "space-y-2 px-2" : "space-y-1 px-2.5",
         )}
       >
-        {NAV_SECTIONS.filter((s) => !s.pinToBottom).map((section, sectionIndex) => {
+        {NAV_SECTIONS.map((section, sectionIndex) => {
           const items = NAV_ITEMS.filter(
             (item) =>
               item.section === section.key &&
-              !item.pinToBottom &&
               canUserAccessNavItem(user.permissions, item),
           );
-          if (items.length === 0) {
+          const showWebsiteAdminInSection =
+            section.key === "quan_tri" && canOpenWebsiteAdmin;
+          if (items.length === 0 && !showWebsiteAdminInSection) {
             return null;
           }
           const hasActiveItem = items.some(
@@ -439,7 +446,6 @@ function SidebarContent({
                       const hasSubItems = Boolean(
                         item.subItems && item.subItems.length > 0,
                       );
-                      const isTopAnchor = hideHeader;
                       const isSubOpen = expandedParents.includes(item.href);
                       const subPanelId = `sidebar-subpanel-${item.href.replace(/^\//, "")}`;
 
@@ -521,8 +527,7 @@ function SidebarContent({
                               aria-current={isActive ? "page" : undefined}
                               data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
                               className={cn(
-                                "group relative flex items-center rounded-lg leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-                                isTopAnchor ? "text-[13.5px]" : "text-[13px]",
+                                "group relative flex items-center rounded-lg text-[13px] leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
                                 collapsed
                                   ? "h-9 justify-center px-2"
                                   : isMobileDrawer
@@ -530,9 +535,7 @@ function SidebarContent({
                                     : "gap-2.5 px-2.5 py-[7px]",
                                 isActive
                                   ? "bg-[#1D4068] font-semibold text-white shadow-xs ring-1 ring-[#60A5FA]/25"
-                                  : isTopAnchor
-                                    ? "font-semibold text-[#E8F0F8] hover:bg-white/[0.08] hover:text-white"
-                                    : "font-medium text-[#D6E2EE] hover:bg-white/[0.07] hover:text-white",
+                                  : "font-medium text-[#D6E2EE] hover:bg-white/[0.07] hover:text-white",
                               )}
                             >
                               {isActive ? (
@@ -546,17 +549,34 @@ function SidebarContent({
                                   "h-4 w-4 shrink-0 transition-colors duration-150",
                                   isActive
                                     ? "text-[#60A5FA]"
-                                    : isTopAnchor
-                                      ? "text-[#93C5FD] group-hover:text-white"
-                                      : "text-[#839EB8] group-hover:text-white",
+                                    : "text-[#839EB8] group-hover:text-white",
                                 )}
                                 strokeWidth={isActive ? 2 : 1.75}
                                 aria-hidden="true"
                               />
                               {!collapsed ? (
-                                <span className="min-w-0 flex-1 truncate">
-                                  {item.label}
+                                <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
+                                  <span className="min-w-0 truncate">
+                                    {item.label}
+                                  </span>
+                                  {item.href === "/messages" &&
+                                  unreadMessagesCount > 0 ? (
+                                    <span
+                                      data-testid="sidebar-messages-unread-badge"
+                                      className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums text-white"
+                                    >
+                                      {unreadMessagesCount > 99
+                                        ? "99+"
+                                        : unreadMessagesCount}
+                                    </span>
+                                  ) : null}
                                 </span>
+                              ) : item.href === "/messages" &&
+                                unreadMessagesCount > 0 ? (
+                                <span
+                                  aria-label={`${unreadMessagesCount} tin nhắn chưa đọc`}
+                                  className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#EF4444]"
+                                />
                               ) : null}
                             </Link>
                           )}
@@ -576,6 +596,50 @@ function SidebarContent({
                         </div>
                       );
                     })}
+
+                    {showWebsiteAdminInSection ? (
+                      <a
+                        href={WEBSITE_ADMIN_LAUNCHER.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        tabIndex={isExpanded ? 0 : -1}
+                        onClick={onNavigate}
+                        title={
+                          collapsed
+                            ? WEBSITE_ADMIN_LAUNCHER.label
+                            : WEBSITE_ADMIN_LAUNCHER.description
+                        }
+                        aria-label={
+                          collapsed ? WEBSITE_ADMIN_LAUNCHER.label : undefined
+                        }
+                        data-testid="sidebar-nav-website-admin"
+                        className={cn(
+                          "group relative flex items-center rounded-lg text-[13px] leading-5 font-medium text-[#D6E2EE] transition-colors duration-150 hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                          collapsed
+                            ? "h-9 justify-center px-2"
+                            : isMobileDrawer
+                              ? "min-h-[42px] gap-3 px-3 py-2.5"
+                              : "gap-2.5 px-2.5 py-[7px]",
+                        )}
+                      >
+                        <Globe
+                          className="h-4 w-4 shrink-0 text-[#839EB8] transition-colors duration-150 group-hover:text-white"
+                          strokeWidth={1.75}
+                          aria-hidden="true"
+                        />
+                        {!collapsed ? (
+                          <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
+                            <span className="min-w-0 truncate">
+                              {WEBSITE_ADMIN_LAUNCHER.label}
+                            </span>
+                            <ExternalLink
+                              className="h-3 w-3 shrink-0 text-[#7D97B2] group-hover:text-[#BDD0E4]"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        ) : null}
+                      </a>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -584,208 +648,16 @@ function SidebarContent({
         })}
       </nav>
 
-      {/* Pinned bottom navigation item: Trao đổi nội bộ */}
-      {(() => {
-        const pinnedItems = NAV_ITEMS.filter(
-          (item) =>
-            item.pinToBottom && canUserAccessNavItem(user.permissions, item),
-        );
-        if (pinnedItems.length === 0) {
-          return null;
-        }
-        return (
-          <div
-            aria-label="Kênh trao đổi nội bộ"
-            className={cn(
-              "shrink-0 border-t border-white/10 bg-[#0D2338]/75",
-              collapsed ? "p-2" : "px-2.5 py-2",
-            )}
-          >
-            {!collapsed ? (
-              <p className="mb-1 px-2 text-[10px] leading-3.5 font-bold tracking-[0.08em] text-[#6B8AA8] uppercase">
-                Kết nối nội bộ
-              </p>
-            ) : null}
-            <div className="space-y-0.5">
-              {pinnedItems.map((item) => {
-                const Icon = item.icon;
-                const isActive =
-                  pathname === item.href ||
-                  pathname.startsWith(`${item.href}/`);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    prefetch={false}
-                    onClick={onNavigate}
-                    title={collapsed ? item.label : undefined}
-                    aria-label={collapsed ? item.label : undefined}
-                    aria-current={isActive ? "page" : undefined}
-                    data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
-                    className={cn(
-                      "group relative flex items-center rounded-lg text-[13px] leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2DD4BF] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-                      collapsed
-                        ? "h-9 justify-center px-2"
-                        : isMobileDrawer
-                          ? "min-h-[42px] gap-3 px-3 py-2.5"
-                          : "gap-2.5 px-2.5 py-2",
-                      isActive
-                        ? "bg-[#124152] font-semibold text-white shadow-xs ring-1 ring-[#2DD4BF]/35"
-                        : "bg-white/[0.03] font-medium text-[#DCE8F4] hover:bg-white/[0.08] hover:text-white",
-                    )}
-                  >
-                    {isActive ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-[#2DD4BF]"
-                      />
-                    ) : null}
-                    <Icon
-                      className={cn(
-                        "h-4 w-4 shrink-0 transition-colors duration-150",
-                        isActive
-                          ? "text-[#2DD4BF]"
-                          : "text-[#5EEAD4]/85 group-hover:text-[#2DD4BF]",
-                      )}
-                      strokeWidth={isActive ? 2 : 1.85}
-                      aria-hidden="true"
-                    />
-                    {!collapsed ? (
-                      <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
-                        <span className="min-w-0 truncate">{item.label}</span>
-                        {item.href === "/messages" && unreadMessagesCount > 0 ? (
-                          <span
-                            data-testid="sidebar-messages-unread-badge"
-                            className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums text-white"
-                          >
-                            {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
-                          </span>
-                        ) : null}
-                      </span>
-                    ) : item.href === "/messages" && unreadMessagesCount > 0 ? (
-                      <span
-                        aria-label={`${unreadMessagesCount} tin nhắn chưa đọc`}
-                        className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#EF4444]"
-                      />
-                    ) : null}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })()}
-
-      <div
-        className={cn(
-          "shrink-0 border-t border-white/10",
-          collapsed ? "space-y-1.5 p-2" : "space-y-2 px-2.5 py-2.5",
-        )}
-      >
-        {collapsed ? (
-          <div
-            title={`${user.display_name} (${roleLabel})`}
-            className="mx-auto flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-navy-800 text-[11px] font-semibold text-[#93C5FD]"
-          >
-            <span aria-hidden="true">{userInitials}</span>
-            <span className="sr-only">
-              {user.display_name} ({roleLabel})
-            </span>
-          </div>
-        ) : (
-          <div className="rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-2">
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navy-800 text-[11px] font-semibold text-[#93C5FD]"
-                aria-hidden="true"
-              >
-                {userInitials}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p
-                  title={user.display_name}
-                  className="truncate text-xs leading-4 font-semibold text-white"
-                >
-                  {user.display_name}
-                </p>
-                <p className="mt-0.5 truncate text-[10.5px] leading-4 text-[#94A3B8]">
-                  <span className="font-medium text-[#93C5FD]">{roleLabel}</span>
-                  <span aria-hidden="true" className="mx-1 text-white/25">
-                    ·
-                  </span>
-                  <span className="font-mono text-[#CBD5E1]">
-                    @{user.username}
-                  </span>
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {logoutError ? (
-          collapsed ? (
-            <div
-              role="alert"
-              title={logoutError}
-              aria-label={logoutError}
-              className="flex items-center justify-center rounded-lg border border-red-400/40 bg-red-950/70 p-1.5 text-red-100"
-            >
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="sr-only">{logoutError}</span>
-            </div>
-          ) : (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-400/40 bg-red-950/70 px-2.5 py-1.5 text-[11px] leading-snug text-red-100"
-            >
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{logoutError}</span>
-            </div>
-          )
-        ) : null}
-
-        <div
-          className={cn(
-            collapsed ? "flex flex-col gap-1.5" : "grid grid-cols-2 gap-1.5",
-          )}
-        >
-          <Link
-            href="/change-password"
-            prefetch={false}
-            onClick={onNavigate}
-            title={collapsed ? "Đổi mật khẩu" : undefined}
-            aria-label={collapsed ? "Đổi mật khẩu" : undefined}
-            className={cn(
-              "inline-flex items-center justify-center gap-1 rounded-lg border border-white/12 bg-white/[0.04] px-2 text-[11.5px] leading-4 font-medium text-on-navy-muted transition-colors duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-              collapsed ? "h-8" : isMobileDrawer ? "min-h-[38px] py-2" : "py-1.5",
-            )}
-          >
-            <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {!collapsed ? <span>Đổi mật khẩu</span> : null}
-          </Link>
-
-          <button
-            type="button"
-            disabled={isLoggingOut}
-            onClick={onLogout}
-            title={collapsed ? "Đăng xuất" : undefined}
-            aria-label={collapsed ? "Đăng xuất" : undefined}
-            className={cn(
-              "inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/12 bg-white/[0.04] px-2 text-[11.5px] leading-4 font-medium text-on-navy-muted transition-colors duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900 disabled:cursor-not-allowed disabled:opacity-60",
-              collapsed ? "h-8" : isMobileDrawer ? "min-h-[38px] py-2" : "py-1.5",
-            )}
-          >
-            {isLoggingOut ? (
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-            ) : (
-              <LogOut className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            )}
-            {!collapsed ? (
-              <span>{isLoggingOut ? "Đang thoát" : "Đăng xuất"}</span>
-            ) : null}
-          </button>
-        </div>
-      </div>
+      <SidebarAccountMenu
+        user={user}
+        pathname={pathname}
+        collapsed={collapsed}
+        isMobileDrawer={isMobileDrawer}
+        isLoggingOut={isLoggingOut}
+        logoutError={logoutError}
+        onLogout={onLogout}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 }
@@ -814,6 +686,13 @@ function AppShellInner({
   const { unreadMessagesCount } = useMessagingRealtime();
   const pathname = usePathname();
   const router = useRouter();
+  const [liveUser, setLiveUser] = useState<AuthUserPublic>(user);
+  const userSyncKey = `${user.id}|${user.display_name}|${user.avatar_url ?? ""}|${user.role}`;
+  const [prevUserSyncKey, setPrevUserSyncKey] = useState(userSyncKey);
+  if (userSyncKey !== prevUserSyncKey) {
+    setPrevUserSyncKey(userSyncKey);
+    setLiveUser(user);
+  }
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [expandedSections, setExpandedSections] = useState<NavSectionKey[]>(
@@ -829,7 +708,10 @@ function AppShellInner({
   }
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const shellUserKey = `u:${user.id}`;
+  const [tenantCtx, setTenantCtx] = useState<TenantContextResponse | null>(() =>
+    readShellProbeCache<TenantContextResponse>(`u:${user.id}:tenant`),
+  );
+  const shellUserKey = `u:${user.id}:t:${tenantCtx?.active_tenant.tenant_id ?? "default"}`;
   const [aiStatus, setAiStatus] = useState<AiProviderStatus | null>(() =>
     readShellProbeCache<AiProviderStatus>(`${shellUserKey}:ai-status`),
   );
@@ -837,9 +719,6 @@ function AppShellInner({
     useState<AiOperationalSummaryResponse | null>(() =>
       readShellProbeCache<AiOperationalSummaryResponse>(`${shellUserKey}:ai-op`),
     );
-  const [tenantCtx, setTenantCtx] = useState<TenantContextResponse | null>(() =>
-    readShellProbeCache<TenantContextResponse>(`${shellUserKey}:tenant`),
-  );
   const [switchingTenant, setSwitchingTenant] = useState(false);
 
   const currentNav = getNavItemByPath(pathname);
@@ -899,7 +778,43 @@ function AppShellInner({
   }, [pathname]);
 
   useEffect(() => {
+    let active = true;
+    const applyDetail = (detail: AccountProfileUpdateDetail | null) => {
+      if (!active || !detail || detail.userId !== user.id) {
+        return;
+      }
+      setLiveUser((prev) => ({
+        ...prev,
+        display_name:
+          typeof detail.display_name === "string" && detail.display_name.trim()
+            ? detail.display_name
+            : prev.display_name,
+        avatar_url:
+          "avatar_url" in detail ? detail.avatar_url : prev.avatar_url,
+      }));
+    };
+
+    void Promise.resolve().then(() => {
+      applyDetail(getLatestAccountProfilePatch(user.id));
+    });
+
+    const handleProfileUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<AccountProfileUpdateDetail>).detail;
+      applyDetail(detail ?? null);
+    };
+    window.addEventListener(ACCOUNT_PROFILE_UPDATED_EVENT, handleProfileUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(
+        ACCOUNT_PROFILE_UPDATED_EVENT,
+        handleProfileUpdated,
+      );
+    };
+  }, [user.id]);
+
+  useEffect(() => {
     const handleAuthRedirect = (event: Event) => {
+      clearAccountProfilePatches();
       clearAllClientRuntimeCaches();
       const target = (event as CustomEvent<{ target?: string }>).detail?.target;
       if (target) {
@@ -1020,10 +935,12 @@ function AppShellInner({
 
     try {
       await postAuthLogout();
+      clearAccountProfilePatches();
       clearAllClientRuntimeCaches();
       window.location.replace("/login");
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
+        clearAccountProfilePatches();
         clearAllClientRuntimeCaches();
         window.location.replace("/login");
         return;
@@ -1082,7 +999,6 @@ function AppShellInner({
   const aiBadge = canUseAi
     ? getAiStatusHeaderBadge(aiStatus, aiOpSummary)
     : null;
-  const userInitials = getUserInitials(user.display_name, user.username);
 
   return (
     <div className="min-h-screen bg-neutral text-on-surface">
@@ -1095,7 +1011,7 @@ function AppShellInner({
       >
         <SidebarContent
           pathname={pathname}
-          user={user}
+          user={liveUser}
           collapsed={sidebarCollapsed}
           expandedSections={expandedSections}
           onToggleSection={handleToggleSection}
@@ -1138,7 +1054,7 @@ function AppShellInner({
             </div>
             <SidebarContent
               pathname={pathname}
-              user={user}
+              user={liveUser}
               isMobileDrawer={true}
               expandedSections={expandedSections}
               onToggleSection={handleToggleSection}
@@ -1323,19 +1239,21 @@ function AppShellInner({
             />
 
             <Link
-              href="/settings"
+              href="/account"
               prefetch={false}
-              aria-label={`Tài khoản ${user.display_name} (${getRoleLabel(user.role)})`}
+              data-testid="header-account-link"
+              aria-label={`Tài khoản ${liveUser.display_name} (${getRoleLabel(liveUser.role)})`}
               className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-neutral/60 px-2 text-xs transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8"
             >
-              <span
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy-900 text-[11px] font-semibold text-white"
-                aria-hidden="true"
-              >
-                {userInitials}
-              </span>
+              <UserAvatar
+                displayName={liveUser.display_name}
+                username={liveUser.username}
+                avatarUrl={liveUser.avatar_url}
+                size="xs"
+                tone="light"
+              />
               <span className="hidden max-w-[110px] truncate font-medium text-on-surface xl:inline 2xl:max-w-[140px]">
-                {user.display_name}
+                {liveUser.display_name}
               </span>
             </Link>
           </div>

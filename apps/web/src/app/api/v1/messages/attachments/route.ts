@@ -3,7 +3,8 @@ import {
   buildUpstreamUrl,
   getAllowedOrigins,
   getInternalApiBaseUrl,
-  SESSION_COOKIE_NAME,
+  readBoundedRequestBytes,
+  readSessionTokenFromCookies,
   validateMutationOrigin,
 } from "@/lib/auth/bff";
 
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const sessionToken = readSessionTokenFromCookies(request.cookies);
   if (!sessionToken) {
     return noStoreJson(
       {
@@ -54,32 +55,18 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const rawLen = request.headers.get("content-length");
-  if (rawLen !== null) {
-    const parsedLen = Number(rawLen);
-    if (!Number.isFinite(parsedLen) || parsedLen < 0 || parsedLen > MAX_MULTIPART_UPLOAD_BYTES) {
-      return noStoreJson(
-        {
-          error_code: "ATTACHMENT_TOO_LARGE",
-          message: "Dung lượng tệp tải lên vượt quá giới hạn tối đa 10 MB.",
-          details: null,
-        },
-        413,
-      );
-    }
-  }
-
-  const bodyBuf = await request.arrayBuffer();
-  if (bodyBuf.byteLength > MAX_MULTIPART_UPLOAD_BYTES) {
+  const bounded = await readBoundedRequestBytes(request, MAX_MULTIPART_UPLOAD_BYTES);
+  if (!bounded.ok) {
     return noStoreJson(
       {
         error_code: "ATTACHMENT_TOO_LARGE",
         message: "Dung lượng tệp tải lên vượt quá giới hạn tối đa 10 MB.",
         details: null,
       },
-      413,
+      bounded.status,
     );
   }
+  const bodyBuf = bounded.bytes;
 
   let upstreamUrl: string;
   try {

@@ -25,6 +25,9 @@ DEFAULT_LAKEHOUSE_DIR = REPO_ROOT / "data" / "lake"
 DEFAULT_METADATA_DIR = REPO_ROOT / "data" / "metadata"
 DEFAULT_QUALITY_DIR = REPO_ROOT / "data" / "quality"
 DEFAULT_MESSAGING_DIR = REPO_ROOT / "data" / "messaging"
+DEFAULT_AVATARS_DIR = REPO_ROOT / "data" / "avatars"
+DEFAULT_COMMERCE_DIR = REPO_ROOT / "data" / "commerce"
+DEFAULT_CSKH_DIR = REPO_ROOT / "data" / "cskh"
 
 AnalyticsSourceMode = Literal["auto", "csv", "gold"]
 _TRUTHY_FLAG_VALUES = frozenset({"true", "1", "yes"})
@@ -57,6 +60,9 @@ class Settings:
     metadata_dir: Path = DEFAULT_METADATA_DIR
     quality_dir: Path = DEFAULT_QUALITY_DIR
     messaging_storage_dir: Path = DEFAULT_MESSAGING_DIR
+    avatar_storage_dir: Path = DEFAULT_AVATARS_DIR
+    commerce_storage_dir: Path = DEFAULT_COMMERCE_DIR
+    cskh_storage_dir: Path = DEFAULT_CSKH_DIR
     analytics_source_mode: AnalyticsSourceMode = "auto"
     forecast_models_dir: Path | None = None
     database_url: str = field(default="", repr=False)
@@ -89,6 +95,33 @@ class Settings:
     oidc_microsoft_client_secret: str = field(default="", repr=False)
     oidc_microsoft_tenant_id: str = "common"
     oidc_microsoft_redirect_uri: str = ""
+    # VNPAY v2.1.0 configuration (Sandbox & Production strictly separated; fail-closed when unset).
+    vnpay_enabled: bool = False
+    vnpay_env: str = "sandbox"
+    vnpay_tmn_code: str = field(default="", repr=False)
+    vnpay_hash_secret: str = field(default="", repr=False)
+    vnpay_return_url: str = ""
+    vnpay_pay_url: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+    vnpay_api_url: str = "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction"
+    vnpay_live_enabled: bool = False
+    vnpay_prod_tmn_code: str = field(default="", repr=False)
+    vnpay_prod_hash_secret: str = field(default="", repr=False)
+    vnpay_prod_return_url: str = ""
+    vnpay_prod_pay_url: str = "https://pay.vnpay.vn/vpcpay.html"
+    vnpay_prod_api_url: str = "https://merchant.vnpay.vn/merchant_webapi/api/transaction"
+    # Backend-controlled storefront payment methods (keep VNPAY/SePay cleanly separate; BANK_TRANSFER_MANUAL uses bundled static MB QR).
+    commerce_payment_methods: tuple[str, ...] = ("BANK_TRANSFER_MANUAL",)
+    bank_transfer_manual_enabled: bool = True
+    bank_transfer_bank_bin: str = "970422"
+    bank_transfer_bank_short_name: str = "MB"
+    bank_transfer_bank_name: str = "Ngân hàng TMCP Quân Đội (MB)"
+    bank_transfer_account_number: str = "023620059999"
+    bank_transfer_account_name: str = "VU DUC NAM"
+    bank_transfer_qr_asset_path: Path | None = None
+    sepay_enabled: bool = False
+    storefront_app_origin: str = "http://127.0.0.1:3100"
+    commerce_worker_enabled: bool = True
+    commerce_worker_poll_interval_seconds: float = 2.0
 
 
 def _resolve_repo_path(raw_path: str, default: Path) -> Path:
@@ -147,6 +180,18 @@ def get_settings() -> Settings:
             os.getenv("MESSAGING_STORAGE_DIR", ""),
             DEFAULT_MESSAGING_DIR,
         ),
+        avatar_storage_dir=_resolve_repo_path(
+            os.getenv("AVATAR_STORAGE_DIR", ""),
+            DEFAULT_AVATARS_DIR,
+        ),
+        commerce_storage_dir=_resolve_repo_path(
+            os.getenv("COMMERCE_STORAGE_DIR", ""),
+            DEFAULT_COMMERCE_DIR,
+        ),
+        cskh_storage_dir=_resolve_repo_path(
+            os.getenv("CSKH_STORAGE_DIR", ""),
+            DEFAULT_CSKH_DIR,
+        ),
         analytics_source_mode=source_mode,
         forecast_models_dir=_resolve_repo_path(os.getenv("FORECAST_MODELS_DIR", ""), REPO_ROOT / "data/models") if os.getenv("FORECAST_MODELS_DIR", "").strip() else None,
         database_url=_strip_env_quotes(os.getenv("DATABASE_URL", "")),
@@ -193,4 +238,85 @@ def get_settings() -> Settings:
             os.getenv("OIDC_MICROSOFT_TENANT_ID", "common").strip() or "common"
         ),
         oidc_microsoft_redirect_uri=os.getenv("OIDC_MICROSOFT_REDIRECT_URI", "").strip(),
+        vnpay_enabled=parse_bool_flag(os.getenv("VNPAY_ENABLED")),
+        vnpay_env=(os.getenv("VNPAY_ENV", "sandbox").strip().lower() or "sandbox"),
+        vnpay_tmn_code=_strip_env_quotes(os.getenv("VNPAY_SANDBOX_TMN_CODE") or os.getenv("VNPAY_TMN_CODE", "")),
+        vnpay_hash_secret=_strip_env_quotes(os.getenv("VNPAY_SANDBOX_HASH_SECRET") or os.getenv("VNPAY_HASH_SECRET", "")),
+        vnpay_return_url=_strip_env_quotes(os.getenv("VNPAY_SANDBOX_RETURN_URL") or os.getenv("VNPAY_RETURN_URL", "")),
+        vnpay_pay_url=(
+            _strip_env_quotes(os.getenv("VNPAY_SANDBOX_PAY_URL", ""))
+            or "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+        ),
+        vnpay_api_url=(
+            _strip_env_quotes(os.getenv("VNPAY_SANDBOX_API_URL", ""))
+            or "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction"
+        ),
+        vnpay_live_enabled=parse_bool_flag(os.getenv("VNPAY_LIVE_ENABLED")),
+        vnpay_prod_tmn_code=_strip_env_quotes(os.getenv("VNPAY_PROD_TMN_CODE", "")),
+        vnpay_prod_hash_secret=_strip_env_quotes(os.getenv("VNPAY_PROD_HASH_SECRET", "")),
+        vnpay_prod_return_url=_strip_env_quotes(os.getenv("VNPAY_PROD_RETURN_URL", "")),
+        vnpay_prod_pay_url=(
+            _strip_env_quotes(os.getenv("VNPAY_PROD_PAY_URL", ""))
+            or "https://pay.vnpay.vn/vpcpay.html"
+        ),
+        vnpay_prod_api_url=(
+            _strip_env_quotes(os.getenv("VNPAY_PROD_API_URL", ""))
+            or "https://merchant.vnpay.vn/merchant_webapi/api/transaction"
+        ),
+        commerce_payment_methods=tuple(
+            tok.strip().upper()
+            for tok in _strip_env_quotes(
+                os.getenv("COMMERCE_PAYMENT_METHODS", "BANK_TRANSFER_MANUAL")
+            ).split(",")
+            if tok.strip()
+        )
+        or ("BANK_TRANSFER_MANUAL",),
+        bank_transfer_manual_enabled=(
+            True
+            if os.getenv("BANK_TRANSFER_MANUAL_ENABLED") is None
+            else parse_bool_flag(os.getenv("BANK_TRANSFER_MANUAL_ENABLED"))
+        ),
+        bank_transfer_bank_bin=(
+            _strip_env_quotes(os.getenv("BANK_TRANSFER_BANK_BIN", "")) or "970422"
+        ),
+        bank_transfer_bank_short_name=(
+            _strip_env_quotes(os.getenv("BANK_TRANSFER_BANK_SHORT_NAME", "")) or "MB"
+        ),
+        bank_transfer_bank_name=(
+            _strip_env_quotes(os.getenv("BANK_TRANSFER_BANK_NAME", ""))
+            or "Ngân hàng TMCP Quân Đội (MB)"
+        ),
+        bank_transfer_account_number=(
+            _strip_env_quotes(os.getenv("BANK_TRANSFER_ACCOUNT_NUMBER", ""))
+            or "023620059999"
+        ),
+        bank_transfer_account_name=(
+            _strip_env_quotes(os.getenv("BANK_TRANSFER_ACCOUNT_NAME", ""))
+            or "VU DUC NAM"
+        ),
+        bank_transfer_qr_asset_path=(
+            _resolve_repo_path(
+                _strip_env_quotes(os.getenv("BANK_TRANSFER_QR_ASSET_PATH", "")),
+                REPO_ROOT
+                / "services"
+                / "api"
+                / "app"
+                / "modules"
+                / "commerce"
+                / "assets"
+                / "mb-bank-transfer-qr.png",
+            )
+            if _strip_env_quotes(os.getenv("BANK_TRANSFER_QR_ASSET_PATH", ""))
+            else None
+        ),
+        sepay_enabled=parse_bool_flag(os.getenv("SEPAY_ENABLED")),
+        storefront_app_origin=(
+            _strip_env_quotes(os.getenv("STOREFRONT_APP_ORIGIN", ""))
+            or "http://127.0.0.1:3100"
+        ),
+        commerce_worker_enabled=(
+            True
+            if os.getenv("COMMERCE_WORKER_ENABLED") is None
+            else parse_bool_flag(os.getenv("COMMERCE_WORKER_ENABLED"))
+        ),
     )

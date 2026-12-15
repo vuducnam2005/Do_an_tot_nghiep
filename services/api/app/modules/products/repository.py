@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import (
     LocationAccessDeniedError,
+    ProductImportForbiddenError,
     ProductImportNotFoundError,
     ProductNotFoundError,
 )
@@ -2214,7 +2215,18 @@ def list_inventory_history(
     product_ref: str,
     page: int = 1,
     page_size: int = 20,
+    current_user: AuthUserPublic | None = None,
 ) -> InventoryHistoryResponse:
+    if current_user is not None:
+        scope = resolve_user_location_scope_from_session(
+            session,
+            current_user=current_user,
+            source_namespace=source_namespace,
+        )
+        if scope.enforced and not scope.has_all_access and not scope.allowed_location_ids:
+            raise LocationAccessDeniedError(
+                "Tài khoản chưa được phân công chi nhánh nên không thể xem lịch sử điều chỉnh tồn kho."
+            )
     product = resolve_product_by_identifier(
         session,
         source_namespace=source_namespace,
@@ -2259,6 +2271,7 @@ def list_product_import_errors(
     import_id: str,
     page: int = 1,
     page_size: int = 25,
+    current_user: AuthUserPublic | None = None,
 ) -> ProductImportErrorListResponse:
     batch = session.execute(
         select(ProductImportBatch).where(
@@ -2268,6 +2281,12 @@ def list_product_import_errors(
     ).scalar_one_or_none()
     if batch is None:
         raise ProductImportNotFoundError()
+    if current_user is not None and current_user.role != "admin":
+        scope = resolve_user_location_scope_from_session(
+            session, current_user=current_user, source_namespace=source_namespace
+        )
+        if scope.enforced and not scope.has_all_access and batch.created_by_user_id != current_user.id:
+            raise ProductImportForbiddenError()
 
     total = int(
         session.execute(
@@ -2423,6 +2442,7 @@ def list_inventory_import_errors(
     import_id: str,
     page: int = 1,
     page_size: int = 25,
+    current_user: AuthUserPublic | None = None,
 ) -> InventoryImportErrorListResponse:
     batch = session.execute(
         select(InventoryImportBatch).where(
@@ -2432,6 +2452,12 @@ def list_inventory_import_errors(
     ).scalar_one_or_none()
     if batch is None:
         raise ProductImportNotFoundError("Không tìm thấy phiên kiểm tra tệp tồn kho.")
+    if current_user is not None and current_user.role != "admin":
+        scope = resolve_user_location_scope_from_session(
+            session, current_user=current_user, source_namespace=source_namespace
+        )
+        if scope.enforced and not scope.has_all_access and batch.created_by_user_id != current_user.id:
+            raise ProductImportForbiddenError()
 
     total = int(
         session.execute(

@@ -39,6 +39,23 @@ def resolve_sales_source_profile(
         )
 
     namespace = (settings.sales_default_namespace or "").strip()
+    try:
+        from app.modules.tenant.context import (
+            DEFAULT_TENANT_CODE,
+            get_current_tenant_execution_context,
+        )
+
+        tenant_ctx = get_current_tenant_execution_context()
+        if (
+            tenant_ctx is not None
+            and tenant_ctx.tenant_code != DEFAULT_TENANT_CODE
+            and tenant_ctx.bound_source_namespace
+            and _NAMESPACE_RE.fullmatch(tenant_ctx.bound_source_namespace.strip())
+        ):
+            namespace = tenant_ctx.bound_source_namespace.strip()
+    except Exception:
+        # Keep strict server default namespace if tenant context cannot be imported early.
+        pass
     if not _NAMESPACE_RE.fullmatch(namespace):
         raise SalesConfigurationError(
             "Không gian nguồn dữ liệu bán hàng (SALES_DEFAULT_NAMESPACE) không hợp lệ."
