@@ -59,7 +59,9 @@ from app.modules.quality.schemas import (
     ImpactDependencyItem,
     ProfileDatasetId,
     QualityDimensionScore,
+    QualityIssueItem,
     QualityOverviewResponse,
+    QualityReadinessVerdict,
     QualityScoreSummary,
     QualitySuggestionItem,
     ReviewContractProposalRequest,
@@ -591,6 +593,16 @@ def _inspect_parquet_schema_and_null_rate(
         if row_count == 0 or not present_req:
             return actual_cols, row_count, 0.0, 0, row_count * len(required_cols)
 
+        if row_count == 1 and "total_valid_records" in actual_set and "period_start" in actual_set:
+            tv_row = conn.execute(
+                f"SELECT COALESCE(total_valid_records, 0) FROM read_parquet({p_lit}) LIMIT 1"
+            ).fetchone()
+            if tv_row is not None and int(tv_row[0]) == 0:
+                present_req = [c for c in present_req if c not in ("period_start", "period_end")]
+                required_cols = [c for c in required_cols if c not in ("period_start", "period_end")]
+                if not present_req:
+                    return actual_cols, row_count, 0.0, 0, 0
+
         exprs = ", ".join(f"COUNT({_quote_ident(c)})" for c in present_req)
         counts_row = conn.execute(f"SELECT {exprs} FROM read_parquet({p_lit})").fetchone()
         assert counts_row is not None
@@ -786,11 +798,41 @@ def _build_quality_score_summary(
     distinct_keys, key_rows = _compute_distinct_business_keys(active_snapshot)
     dup_rejects = 0
     if matched_qr is not None:
-        dup_rejects = int(matched_qr.error_breakdown.get("DUPLICATE_ORDER_PRODUCT", 0)) + int(
-            matched_qr.error_breakdown.get("DUPLICATE_LINE", 0)
+        dup_rejects = (
+            int(matched_qr.error_breakdown.get("DUPLICATE_LINE_ITEM", 0))
+            + int(matched_qr.error_breakdown.get("DUPLICATE_ORDER_PRODUCT", 0))
+            + int(matched_qr.error_breakdown.get("DUPLICATE_LINE", 0))
         )
     uniq_den = key_rows + dup_rejects
     uniq_pct = round(distinct_keys * 100.0 / uniq_den, 2) if uniq_den > 0 else None
+
+    # Never synthesize a fake 100% score when there are zero evaluated sales rows
+    if val_den == 0 and uniq_den == 0:
+        return QualityScoreSummary(
+            status="INSUFFICIENT_DATA",
+            overall_score_pct=None,
+            formula_text=formula_text,
+            denominator_scope="NO_DATA",
+            evaluated_snapshot_id=(
+                active_manifest.snapshot_id or active_manifest.gold_run_id
+                if active_manifest
+                else None
+            ),
+            evaluated_snapshot_version=(
+                active_manifest.snapshot_version if active_manifest else None
+            ),
+            evaluated_batch_id=(
+                matched_qr.batch_id
+                if matched_qr
+                else (active_manifest.bronze_batch_id if active_manifest else None)
+            ),
+            evaluated_silver_run_id=(
+                matched_qr.silver_run_id
+                if matched_qr
+                else (active_manifest.silver_run_id if active_manifest else None)
+            ),
+            dimensions=[],
+        )
 
     # 4. Contract compliance dimension
     materialized_evals = [
@@ -986,6 +1028,7 @@ def _build_impact_dependencies(
     active_manifest: LineageRecord | None,
     freshness: FreshnessMonitorSummary,
     contract_evals: list[DatasetContractEvaluationItem],
+    has_no_sales_rows: bool = False,
 ) -> list[ImpactDependencyItem]:
     has_drift = any(
         ev.compliance_status in ("DRIFT_DETECTED", "THRESHOLD_BREACHED")
@@ -996,14 +1039,21 @@ def _build_impact_dependencies(
 
     base_status: Any = "READY"
     base_label = "Sẵn sàng khai thác"
-    base_exp = "Đang đọc từ phiên chụp hợp lệ và tuân thủ hợp đồng cấu trúc."
+    base_exp = "Đang đọc từ phiên dữ liệu hợp lệ và tuân thủ quy chuẩn cấu trúc."
     if no_snap or has_drift:
         base_status = "BLOCKED_GATE_OR_CONTRACT"
-        base_label = "Cần xử lý hợp đồng / dữ liệu"
+        base_label = "Cần xử lý quy chuẩn / dữ liệu"
         base_exp = (
-            "Chưa có phiên chụp hợp lệ."
+            "Chưa có phiên dữ liệu hợp lệ."
             if no_snap
-            else "Có bảng dữ liệu lệch hợp đồng cấu trúc hoặc vượt ngưỡng cho phép; cần rà soát và phê duyệt."
+            else "Có bảng dữ liệu lệch quy chuẩn cấu trúc hoặc vượt ngưỡng cho phép; cần rà soát và phê duyệt."
+        )
+    elif has_no_sales_rows:
+        base_status = "DEGRADED_FRESHNESS"
+        base_label = "Chưa có giao dịch bán hàng"
+        base_exp = (
+            "Phiên dữ liệu phân tích hiện chưa có giao dịch bán hàng nào. "
+            "Hãy tạo đơn bán mới hoặc nhập tệp lịch sử để bắt đầu tổng hợp báo cáo."
         )
     elif fresh_degraded:
         base_status = "DEGRADED_FRESHNESS"
@@ -1163,13 +1213,382 @@ def _load_suggestions_readonly(
     return [_suggestion_row_to_item(r, user_map=umap) for r in rows]
 
 
+def _collect_actionable_issues(
+    session: Session | None,
+    *,
+    source_namespace: str,
+    active_snapshot: ResolvedGoldSnapshot | None,
+    matched_qr: DataQualityReport | None,
+    halted_alert: HaltedBatchAlert | None,
+    freshness: FreshnessMonitorSummary,
+    contract_evals: list[DatasetContractEvaluationItem],
+    same_in: int,
+) -> tuple[list[QualityIssueItem], int, int]:
+    """Collect unified, plain-Vietnamese actionable quality issues across all 5 classes."""
+    issues: list[QualityIssueItem] = []
+    blocked_imports_count = 0
+    operational_gaps_count = 0
+
+    # 1. Blocked / failed PostgreSQL import batches (active data preserved!)
+    if session is not None:
+        try:
+            from app.modules.sales.models import SalesImportBatch
+
+            bad_batches = session.scalars(
+                select(SalesImportBatch)
+                .where(
+                    SalesImportBatch.source_namespace == source_namespace,
+                    ~SalesImportBatch.raw_artifact_relpath.like("commerce_sync/%"),
+                    (
+                        SalesImportBatch.import_status.in_(
+                            ("PREVIEW_INVALID", "FAILED_COMMIT")
+                        )
+                        | (SalesImportBatch.publish_status == "FAILED_PUBLISH")
+                    ),
+                )
+                .order_by(SalesImportBatch.created_at.desc(), SalesImportBatch.id.desc())
+                .limit(8)
+            ).all()
+            blocked_imports_count = len(bad_batches)
+            for b in bad_batches:
+                is_pub_fail = (
+                    b.import_status == "COMMITTED"
+                    and b.publish_status == "FAILED_PUBLISH"
+                )
+                issues.append(
+                    QualityIssueItem(
+                        issue_id=f"imp_{b.public_id}",
+                        category="BLOCKED_IMPORT",
+                        severity="CRITICAL" if is_pub_fail else "WARNING",
+                        title=(
+                            f"Tệp “{b.original_filename}” đã lưu giao dịch nhưng chưa cập nhật báo cáo"
+                            if is_pub_fail
+                            else f"Lần nhập tệp “{b.original_filename}” bị chặn do lỗi hoặc xung đột"
+                        ),
+                        summary=(
+                            "Các đơn hàng trong tệp đã được lưu vào sổ đơn, nhưng bước tổng hợp báo cáo chưa hoàn tất. "
+                            "Dữ liệu báo cáo đang dùng trước đó vẫn được giữ nguyên."
+                            if is_pub_fail
+                            else f"Phát hiện {int(b.error_rows)} dòng lỗi và {int(b.conflict_orders_count)} đơn xung đột. "
+                            "Hệ thống đã chặn tệp này nên dữ liệu đang dùng hoàn toàn không bị ảnh hưởng."
+                        ),
+                        source_label=f"Lần nhập tệp · {b.original_filename}",
+                        affected_count=max(
+                            int(b.error_rows) + int(b.conflict_orders_count),
+                            int(b.total_orders_in_file) if is_pub_fail else 1,
+                        ),
+                        affected_unit="đơn hàng" if is_pub_fail else "dòng lỗi / xung đột",
+                        detected_at=b.created_at,
+                        impacted_features=(
+                            ["Tổng quan kinh doanh", "Báo cáo doanh thu", "Dự báo nhu cầu"]
+                            if is_pub_fail
+                            else ["Chưa ảnh hưởng dữ liệu đang dùng (đã chặn an toàn)"]
+                        ),
+                        next_step=(
+                            "Mở lịch sử nhập tệp để chạy lại đúng bước cập nhật báo cáo (không nhập lại tệp)."
+                            if is_pub_fail
+                            else "Tải danh sách lỗi theo dòng, chỉnh sửa lại tệp nguồn và tải lên kiểm tra lại."
+                        ),
+                        action_label="Mở lần nhập tệp",
+                        action_href=f"/sales?tab=import&import_id={b.public_id}",
+                        active_data_preserved=True,
+                    )
+                )
+        except Exception:
+            pass
+
+    # 2. Halted pipeline batch alert (active data preserved)
+    if halted_alert is not None:
+        issues.append(
+            QualityIssueItem(
+                issue_id=f"halted_{halted_alert.batch_id}",
+                category="BLOCKED_IMPORT",
+                severity="WARNING",
+                title="Đợt cập nhật dữ liệu mới bị chặn tại cổng kiểm tra",
+                summary=(
+                    f"Đợt xử lý có {halted_alert.rejected_row_count}/{halted_alert.input_row_count} dòng lỗi "
+                    f"({halted_alert.rejection_rate_pct:.1f}%). Phiên dữ liệu đang dùng vẫn được bảo toàn nguyên vẹn."
+                ),
+                source_label="Kiểm tra đợt dữ liệu mới",
+                affected_count=halted_alert.rejected_row_count,
+                affected_unit="dòng lỗi",
+                detected_at=halted_alert.checked_at,
+                impacted_features=["Cập nhật dữ liệu phân tích mới bị tạm dừng"],
+                next_step="Kiểm tra nguyên nhân tại lịch sử nhập tệp hoặc đối chiếu cấu trúc cột trước khi chạy lại.",
+                action_label="Xem lịch sử nhập tệp",
+                action_href="/sales?tab=import",
+                active_data_preserved=True,
+            )
+        )
+
+    # 3. Active snapshot rejected records & contract compliance issues
+    if matched_qr is not None and matched_qr.rejected_row_count > 0:
+        non_cancel_errors = {
+            k: int(v)
+            for k, v in matched_qr.error_breakdown.items()
+            if k != "CANCELLED_TRANSACTION" and int(v) > 0
+        }
+        active_err_rows = sum(non_cancel_errors.values()) or matched_qr.rejected_row_count
+        issues.append(
+            QualityIssueItem(
+                issue_id=f"active_rej_{matched_qr.batch_id}",
+                category="ACTIVE_DATA_ERROR",
+                severity="CRITICAL" if matched_qr.rejection_rate >= 0.05 else "WARNING",
+                title="Có bản ghi bị tách lỗi trong phiên dữ liệu đang dùng",
+                summary=(
+                    f"Phát hiện {matched_qr.rejected_row_count} dòng không đạt chuẩn đã được tách riêng để không làm sai lệch doanh thu."
+                ),
+                source_label="Dữ liệu bán hàng đang hoạt động",
+                affected_count=active_err_rows,
+                affected_unit="dòng bị tách lỗi",
+                detected_at=matched_qr.checked_at,
+                impacted_features=["Tổng quan kinh doanh", "Báo cáo doanh thu", "Dự báo nhu cầu"],
+                next_step="Xem chi tiết các dòng lỗi bên dưới và rà soát lại tệp nguồn trước đợt cập nhật kế tiếp.",
+                action_label="Xem chi tiết lỗi",
+                action_href="/data-quality?tab=deep&sub=profiling",
+                active_data_preserved=True,
+            )
+        )
+
+    for ev in contract_evals:
+        if ev.compliance_status in ("DRIFT_DETECTED", "THRESHOLD_BREACHED"):
+            detail_bits: list[str] = []
+            if ev.missing_required_columns:
+                detail_bits.append(f"thiếu {len(ev.missing_required_columns)} cột bắt buộc")
+            if ev.unapproved_extra_columns:
+                detail_bits.append(f"có {len(ev.unapproved_extra_columns)} cột mới chưa duyệt")
+            if ev.compliance_status == "THRESHOLD_BREACHED":
+                detail_bits.append("vượt ngưỡng tỷ lệ lỗi hoặc rỗng cho phép")
+            issues.append(
+                QualityIssueItem(
+                    issue_id=f"contract_{ev.dataset_id}",
+                    category="ACTIVE_DATA_ERROR",
+                    severity="CRITICAL" if ev.compliance_status == "DRIFT_DETECTED" else "WARNING",
+                    title=f"Cấu trúc bảng “{ev.dataset_display_name}” chưa khớp quy chuẩn",
+                    summary=f"Phát hiện {', '.join(detail_bits) or 'sai lệch cấu trúc'}.",
+                    source_label=ev.dataset_display_name,
+                    affected_count=max(
+                        1,
+                        len(ev.missing_required_columns) + len(ev.unapproved_extra_columns),
+                    ),
+                    affected_unit="trường / ngưỡng cần rà soát",
+                    detected_at=freshness.evaluated_at,
+                    impacted_features=["Tổng quan kinh doanh", "Báo cáo xuất tệp", "Dự báo nhu cầu"],
+                    next_step="Mở mục Quy chuẩn cấu trúc để kiểm tra sai lệch hoặc đề xuất phiên bản quy chuẩn mới.",
+                    action_label="Xem quy chuẩn cấu trúc",
+                    action_href="/data-quality?tab=deep&sub=contracts",
+                    active_data_preserved=True,
+                )
+            )
+
+    # 4. Operational catalog & branch mapping gaps from PostgreSQL
+    if session is not None:
+        try:
+            from app.modules.commerce.models import CommerceProductMedia
+            from app.modules.organization.models import OrgChannelLocationMapping
+            from app.modules.products.models import Product
+
+            missing_cost_cnt = int(
+                session.scalar(
+                    select(func.count(Product.id)).where(
+                        Product.source_namespace == source_namespace,
+                        Product.status == "ACTIVE",
+                        (Product.cost_price.is_(None)) | (Product.cost_price <= 0),
+                    )
+                )
+                or 0
+            )
+            if missing_cost_cnt > 0:
+                operational_gaps_count += missing_cost_cnt
+                issues.append(
+                    QualityIssueItem(
+                        issue_id="gap_missing_cost_price",
+                        category="MISSING_DATA",
+                        severity="WARNING",
+                        title="Một số sản phẩm đang bán chưa có giá vốn",
+                        summary=(
+                            f"Có {missing_cost_cnt} sản phẩm đang kinh doanh chưa khai báo giá vốn hợp lệ, "
+                            "khiến ước tính lãi gộp chưa phản ánh đầy đủ toàn bộ danh mục."
+                        ),
+                        source_label="Danh mục sản phẩm",
+                        affected_count=missing_cost_cnt,
+                        affected_unit="sản phẩm",
+                        detected_at=freshness.evaluated_at,
+                        impacted_features=["Phân tích lãi gộp", "Hỗ trợ quyết định", "Báo cáo lợi nhuận"],
+                        next_step="Mở Danh mục sản phẩm lọc nhóm chưa hoàn thiện thông tin để bổ sung giá vốn hoặc chứng từ nhập hàng.",
+                        action_label="Bổ sung ở Sản phẩm",
+                        action_href="/products?incomplete=missing_cost",
+                        active_data_preserved=True,
+                    )
+                )
+
+            with_img_subq = (
+                select(CommerceProductMedia.product_id)
+                .where(CommerceProductMedia.source_namespace == source_namespace)
+                .distinct()
+            )
+            missing_img_cnt = int(
+                session.scalar(
+                    select(func.count(Product.id)).where(
+                        Product.source_namespace == source_namespace,
+                        Product.status == "ACTIVE",
+                        Product.id.notin_(with_img_subq),
+                    )
+                )
+                or 0
+            )
+            if missing_img_cnt > 0:
+                operational_gaps_count += missing_img_cnt
+                issues.append(
+                    QualityIssueItem(
+                        issue_id="gap_missing_product_image",
+                        category="MISSING_DATA",
+                        severity="INFO",
+                        title="Sản phẩm đang kinh doanh chưa có ảnh đại diện",
+                        summary=(
+                            f"Có {missing_img_cnt} sản phẩm chưa có ảnh, giảm độ trực quan khi bán tại quầy và hiển thị trên cửa hàng trực tuyến."
+                        ),
+                        source_label="Danh mục sản phẩm",
+                        affected_count=missing_img_cnt,
+                        affected_unit="sản phẩm",
+                        detected_at=freshness.evaluated_at,
+                        impacted_features=["Bán tại quầy", "Cửa hàng trực tuyến", "Xuất tệp sản phẩm"],
+                        next_step="Mở Danh mục sản phẩm để bổ sung ảnh rõ nét cho các sản phẩm đang bán.",
+                        action_label="Xem sản phẩm thiếu ảnh",
+                        action_href="/products?incomplete=missing_image",
+                        active_data_preserved=True,
+                    )
+                )
+
+            unmapped_channels = int(
+                session.scalar(
+                    select(func.count(OrgChannelLocationMapping.id)).where(
+                        OrgChannelLocationMapping.source_namespace == source_namespace,
+                        OrgChannelLocationMapping.mapping_status != "VERIFIED",
+                    )
+                )
+                or 0
+            )
+            if unmapped_channels > 0:
+                operational_gaps_count += unmapped_channels
+                issues.append(
+                    QualityIssueItem(
+                        issue_id="gap_unmapped_channels",
+                        category="MISSING_DATA",
+                        severity="WARNING",
+                        title="Kênh bán hàng chưa được gắn chi nhánh xác nhận",
+                        summary=(
+                            f"Có {unmapped_channels} ánh xạ kênh bán chưa ở trạng thái xác nhận, khiến báo cáo theo chi nhánh có thể thiếu dữ liệu."
+                        ),
+                        source_label="Tổ chức & Chi nhánh",
+                        affected_count=unmapped_channels,
+                        affected_unit="ánh xạ kênh",
+                        detected_at=freshness.evaluated_at,
+                        impacted_features=["Báo cáo theo chi nhánh", "Hỗ trợ quyết định"],
+                        next_step="Vào phần Tổ chức & Chi nhánh để xác nhận gắn đúng chi nhánh cho từng kênh bán.",
+                        action_label="Mở Tổ chức & Chi nhánh",
+                        action_href="/organization",
+                        active_data_preserved=True,
+                    )
+                )
+        except Exception:
+            pass
+
+    # 5. Freshness delay issue
+    if freshness.sla_status in ("WARNING", "BREACHED", "NO_SNAPSHOT"):
+        issues.append(
+            QualityIssueItem(
+                issue_id=f"freshness_{freshness.sla_status.lower()}",
+                category="FRESHNESS_DELAY",
+                severity="CRITICAL" if freshness.sla_status in ("BREACHED", "NO_SNAPSHOT") else "WARNING",
+                title=(
+                    "Chưa có dữ liệu phân tích được cập nhật"
+                    if freshness.sla_status == "NO_SNAPSHOT"
+                    else "Dữ liệu phân tích chậm cập nhật so với ngưỡng theo dõi"
+                ),
+                summary=freshness.sla_explanation,
+                source_label="Độ mới dữ liệu phân tích",
+                affected_count=int(round(freshness.snapshot_age_hours or 0)),
+                affected_unit="giờ kể từ lần cập nhật gần nhất",
+                detected_at=freshness.evaluated_at,
+                impacted_features=["Tổng quan kinh doanh", "Dự báo doanh thu", "Hỗ trợ quyết định"],
+                next_step="Nhập đợt bán hàng mới hoặc kiểm tra lịch đồng bộ nguồn dữ liệu; làm mới báo cáo không làm dữ liệu nguồn cũ trở thành mới.",
+                action_label="Nhập tệp bán hàng mới",
+                action_href="/sales?tab=import",
+                active_data_preserved=True,
+            )
+        )
+
+    # 6. Lightweight honest outlier check on active daily revenue (never auto-deletes!)
+    if active_snapshot is not None and active_snapshot.daily_parquet.is_file() and same_in > 0:
+        conn = duckdb.connect(":memory:")
+        try:
+            d_lit = f"{_sql_literal(active_snapshot.daily_parquet.as_posix())}, hive_partitioning=false"
+            q_row = conn.execute(
+                f"""
+                WITH s AS (
+                    SELECT CAST(revenue AS DOUBLE) AS v
+                    FROM read_parquet({d_lit})
+                    WHERE revenue IS NOT NULL
+                ),
+                q AS (
+                    SELECT
+                        QUANTILE_CONT(v, 0.25) AS q1,
+                        QUANTILE_CONT(v, 0.75) AS q3
+                    FROM s
+                )
+                SELECT
+                    COUNT(*) FILTER (WHERE q.q3 > q.q1 AND (s.v < q.q1 - 3.0 * (q.q3 - q.q1) OR s.v > q.q3 + 3.0 * (q.q3 - q.q1))) AS outlier_cnt
+                FROM s, q
+                """
+            ).fetchone()
+            out_days = int(q_row[0]) if q_row and q_row[0] is not None else 0
+            if out_days > 0:
+                issues.append(
+                    QualityIssueItem(
+                        issue_id="outlier_daily_revenue",
+                        category="OUTLIER_REVIEW",
+                        severity="INFO",
+                        title=f"Phát hiện {out_days} ngày có doanh thu biến động mạnh cần kiểm tra ngữ cảnh",
+                        summary=(
+                            "Các ngày có giá trị vượt xa mức phổ biến có thể đến từ chương trình khuyến mãi lớn hoặc đơn sỉ hợp lệ. "
+                            "Hệ thống giữ nguyên toàn bộ số liệu và không tự động xóa hay điều chỉnh."
+                        ),
+                        source_label="Tổng hợp doanh thu theo ngày",
+                        affected_count=out_days,
+                        affected_unit="ngày cần đối chiếu",
+                        detected_at=freshness.evaluated_at,
+                        impacted_features=["Dự báo doanh thu 7 ngày", "Phân tích xu hướng"],
+                        next_step="Mở Kiểm tra chuyên sâu để xem khoảng giá trị và đối chiếu với lịch khuyến mãi hoặc đơn hàng ngày đó.",
+                        action_label="Xem phân phối & ngoại lai",
+                        action_href="/data-quality?tab=deep&sub=profiling",
+                        active_data_preserved=True,
+                    )
+                )
+        except Exception:
+            pass
+        finally:
+            conn.close()
+
+    severity_rank = {"CRITICAL": 0, "WARNING": 1, "INFO": 2}
+    issues.sort(key=lambda x: (severity_rank.get(x.severity, 3), -x.affected_count))
+    return issues, blocked_imports_count, operational_gaps_count
+
+
 def get_quality_overview(
     session: Session | None,
     *,
     settings: Settings,
+    current_user: AuthUserPublic | None = None,
 ) -> QualityOverviewResponse:
     """Read-only unified Data Quality, Score, Freshness SLA, Contracts, Impact & Drafts overview."""
     profile = resolve_sales_source_profile(settings, None)
+    if current_user is not None and session is not None:
+        _require_all_locations_scope(
+            session,
+            current_user=current_user,
+            source_namespace=profile.source_namespace,
+        )
     paths = PipelinePaths.from_settings(settings)
     op_status = probe_operational_db_status(settings)
     bronze_batches = _load_bronze_batches(paths)
@@ -1208,6 +1627,7 @@ def get_quality_overview(
         active_manifest=active_manifest,
         freshness=freshness,
         contract_evals=contract_evals,
+        has_no_sales_rows=(score.status == "INSUFFICIENT_DATA"),
     )
     suggestions = _load_suggestions_readonly(
         session,
@@ -1231,9 +1651,9 @@ def get_quality_overview(
         same_rej = matched_qr.rejected_row_count
         same_canc = matched_qr.excluded_cancelled_count
         if same_in > 0:
-            pass_pct = round(same_val * 100.0 / same_in, 2)
-            rej_pct = round(same_rej * 100.0 / same_in, 2)
-        gate_passed = matched_qr.quality_gate_passed
+            pass_pct = min(100.0, round(same_val * 100.0 / same_in, 2))
+            rej_pct = min(100.0, round(same_rej * 100.0 / same_in, 2))
+        gate_passed = matched_qr.quality_gate_passed if same_in > 0 else False
         currencies = list(matched_qr.currencies_detected)
         err_bd = dict(matched_qr.error_breakdown)
         assumptions = list(matched_qr.assumptions_applied)
@@ -1244,7 +1664,9 @@ def get_quality_overview(
             same_val = val_dim.numerator
             pass_pct = 100.0
             rej_pct = 0.0
-        gate_passed = active_manifest.gold_checks_passed
+            gate_passed = active_manifest.gold_checks_passed
+        else:
+            gate_passed = False
         currencies = [active_manifest.currency]
 
     rej_preview_path: Path | None = None
@@ -1256,6 +1678,51 @@ def get_quality_overview(
             rej_preview_path = cand_rej
 
     rej_preview = _load_rejected_preview(rej_preview_path, limit=20)
+    actionable_issues, blocked_imports_count, operational_gaps_count = (
+        _collect_actionable_issues(
+            session,
+            source_namespace=profile.source_namespace,
+            active_snapshot=active_snapshot,
+            matched_qr=matched_qr,
+            halted_alert=halted_alert,
+            freshness=freshness,
+            contract_evals=contract_evals,
+            same_in=same_in,
+        )
+    )
+
+    has_critical_active = any(
+        i.severity == "CRITICAL" and i.category in ("ACTIVE_DATA_ERROR", "FRESHNESS_DELAY")
+        for i in actionable_issues
+    )
+    has_any_attention = len(actionable_issues) > 0
+    if score.status == "INSUFFICIENT_DATA" or same_in == 0:
+        verdict: QualityReadinessVerdict = "INSUFFICIENT_DATA"
+        verdict_title = "Chưa đủ dữ liệu bán hàng để đánh giá chất lượng"
+        verdict_detail = (
+            "Hiện chưa có bản ghi bán hàng hợp lệ trong phiên dữ liệu phân tích. "
+            "Hãy nhập tệp bán hàng hoặc xác nhận đơn bán đầu tiên để hệ thống bắt đầu đánh giá."
+        )
+    elif has_critical_active:
+        verdict = "BLOCKED"
+        verdict_title = "Cần xử lý vấn đề nghiêm trọng trước khi tin cậy hoàn toàn báo cáo"
+        verdict_detail = (
+            "Dữ liệu đang có sai lệch cấu trúc, lỗi tỷ lệ cao hoặc quá hạn cập nhật. "
+            "Xem danh sách vấn đề ưu tiên để xử lý đúng nguồn phát sinh."
+        )
+    elif has_any_attention:
+        verdict = "ATTENTION"
+        verdict_title = "Dữ liệu đang dùng ổn định cho báo cáo, có vài mục cần rà soát"
+        verdict_detail = (
+            "Tổng quan và báo cáo doanh thu vẫn hoạt động bình thường trên phiên dữ liệu hợp lệ; "
+            "một số mục bổ sung (thiếu giá vốn, ảnh, lần nhập bị chặn hoặc điểm ngoại lai) nên kiểm tra thêm."
+        )
+    else:
+        verdict = "READY"
+        verdict_title = "Dữ liệu sẵn sàng cho báo cáo, phân tích và dự báo"
+        verdict_detail = (
+            "Toàn bộ bản ghi đang dùng đạt chuẩn kiểm tra, không có lần nhập bị kẹt và độ mới dữ liệu nằm trong ngưỡng theo dõi."
+        )
 
     return QualityOverviewResponse(
         source_namespace=profile.source_namespace,
@@ -1294,6 +1761,13 @@ def get_quality_overview(
         contract_history=contract_history,
         impact_dependencies=impacts,
         suggestions=suggestions,
+        evaluation_scope_label="Toàn hệ thống (dữ liệu phân tích tổng hợp)",
+        readiness_verdict=verdict,
+        readiness_title=verdict_title,
+        readiness_detail=verdict_detail,
+        blocked_imports_count=blocked_imports_count,
+        operational_gaps_count=operational_gaps_count,
+        issues=actionable_issues,
     )
 
 
@@ -1302,9 +1776,16 @@ def profile_dataset_columns(
     *,
     settings: Settings,
     dataset_id: ProfileDatasetId = "daily_revenue",
+    current_user: AuthUserPublic | None = None,
 ) -> DatasetProfileResponse:
-    """Compute column-level null/duplicate/range/outlier/distribution profiles without modifying rows."""
+    """Compute column-level null/duplicate/range/outlier/distribution profiles in a single Parquet read."""
     profile = resolve_sales_source_profile(settings, None)
+    if current_user is not None and session is not None:
+        _require_all_locations_scope(
+            session,
+            current_user=current_user,
+            source_namespace=profile.source_namespace,
+        )
     paths = PipelinePaths.from_settings(settings)
     active_manifest, active_snapshot = _resolve_active_snapshot_safe(
         paths,
@@ -1345,32 +1826,34 @@ def profile_dataset_columns(
     conn = duckdb.connect(":memory:")
     try:
         p_lit = f"{_sql_literal(p_path.as_posix())}, hive_partitioning=false"
-        desc_rows = conn.execute(f"DESCRIBE SELECT * FROM read_parquet({p_lit})").fetchall()
-        cnt_row = conn.execute(f"SELECT COUNT(*) FROM read_parquet({p_lit})").fetchone()
+        # Single Parquet read materialized into an in-memory DuckDB temp table
+        conn.execute(f"CREATE TEMP TABLE _prof_src AS SELECT * FROM read_parquet({p_lit})")
+        desc_rows = conn.execute("DESCRIBE _prof_src").fetchall()
+        cnt_row = conn.execute("SELECT COUNT(*) FROM _prof_src").fetchone()
         total_rows = int(cnt_row[0]) if cnt_row else 0
 
         key_dup_rows = 0
         col_names_present = {str(r[0]) for r in desc_rows}
         if dataset_id == "silver_valid_sales" and {"order_id", "product_id"} <= col_names_present:
             kd = conn.execute(
-                f"""
+                """
                 SELECT COUNT(*) - COUNT(DISTINCT (CAST(order_id AS VARCHAR) || '|' || CAST(product_id AS VARCHAR)))
-                FROM read_parquet({p_lit})
+                FROM _prof_src
                 """
             ).fetchone()
             key_dup_rows = max(0, int(kd[0])) if kd else 0
         elif dataset_id == "daily_revenue" and "date" in col_names_present:
             kd = conn.execute(
-                f"SELECT COUNT(*) - COUNT(DISTINCT date) FROM read_parquet({p_lit})"
+                "SELECT COUNT(*) - COUNT(DISTINCT date) FROM _prof_src"
             ).fetchone()
             key_dup_rows = max(0, int(kd[0])) if kd else 0
         elif dataset_id == "product_performance" and "product_id" in col_names_present:
             kd = conn.execute(
-                f"SELECT COUNT(*) - COUNT(DISTINCT product_id) FROM read_parquet({p_lit})"
+                "SELECT COUNT(*) - COUNT(DISTINCT product_id) FROM _prof_src"
             ).fetchone()
             key_dup_rows = max(0, int(kd[0])) if kd else 0
 
-        items: list[ColumnProfileItem] = []
+        valid_cols: list[tuple[str, str, str, bool]] = []
         for raw_col_name, raw_duck_type, *_ in desc_rows:
             col_name = str(raw_col_name)
             if not _COL_IDENT_RE.fullmatch(col_name):
@@ -1378,12 +1861,26 @@ def profile_dataset_columns(
             duck_type = str(raw_duck_type)
             q_col = _quote_ident(col_name)
             is_num = _is_numeric_duck_type(duck_type) and col_name != "source_row_number"
+            valid_cols.append((col_name, duck_type, q_col, is_num))
 
-            stat_row = conn.execute(
-                f"SELECT COUNT({q_col}), COUNT(DISTINCT {q_col}) FROM read_parquet({p_lit})"
-            ).fetchone()
-            non_null = int(stat_row[0]) if stat_row else 0
-            distinct_cnt = int(stat_row[1]) if stat_row else 0
+        # Batch COUNT(col) and COUNT(DISTINCT col) for all columns in 1 single query
+        count_stats: dict[str, tuple[int, int]] = {}
+        if valid_cols and total_rows > 0:
+            batch_exprs = ", ".join(
+                f"COUNT({q_col}), COUNT(DISTINCT {q_col})"
+                for _, _, q_col, _ in valid_cols
+            )
+            batch_row = conn.execute(f"SELECT {batch_exprs} FROM _prof_src").fetchone()
+            if batch_row is not None:
+                for idx, (col_name, _, _, _) in enumerate(valid_cols):
+                    count_stats[col_name] = (
+                        int(batch_row[idx * 2] or 0),
+                        int(batch_row[idx * 2 + 1] or 0),
+                    )
+
+        items: list[ColumnProfileItem] = []
+        for col_name, duck_type, q_col, is_num in valid_cols:
+            non_null, distinct_cnt = count_stats.get(col_name, (0, 0))
             null_cnt = max(0, total_rows - non_null)
             dup_cnt = max(0, non_null - distinct_cnt)
             null_pct = round(null_cnt * 100.0 / total_rows, 2) if total_rows > 0 else 0.0
@@ -1394,6 +1891,7 @@ def profile_dataset_columns(
             med_disp: str | None = None
             p95_disp: str | None = None
             outlier_cnt = 0
+            outlier_bounds_label: str | None = None
             buckets: list[DistributionBucketItem] = []
 
             if non_null > 0 and is_num:
@@ -1406,7 +1904,7 @@ def profile_dataset_columns(
                         QUANTILE_CONT(CAST({q_col} AS DOUBLE), 0.50),
                         QUANTILE_CONT(CAST({q_col} AS DOUBLE), 0.75),
                         QUANTILE_CONT(CAST({q_col} AS DOUBLE), 0.95)
-                    FROM read_parquet({p_lit})
+                    FROM _prof_src
                     WHERE {q_col} IS NOT NULL
                     """
                 ).fetchone()
@@ -1424,32 +1922,7 @@ def profile_dataset_columns(
                     med_disp = _format_num_vi(p50)
                     p95_disp = _format_num_vi(p95)
 
-                    if q3 > q1:
-                        iqr = q3 - q1
-                        low_fence = q1 - 3.0 * iqr
-                        high_fence = q3 + 3.0 * iqr
-                        out_row = conn.execute(
-                            f"""
-                            SELECT COUNT(*)
-                            FROM read_parquet({p_lit})
-                            WHERE {q_col} IS NOT NULL
-                              AND (CAST({q_col} AS DOUBLE) < ? OR CAST({q_col} AS DOUBLE) > ?)
-                            """,
-                            [low_fence, high_fence],
-                        ).fetchone()
-                        outlier_cnt = int(out_row[0]) if out_row else 0
-                    elif p50 > 0 and vmax > p50 * 5.0:
-                        out_row = conn.execute(
-                            f"""
-                            SELECT COUNT(*)
-                            FROM read_parquet({p_lit})
-                            WHERE {q_col} IS NOT NULL
-                              AND CAST({q_col} AS DOUBLE) > ?
-                            """,
-                            [p50 * 5.0],
-                        ).fetchone()
-                        outlier_cnt = int(out_row[0]) if out_row else 0
-
+                    # Compute outlier count + 4 histogram buckets in a single pass
                     if vmax <= vmin:
                         buckets.append(
                             DistributionBucketItem(
@@ -1460,33 +1933,76 @@ def profile_dataset_columns(
                         )
                     else:
                         step = (vmax - vmin) / 4.0
-                        for b_idx in range(4):
-                            b_low = vmin + b_idx * step
-                            b_high = vmax if b_idx == 3 else (vmin + (b_idx + 1) * step)
-                            op_high = "<=" if b_idx == 3 else "<"
-                            b_row = conn.execute(
-                                f"""
-                                SELECT COUNT(*)
-                                FROM read_parquet({p_lit})
-                                WHERE {q_col} IS NOT NULL
-                                  AND CAST({q_col} AS DOUBLE) >= ?
-                                  AND CAST({q_col} AS DOUBLE) {op_high} ?
-                                """,
-                                [b_low, b_high],
-                            ).fetchone()
-                            b_cnt = int(b_row[0]) if b_row else 0
-                            buckets.append(
-                                DistributionBucketItem(
-                                    label=f"{_format_num_vi(b_low)} – {_format_num_vi(b_high)}",
-                                    count=b_cnt,
-                                    share_pct=round(b_cnt * 100.0 / non_null, 2),
-                                )
+                        b1 = vmin + step
+                        b2 = vmin + 2.0 * step
+                        b3 = vmin + 3.0 * step
+                        if q3 > q1:
+                            iqr = q3 - q1
+                            low_fence = q1 - 3.0 * iqr
+                            high_fence = q3 + 3.0 * iqr
+                            outlier_bounds_label = (
+                                f"Ngoài khoảng {_format_num_vi(max(0.0, low_fence))} – {_format_num_vi(high_fence)}"
                             )
+                            agg_row = conn.execute(
+                                f"""
+                                SELECT
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) < ? OR CAST({q_col} AS DOUBLE) > ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) <= ?)
+                                FROM _prof_src
+                                WHERE {q_col} IS NOT NULL
+                                """,
+                                [low_fence, high_fence, vmin, b1, b1, b2, b2, b3, b3, vmax],
+                            ).fetchone()
+                        elif p50 > 0 and vmax > p50 * 5.0:
+                            fence_hi = p50 * 5.0
+                            outlier_bounds_label = f"Lớn hơn {_format_num_vi(fence_hi)}"
+                            agg_row = conn.execute(
+                                f"""
+                                SELECT
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) > ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) <= ?)
+                                FROM _prof_src
+                                WHERE {q_col} IS NOT NULL
+                                """,
+                                [fence_hi, vmin, b1, b1, b2, b2, b3, b3, vmax],
+                            ).fetchone()
+                        else:
+                            agg_row = conn.execute(
+                                f"""
+                                SELECT
+                                    0,
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) < ?),
+                                    COUNT(*) FILTER (WHERE CAST({q_col} AS DOUBLE) >= ? AND CAST({q_col} AS DOUBLE) <= ?)
+                                FROM _prof_src
+                                WHERE {q_col} IS NOT NULL
+                                """,
+                                [vmin, b1, b1, b2, b2, b3, b3, vmax],
+                            ).fetchone()
+                        if agg_row is not None:
+                            outlier_cnt = int(agg_row[0] or 0)
+                            edges = [(vmin, b1), (b1, b2), (b2, b3), (b3, vmax)]
+                            for b_idx, (b_low, b_high) in enumerate(edges):
+                                b_cnt = int(agg_row[b_idx + 1] or 0)
+                                buckets.append(
+                                    DistributionBucketItem(
+                                        label=f"{_format_num_vi(b_low)} – {_format_num_vi(b_high)}",
+                                        count=b_cnt,
+                                        share_pct=round(b_cnt * 100.0 / non_null, 2),
+                                    )
+                                )
             elif non_null > 0 and col_name not in _IDENTIFIER_OR_INTERNAL_COLS:
                 mm_row = conn.execute(
                     f"""
                     SELECT MIN(CAST({q_col} AS VARCHAR)), MAX(CAST({q_col} AS VARCHAR))
-                    FROM read_parquet({p_lit})
+                    FROM _prof_src
                     WHERE {q_col} IS NOT NULL
                     """
                 ).fetchone()
@@ -1497,7 +2013,7 @@ def profile_dataset_columns(
                 top_rows = conn.execute(
                     f"""
                     SELECT CAST({q_col} AS VARCHAR) AS val, COUNT(*) AS cnt
-                    FROM read_parquet({p_lit})
+                    FROM _prof_src
                     WHERE {q_col} IS NOT NULL
                     GROUP BY val
                     ORDER BY cnt DESC, val ASC
@@ -1544,6 +2060,7 @@ def profile_dataset_columns(
                     median_display=med_disp,
                     p95_display=p95_disp,
                     outlier_count=outlier_cnt,
+                    outlier_bounds_label=outlier_bounds_label,
                     outliers_preserved=True,
                     buckets=buckets,
                 )

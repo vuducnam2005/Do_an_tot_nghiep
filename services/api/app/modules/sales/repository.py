@@ -15,6 +15,9 @@ from app.core.errors import SalesImportNotFoundError, SalesOrderNotFoundError
 from app.data_pipeline.schemas import DataClassification
 from app.modules.analytics.reports_service import sanitize_csv_cell
 from app.modules.auth.models import AuthUser
+from app.modules.organization.models import OrgLocation
+from app.modules.products.models import Product
+from app.modules.products.repository import load_primary_media_by_product
 from app.modules.sales.parser import ExistingOrderSnapshot
 from app.modules.sales.models import (
     OperationalSaleOrder,
@@ -26,6 +29,7 @@ from app.modules.sales.models import (
     SalesOrderItem,
 )
 from app.modules.sales.profiles import DEFAULT_SOURCE_PROFILE_ID
+from app.modules.sales.sale_money import PAYMENT_STATUS_NOW
 from app.modules.sales.schemas import (
     ImportStatus,
     JobCheckpoint,
@@ -46,6 +50,8 @@ from app.modules.sales.schemas import (
     SalesOrderLineItem,
     SalesOrderListResponse,
     SalesOrderListSummary,
+    SalesOrderLocationOption,
+    SalesOrderOrigin,
     SalesOrderOriginFilter,
     SalesOrderSummaryItem,
     SalesPreviewRow,
@@ -142,6 +148,13 @@ def batch_to_summary(
         new_orders_count=batch.new_orders_count,
         duplicate_orders_count=batch.duplicate_orders_count,
         conflict_orders_count=batch.conflict_orders_count,
+        invalid_orders_count=max(
+            0,
+            batch.total_orders_in_file
+            - batch.new_orders_count
+            - batch.duplicate_orders_count
+            - batch.conflict_orders_count,
+        ),
         inserted_orders_count=batch.inserted_orders_count,
         inserted_items_count=batch.inserted_items_count,
         skipped_duplicate_orders_count=batch.skipped_duplicate_orders_count,
@@ -226,6 +239,71 @@ def _escape_like(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
+ONLINE_ORDER_CHANNELS = ("ONLINE_STOREFRONT", "ONLINE_SANDBOX_TEST")
+
+
+def _classify_order_origin(
+    *,
+    op_sale_pub_id: str | None,
+    channel: str,
+    raw_artifact_relpath: str | None,
+) -> SalesOrderOrigin:
+    if op_sale_pub_id:
+        return "OPERATIONAL_POS"
+    if (
+        channel in ONLINE_ORDER_CHANNELS
+        or (raw_artifact_relpath or "").startswith("commerce_sync/")
+    ):
+        return "ONLINE_STOREFRONT"
+    return "HISTORICAL_IMPORT"
+
+
+def _load_product_meta_by_ext_ids(
+    session: Session,
+    *,
+    source_namespace: str,
+    external_ids: Iterable[str],
+) -> dict[str, tuple[str | None, str | None, str | None]]:
+    """Batch-load (product_code, unit, thumbnail_url) keyed by external_product_id or product_code."""
+    keys = sorted({k.strip() for k in external_ids if k and k.strip()})
+    if not keys:
+        return {}
+    prod_rows = session.execute(
+        select(
+            Product.id,
+            Product.external_product_id,
+            Product.product_code,
+            Product.unit,
+        ).where(
+            Product.source_namespace == source_namespace,
+            or_(
+                Product.external_product_id.in_(keys),
+                Product.product_code.in_(keys),
+            ),
+        )
+    ).all()
+    if not prod_rows:
+        return {}
+
+    prod_ids = [int(r[0]) for r in prod_rows]
+    photos = load_primary_media_by_product(session, source_namespace=source_namespace, product_ids=prod_ids)
+
+    result: dict[str, tuple[str | None, str | None, str | None]] = {}
+    for pid, ext_id, pcode, unit in prod_rows:
+        val = (
+            str(pcode) if pcode else None,
+            str(unit) if unit else None,
+            f"/api/v1/products/media/{media_id}/thumb"
+            if (media_id := photos.get(int(pid), (None, None))[0]) is not None
+            else None,
+        )
+        if ext_id:
+            result[str(ext_id)] = val
+        if pcode:
+            result[str(pcode)] = val
+    return result
+
+
 def list_orders(
     session: Session,
     *,
@@ -245,6 +323,44 @@ def list_orders(
     sort: OrderSortOption = "order_date_desc",
 ) -> SalesOrderListResponse:
     """Query committed PostgreSQL sales orders with parameterized search, filter, sort, and totals."""
+    loc_conds = [
+        OrgLocation.source_namespace == source_namespace,
+        OrgLocation.status == "ACTIVE",
+        OrgLocation.is_system_unknown.is_(False),
+    ]
+    if allowed_location_ids is not None:
+        if allowed_location_ids:
+            loc_conds.append(OrgLocation.id.in_(allowed_location_ids))
+        else:
+            loc_conds.append(OrgLocation.id == -1)
+    available_locations = [
+        SalesOrderLocationOption(
+            location_id=str(pub_id),
+            location_code=str(code),
+            location_name=str(name),
+        )
+        for pub_id, code, name in session.execute(
+            select(OrgLocation.public_id, OrgLocation.location_code, OrgLocation.location_name)
+            .where(*loc_conds)
+            .order_by(OrgLocation.location_name.asc(), OrgLocation.id.asc())
+        ).all()
+    ]
+
+    draft_conds = [
+        OperationalSaleOrder.source_namespace == source_namespace,
+        OperationalSaleOrder.status == "DRAFT",
+    ]
+    if allowed_location_ids is not None:
+        if allowed_location_ids:
+            draft_conds.append(OperationalSaleOrder.location_id.in_(allowed_location_ids))
+        else:
+            draft_conds.append(OperationalSaleOrder.id == -1)
+    if requested_location_pk is not None:
+        draft_conds.append(OperationalSaleOrder.location_id == requested_location_pk)
+    pending_draft_count = int(
+        session.scalar(select(func.count(OperationalSaleOrder.id)).where(*draft_conds)) or 0
+    )
+
     def _empty_response() -> SalesOrderListResponse:
         return SalesOrderListResponse(
             items=[],
@@ -257,8 +373,11 @@ def list_orders(
                 total_quantity=0,
                 total_revenue="0",
                 currency="VND",
+                pending_draft_orders_count=pending_draft_count,
+                unpublished_orders_count=0,
             ),
             available_channels=[],
+            available_locations=available_locations,
         )
 
     if force_empty_location:
@@ -295,10 +414,25 @@ def list_orders(
             .correlate(SalesOrder)
             .exists()
         )
+        online_batch_exists = (
+            select(SalesImportBatch.id)
+            .where(
+                SalesImportBatch.id == SalesOrder.import_batch_id,
+                SalesImportBatch.raw_artifact_relpath.like("commerce_sync/%"),
+            )
+            .correlate(SalesOrder)
+            .exists()
+        )
+        is_online_pred = or_(
+            SalesOrder.channel.in_(ONLINE_ORDER_CHANNELS),
+            online_batch_exists,
+        )
         if origin == "OPERATIONAL_POS":
             filters.append(op_order_exists)
+        elif origin == "ONLINE_STOREFRONT":
+            filters.append(and_(~op_order_exists, is_online_pred))
         else:
-            filters.append(~op_order_exists)
+            filters.append(and_(~op_order_exists, ~is_online_pred))
 
     normalized_q = q.strip() if q else ""
     if normalized_q:
@@ -315,13 +449,31 @@ def list_orders(
             )
             .exists()
         )
-        filters.append(
-            or_(
-                SalesOrder.external_order_id.ilike(pattern, escape="\\"),
-                SalesOrder.channel.ilike(pattern, escape="\\"),
-                item_exists,
+        sp_code_ext_ids = [
+            str(ext)
+            for ext in session.scalars(
+                select(Product.external_product_id).where(
+                    Product.source_namespace == source_namespace,
+                    Product.product_code.ilike(pattern, escape="\\"),
+                )
+            ).all()
+            if ext
+        ]
+        search_preds = [
+            SalesOrder.external_order_id.ilike(pattern, escape="\\"),
+            SalesOrder.channel.ilike(pattern, escape="\\"),
+            item_exists,
+        ]
+        if sp_code_ext_ids:
+            search_preds.append(
+                select(SalesOrderItem.id)
+                .where(
+                    SalesOrderItem.order_id == SalesOrder.id,
+                    SalesOrderItem.product_id.in_(sp_code_ext_ids),
+                )
+                .exists()
             )
-        )
+        filters.append(or_(*search_preds))
 
     if date_from is not None:
         filters.append(SalesOrder.order_date >= date_from)
@@ -355,6 +507,15 @@ def list_orders(
     total_qty = int(agg_row[1] or 0)
     total_rev = Decimal(agg_row[2] or 0)
 
+    unpublished_orders_count = int(
+        session.scalar(
+            select(func.count(SalesOrder.id))
+            .join(SalesImportBatch, SalesOrder.import_batch_id == SalesImportBatch.id)
+            .where(*filters, SalesImportBatch.publish_status != "PUBLISHED")
+        )
+        or 0
+    )
+
     sort_clauses = {
         "order_date_desc": (SalesOrder.order_date.desc(), SalesOrder.id.desc()),
         "order_date_asc": (SalesOrder.order_date.asc(), SalesOrder.id.asc()),
@@ -365,12 +526,25 @@ def list_orders(
 
     offset = (page - 1) * page_size
     order_rows = session.execute(
-        select(SalesOrder, SalesImportBatch.public_id, OperationalSaleOrder.public_id)
+        select(
+            SalesOrder,
+            SalesImportBatch.public_id,
+            SalesImportBatch.publish_status,
+            SalesImportBatch.raw_artifact_relpath,
+            OperationalSaleOrder.public_id,
+            OperationalSaleOrder.status,
+            PAYMENT_STATUS_NOW,
+            OperationalSaleOrder.customer_display_label,
+            OrgLocation.public_id,
+            OrgLocation.location_code,
+            OrgLocation.location_name,
+        )
         .join(SalesImportBatch, SalesOrder.import_batch_id == SalesImportBatch.id)
         .outerjoin(
             OperationalSaleOrder,
             OperationalSaleOrder.linked_sales_order_id == SalesOrder.id,
         )
+        .outerjoin(OrgLocation, SalesOrder.location_id == OrgLocation.id)
         .where(*filters)
         .order_by(*sort_clauses)
         .offset(offset)
@@ -392,23 +566,66 @@ def list_orders(
         ).all()
     ]
 
-    items = [
-        SalesOrderSummaryItem(
-            order_id=order.public_id,
-            external_order_id=order.external_order_id,
-            order_origin="OPERATIONAL_POS" if op_sale_pub_id else "HISTORICAL_IMPORT",
-            operational_sale_id=str(op_sale_pub_id) if op_sale_pub_id else None,
-            order_date=order.order_date,
+    items: list[SalesOrderSummaryItem] = []
+    for (
+        order,
+        import_public_id,
+        batch_publish_status,
+        raw_artifact_relpath,
+        op_sale_pub_id,
+        op_status,
+        op_payment_status,
+        op_customer_label,
+        loc_pub_id,
+        loc_code,
+        loc_name,
+    ) in order_rows:
+        ord_origin = _classify_order_origin(
+            op_sale_pub_id=str(op_sale_pub_id) if op_sale_pub_id else None,
             channel=order.channel,
-            currency=order.currency,
-            item_count=order.item_count,
-            total_quantity=order.total_quantity,
-            total_revenue=format_decimal_vnd(order.total_revenue),
-            import_id=str(import_public_id),
-            created_at=order.created_at,
+            raw_artifact_relpath=str(raw_artifact_relpath) if raw_artifact_relpath else None,
         )
-        for order, import_public_id, op_sale_pub_id in order_rows
-    ]
+        # Never fabricate operational statuses for historical imported rows.
+        if ord_origin == "OPERATIONAL_POS":
+            order_status = str(op_status) if op_status else "CONFIRMED"
+            payment_status = str(op_payment_status) if op_payment_status else None
+            stock_issue_status = "ISSUED"
+            customer_name = str(op_customer_label) if op_customer_label else "Khách lẻ"
+        elif ord_origin == "ONLINE_STOREFRONT":
+            order_status = "COMPLETED"
+            payment_status = "PAID"
+            stock_issue_status = "ISSUED"
+            customer_name = "Khách đặt trực tuyến"
+        else:
+            order_status = None
+            payment_status = None
+            stock_issue_status = None
+            customer_name = None
+
+        items.append(
+            SalesOrderSummaryItem(
+                order_id=order.public_id,
+                external_order_id=order.external_order_id,
+                order_origin=ord_origin,
+                operational_sale_id=str(op_sale_pub_id) if op_sale_pub_id else None,
+                order_date=order.order_date,
+                channel=order.channel,
+                location_id=str(loc_pub_id) if loc_pub_id else None,
+                branch_code=str(loc_code) if loc_code else None,
+                location_name=str(loc_name) if loc_name else None,
+                customer_name=customer_name,
+                order_status=order_status,
+                payment_status=payment_status,
+                stock_issue_status=stock_issue_status,
+                publish_status=batch_publish_status,  # type: ignore[arg-type]
+                currency=order.currency,
+                item_count=order.item_count,
+                total_quantity=order.total_quantity,
+                total_revenue=format_decimal_vnd(order.total_revenue),
+                import_id=str(import_public_id),
+                created_at=order.created_at,
+            )
+        )
 
     total_pages = math.ceil(total / page_size) if total > 0 else 0
     return SalesOrderListResponse(
@@ -424,6 +641,9 @@ def list_orders(
             currency="VND",
         ),
         available_channels=available_channels,
+        available_locations=available_locations,
+        pending_draft_orders_count=pending_draft_count,
+        unpublished_orders_count=unpublished_orders_count,
     )
 
 
@@ -437,12 +657,25 @@ def get_order_detail(
 ) -> SalesOrderDetailResponse:
     """Load full order header, exact totals, and line items by strict public ID."""
     row = session.execute(
-        select(SalesOrder, SalesImportBatch.public_id, OperationalSaleOrder.public_id)
+        select(
+            SalesOrder,
+            SalesImportBatch.public_id,
+            SalesImportBatch.publish_status,
+            SalesImportBatch.raw_artifact_relpath,
+            OperationalSaleOrder.public_id,
+            OperationalSaleOrder.status,
+            PAYMENT_STATUS_NOW,
+            OperationalSaleOrder.customer_display_label,
+            OrgLocation.public_id,
+            OrgLocation.location_code,
+            OrgLocation.location_name,
+        )
         .join(SalesImportBatch, SalesOrder.import_batch_id == SalesImportBatch.id)
         .outerjoin(
             OperationalSaleOrder,
             OperationalSaleOrder.linked_sales_order_id == SalesOrder.id,
         )
+        .outerjoin(OrgLocation, SalesOrder.location_id == OrgLocation.id)
         .options(selectinload(SalesOrder.items))
         .where(
             SalesOrder.source_namespace == source_namespace,
@@ -452,7 +685,19 @@ def get_order_detail(
     if row is None:
         raise SalesOrderNotFoundError()
 
-    order, import_public_id, op_sale_pub_id = row
+    (
+        order,
+        import_public_id,
+        batch_publish_status,
+        raw_artifact_relpath,
+        op_sale_pub_id,
+        op_status,
+        op_payment_status,
+        op_customer_label,
+        loc_pub_id,
+        loc_code,
+        loc_name,
+    ) = row
     if allowed_location_ids is not None:
         if order.location_id is not None:
             if order.location_id not in allowed_location_ids:
@@ -472,14 +717,48 @@ def get_order_detail(
         key=lambda item: (item.source_row_number, item.product_id),
     )
 
+    prod_meta = _load_product_meta_by_ext_ids(
+        session,
+        source_namespace=source_namespace,
+        external_ids=[item.product_id for item in sorted_items],
+    )
+    ord_origin = _classify_order_origin(
+        op_sale_pub_id=str(op_sale_pub_id) if op_sale_pub_id else None,
+        channel=order.channel,
+        raw_artifact_relpath=str(raw_artifact_relpath) if raw_artifact_relpath else None,
+    )
+    if ord_origin == "OPERATIONAL_POS":
+        order_status = str(op_status) if op_status else "CONFIRMED"
+        payment_status = str(op_payment_status) if op_payment_status else None
+        stock_issue_status = "ISSUED"
+        customer_name = str(op_customer_label) if op_customer_label else "Khách lẻ"
+    elif ord_origin == "ONLINE_STOREFRONT":
+        order_status = "COMPLETED"
+        payment_status = "PAID"
+        stock_issue_status = "ISSUED"
+        customer_name = "Khách đặt trực tuyến"
+    else:
+        order_status = None
+        payment_status = None
+        stock_issue_status = None
+        customer_name = None
+
     return SalesOrderDetailResponse(
         order_id=order.public_id,
         external_order_id=order.external_order_id,
-        order_origin="OPERATIONAL_POS" if op_sale_pub_id else "HISTORICAL_IMPORT",
+        order_origin=ord_origin,
         operational_sale_id=str(op_sale_pub_id) if op_sale_pub_id else None,
         source_namespace=order.source_namespace,
         order_date=order.order_date,
         channel=order.channel,
+        location_id=str(loc_pub_id) if loc_pub_id else None,
+        branch_code=str(loc_code) if loc_code else None,
+        location_name=str(loc_name) if loc_name else None,
+        customer_name=customer_name,
+        order_status=order_status,
+        payment_status=payment_status,
+        stock_issue_status=stock_issue_status,
+        publish_status=batch_publish_status,  # type: ignore[arg-type]
         currency=order.currency,
         data_classification=order.data_classification,  # type: ignore[arg-type]
         item_count=order.item_count,
@@ -490,8 +769,11 @@ def get_order_detail(
         items=[
             SalesOrderLineItem(
                 product_id=item.product_id,
+                product_code=(prod_meta.get(item.product_id) or (None, None, None))[0],
                 product_name=item.product_name,
                 category=item.category,
+                unit=(prod_meta.get(item.product_id) or (None, None, None))[1],
+                thumbnail_url=(prod_meta.get(item.product_id) or (None, None, None))[2],
                 quantity=item.quantity,
                 unit_price=format_decimal_vnd(item.unit_price),
                 line_revenue=format_decimal_vnd(item.line_revenue),
@@ -518,10 +800,11 @@ def list_imports(
     session: Session,
     *,
     source_namespace: str,
+    created_by_user_id: int | None = None,
     page: int = 1,
     page_size: int = 10,
 ) -> SalesImportListResponse:
-    """List paginated CSV import history ordered newest first (excluding internal operational POS publish batches)."""
+    """List paginated CSV/XLSX import history ordered newest first (excluding internal POS & storefront sync batches)."""
     internal_op_batch_exists = (
         select(OperationalSaleOrder.id)
         .where(OperationalSaleOrder.linked_import_batch_id == SalesImportBatch.id)
@@ -531,7 +814,10 @@ def list_imports(
     conds = [
         SalesImportBatch.source_namespace == source_namespace,
         ~internal_op_batch_exists,
+        ~SalesImportBatch.raw_artifact_relpath.like("commerce_sync/%"),
     ]
+    if created_by_user_id is not None:
+        conds.append(SalesImportBatch.created_by_user_id == created_by_user_id)
     total = int(
         session.scalar(
             select(func.count(SalesImportBatch.id)).where(*conds)

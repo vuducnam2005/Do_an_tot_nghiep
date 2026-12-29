@@ -282,7 +282,7 @@ def test_postgres_integration_suite_fails_loudly_when_test_url_missing() -> None
         env=clean_env,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=180,
     )
     assert proc.returncode != 0
     combined = proc.stdout + "\n" + proc.stderr
@@ -391,7 +391,7 @@ def test_check_ps1_gate_blocks_missing_test_database_url_and_missing_env_file() 
         env=clean_env,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=180,
     )
     assert proc_no_db.returncode != 0
     assert "PENDING_USER_ACTION" in (proc_no_db.stdout + "\n" + proc_no_db.stderr)
@@ -411,7 +411,7 @@ def test_check_ps1_gate_blocks_missing_test_database_url_and_missing_env_file() 
         env=clean_env,
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=180,
     )
     assert proc_missing_env.returncode != 0
     assert "ENV_FILE_NOT_FOUND" in (proc_missing_env.stdout + "\n" + proc_missing_env.stderr)

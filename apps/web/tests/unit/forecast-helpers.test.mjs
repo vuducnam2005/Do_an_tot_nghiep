@@ -6,24 +6,16 @@ import {
   formatForecastValueVi,
   formatShortSuiteCode,
   formatSignedBiasPctVi,
-  formatSignedImprovementPct,
   formatSignedPointsDeltaVi,
   formatWapePercent,
-  getCandidateRoleLabel,
-  isProtocolVerified,
-  isScopedProtocolVerified,
-  mapAvailabilityBasisLabelVi,
-  mapDemandRegimeLabelVi,
   mapForecastMethodLabelVi,
   mapGovernanceEventTypeVi,
   mapLifecycleStatusDisplayVi,
   mapMonitoringHealthDisplayVi,
-  mapPolicyModeLabelVi,
   mapPromotionDecisionDisplayVi,
   mapSegmentBiasBadgeDisplayVi,
   mapValidationBadgeDisplayVi,
   formatForecastMinusActualBiasPctVi,
-  parseForecastWorkspaceView,
 } from "../../src/components/forecasting/forecast-helpers.ts";
 
 test("formatWapePercent handles null, zero, and ratio-to-percent conversion once", () => {
@@ -33,88 +25,9 @@ test("formatWapePercent handles null, zero, and ratio-to-percent conversion once
   assert.equal(formatWapePercent(0.2809), "28,1%");
 });
 
-test("formatSignedImprovementPct renders zero and negative values honestly", () => {
-  assert.equal(formatSignedImprovementPct(null), "Không xác định");
-  assert.equal(formatSignedImprovementPct(0), "0,0%");
-  assert.equal(formatSignedImprovementPct(-8.17), "-8,2%");
-  assert.equal(formatSignedImprovementPct(42.46), "+42,5%");
-});
-
 test("formatCoveragePercent formats empirical coverage or unavailable", () => {
   assert.equal(formatCoveragePercent(null), "Không xác định");
   assert.equal(formatCoveragePercent(0.8878), "88,8%");
-});
-
-test("getCandidateRoleLabel distinguishes baselines, ML candidates, and champions", () => {
-  assert.equal(
-    getCandidateRoleLabel({
-      model_type: "hist_gradient_boosting",
-      display_name: "HGB",
-      mae: 100,
-      rmse: 120,
-      wape: 0.2,
-      mae_improvement_pct: 10,
-      is_champion: true,
-      model_family: "ml",
-      selection_role: "validation_champion",
-    }),
-    "Champion (Validation)",
-  );
-  assert.equal(
-    getCandidateRoleLabel({
-      model_type: "ridge",
-      display_name: "Ridge",
-      mae: 110,
-      rmse: 130,
-      wape: 0.22,
-      mae_improvement_pct: 5,
-      is_champion: false,
-      model_family: "ml",
-      selection_role: "candidate",
-    }),
-    "Ứng viên ML",
-  );
-  assert.equal(
-    getCandidateRoleLabel({
-      model_type: "seasonal_naive",
-      display_name: "Seasonal Naive",
-      mae: 90,
-      rmse: 100,
-      wape: 0.18,
-      mae_improvement_pct: 20,
-      is_champion: false,
-      model_family: "baseline",
-      selection_role: "baseline",
-    }),
-    "Baseline",
-  );
-});
-
-test("isProtocolVerified detects legacy artifacts lacking target-aware-h7-v1", () => {
-  assert.equal(isProtocolVerified(null, null, null), false);
-  assert.equal(isProtocolVerified(null, null, "target-aware-h7-v1"), true);
-
-  const legacyForecast = {
-    interval_status: "LEGACY_UNVERIFIED",
-    metrics_summary: { mae: 1, rmse: 1, wape: 0.1, mape: null, test_days: 14 },
-  };
-  assert.equal(isProtocolVerified(legacyForecast, null), false);
-
-  const verifiedForecast = {
-    interval_status: "CALIBRATED",
-    metrics_summary: {
-      protocol_version: "target-aware-h7-v1",
-      mae: 1,
-      rmse: 1,
-      wape: 0.1,
-      mape: null,
-      test_days: 14,
-    },
-  };
-  const verifiedEval = {
-    evaluation_window: { protocol_version: "target-aware-h7-v1", start: "2026-11-08", end: "2026-11-21", points: 14 },
-  };
-  assert.equal(isProtocolVerified(verifiedForecast, verifiedEval), true);
 });
 
 test("formatForecastLimitation neutralizes frozen benchmark/demo text while preserving operational caveats", () => {
@@ -136,31 +49,9 @@ test("FORECAST-33B helpers support H=30 protocol, order_count formatting, Crosto
     mapForecastMethodLabelVi("croston_sba"),
     "Nhịp cầu ngắt quãng hiệu chỉnh độ chệch",
   );
-  assert.equal(mapDemandRegimeLabelVi("intermittent"), "Nhu cầu ngắt quãng theo đợt");
-  assert.equal(mapDemandRegimeLabelVi("low_count_sparse"), "Chuỗi thưa giao dịch");
-  assert.match(mapPolicyModeLabelVi("baseline_only_sparse"), /chuỗi thưa/i);
-  assert.equal(mapAvailabilityBasisLabelVi("deterministic_calendar"), "Lịch tất định");
-
-  assert.equal(
-    isScopedProtocolVerified(
-      {
-        status: "READY",
-        protocol_version: "target-aware-h30-multifold-v2",
-        interval_status: "CALIBRATED",
-      },
-      {
-        protocol_version: "target-aware-h30-multifold-v2",
-      },
-    ),
-    true,
-  );
 });
 
 test("MODEL-48 governance helpers map lifecycle, promotion decisions, and monitoring states to plain Vietnamese", () => {
-  assert.equal(parseForecastWorkspaceView("registry", false), "registry");
-  assert.equal(parseForecastWorkspaceView("registry", true), "forecast");
-  assert.equal(parseForecastWorkspaceView("monitoring", true), "monitoring");
-  assert.equal(parseForecastWorkspaceView("schedules", true), "forecast");
 
   assert.equal(
     formatShortSuiteCode("suite_20261125_015345_081834_325dda"),
@@ -207,8 +98,6 @@ test("MODEL-48 governance helpers map lifecycle, promotion decisions, and monito
 });
 
 test("FORECAST-65 helpers map research view, validation badges, and forecast-minus-actual bias labels", () => {
-  assert.equal(parseForecastWorkspaceView("research", false), "research");
-  assert.equal(parseForecastWorkspaceView("research", true), "research");
   assert.deepEqual(mapValidationBadgeDisplayVi("VALIDATED"), {
     label: "Đã kiểm định",
     variant: "success",

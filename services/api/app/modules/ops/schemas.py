@@ -191,6 +191,35 @@ class OpsOverviewSummaryResponse(BaseModel):
     checked_at: datetime
 
 
+class StockCheckExample(BaseModel):
+    code: str
+    name: str
+    location: str | None = None
+    expected: int
+    actual: int
+    problem_vi: str
+
+
+class StockCheckResult(BaseModel):
+    key: str
+    title_vi: str
+    issue_count: int
+    examples: list[StockCheckExample]
+
+
+class StockReconciliationResponse(BaseModel):
+    """Latest finished stock check. ``checks`` is empty until the first one has finished."""
+
+    checked_at: datetime | None = None
+    issue_count: int = 0
+    checks: list[StockCheckResult] = []
+    is_running: bool = False
+    last_run_failed: bool = False
+    # True when the last result is too old to be trusted, for example because the nightly run has stopped.
+    is_overdue: bool = False
+    can_run: bool = False
+
+
 class RunLoadBaselineRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

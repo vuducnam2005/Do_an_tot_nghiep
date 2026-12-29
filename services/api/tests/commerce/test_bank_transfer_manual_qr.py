@@ -218,8 +218,15 @@ def test_manual_transfer_lifecycle_isolation_rbac_and_manual_refund(commerce_env
     assert r_ok.json()["order_status"] == "CONFIRMED"
     assert r_ok.json()["payment_status"] == "PAID"
 
-    # Double verify is strictly rejected (409)!
-    assert env.client.post(verify_url, headers=env.bm_a_user, json=verify_payload).status_code == 409
+    # Sending the same bank transaction again reports the stored result and adds nothing (W1-01).
+    r_replay = env.client.post(verify_url, headers=env.bm_a_user, json=verify_payload)
+    assert (r_replay.status_code, r_replay.json()["idempotent_replay"]) == (200, True)
+    assert r_replay.json()["received_amount_vnd"] == 120000
+    # Another transaction on an already verified transfer is still refused.
+    r_second = env.client.post(
+        verify_url, headers=env.bm_a_user, json={**verify_payload, "bank_transaction_ref": "FT261215999002"}
+    )
+    assert (r_second.status_code, r_second.json()["error_code"]) == (409, "BANK_TRANSFER_ALREADY_VERIFIED")
 
     with session_scope(env.settings) as s:
         bal_a2 = s.scalar(

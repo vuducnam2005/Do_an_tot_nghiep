@@ -14,6 +14,7 @@ from app.modules.analytics.models import ReportExportRun
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.inventory.lot_models import InventoryLot
 from app.modules.inventory.models import StockBalance
+from app.modules.messaging.models import MsgPolicyDirective, MsgPolicyDirectiveTarget
 from app.modules.messaging.schemas import (
     BusinessCardMetricPair,
     BusinessCardSummary,
@@ -138,7 +139,7 @@ def resolve_business_card_for_viewer(
             status_tone=st_tone,  # type: ignore[arg-type]
             location_name=loc.location_name if loc else None,
             metrics_preview=metrics,
-            target_href=f"/branch-ops?tab=requests&request_id={row.public_id}",
+            target_href=f"/ops?tab=requests&request_id={row.public_id}",
             access_status="ACCESSIBLE",
             cost_visibility=cost_vis,  # type: ignore[arg-type]
         )
@@ -181,7 +182,7 @@ def resolve_business_card_for_viewer(
             status_tone=st_tone,  # type: ignore[arg-type]
             location_name=loc.location_name if loc else None,
             metrics_preview=metrics,
-            target_href=f"/branch-ops?tab=closings&closing_date={row.closing_date.isoformat()}",
+            target_href=f"/ops?tab=closings&closing_date={row.closing_date.isoformat()}",
             access_status="ACCESSIBLE",
             cost_visibility=cost_vis,  # type: ignore[arg-type]
         )
@@ -335,6 +336,38 @@ def resolve_business_card_for_viewer(
             target_href="/reports",
             access_status="ACCESSIBLE",
             cost_visibility=cost_vis,  # type: ignore[arg-type]
+        )
+
+    if card_type == "POLICY_DIRECTIVE":
+        directive = session.scalar(
+            select(MsgPolicyDirective).where(
+                MsgPolicyDirective.source_namespace == source_namespace, MsgPolicyDirective.public_id == entity_id
+            )
+        )
+        if directive is None:
+            return _not_found_card(card_type, entity_id)
+        stores = session.execute(
+            select(OrgLocation.id, OrgLocation.location_name)
+            .join(MsgPolicyDirectiveTarget, MsgPolicyDirectiveTarget.location_id == OrgLocation.id)
+            .where(MsgPolicyDirectiveTarget.directive_id == directive.id)
+            .order_by(OrgLocation.location_code)
+        ).all()
+        if not any(_location_allowed(scope, int(store_id)) for store_id, _ in stores):
+            return _denied_card(card_type, entity_id, "Chính sách này áp dụng cho cơ sở khác.")
+        return BusinessCardSummary(
+            card_type=card_type,
+            entity_id=directive.public_id,
+            title=directive.title,
+            subtitle=f"Chính sách {directive.directive_code}",
+            status_label_vi={"URGENT": "Khẩn cấp", "IMPORTANT": "Quan trọng"}.get(directive.priority, "Định kỳ"),
+            status_tone={"URGENT": "danger", "IMPORTANT": "warning"}.get(directive.priority, "info"),  # type: ignore[arg-type]
+            location_name="Toàn chuỗi"
+            if directive.is_chain_wide
+            else ", ".join(name for store_id, name in stores if _location_allowed(scope, int(store_id)))[:200],
+            metrics_preview=[BusinessCardMetricPair(label="Mục tiêu" if directive.source_type == "MANUAL" else "Tổng cộng", value=directive.key_metric)] if directive.key_metric else [],
+            target_href=f"/messages?tab=policies&directive={directive.public_id}",
+            access_status="ACCESSIBLE",
+            cost_visibility="RESTRICTED",
         )
 
     return _not_found_card(card_type, entity_id)

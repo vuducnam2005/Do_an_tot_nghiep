@@ -3,21 +3,15 @@ import type {
   AdvisorActionHandoffPayload,
   AdvisorActionHandoffResponse,
   AdvisorActionsResponse,
-  AdvisorAiExplainPayload,
-  AdvisorAiExplainResponse,
   AdvisorInventoryExpiryResponse,
   AdvisorItemDetailResponse,
   AdvisorOverviewResponse,
-  AdvisorProfitFilter,
-  AdvisorProfitabilityResponse,
   AdvisorSalesSortBy,
   AdvisorSalesTrendResponse,
   AdvisorSalesViewMode,
   AdvisorStockFilter,
   CreateInventoryLotPayload,
   InventoryLotItem,
-  LotCsvImportCommitResponse,
-  LotCsvImportPreviewResponse,
   UpdateInventoryLotStatusPayload,
 } from "@/types/advisor";
 import type { MetricCompareMode, MetricGrain } from "@/types/metrics";
@@ -171,25 +165,6 @@ export function fetchAdvisorInventoryExpiry(
   );
 }
 
-export function fetchAdvisorProfitability(
-  params: AdvisorBaseQueryParams & {
-    profitFilter?: AdvisorProfitFilter;
-    page?: number;
-    pageSize?: number;
-  },
-  signal?: AbortSignal,
-): Promise<AdvisorProfitabilityResponse> {
-  const sp = new URLSearchParams();
-  appendBaseParams(sp, params);
-  if (params.profitFilter) sp.set("profit_filter", params.profitFilter);
-  if (params.page) sp.set("page", String(params.page));
-  if (params.pageSize) sp.set("page_size", String(params.pageSize));
-  return advisorRequestJson<AdvisorProfitabilityResponse>(
-    `/api/v1/advisor/profitability?${sp.toString()}`,
-    { signal },
-  );
-}
-
 export function fetchAdvisorActions(
   params: AdvisorBaseQueryParams & {
     actionCode?: string;
@@ -234,16 +209,6 @@ export function postAdvisorActionHandoff(
   );
 }
 
-export function postAdvisorAiExplain(
-  payload: AdvisorAiExplainPayload,
-  signal?: AbortSignal,
-): Promise<AdvisorAiExplainResponse> {
-  return advisorRequestJson<AdvisorAiExplainResponse>(
-    "/api/v1/advisor/ai-explain",
-    { method: "POST", body: payload, signal },
-  );
-}
-
 export function postCreateInventoryLot(
   payload: CreateInventoryLotPayload,
   signal?: AbortSignal,
@@ -264,73 +229,4 @@ export function postUpdateInventoryLotStatus(
     `/api/v1/inventory/lots/${encodeURIComponent(lotPublicId)}/status`,
     { method: "POST", body: payload, signal },
   );
-}
-
-export function postPreviewInventoryLotsCsv(
-  payload: { csv_content: string; default_location_id?: string | null },
-  signal?: AbortSignal,
-): Promise<LotCsvImportPreviewResponse> {
-  return advisorRequestJson<LotCsvImportPreviewResponse>(
-    "/api/v1/inventory/lots/import/preview",
-    { method: "POST", body: payload, signal },
-  );
-}
-
-export function postCommitInventoryLotsCsv(
-  payload: {
-    csv_content: string;
-    default_location_id?: string | null;
-    idempotency_key: string;
-  },
-  signal?: AbortSignal,
-): Promise<LotCsvImportCommitResponse> {
-  return advisorRequestJson<LotCsvImportCommitResponse>(
-    "/api/v1/inventory/lots/import/commit",
-    { method: "POST", body: payload, signal },
-  );
-}
-
-export async function downloadAdvisorCsv(
-  tab: "sales" | "inventory" | "profit" | "actions",
-  params: AdvisorBaseQueryParams,
-): Promise<{ filename: string; bytes: number }> {
-  const sp = new URLSearchParams();
-  sp.set("tab", tab);
-  appendBaseParams(sp, params);
-  const res = await fetch(
-    `${API_BASE_URL}/api/v1/advisor/export.csv?${sp.toString()}`,
-    {
-      method: "GET",
-      credentials: "same-origin",
-      cache: "no-store",
-    },
-  );
-  if (!res.ok) {
-    let msg = `Xuất tệp thất bại (mã ${res.status}).`;
-    try {
-      const errJson = (await res.json()) as { message?: string };
-      if (errJson.message) msg = errJson.message;
-    } catch {
-      // ignore
-    }
-    throw new ApiClientError({
-      message: msg,
-      status: res.status,
-      errorCode: `HTTP_${res.status}`,
-      isNetworkError: false,
-    });
-  }
-  const blob = await res.blob();
-  const cd = res.headers.get("content-disposition") ?? "";
-  const match = cd.match(/filename="([^"]+)"/);
-  const filename = match?.[1] ?? `co_van_${tab}.csv`;
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-  return { filename, bytes: blob.size };
 }

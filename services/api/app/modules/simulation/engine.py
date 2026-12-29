@@ -22,6 +22,7 @@ from app.core.errors import (
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.experiments.models import CausalAnalysisRun, CausalExperiment
 from app.modules.finance.models import SaleLineCostSnapshot
+from app.modules.inventory.lot_flow import lot_stock_map, sellable_units
 from app.modules.inventory.models import (
     StockBalance,
     StockTransfer,
@@ -255,8 +256,9 @@ def _resolve_verified_cost_and_stock_summary(
 
     inv_pos: int | None = None
     if sb_rows:
+        lots = lot_stock_map(session, source_namespace=source_namespace, location_ids=loc_ids, product_ids=prod_ids)
         inv_pos = sum(
-            max(0, int(r.on_hand_quantity) - int(r.reserved_quantity))
+            sellable_units(r, lots)
             + max(0, int(r.inbound_in_transit_quantity))
             + max(0, int(r.pending_po_inbound_quantity))
             for r in sb_rows
@@ -1022,13 +1024,14 @@ def collect_candidate_readiness_options(
         except Exception:
             pass
 
+    lots = lot_stock_map(session, source_namespace=ns, product_ids=prod_ids)
     # Donor surplus per product across active locations:
     # A location is only a net donor when sellable stock strictly exceeds a safety cushion
     # AND its own expected 14-day demand, preventing circular donor/receiver double-counting.
     donor_pool_by_prod: dict[int, dict[int, int]] = {}
     prod_id_to_ext: dict[int, str] = {int(p.id): str(p.external_product_id) for p in products}
     for r in all_sb:
-        sellable = max(0, int(r.on_hand_quantity) - int(r.reserved_quantity))
+        sellable = sellable_units(r, lots)
         ext_p = prod_id_to_ext.get(int(r.product_id))
         loc_d_mean = 0.0
         if ext_p is not None:
@@ -1058,7 +1061,7 @@ def collect_candidate_readiness_options(
             )
 
             sb = sb_by_loc_prod.get((lid, pid))
-            sellable = max(0, int(sb.on_hand_quantity) - int(sb.reserved_quantity)) if sb else 0
+            sellable = sellable_units(sb, lots)
             inbound = (
                 max(0, int(sb.inbound_in_transit_quantity))
                 + max(0, int(sb.pending_po_inbound_quantity))

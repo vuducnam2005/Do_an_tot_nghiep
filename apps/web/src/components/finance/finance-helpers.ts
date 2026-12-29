@@ -1,10 +1,11 @@
 import type {
-  CustomerRefundMethod,
-  CustomerRefundStatus,
+  RecordedRefundMethod,
+  RecordedRefundStatus,
   OriginalCostBasisStatus,
   ProfitabilityCostCoverageStatus,
-  ReturnItemCondition,
+  RecordedReturnCondition,
   ReturnReasonCategory,
+  ReturnableSaleOrderItem,
 } from "@/types/finance";
 
 export type FinanceBadgeVariant =
@@ -68,7 +69,7 @@ export function formatSignedVndString(raw: string): string {
 
 export function formatNullableVndOrUnknown(
   raw: string | null | undefined,
-  unknownLabel = "Chưa xác định giá vốn",
+  unknownLabel = "Chưa đủ dữ liệu giá vốn",
 ): string {
   if (raw === null || raw === undefined || raw.trim() === "") {
     return unknownLabel;
@@ -137,7 +138,7 @@ export function getProfitabilityCoverageMeta(
   }
 }
 
-export function getReturnConditionMeta(condition: ReturnItemCondition): {
+export function getReturnConditionMeta(condition: RecordedReturnCondition): {
   label: string;
   shortLabel: string;
   variant: FinanceBadgeVariant;
@@ -147,6 +148,13 @@ export function getReturnConditionMeta(condition: ReturnItemCondition): {
       label: "Hàng nguyên vẹn — nhập lại tồn khả dụng",
       shortLabel: "Nhập lại kho",
       variant: "success",
+    };
+  }
+  if (condition === "NOT_RETURNED") {
+    return {
+      label: "Khách không gửi lại hàng — chỉ hoàn tiền",
+      shortLabel: "Không nhận lại hàng",
+      variant: "neutral",
     };
   }
   return {
@@ -176,9 +184,11 @@ export function getReturnReasonCategoryLabel(
 }
 
 export function getCustomerRefundMethodLabel(
-  method: CustomerRefundMethod,
+  method: RecordedRefundMethod,
 ): string {
   switch (method) {
+    case "ONLINE_ORDER_REFUND":
+      return "Hoàn tiền theo đơn trực tuyến";
     case "CASH_MANUAL":
       return "Tiền mặt tại quầy (thủ công)";
     case "BANK_TRANSFER_MANUAL":
@@ -194,11 +204,20 @@ export function getCustomerRefundMethodLabel(
   }
 }
 
-export function getCustomerRefundStatusMeta(status: CustomerRefundStatus): {
+/** Left unpaid and no money received since: goods brought back only lower the debt. */
+export function hasNothingToRefund(
+  sale: Pick<ReturnableSaleOrderItem, "payment_status" | "remaining_order_refundable_amount">,
+): boolean {
+  return sale.payment_status === "UNPAID_MANUAL" && sale.remaining_order_refundable_amount === "0";
+}
+
+export function getCustomerRefundStatusMeta(status: RecordedRefundStatus): {
   label: string;
   variant: FinanceBadgeVariant;
 } {
   switch (status) {
+    case "FOLLOW_ONLINE_ORDER":
+      return { label: "Theo dõi trong đơn trực tuyến", variant: "neutral" };
     case "REFUNDED_MANUAL":
       return { label: "Đã chi hoàn (thủ công)", variant: "success" };
     case "PENDING_MANUAL":
@@ -220,39 +239,4 @@ export function getOriginalCostBasisMeta(status: OriginalCostBasisStatus): {
     case "UNVERIFIED_OPENING_ONLY":
       return { label: "Tồn mở sổ chưa có giá vốn", variant: "neutral" };
   }
-}
-
-export function buildFinanceDeepLink(params?: {
-  tab?: FinanceTab;
-  locationId?: string;
-  category?: string;
-  startDate?: string;
-  endDate?: string;
-  saleId?: string;
-  returnId?: string;
-}): string {
-  const sp = new URLSearchParams();
-  if (params?.tab) {
-    sp.set("tab", params.tab);
-  }
-  if (params?.locationId?.trim()) {
-    sp.set("location_id", params.locationId.trim());
-  }
-  if (params?.category?.trim()) {
-    sp.set("category", params.category.trim());
-  }
-  if (params?.startDate?.trim()) {
-    sp.set("start_date", params.startDate.trim());
-  }
-  if (params?.endDate?.trim()) {
-    sp.set("end_date", params.endDate.trim());
-  }
-  if (params?.saleId?.trim()) {
-    sp.set("sale_id", params.saleId.trim());
-  }
-  if (params?.returnId?.trim()) {
-    sp.set("return_id", params.returnId.trim());
-  }
-  const qs = sp.toString();
-  return qs ? `/finance?${qs}` : "/finance";
 }

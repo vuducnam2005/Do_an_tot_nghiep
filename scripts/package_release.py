@@ -101,7 +101,7 @@ EXCLUDED_EXTENSIONS = frozenset({
 })
 
 _FIXED_ZIP_DT = (2026, 11, 24, 0, 0, 0)
-_TEXT_SCAN_SKIP_EXTS = frozenset({".png", ".jpg", ".jpeg", ".ico", ".pdf", ".woff", ".woff2", ".zip"})
+_TEXT_SCAN_SKIP_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".ico", ".pdf", ".woff", ".woff2", ".zip"})
 _DSN_PW_RE = re.compile(r"postgres(?:ql)?(?:\+[a-z0-9_]+)?://[^:\s/]+:([^@\s/]+)@", re.IGNORECASE)
 _PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _LIVE_API_KEY_RE = re.compile(r"(?<![A-Za-z0-9_-])(AIzaSy[0-9A-Za-z_-]{16,}|sk-[A-Za-z0-9_-]{16,})")

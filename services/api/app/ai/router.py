@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Path, Query, Response, status
+from fastapi.responses import StreamingResponse
 
 from app.ai.agent_schemas import (
     AgentActionDecisionResponse,
@@ -42,6 +43,7 @@ from app.ai.conversational_service import (
     list_user_conversations,
     update_retention_policy,
 )
+from app.ai.live_stream import stream_assistant_turn
 from app.ai.eval_suite import (
     execute_ai_eval_run,
     get_ai_eval_run_detail,
@@ -78,7 +80,7 @@ from app.ai.llmops_service import (
 )
 from app.ai.providers.base import AiProvider
 from app.ai.providers.gemini import GeminiProvider
-from app.ai.rate_limiter import LocalAiRateLimiter, get_ai_rate_limiter
+from app.ai.rate_limiter import LocalAiRateLimiter, get_ai_chat_rate_limiter, get_ai_rate_limiter
 from app.ai.report_trend_schemas import (
     ReportTrendAiRequest,
     ReportTrendAiResponse,
@@ -470,6 +472,38 @@ def post_assistant_conversation_message(
         provider=provider,
         rate_limiter=rate_limiter,
         payload=merged_payload,
+    )
+
+
+@ai_router.post(
+    "/conversations/{conversation_id}/messages/stream",
+    summary="Gửi câu hỏi và nhận câu trả lời dạng luồng chữ (SSE); conversation_id = new để mở cuộc trò chuyện mới",
+)
+async def stream_assistant_conversation_message(
+    conversation_id: Annotated[str, Path(pattern=r"^(new|aconv_[0-9a-zA-Z]{8,40})$")],
+    payload: AssistantChatTurnRequest,
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("assistant:use"))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    provider: Annotated[AiProvider, Depends(get_ai_provider)],
+    rate_limiter: Annotated[LocalAiRateLimiter, Depends(get_ai_chat_rate_limiter)],
+) -> StreamingResponse:
+    turn = payload.model_copy(
+        update={"conversation_id": None if conversation_id == "new" else conversation_id}
+    )
+    return StreamingResponse(
+        stream_assistant_turn(
+            settings=settings,
+            current_user=current_user,
+            provider=provider,
+            rate_limiter=rate_limiter,
+            payload=turn,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

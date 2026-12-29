@@ -354,6 +354,86 @@ def update_mapping_profile(
     return mapping_profile_to_item(row, created_by_username=current_user.username)
 
 
+def _validate_parsed_branch_scope(
+    session: Session,
+    *,
+    source_namespace: str,
+    scope: UserLocationScope,
+    parsed: SalesCsvParseResult,
+) -> list[SalesImportErrorItem]:
+    """Validate row-level branch_code values against active OrgLocation and caller's current branch scope."""
+    branch_errors: list[SalesImportErrorItem] = []
+    has_any_branch_code = any(entry.order.branch_code for entry in parsed.classified_orders)
+    if (
+        scope.enforced
+        and not scope.has_all_access
+        and len(scope.allowed_location_ids) > 1
+    ):
+        for entry in parsed.classified_orders:
+            if not entry.order.branch_code:
+                branch_errors.append(
+                    SalesImportErrorItem(
+                        row_number=entry.order.first_row_number,
+                        field_name="branch_code",
+                        error_code="BRANCH_CODE_REQUIRED_FOR_SCOPED",
+                        message=(
+                            "Tài khoản được phân quyền nhiều chi nhánh bắt buộc phải khai báo cột mã chi nhánh hợp lệ trên từng dòng đơn."
+                        ),
+                        order_id_ref=entry.order.external_order_id,
+                        product_id_ref=None,
+                    )
+                )
+    if has_any_branch_code:
+        active_locs = list(
+            session.scalars(
+                select(OrgLocation).where(
+                    OrgLocation.source_namespace == source_namespace,
+                    OrgLocation.status == "ACTIVE",
+                    OrgLocation.is_system_unknown.is_(False),
+                )
+            )
+        )
+        loc_by_key: dict[str, OrgLocation] = {}
+        for loc in active_locs:
+            loc_by_key[loc.location_code.strip().casefold()] = loc
+            loc_by_key[loc.location_name.strip().casefold()] = loc
+            loc_by_key[loc.public_id.strip().casefold()] = loc
+        for entry in parsed.classified_orders:
+            bcode = entry.order.branch_code
+            if not bcode:
+                continue
+            matched_loc = loc_by_key.get(bcode.strip().casefold())
+            if matched_loc is None:
+                branch_errors.append(
+                    SalesImportErrorItem(
+                        row_number=entry.order.first_row_number,
+                        field_name="branch_code",
+                        error_code="UNKNOWN_BRANCH_CODE",
+                        message=f"Mã/tên chi nhánh '{bcode}' không tồn tại hoặc không hoạt động.",
+                        order_id_ref=entry.order.external_order_id,
+                        product_id_ref=None,
+                    )
+                )
+            elif (
+                scope.enforced
+                and not scope.has_all_access
+                and matched_loc.id not in scope.allowed_location_ids
+            ):
+                branch_errors.append(
+                    SalesImportErrorItem(
+                        row_number=entry.order.first_row_number,
+                        field_name="branch_code",
+                        error_code="CROSS_BRANCH_IMPORT_FORBIDDEN",
+                        message=(
+                            f"Tài khoản không được phép nhập đơn hàng thuộc chi nhánh '{matched_loc.location_name}'."
+                        ),
+                        order_id_ref=entry.order.external_order_id,
+                        product_id_ref=None,
+                    )
+                )
+    return branch_errors
+
+
 def create_import_preview(
     session: Session,
     *,
@@ -443,77 +523,12 @@ def create_import_preview(
     if scope.enforced and not scope.has_all_access and len(scope.allowed_location_ids) == 1:
         default_location_id = scope.allowed_location_ids[0]
 
-    branch_errors: list[SalesImportErrorItem] = []
-    has_any_branch_code = any(
-        entry.order.branch_code for entry in parsed.classified_orders
+    branch_errors = _validate_parsed_branch_scope(
+        session,
+        source_namespace=profile.source_namespace,
+        scope=scope,
+        parsed=parsed,
     )
-    if (
-        scope.enforced
-        and not scope.has_all_access
-        and len(scope.allowed_location_ids) > 1
-    ):
-        for entry in parsed.classified_orders:
-            if not entry.order.branch_code:
-                branch_errors.append(
-                    SalesImportErrorItem(
-                        row_number=entry.order.first_row_number,
-                        field_name="branch_code",
-                        error_code="BRANCH_CODE_REQUIRED_FOR_SCOPED",
-                        message=(
-                            "Tài khoản được phân quyền nhiều chi nhánh bắt buộc phải khai báo cột branch_code hợp lệ trên từng dòng đơn."
-                        ),
-                        order_id_ref=entry.order.external_order_id,
-                        product_id_ref=None,
-                    )
-                )
-    if has_any_branch_code:
-        active_locs = list(
-            session.scalars(
-                select(OrgLocation).where(
-                    OrgLocation.source_namespace == profile.source_namespace,
-                    OrgLocation.status == "ACTIVE",
-                    OrgLocation.is_system_unknown.is_(False),
-                )
-            )
-        )
-        loc_by_key: dict[str, OrgLocation] = {}
-        for loc in active_locs:
-            loc_by_key[loc.location_code.strip().casefold()] = loc
-            loc_by_key[loc.location_name.strip().casefold()] = loc
-            loc_by_key[loc.public_id.strip().casefold()] = loc
-        for entry in parsed.classified_orders:
-            bcode = entry.order.branch_code
-            if not bcode:
-                continue
-            matched_loc = loc_by_key.get(bcode.strip().casefold())
-            if matched_loc is None:
-                branch_errors.append(
-                    SalesImportErrorItem(
-                        row_number=entry.order.first_row_number,
-                        field_name="branch_code",
-                        error_code="UNKNOWN_BRANCH_CODE",
-                        message=f"Mã/tên chi nhánh '{bcode}' không tồn tại hoặc không hoạt động.",
-                        order_id_ref=entry.order.external_order_id,
-                        product_id_ref=None,
-                    )
-                )
-            elif (
-                scope.enforced
-                and not scope.has_all_access
-                and matched_loc.id not in scope.allowed_location_ids
-            ):
-                branch_errors.append(
-                    SalesImportErrorItem(
-                        row_number=entry.order.first_row_number,
-                        field_name="branch_code",
-                        error_code="CROSS_BRANCH_IMPORT_FORBIDDEN",
-                        message=(
-                            f"Tài khoản không được phép nhập đơn hàng thuộc chi nhánh '{matched_loc.location_name}'."
-                        ),
-                        order_id_ref=entry.order.external_order_id,
-                        product_id_ref=None,
-                    )
-                )
 
     combined_errors = sorted(
         [*parsed.errors, *branch_errors],
@@ -771,29 +786,46 @@ def enqueue_import_commit(
         csv_text=csv_text,
         profile=profile,
         column_mapping=applied_mapping,
+        formula_policy=batch.formula_policy,  # type: ignore[arg-type]
         raw_bytes_override=raw_bytes if batch.file_format == "XLSX" else None,
         raw_filename_override=batch.original_filename if batch.file_format == "XLSX" else None,
         extra_warnings=extra_warnings,
     )
+    commit_branch_errors = _validate_parsed_branch_scope(
+        session,
+        source_namespace=profile.source_namespace,
+        scope=scope,
+        parsed=fresh_parse,
+    )
+    combined_commit_errors = sorted(
+        [*fresh_parse.errors, *commit_branch_errors],
+        key=lambda item: (item.row_number, item.error_code),
+    )
 
-    if not fresh_parse.is_valid:
+    if not fresh_parse.is_valid or len(commit_branch_errors) > 0:
         batch.import_status = "PREVIEW_INVALID"
         batch.new_orders_count = fresh_parse.new_orders_count
         batch.duplicate_orders_count = fresh_parse.duplicate_orders_count
         batch.conflict_orders_count = fresh_parse.conflict_orders_count
-        batch.error_rows = fresh_parse.error_rows
-        batch.error_code = (
-            "ORDER_CONFLICT"
-            if fresh_parse.conflict_orders_count > 0
-            else "CSV_VALIDATION_FAILED"
-        )
-        batch.error_message = (
-            "Dữ liệu xem trước đã phát sinh xung đột với đơn hàng mới được lưu trong hệ thống."
-            if fresh_parse.conflict_orders_count > 0
-            else "Dữ liệu xem trước không còn hợp lệ để xác nhận."
-        )
+        batch.error_rows = len({e.row_number for e in combined_commit_errors})
+        if commit_branch_errors:
+            batch.error_code = commit_branch_errors[0].error_code
+            batch.error_message = (
+                "Phạm vi chi nhánh trong tệp không còn hợp lệ với quyền hiện tại của tài khoản."
+            )
+        else:
+            batch.error_code = (
+                "ORDER_CONFLICT"
+                if fresh_parse.conflict_orders_count > 0
+                else "CSV_VALIDATION_FAILED"
+            )
+            batch.error_message = (
+                "Dữ liệu xem trước đã phát sinh xung đột với đơn hàng mới được lưu trong hệ thống."
+                if fresh_parse.conflict_orders_count > 0
+                else "Dữ liệu xem trước không còn hợp lệ để xác nhận."
+            )
         session.query(SalesImportError).filter(SalesImportError.batch_id == batch.id).delete()
-        if fresh_parse.errors:
+        if combined_commit_errors:
             session.add_all(
                 [
                     SalesImportError(
@@ -805,7 +837,7 @@ def enqueue_import_commit(
                         order_id_ref=err.order_id_ref,
                         product_id_ref=err.product_id_ref,
                     )
-                    for err in fresh_parse.errors
+                    for err in combined_commit_errors
                 ]
             )
         session.commit()
@@ -893,8 +925,12 @@ def enqueue_import_retry(
     wake_worker: Callable[[], None] | None = None,
 ) -> SalesImportCommitResponse:
     """Retry only failed Gold publication for an already-committed batch (never re-inserts orders)."""
-    del current_user  # Any active admin can trigger safe publish retry on a committed batch.
     profile = resolve_sales_source_profile(settings, None)
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=profile.source_namespace,
+    )
     batch = session.scalar(
         select(SalesImportBatch)
         .where(SalesImportBatch.public_id == import_public_id)
@@ -907,6 +943,10 @@ def enqueue_import_retry(
         raise SalesImportForbiddenError(
             "Phiên nhập không thuộc không gian nguồn dữ liệu đang cấu hình.",
             error_code="IMPORT_NAMESPACE_MISMATCH",
+        )
+    if scope.enforced and not scope.has_all_access and batch.created_by_user_id != current_user.id:
+        raise LocationAccessDeniedError(
+            "Bạn chỉ được phép thử lại cập nhật báo cáo cho phiên nhập do chính mình tạo."
         )
 
     if batch.import_status != "COMMITTED":

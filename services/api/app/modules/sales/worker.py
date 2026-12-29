@@ -11,19 +11,22 @@ import shutil
 import threading
 from typing import Callable
 
-from sqlalchemy import or_, select, text
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings
 from app.core.errors import AuthNotConfiguredError, DatabaseUnavailableError, LateArrivalPolicyError
-from app.data_pipeline.aggregation.gold import build_and_publish_gold
+from app.data_pipeline.aggregation.gold import RETURN_COLUMNS, build_and_publish_gold
 from app.data_pipeline.config import PipelinePaths
 from app.data_pipeline.gold_manifest import resolve_safe_lakehouse_path
 from app.data_pipeline.ingestion.bronze import ingest_csv_to_bronze
 from app.data_pipeline.schemas import DataClassification, LineageRecord
 from app.data_pipeline.transformation.silver import transform_bronze_to_silver
 from app.db.session import get_engine, session_scope
+from app.modules.commerce.models import CommerceOrder
+from app.modules.finance.models import SalesCustomerReturn, SalesCustomerReturnLine
 from app.modules.sales.models import (
+    OperationalSaleOrder,
     SalesImportBatch,
     SalesImportError,
     SalesImportJob,
@@ -108,10 +111,12 @@ class SalesImportWorker:
         self._wake_event.set()
 
     def _run_loop(self) -> None:
+        idle_streak = 0
         while not self._stop_event.is_set():
             settings = self._settings_provider()
+            base_poll = max(0.2, float(settings.sales_worker_poll_interval_seconds))
             if not settings.sales_worker_enabled or not settings.database_url.strip():
-                self._wake_event.wait(timeout=max(0.2, settings.sales_worker_poll_interval_seconds))
+                self._wake_event.wait(timeout=min(5.0, base_poll * 4.0))
                 self._wake_event.clear()
                 continue
 
@@ -124,8 +129,12 @@ class SalesImportWorker:
                 logger.exception("Unexpected error in SalesImportWorker loop")
                 processed = False
 
-            if not processed:
-                self._wake_event.wait(timeout=max(0.2, settings.sales_worker_poll_interval_seconds))
+            if processed:
+                idle_streak = 0
+            else:
+                idle_streak = min(idle_streak + 1, 6)
+                wait_s = base_poll if base_poll < 0.25 else min(5.0, base_poll * (1.5 ** idle_streak))
+                self._wake_event.wait(timeout=wait_s)
                 self._wake_event.clear()
 
     def run_once(
@@ -498,6 +507,10 @@ class SalesImportWorker:
             job.updated_at = now
 
             session.commit()
+            if inserted_orders > 0:
+                from app.modules.analytics.live_today import notify_live_sale_recorded
+
+                notify_live_sale_recorded(batch.source_namespace)
             return True
 
     def _parse_batch_artifact_bytes(
@@ -536,6 +549,7 @@ class SalesImportWorker:
             profile=profile,
             existing_orders={},
             column_mapping=applied_mapping,
+            formula_policy=batch.formula_policy,  # type: ignore[arg-type]
             raw_bytes_override=raw_override,
             raw_filename_override=raw_name_override,
         )
@@ -551,6 +565,7 @@ class SalesImportWorker:
             profile=profile,
             existing_orders=existing_map,
             column_mapping=applied_mapping,
+            formula_policy=batch.formula_policy,  # type: ignore[arg-type]
             raw_bytes_override=raw_override,
             raw_filename_override=raw_name_override,
         )
@@ -669,6 +684,30 @@ class SalesImportWorker:
                 session.commit()
                 return
 
+            if (
+                job.job_type == "PUBLISH_ONLY"
+                and job.snapshot_watermark is not None
+                and job.snapshot_watermark <= pub_state.published_version
+            ):
+                # Another job published this change while this one waited; building it again would change nothing.
+                batch.publish_status = "PUBLISHED"
+                batch.snapshot_watermark = pub_state.published_version
+                batch.gold_run_id = pub_state.published_gold_run_id
+                batch.snapshot_id = pub_state.published_snapshot_id
+                batch.published_at = pub_state.published_at
+                batch.error_code = None
+                batch.error_message = None
+                batch.updated_at = now
+                job.status = "SUCCEEDED"
+                job.checkpoint = "GOLD_PUBLISHED"
+                job.snapshot_watermark = pub_state.published_version
+                job.finished_at = now
+                job.lease_token = None
+                job.lease_expires_at = None
+                job.updated_at = now
+                session.commit()
+                return
+
             pub_state.active_publisher_lease_token = lease_token
             pub_state.active_publisher_lease_expires_at = pub_lease_expires
             pub_state.updated_at = now
@@ -728,6 +767,15 @@ class SalesImportWorker:
                         ).all()
                         if not loc.is_system_unknown
                     }
+
+                    returns_csv = snapshot_dir / "customer_returns.csv"
+                    return_totals = self._export_customer_returns(
+                        snap_session,
+                        target=returns_csv,
+                        source_namespace=source_namespace,
+                        currency=currency,
+                        classification=classification,
+                    )
 
                     total_orders = len(orders)
                     total_qty = sum(o.total_quantity for o in orders)
@@ -850,9 +898,30 @@ class SalesImportWorker:
                         paths=paths,
                     )
                     if not contract_ok:
+                        # Persist halted quality report so /data-quality accurately surfaces halted_batch_alert
+                        try:
+                            from app.data_pipeline.io_utils import atomic_write_json
+
+                            failed_report = silver.quality_report.model_copy(
+                                update={
+                                    "quality_gate_passed": False,
+                                    "failure_reason": (
+                                        contract_reason
+                                        or "Vi phạm quy tắc cấu trúc dữ liệu đang hoạt động."
+                                    ),
+                                }
+                            )
+                            payload = failed_report.model_dump(mode="json")
+                            atomic_write_json(paths.latest_quality_report_path, payload)
+                            atomic_write_json(
+                                paths.quality_dir / f"quality_report_{silver.silver_run_id}.json",
+                                payload,
+                            )
+                        except Exception:  # noqa: BLE001
+                            pass
                         raise ValueError(
                             contract_reason
-                            or "Vi phạm hợp đồng cấu trúc dữ liệu đang hoạt động."
+                            or "Vi phạm quy tắc cấu trúc dữ liệu đang hoạt động."
                         )
 
             snapshot_id = _generate_public_id("snap")
@@ -921,6 +990,32 @@ class SalesImportWorker:
                     batch_lock.error_message = None
                     batch_lock.updated_at = done_at
 
+                    # This snapshot also holds the changes whose own publish failed earlier.
+                    covered = (
+                        select(SalesImportBatch.id)
+                        .where(
+                            SalesImportBatch.source_namespace == source_namespace,
+                            SalesImportBatch.currency == currency,
+                            SalesImportBatch.data_classification == classification,
+                            SalesImportBatch.publish_status == "FAILED_PUBLISH",
+                            SalesImportBatch.snapshot_watermark <= snapshot_version,
+                        )
+                        .with_for_update(skip_locked=True)
+                    )
+                    session.execute(
+                        update(SalesImportBatch)
+                        .where(SalesImportBatch.id.in_(session.scalars(covered).all()))
+                        .values(
+                            publish_status="PUBLISHED",
+                            gold_run_id=lineage.gold_run_id,
+                            snapshot_id=snapshot_id,
+                            published_at=done_at,
+                            error_code=None,
+                            error_message=None,
+                            updated_at=done_at,
+                        )
+                    )
+
                     job_lock.status = "SUCCEEDED"
                     job_lock.checkpoint = "GOLD_PUBLISHED"
                     job_lock.snapshot_watermark = snapshot_version
@@ -933,6 +1028,14 @@ class SalesImportWorker:
                     job_lock.updated_at = done_at
 
                     session.commit()
+                from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+                emit_realtime_pulse(
+                    "sales",
+                    "decisions_alerts",
+                    "org_ops",
+                    source_namespace=source_namespace,
+                )
 
             try:
                 build_and_publish_gold(
@@ -945,6 +1048,8 @@ class SalesImportWorker:
                     snapshot_version=snapshot_version,
                     source_origin="postgresql_sales",
                     pointer_swap_wrapper=_fenced_pointer_swap,
+                    returns_csv=returns_csv,
+                    expected_returns=return_totals,
                 )
             except _SupersededByNewerSnapshot as superseded:
                 done_at = _utc_now()
@@ -983,9 +1088,64 @@ class SalesImportWorker:
                         job_lock.lease_expires_at = None
                         job_lock.updated_at = done_at
                     session.commit()
+                from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+                emit_realtime_pulse(
+                    "sales",
+                    "decisions_alerts",
+                    "org_ops",
+                    source_namespace=source_namespace,
+                )
         finally:
             if snapshot_dir.exists():
                 shutil.rmtree(snapshot_dir, ignore_errors=True)
+
+    @staticmethod
+    def _export_customer_returns(
+        session: Session, *, target: Path, source_namespace: str, currency: str, classification: str
+    ) -> tuple[int, int]:
+        """Write every posted return of the exported sales, counter and online; returns (rows, returned revenue)."""
+        sale_id = func.coalesce(OperationalSaleOrder.linked_sales_order_id, CommerceOrder.synced_sales_order_id)
+        rows = session.execute(
+            select(SalesCustomerReturn, SalesCustomerReturnLine, SalesOrder, OrgLocation)
+            .join(SalesCustomerReturnLine, SalesCustomerReturnLine.customer_return_id == SalesCustomerReturn.id)
+            .outerjoin(OperationalSaleOrder, OperationalSaleOrder.id == SalesCustomerReturn.operational_sale_id)
+            .outerjoin(CommerceOrder, CommerceOrder.id == SalesCustomerReturn.commerce_order_id)
+            .join(SalesOrder, SalesOrder.id == sale_id)
+            .join(OrgLocation, OrgLocation.id == SalesCustomerReturn.location_id)
+            .where(
+                SalesCustomerReturn.source_namespace == source_namespace,
+                SalesCustomerReturn.status == "POSTED",
+                SalesOrder.source_namespace == source_namespace,
+                SalesOrder.currency == currency,
+                SalesOrder.data_classification == classification,
+            )
+            .order_by(SalesCustomerReturn.id, SalesCustomerReturnLine.id)
+        ).all()
+        total = 0
+        with target.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(RETURN_COLUMNS)
+            for ret, line, sale, location in rows:
+                revenue = int(line.reversed_net_revenue_amount)
+                total += revenue
+                cost = 0 if line.item_condition != "RESTOCKABLE" else line.restocked_cogs_reversed_amount
+                writer.writerow(
+                    [
+                        ret.public_id,
+                        ret.return_date.isoformat(),
+                        sale.external_order_id,
+                        line.external_product_id_snapshot,
+                        line.product_name_snapshot,
+                        line.category_name_snapshot,
+                        int(line.return_base_qty),
+                        revenue,
+                        "" if cost is None else int(cost),
+                        sale.channel,
+                        "" if location.is_system_unknown else location.public_id,
+                    ]
+                )
+        return len(rows), total
 
     def _mark_job_succeeded_no_orders(
         self,
@@ -1018,6 +1178,9 @@ class SalesImportWorker:
                 job.lease_token = None
                 job.lease_expires_at = None
             session.commit()
+        from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+        emit_realtime_pulse("sales", "org_ops")
 
     def _mark_job_failed(
         self,
@@ -1072,5 +1235,8 @@ class SalesImportWorker:
                     job.updated_at = now
 
                 session.commit()
+            from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+            emit_realtime_pulse("sales", "org_ops")
         except Exception:
             logger.exception("Failed to persist failure status for sales job_id=%s", job_id)

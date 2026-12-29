@@ -23,6 +23,7 @@ from app.modules.auth.schemas import (
     AuthUserSummary,
     ChangePasswordRequest,
     CreateUserRequest,
+    DeletedUserResponse,
     LoginRequest,
     LoginResponse,
     LogoutResponse,
@@ -34,6 +35,7 @@ from app.modules.auth.schemas import (
 from app.modules.auth.service import (
     change_user_password,
     create_member_user,
+    delete_member_user,
     hash_session_token,
     list_user_sessions,
     list_users,
@@ -595,6 +597,44 @@ def update_user_endpoint(
         )
         session.commit()
         return updated
+
+
+@auth_router.delete(
+    "/users/{user_id}",
+    response_model=DeletedUserResponse,
+    summary="Xóa tài khoản thành viên, giữ nguyên lịch sử đã ghi (chỉ quản trị viên)",
+    responses={
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+    },
+)
+def delete_user_endpoint(
+    user_id: Annotated[int, FastApiPath(ge=1)],
+    admin_user: Annotated[AuthUserPublic, Depends(require_admin_business_user)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DeletedUserResponse:
+    """Delete an account: signed out everywhere, gone from every list, its username free again."""
+    profile = resolve_sales_source_profile(settings, None)
+    with session_scope(settings) as session:
+        username = delete_member_user(session, target_user_id=user_id, actor_user_id=admin_user.id)
+        record_central_audit_event_safe(
+            session,
+            source_namespace=profile.source_namespace,
+            event_domain="ACCESS_CONTROL",
+            event_action="USER_DELETED",
+            severity="WARNING",
+            actor_user_id=admin_user.id,
+            actor_username=admin_user.username,
+            actor_role=admin_user.role,
+            target_type="AUTH_USER",
+            target_id=username,
+            outcome="SUCCEEDED",
+            summary_vi=f"Xóa tài khoản {username}.",
+            details={"user_id": user_id},
+        )
+        session.commit()
+    return DeletedUserResponse(user_id=user_id, username=username)
 
 
 @auth_router.post(

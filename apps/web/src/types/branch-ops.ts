@@ -55,6 +55,13 @@ export interface BranchDailyClosingPreviewResponse {
   reconciliation_scope_note_vi?: string;
   pos_cash_revenue_vnd?: string | null;
   pos_non_cash_revenue_vnd?: string | null;
+  /** Sold that day but not paid at the counter. */
+  pos_unpaid_revenue_vnd: string;
+  debt_returns_vnd: string;
+  debt_collected_cash_vnd: string;
+  debt_collected_non_cash_vnd: string;
+  /** Money the store should hold for the day; the difference is taken against it. */
+  expected_receipts_vnd: string;
   pos_orders_count?: number;
   imported_orders_count?: number;
   existing_closing_id: string | null;
@@ -108,6 +115,13 @@ export interface BranchDailyClosingItem {
   reconciliation_scope_note_vi?: string;
   pos_cash_revenue_vnd?: string | null;
   pos_non_cash_revenue_vnd?: string | null;
+  /** Sold that day but not paid at the counter. */
+  pos_unpaid_revenue_vnd: string;
+  debt_returns_vnd: string;
+  debt_collected_cash_vnd: string;
+  debt_collected_non_cash_vnd: string;
+  /** Money the store should hold for the day; the difference is taken against it. */
+  expected_receipts_vnd: string;
   pos_orders_count?: number;
   imported_orders_count?: number;
   revision_number?: number;
@@ -235,73 +249,4 @@ export interface BranchStaffListResponse {
   items: AuthUserSummary[];
   total: number;
   managed_location_ids?: string[];
-}
-
-export interface ManagerActionQueueItem {
-  item_id: string;
-  category:
-    | "CLOSING_MISSING"
-    | "CLOSING_DISCREPANCY"
-    | "REQUEST_PENDING"
-    | "REQUEST_REJECTED"
-    | "REQUEST_EXECUTION"
-    | "LOW_STOCK"
-    | "EXPIRY_ALERT"
-    | "TASK_ASSIGNED"
-    | "UNREAD_MESSAGE"
-    | "ANNOUNCEMENT_ACK";
-  severity: "CRITICAL" | "HIGH" | "MEDIUM" | "INFO";
-  title: string;
-  detail_vi: string;
-  location_name: string | null;
-  due_label_vi: string | null;
-  status_label_vi: string;
-  target_href: string;
-}
-
-export interface StoreAttentionSummaryItem {
-  location_id: string;
-  location_code: string;
-  location_name: string;
-  today_closing_status: TodayClosingBoardStatus;
-  pending_requests_count: number;
-  flagged_closings_count: number;
-  open_tasks_count: number;
-  low_stock_count: number;
-  near_expiry_lots_count: number;
-  manager_user_id: number | null;
-  manager_display_name: string | null;
-}
-
-export interface BranchManagerWorkspaceResponse {
-  as_of_date: string;
-  generated_at: string;
-  is_scoped_mode: boolean;
-  has_assigned_locations: boolean;
-  active_location: {
-    location_id: string;
-    location_code: string;
-    location_name: string;
-    location_type: string;
-  } | null;
-  assigned_locations: {
-    location_id: string;
-    location_code: string;
-    location_name: string;
-    location_type: string;
-  }[];
-  coordinator_user_id: number | null;
-  coordinator_display_name: string | null;
-  today_closing: BranchTodayClosingStatusItem | null;
-  pending_requests: BranchOperationalRequestItem[];
-  recent_decided_requests: BranchOperationalRequestItem[];
-  today_actions: ManagerActionQueueItem[];
-  unread_messages_count: number;
-  unacked_announcements_count: number;
-  open_tasks_count: number;
-  low_stock_count: number;
-  expired_lots_count: number;
-  near_expiry_14d_lots_count: number;
-  untracked_stock_units: number;
-  store_attention_board: StoreAttentionSummaryItem[];
 }

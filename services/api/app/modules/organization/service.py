@@ -64,6 +64,7 @@ from app.modules.organization.schemas import (
     UserOrgPreferenceResponse,
 )
 from app.modules.products.models import InventoryLocationStock
+from app.modules.products.profitability import hide_cost_without_permission
 from app.modules.sales.models import SalesOrder
 from app.modules.sales.profiles import resolve_sales_source_profile
 
@@ -895,7 +896,7 @@ def list_user_memberships(
         if current_user is not None
         else get_current_tenant_execution_context()
     )
-    users = list(session.scalars(select(AuthUser).order_by(AuthUser.id.asc())))
+    users = list(session.scalars(select(AuthUser).where(AuthUser.deleted_at.is_(None)).order_by(AuthUser.id.asc())))
     if tenant_ctx is not None and tenant_tables_exist(session):
         active_tenant_uids = set(
             session.scalars(
@@ -982,7 +983,7 @@ def update_user_memberships(
         settings=settings,
     )
     target = session.scalar(select(AuthUser).where(AuthUser.id == target_user_id).with_for_update())
-    if target is None:
+    if target is None or target.deleted_at is not None:
         raise OrgResourceNotFoundError("Không tìm thấy tài khoản cần phân quyền đơn vị.")
 
     if target.role == "admin" and payload.location_access_mode != "ALL_LOCATIONS":
@@ -1254,12 +1255,23 @@ def _aggregate_sales_by_channel(
     end_date: date | None,
 ) -> tuple[str, dict[str, tuple[int, int, int]], int]:
     """Return (currency, {channel: (revenue, orders_count, units_sold)}, total_distinct_orders)."""
+    from app.modules.analytics.repository import _GOLD_ANALYTICS_CACHE, _snapshot_cache_fingerprint
+
     repo = resolve_analytics_repository(settings)
     if isinstance(repo, GoldDuckDbAnalyticsRepository):
         snap = repo._load_snapshot()  # noqa: SLF001
         silver = snap.silver_valid_parquet
         if silver is None or not silver.is_file():
             raise DataSourceUnavailableError()
+        cache_key = (
+            *_snapshot_cache_fingerprint(snap),
+            "org_sales_by_channel",
+            start_date.isoformat() if start_date else None,
+            end_date.isoformat() if end_date else None,
+        )
+        cached = _GOLD_ANALYTICS_CACHE.get(cache_key)
+        if cached is not None:
+            return cached
         lit = "'" + silver.as_posix().replace("'", "''") + "'"
         conn = duckdb.connect(":memory:")
         try:
@@ -1292,7 +1304,9 @@ def _aggregate_sales_by_channel(
                 rev = int(row[0]) if row else 0
                 orders = int(row[1]) if row else 0
                 units = int(row[2]) if row else 0
-                return snap.manifest.currency, {"": (rev, orders, units)}, orders
+                res_no_ch = (snap.manifest.currency, {"": (rev, orders, units)}, orders)
+                _GOLD_ANALYTICS_CACHE.set(cache_key, res_no_ch)
+                return res_no_ch
 
             rows = conn.execute(
                 f"""
@@ -1311,11 +1325,13 @@ def _aggregate_sales_by_channel(
                 f"SELECT CAST(COUNT(DISTINCT order_id) AS BIGINT) FROM read_parquet({lit}) WHERE {where_sql}",
                 params,
             ).fetchone()
-            return (
+            res_ch = (
                 snap.manifest.currency,
                 {str(r[0]): (int(r[1]), int(r[2]), int(r[3])) for r in rows},
                 int(tot_row[0]) if tot_row else 0,
             )
+            _GOLD_ANALYTICS_CACHE.set(cache_key, res_ch)
+            return res_ch
         finally:
             conn.close()
 
@@ -1363,10 +1379,21 @@ def _aggregate_sales_by_direct_location(
     Returns None when the active snapshot does not carry direct location_id values,
     so callers seamlessly fall back to legacy channel mapping.
     """
+    from app.modules.analytics.repository import _GOLD_ANALYTICS_CACHE, _snapshot_cache_fingerprint
+
     repo = resolve_analytics_repository(settings)
     if not isinstance(repo, GoldDuckDbAnalyticsRepository):
         return None
     snap = repo._load_snapshot()  # noqa: SLF001
+    direct_cache_key = (
+        *_snapshot_cache_fingerprint(snap),
+        "org_sales_by_direct_loc",
+        start_date.isoformat() if start_date else None,
+        end_date.isoformat() if end_date else None,
+    )
+    cached_direct = _GOLD_ANALYTICS_CACHE.get(direct_cache_key)
+    if cached_direct is not None:
+        return None if cached_direct == "__NONE__" else cached_direct
 
     # Fast path: unfiltered query can read Gold branch_summary.parquet directly.
     if (
@@ -1396,6 +1423,7 @@ def _aggregate_sales_by_direct_location(
 
         has_direct = any(str(r[0]) not in ("__UNMAPPED__", "UNMAPPED", "") for r in rows)
         if not has_direct:
+            _GOLD_ANALYTICS_CACHE.set(direct_cache_key, "__NONE__")
             return None
         by_loc: dict[str, tuple[int, int, int, int | None, int | None, int]] = {}
         unmapped = (0, 0, 0, None, None, 0)
@@ -1412,7 +1440,9 @@ def _aggregate_sales_by_direct_location(
                 unmapped = entry
             else:
                 by_loc[lid] = entry
-        return snap.manifest.currency, by_loc, unmapped, has_cost
+        fast_res = (snap.manifest.currency, by_loc, unmapped, has_cost)
+        _GOLD_ANALYTICS_CACHE.set(direct_cache_key, fast_res)
+        return fast_res
 
     silver = snap.silver_valid_parquet
     if silver is None or not silver.is_file():
@@ -1425,6 +1455,7 @@ def _aggregate_sales_by_direct_location(
             for c in conn.execute(f"DESCRIBE SELECT * FROM read_parquet({s_lit})").fetchall()
         }
         if "location_id" not in cols:
+            _GOLD_ANALYTICS_CACHE.set(direct_cache_key, "__NONE__")
             return None
         has_loc_row = conn.execute(
             f"""
@@ -1434,6 +1465,7 @@ def _aggregate_sales_by_direct_location(
             """
         ).fetchone()
         if has_loc_row is None:
+            _GOLD_ANALYTICS_CACHE.set(direct_cache_key, "__NONE__")
             return None
 
         has_cost_cols = {"line_cogs", "line_gross_profit"}.issubset(cols)
@@ -1496,9 +1528,12 @@ def _aggregate_sales_by_direct_location(
             unmapped = entry
         else:
             by_loc[lid] = entry
-    return snap.manifest.currency, by_loc, unmapped, has_cost
+    full_res = (snap.manifest.currency, by_loc, unmapped, has_cost)
+    _GOLD_ANALYTICS_CACHE.set(direct_cache_key, full_res)
+    return full_res
 
 
+@hide_cost_without_permission
 def compute_branch_performance(
     session: Session,
     *,

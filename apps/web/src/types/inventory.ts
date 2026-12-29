@@ -24,7 +24,8 @@ export type StockLedgerMovementType =
   | "SALE_ISSUE"
   | "CUSTOMER_RETURN_RESTOCK"
   | "CUSTOMER_RETURN_DAMAGED_IN"
-  | "CUSTOMER_RETURN_DAMAGE_WRITEOFF";
+  | "CUSTOMER_RETURN_DAMAGE_WRITEOFF"
+  | "COST_DECLARATION";
 
 export type CostCoverageStatus =
   | "FULL_VERIFIED"
@@ -146,14 +147,20 @@ export interface StockBalanceRow {
   location_type: string;
   is_system_unknown: boolean;
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
+  product_status?: "ACTIVE" | "INACTIVE";
   category: string;
   unit: string | null;
   opening_quantity: number;
   posted_movements_net: number;
   on_hand_quantity: number;
   reserved_quantity: number;
+  non_sellable_quantity?: number;
+  expired_quantity?: number;
+  quarantined_quantity?: number;
+  unlotted_quantity?: number;
   sellable_quantity: number;
   inbound_in_transit_quantity: number;
   outbound_in_transit_quantity: number;
@@ -184,6 +191,7 @@ export interface StockLedgerMovementItem {
   location_id: string;
   location_name: string;
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
   movement_type: StockLedgerMovementType;
@@ -243,7 +251,7 @@ export interface StockBalancePurchaseReceiptLinkItem {
   accepted_base_qty: number;
   damaged_base_qty: number;
   shortage_base_qty: number;
-  actual_unit_cost_base: string;
+  actual_unit_cost_base: string | null;
   received_at: string;
 }
 
@@ -268,13 +276,17 @@ export interface CreateStocktakeRequest {
   lines: StocktakeLineInput[];
 }
 
+export type StocktakeConflictResolution = "KEEP_DIFFERENCE" | "KEEP_COUNT";
+
 export interface PostStocktakeRequest {
-  refresh_book_if_changed?: boolean;
+  conflict_resolution?: StocktakeConflictResolution;
+  conflict_token?: string;
   idempotency_key?: string | null;
 }
 
 export interface StocktakeLineItem {
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
   book_quantity: number;
@@ -282,6 +294,33 @@ export interface StocktakeLineItem {
   variance_quantity: number;
   posted_delta: number | null;
   line_note: string | null;
+}
+
+export interface StocktakeConflictMovement {
+  movement_type: StockLedgerMovementType;
+  quantity_delta: number;
+  reference_code: string;
+  occurred_at: string;
+}
+
+export interface StocktakeConflictLine {
+  product_id: string;
+  product_code?: string | null;
+  product_name: string;
+  counted_quantity: number;
+  book_quantity: number;
+  current_quantity: number;
+  quantity_if_keep_difference: number;
+  quantity_if_keep_count: number;
+  movements: StocktakeConflictMovement[];
+  movements_total: number;
+  unexplained_delta: number;
+}
+
+export interface StocktakeConflict {
+  token: string;
+  can_keep_difference: boolean;
+  lines: StocktakeConflictLine[];
 }
 
 export interface StocktakeSessionItem {
@@ -300,6 +339,8 @@ export interface StocktakeSessionItem {
   total_variance_units: number;
   idempotent_replay: boolean;
   lines: StocktakeLineItem[];
+  /** Only on the detail of a draft whose stock moved after the count. */
+  conflict?: StocktakeConflict | null;
 }
 
 export interface StocktakeListResponse {
@@ -320,12 +361,83 @@ export interface CreateTransferRequest {
   lines: TransferLineInput[];
 }
 
+export type QuickTransferMode = "EXECUTE_IMMEDIATELY" | "DISPATCH_IN_TRANSIT";
+
+export interface QuickExecuteTransferLineInput {
+  product_id: string;
+  quantity: number;
+  line_note?: string | null;
+}
+
+export interface QuickExecuteTransferRequest {
+  source_location_id: string;
+  destination_location_id: string;
+  mode: QuickTransferMode;
+  note?: string | null;
+  idempotency_key?: string | null;
+  lines: QuickExecuteTransferLineInput[];
+}
+
+export interface QuickExecuteTransferResponse {
+  transfer: StockTransferItem;
+  mode: QuickTransferMode;
+  cash_outflow_vnd: string;
+  summary_vi: string;
+  idempotent_replay: boolean;
+}
+
 export interface TransferReceiptLineInput {
   product_id: string;
   received_qty: number;
   discrepancy_qty?: number;
   discrepancy_resolution?: TransferDiscrepancyResolution | null;
   discrepancy_reason?: string | null;
+  lots?: { lot_id: string | null; received_qty: number; discrepancy_qty: number }[];
+}
+
+export interface LotLabel {
+  lot_id: string;
+  lot_code: string;
+  manufactured_date: string | null;
+  expiry_date: string | null;
+  expiry_date_type: InventoryLotExpiryDateType;
+  expiry_bucket: InventoryLotExpiryBucket;
+  days_until_expiry: number | null;
+}
+
+/** Units of a lot on a document line, and how many of that lot are left in the branch today. */
+export interface DocumentLotItem extends LotLabel {
+  quantity: number;
+  remaining_quantity: number;
+}
+
+export interface DispatchTransferRequest {
+  idempotency_key?: string | null;
+  lot_allocations?: { product_id: string; lot_id: string | null; quantity: number }[];
+}
+
+export interface TransferLotOptionsLine {
+  product_id: string;
+  product_code?: string | null;
+  product_name: string;
+  requested_qty: number;
+  sellable_qty: number;
+  lots: (LotLabel & { available_qty: number; suggested_qty: number })[];
+  unlotted_available_qty: number;
+  unlotted_suggested_qty: number;
+}
+
+export interface TransferLotOptionsResponse {
+  transfer_id: string;
+  lines: TransferLotOptionsLine[];
+}
+
+export interface StockTransferLotItem extends LotLabel {
+  dispatched_qty: number;
+  received_qty: number;
+  returned_to_source_qty: number;
+  transit_loss_qty: number;
+  remaining_in_transit_qty: number;
 }
 
 export interface ReceiveTransferRequest {
@@ -336,6 +448,7 @@ export interface ReceiveTransferRequest {
 
 export interface StockTransferLineItem {
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
   requested_qty: number;
@@ -344,11 +457,15 @@ export interface StockTransferLineItem {
   returned_to_source_qty: number;
   transit_loss_qty: number;
   remaining_in_transit_qty: number;
+  lots?: StockTransferLotItem[];
+  unlotted_dispatched_qty?: number;
+  unlotted_in_transit_qty?: number;
   line_note: string | null;
 }
 
 export interface StockTransferReceiptLineItem {
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
   received_qty: number;
@@ -386,6 +503,8 @@ export interface StockTransferItem {
   total_received_units: number;
   total_in_transit_units: number;
   idempotent_replay: boolean;
+  /** Finished transfers come in the list without their lines and receipts; this says how many there are. */
+  line_count: number;
   lines: StockTransferLineItem[];
   receipts: StockTransferReceiptItem[];
 }
@@ -416,6 +535,7 @@ export interface ReverseAdjustmentDocRequest {
 
 export interface StockAdjustmentDocLineItem {
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
   quantity_before: number;
@@ -453,6 +573,9 @@ export interface StockWorkspaceResponse {
   locations: StockLocationOption[];
   total_on_hand_units: number;
   total_reserved_units: number;
+  total_non_sellable_units?: number;
+  total_expired_units?: number;
+  total_quarantined_units?: number;
   total_sellable_units: number;
   total_inbound_in_transit_units: number;
   total_outbound_in_transit_units: number;
@@ -474,76 +597,76 @@ export interface StockWorkspaceResponse {
   opening_cost_note_vi: string;
 }
 
-export interface DashboardOverduePurchaseOrderItem {
-  purchase_order_id: string;
-  po_code: string;
-  supplier_name: string;
-  destination_location_name: string;
-  expected_delivery_date: string;
-  days_overdue: number;
-  remaining_base_units: number;
+export type InventoryLotExpiryBucket =
+  | "EXPIRED"
+  | "EXPIRING_TODAY"
+  | "EXPIRING_7D"
+  | "EXPIRING_30D"
+  | "HEALTHY"
+  | "NO_EXPIRY";
+
+export type InventoryLotExpiryDateType = "EXPIRY" | "BEST_BEFORE" | "NONE";
+export type InventoryLotStatusCode =
+  | "ACTIVE"
+  | "QUARANTINED"
+  | "DEPLETED"
+  | "EXPIRED_BLOCKED";
+
+export interface InventoryLotBucketSummary {
+  bucket: InventoryLotExpiryBucket;
+  label_vi: string;
+  lots_count: number;
+  distinct_products_count: number;
+  units_quantity: number;
+  estimated_value_vnd: number | null;
 }
 
-export interface DashboardInventoryAlertItem {
+export interface InventoryLotRecord {
+  public_id: string;
   location_id: string;
   location_name: string;
   product_id: string;
-  external_product_id: string;
+  product_code?: string | null;
   product_name: string;
   category: string;
-  on_hand_quantity: number;
-  reorder_level: number | null;
-  inbound_in_transit_quantity: number;
-  pending_po_inbound_quantity?: number;
-  stock_status: BalanceStockStatus;
+  unit: string | null;
+  lot_code: string;
+  manufactured_date: string | null;
+  expiry_date: string | null;
+  expiry_date_type: InventoryLotExpiryDateType;
+  received_date: string;
+  initial_quantity: number;
+  remaining_quantity: number;
+  quarantined_quantity: number;
+  sellable_lot_quantity: number;
+  status: InventoryLotStatusCode;
+  expiry_bucket: InventoryLotExpiryBucket;
+  expiry_bucket_label_vi: string;
+  days_until_expiry: number | null;
+  estimated_stock_value_vnd: number | null;
+  cost_basis_label_vi: string | null;
+  source_type: string;
+  note: string | null;
+  last_inspected_at: string | null;
+  updated_at: string;
 }
 
-export interface DashboardProfitOverviewBlock {
-  profit_metric_basis: "GROSS_PROFIT_PRE_OPERATING_EXPENSE_UNAPPROVED";
-  is_net_profit: boolean;
-  is_enterprise_approved_accounting_standard: boolean;
-  cost_coverage_status:
-    | "FULL_VERIFIED"
-    | "PARTIAL_VERIFIED"
-    | "NO_VERIFIED_COST"
-    | "NO_SALES_ACTIVITY";
-  cost_coverage_revenue_pct: number | null;
-  net_revenue_after_returns_vnd: string;
-  customer_returns_revenue_vnd: string;
-  customer_returns_count: number;
-  return_rate_units_pct: number | null;
-  verified_scope_net_revenue_vnd: string;
-  verified_net_cogs_vnd: string | null;
-  verified_gross_profit_vnd: string | null;
-  verified_gross_margin_pct: number | null;
-  total_gross_profit_vnd: string | null;
-  unverified_scope_net_revenue_vnd: string;
-}
-
-export interface DashboardInventoryOverviewSummary {
-  ledger_active: boolean;
-  cutover_snapshot_date: string | null;
+export interface InventoryLotsListResponse {
+  expiry_evaluation_date: string;
+  timezone_name: string;
+  warning_days_short: number;
+  warning_days_medium: number;
+  cost_visibility: "VISIBLE" | "RESTRICTED";
   total_on_hand_units: number;
-  total_sellable_units: number;
-  total_in_transit_units: number;
-  total_owned_units: number;
-  out_of_stock_count: number;
-  low_stock_count: number;
-  stockout_rate_pct: number | null;
-  in_transit_transfers_count: number;
-  draft_stocktakes_count: number;
-  open_purchase_orders_count?: number;
-  pending_po_inbound_units?: number;
-  overdue_purchase_orders_count?: number;
-  verified_cost_pairs_count?: number;
-  replenishment_ready_products_count?: number;
-  inventory_turnover_status:
-    | "AWAITING_VERIFIED_COST_AND_SALES_LEDGER"
-    | "PARTIAL_VERIFIED_LEDGER_COGS"
-    | "VERIFIED_LEDGER_COGS_READY";
-  opening_cost_status: "UNVERIFIED_OPENING_COST";
-  profit_overview?: DashboardProfitOverviewBlock | null;
-  low_stock_items: DashboardInventoryAlertItem[];
-  active_transfers: StockTransferItem[];
-  late_purchase_orders?: DashboardOverduePurchaseOrderItem[];
+  total_tracked_lot_units: number;
+  untracked_stock_units: number;
+  untracked_products_count: number;
+  lot_coverage_pct: number | null;
+  has_any_lot_data: boolean;
+  bucket_summary: InventoryLotBucketSummary[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  items: InventoryLotRecord[];
 }

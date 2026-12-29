@@ -54,6 +54,7 @@ import {
   formatUserFacingError,
   sanitizeBusinessNote,
 } from "@/lib/plain-language";
+import { useRealtimeDomains } from "@/lib/realtime/system-pulse-client";
 import { cn } from "@/lib/utils";
 import type {
   ForecastHorizon,
@@ -198,6 +199,14 @@ export function ForecastRegistryPanel({
       compareAbortRef.current?.abort();
     };
   }, [loadRegistry]);
+
+  useRealtimeDomains(
+    ["decisions_alerts", "org_ops", "sales"],
+    useCallback(() => {
+      if (actionModal || isSubmittingAction || isStagingCandidate) return;
+      void loadRegistry(false);
+    }, [actionModal, isStagingCandidate, isSubmittingAction, loadRegistry]),
+  );
 
   const loadComparison = useCallback(
     async (candidateRunId: string) => {
@@ -1095,11 +1104,13 @@ export function ForecastMonitoringPanel({
   const [errorMessage, setErrorMessage] = useState("");
   const abortRef = useRef<AbortController | null>(null);
 
-  const loadMonitoringData = useCallback(async () => {
+  const loadMonitoringData = useCallback(async (showSkeleton = true) => {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
-    setStatus("loading");
+    if (showSkeleton) {
+      setStatus("loading");
+    }
     setErrorMessage("");
 
     const query = {
@@ -1147,13 +1158,20 @@ export function ForecastMonitoringPanel({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      void loadMonitoringData();
+      void loadMonitoringData(true);
     }, 0);
     return () => {
       window.clearTimeout(timer);
       abortRef.current?.abort();
     };
   }, [loadMonitoringData]);
+
+  useRealtimeDomains(
+    ["decisions_alerts", "org_ops", "sales"],
+    useCallback(() => {
+      void loadMonitoringData(false);
+    }, [loadMonitoringData]),
+  );
 
   if (status === "loading") {
     return (
@@ -1776,46 +1794,56 @@ export function ForecastSchedulesPolicyPanel({
     text: string;
   } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const formDirtyRef = useRef(false);
 
-  const loadData = useCallback(async (showSkeleton = true) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    if (showSkeleton) {
-      setStatus("loading");
-    }
-    try {
-      const res = await fetchForecastRegistry(controller.signal);
-      if (controller.signal.aborted) return;
-      setWorkspace(res);
-      setMinSampleDays(res.monitoring_policy.min_live_sample_days);
-      setRatioThreshold(res.monitoring_policy.degradation_wape_ratio_threshold);
-      setDeltaThresholdPct(
-        Math.round(
-          res.monitoring_policy.degradation_wape_delta_threshold * 100,
-        ),
-      );
-      setBiasThresholdPct(
-        Math.round(res.monitoring_policy.bias_alert_pct_threshold * 100),
-      );
-      setFreshnessMaxDays(res.monitoring_policy.freshness_max_age_days);
-      if (res.retrain_schedules[0]) {
-        setSchedName(res.retrain_schedules[0].name);
-        setSchedIntervalMinutes(res.retrain_schedules[0].interval_minutes);
-        setSchedEnabled(res.retrain_schedules[0].is_enabled);
+  const loadData = useCallback(
+    async (showSkeleton = true, preserveDraft = false) => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      if (showSkeleton) {
+        setStatus("loading");
       }
-      setStatus("ready");
-    } catch (err) {
-      if (isAbortErr(err) || controller.signal.aborted) return;
-      setErrorMessage(
-        formatUserFacingError(
-          err,
-          "Không thể tải cấu hình lịch huấn luyện và ngưỡng giám sát.",
-        ),
-      );
-      setStatus("error");
-    }
-  }, []);
+      try {
+        const res = await fetchForecastRegistry(controller.signal);
+        if (controller.signal.aborted) return;
+        setWorkspace(res);
+        if (!preserveDraft || !formDirtyRef.current) {
+          setMinSampleDays(res.monitoring_policy.min_live_sample_days);
+          setRatioThreshold(
+            res.monitoring_policy.degradation_wape_ratio_threshold,
+          );
+          setDeltaThresholdPct(
+            Math.round(
+              res.monitoring_policy.degradation_wape_delta_threshold * 100,
+            ),
+          );
+          setBiasThresholdPct(
+            Math.round(res.monitoring_policy.bias_alert_pct_threshold * 100),
+          );
+          setFreshnessMaxDays(res.monitoring_policy.freshness_max_age_days);
+          if (res.retrain_schedules[0]) {
+            setSchedName(res.retrain_schedules[0].name);
+            setSchedIntervalMinutes(res.retrain_schedules[0].interval_minutes);
+            setSchedEnabled(res.retrain_schedules[0].is_enabled);
+          }
+        }
+        setStatus("ready");
+      } catch (err) {
+        if (isAbortErr(err) || controller.signal.aborted) return;
+        if (showSkeleton) {
+          setErrorMessage(
+            formatUserFacingError(
+              err,
+              "Không thể tải cấu hình lịch huấn luyện và ngưỡng giám sát.",
+            ),
+          );
+          setStatus("error");
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -1826,6 +1854,14 @@ export function ForecastSchedulesPolicyPanel({
       abortRef.current?.abort();
     };
   }, [loadData]);
+
+  useRealtimeDomains(
+    ["decisions_alerts", "org_ops"],
+    useCallback(() => {
+      if (isSavingSchedule || isSavingPolicy) return;
+      void loadData(false, true);
+    }, [isSavingPolicy, isSavingSchedule, loadData]),
+  );
 
   const handleSaveSchedule = async () => {
     setIsSavingSchedule(true);
@@ -1841,6 +1877,7 @@ export function ForecastSchedulesPolicyPanel({
         horizons: [7, 14, 30],
         targets: ["revenue", "quantity", "order_count"],
       });
+      formDirtyRef.current = false;
       await loadData(false);
       setNotice({
         tone: "success",
@@ -1870,6 +1907,7 @@ export function ForecastSchedulesPolicyPanel({
         bias_alert_pct_threshold: Math.max(0.05, biasThresholdPct / 100),
         freshness_max_age_days: freshnessMaxDays,
       });
+      formDirtyRef.current = false;
       await loadData(false);
       setNotice({
         tone: "success",
@@ -1955,12 +1993,11 @@ export function ForecastSchedulesPolicyPanel({
                 <span>Lịch huấn luyện dự báo định kỳ có bước xét duyệt</span>
               </h3>
               <p className="text-xs leading-relaxed text-text-secondary">
-                Khóa an toàn bắt buộc: mọi lượt chạy tự động theo lịch chỉ tạo{" "}
-                <strong>phiên ứng viên chờ xét duyệt</strong>, tuyệt đối không
-                tự động thay thế bản dự báo đang phục vụ người dùng.
+                Dự báo đang dùng được làm mới mỗi đêm khi có dữ liệu mới. Lịch đặt ở đây
+                chỉ tạo thêm bản để so sánh, muốn dùng phải duyệt.
               </p>
             </div>
-            <Badge variant="teal">Bắt buộc duyệt thủ công</Badge>
+            <Badge variant="teal">Cần người duyệt</Badge>
           </div>
 
           {workspace.retrain_schedules.length === 0 ? (
@@ -2015,7 +2052,10 @@ export function ForecastSchedulesPolicyPanel({
                   data-testid="retrain-schedule-name-input"
                   type="text"
                   value={schedName}
-                  onChange={(e) => setSchedName(e.target.value)}
+                  onChange={(e) => {
+                    formDirtyRef.current = true;
+                    setSchedName(e.target.value);
+                  }}
                   className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 />
               </div>
@@ -2030,9 +2070,10 @@ export function ForecastSchedulesPolicyPanel({
                   id="retrain-sched-interval"
                   data-testid="retrain-schedule-interval-select"
                   value={schedIntervalMinutes}
-                  onChange={(e) =>
-                    setSchedIntervalMinutes(Number(e.target.value))
-                  }
+                  onChange={(e) => {
+                    formDirtyRef.current = true;
+                    setSchedIntervalMinutes(Number(e.target.value));
+                  }}
                   className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <option value={360}>Mỗi 6 giờ (360 phút)</option>
@@ -2046,7 +2087,10 @@ export function ForecastSchedulesPolicyPanel({
                   <input
                     type="checkbox"
                     checked={schedEnabled}
-                    onChange={(e) => setSchedEnabled(e.target.checked)}
+                    onChange={(e) => {
+                      formDirtyRef.current = true;
+                      setSchedEnabled(e.target.checked);
+                    }}
                     className="rounded border-border"
                   />
                   <span>Kích hoạt</span>
@@ -2100,7 +2144,10 @@ export function ForecastSchedulesPolicyPanel({
                 max={60}
                 disabled={!canManageForecastRegistry}
                 value={minSampleDays}
-                onChange={(e) => setMinSampleDays(Number(e.target.value))}
+                onChange={(e) => {
+                  formDirtyRef.current = true;
+                  setMinSampleDays(Number(e.target.value));
+                }}
                 className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-on-surface tabular-nums disabled:opacity-60"
               />
             </div>
@@ -2119,7 +2166,10 @@ export function ForecastSchedulesPolicyPanel({
                 max={5}
                 disabled={!canManageForecastRegistry}
                 value={ratioThreshold}
-                onChange={(e) => setRatioThreshold(Number(e.target.value))}
+                onChange={(e) => {
+                  formDirtyRef.current = true;
+                  setRatioThreshold(Number(e.target.value));
+                }}
                 className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-on-surface tabular-nums disabled:opacity-60"
               />
             </div>
@@ -2137,7 +2187,10 @@ export function ForecastSchedulesPolicyPanel({
                 max={50}
                 disabled={!canManageForecastRegistry}
                 value={deltaThresholdPct}
-                onChange={(e) => setDeltaThresholdPct(Number(e.target.value))}
+                onChange={(e) => {
+                  formDirtyRef.current = true;
+                  setDeltaThresholdPct(Number(e.target.value));
+                }}
                 className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-on-surface tabular-nums disabled:opacity-60"
               />
             </div>
@@ -2155,7 +2208,10 @@ export function ForecastSchedulesPolicyPanel({
                 max={80}
                 disabled={!canManageForecastRegistry}
                 value={biasThresholdPct}
-                onChange={(e) => setBiasThresholdPct(Number(e.target.value))}
+                onChange={(e) => {
+                  formDirtyRef.current = true;
+                  setBiasThresholdPct(Number(e.target.value));
+                }}
                 className="h-9 w-full rounded-lg border border-border bg-surface px-3 text-xs text-on-surface tabular-nums disabled:opacity-60"
               />
             </div>

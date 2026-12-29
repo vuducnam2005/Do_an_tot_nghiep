@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiClientError, createPurchaseOrder } from "@/lib/api/client";
 import {
+  formatCostVnd,
   formatCurrency,
   formatDateVi,
   formatNumberVi,
@@ -479,7 +480,7 @@ export function PurchasingOrdersTab({
                                           )
                                         : row.ordered_purchase_qty,
                                       po_unit_price_purchase: matchedTerm
-                                        ? matchedTerm.contract_unit_price
+                                        ? (matchedTerm.contract_unit_price ?? "")
                                         : "",
                                     }
                                   : row,
@@ -499,8 +500,8 @@ export function PurchasingOrdersTab({
                                 key={p.product_id}
                                 value={p.external_product_id}
                               >
-                                {p.product_name} ({p.external_product_id})
-                                {hasTerm ? " · Có điều khoản NCC" : ""}
+                                {p.product_name} ({p.product_code || p.external_product_id})
+                                {hasTerm ? " · Có điều khoản nhà cung cấp" : ""}
                               </option>
                             );
                           })}
@@ -560,7 +561,7 @@ export function PurchasingOrdersTab({
                           }
                           placeholder={
                             term
-                              ? term.contract_unit_price
+                              ? (term.contract_unit_price ?? undefined)
                               : "Tự động theo điều khoản"
                           }
                           className="w-full rounded border border-border bg-surface px-2.5 py-2 text-sm text-on-surface tabular-nums"
@@ -713,7 +714,7 @@ export function PurchasingOrdersTab({
                         / {formatNumberVi(po.total_ordered_base_units)}
                       </td>
                       <td className="px-3 py-3 text-right font-mono font-semibold text-on-surface tabular-nums whitespace-nowrap">
-                        {formatCurrency(Number(po.total_ordered_amount), "VND")}
+                        {formatCostVnd(po.total_ordered_amount)}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
                         <Badge variant={stMeta.variant} className="whitespace-nowrap">
@@ -767,7 +768,7 @@ export function PurchasingOrdersTab({
                     <div className="text-right">
                       <p className="text-text-muted">Giá trị đặt</p>
                       <p className="font-mono font-semibold text-on-surface">
-                        {formatCurrency(Number(po.total_ordered_amount), "VND")}
+                        {formatCostVnd(po.total_ordered_amount)}
                       </p>
                     </div>
                   </div>

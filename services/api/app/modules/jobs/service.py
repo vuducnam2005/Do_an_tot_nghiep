@@ -45,6 +45,7 @@ from app.modules.jobs.schemas import (
     JobsOverviewResponse,
     MultiFileQueueGroupItem,
     PlatformJobItem,
+    PlatformJobType,
     ReopenEventItem,
     ReopenWatermarkRequest,
     ScheduleJobType,
@@ -79,11 +80,12 @@ def _gen_id(prefix: str) -> str:
 
 _REPORT_LABELS: dict[ReportType, str] = dict(REPORT_TITLES)
 
-_JOB_TYPE_TITLES: dict[ScheduleJobType, str] = {
+_JOB_TYPE_TITLES: dict[PlatformJobType, str] = {
     "SOURCE_SYNC": "Đồng bộ nguồn kết nối ngoài",
     "REPORT_SNAPSHOT": "Chụp nhanh báo cáo định kỳ",
     "ML_FORECAST_RETRAIN": "Huấn luyện lại dự báo doanh thu",
     "ALERT_EVALUATION": "Quét và cập nhật hộp thư cảnh báo",
+    "STOCK_RECONCILIATION": "Đối soát tồn kho",
 }
 
 
@@ -124,7 +126,7 @@ def _validate_target_binding(
     session: Session,
     *,
     source_namespace: str,
-    job_type: ScheduleJobType,
+    job_type: PlatformJobType,
     target_ref: str | None,
     report_type: ReportType | None,
     export_format: ReportExportFormat = "csv",
@@ -158,7 +160,7 @@ def _validate_target_binding(
         chosen_report: ReportType = (report_type or target_ref)  # type: ignore[assignment]
         ensure_user_can_access_report(current_user, chosen_report)
         if (
-            chosen_report in ("revenue_forecast_7d", "data_quality_governance")
+            chosen_report == "revenue_forecast_7d"
             and scope.enforced
             and not scope.has_all_access
         ):
@@ -176,6 +178,11 @@ def _validate_target_binding(
                 "Quét quy tắc cảnh báo toàn hệ thống yêu cầu quyền truy cập tất cả chi nhánh."
             )
         return "alert_rules", {"deduplicated": True}
+
+    if job_type == "STOCK_RECONCILIATION":
+        if scope.enforced and not scope.has_all_access:
+            raise LocationAccessDeniedError("Đối soát tồn kho toàn chuỗi yêu cầu quyền truy cập tất cả chi nhánh.")
+        return "stock", {}
 
     # ML_FORECAST_RETRAIN applies system-wide to active Gold snapshot -> forbidden for strictly scoped branch users
     if scope.enforced and not scope.has_all_access:
@@ -1483,6 +1490,15 @@ def list_jobs_overview(
             reason_if_unavailable=None
             if (not scope.enforced or scope.has_all_access)
             else "Quét quy tắc cảnh báo tự động yêu cầu quyền toàn hệ thống.",
+        ),
+        CapabilityItem(
+            job_type="STOCK_RECONCILIATION",
+            title="Đối soát tồn kho (tự chạy mỗi ngày)",
+            schedulable=False,
+            available=(not scope.enforced or scope.has_all_access),
+            reason_if_unavailable=None
+            if (not scope.enforced or scope.has_all_access)
+            else "Đối soát tồn kho toàn chuỗi yêu cầu quyền truy cập tất cả chi nhánh.",
         ),
         CapabilityItem(
             job_type="SALES_IMPORT_PUBLISH",

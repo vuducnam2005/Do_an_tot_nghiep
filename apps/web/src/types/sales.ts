@@ -1,4 +1,5 @@
 import type { DataMode } from "@/types/dashboard";
+import type { PhotoStatus } from "@/types/products";
 
 export type SalesImportStatus =
   | "PREVIEW_VALID"
@@ -43,6 +44,7 @@ export type CanonicalSalesField =
   | "quantity"
   | "unit_price"
   | "channel"
+  | "branch_code"
   | "currency"
   | "order_status";
 
@@ -142,6 +144,7 @@ export interface SalesImportBatchSummary {
   new_orders_count: number;
   duplicate_orders_count: number;
   conflict_orders_count: number;
+  invalid_orders_count?: number;
   inserted_orders_count: number;
   inserted_items_count: number;
   skipped_duplicate_orders_count: number;
@@ -195,6 +198,12 @@ export interface SalesImportCommitResponse {
   message: string;
 }
 
+export interface SalesOrderLocationOption {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+}
+
 export interface SalesOrderSummaryItem {
   order_id: string;
   external_order_id: string;
@@ -202,6 +211,14 @@ export interface SalesOrderSummaryItem {
   operational_sale_id?: string | null;
   order_date: string;
   channel: string;
+  branch_code?: string | null;
+  location_id?: string | null;
+  location_name?: string | null;
+  customer_name?: string | null;
+  order_status?: string | null;
+  payment_status?: string | null;
+  stock_issue_status?: string | null;
+  publish_status?: string | null;
   currency: string;
   item_count: number;
   total_quantity: number;
@@ -225,12 +242,18 @@ export interface SalesOrderListResponse {
   total_pages: number;
   summary: SalesOrderListSummary;
   available_channels: string[];
+  available_locations?: SalesOrderLocationOption[];
+  pending_draft_orders_count?: number;
+  unpublished_orders_count?: number;
 }
 
 export interface SalesOrderLineItem {
   product_id: string;
+  product_code?: string | null;
   product_name: string;
   category: string;
+  unit?: string | null;
+  thumbnail_url?: string | null;
   quantity: number;
   unit_price: string;
   line_revenue: string;
@@ -245,6 +268,14 @@ export interface SalesOrderDetailResponse {
   source_namespace: string;
   order_date: string;
   channel: string;
+  branch_code?: string | null;
+  location_id?: string | null;
+  location_name?: string | null;
+  customer_name?: string | null;
+  order_status?: string | null;
+  payment_status?: string | null;
+  stock_issue_status?: string | null;
+  publish_status?: string | null;
   currency: string;
   data_classification: DataMode;
   item_count: number;
@@ -338,7 +369,10 @@ export interface BatchCommitResponse {
   items: SalesImportCommitResponse[];
 }
 
-export type SalesOrderOrigin = "HISTORICAL_IMPORT" | "OPERATIONAL_POS";
+export type SalesOrderOrigin =
+  | "HISTORICAL_IMPORT"
+  | "OPERATIONAL_POS"
+  | "ONLINE_STOREFRONT";
 export type SalesOrderOriginFilter = "ALL" | SalesOrderOrigin;
 
 export type OperationalSaleStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
@@ -351,6 +385,30 @@ export type ManualPaymentMethod =
   | "CARD_POS_MANUAL"
   | "EWALLET_MANUAL";
 export type ManualPaymentStatus = "UNPAID_MANUAL" | "PAID_MANUAL";
+export type SaleCollectionStatus = "NOTHING_DUE" | "UNPAID" | "PARTIAL" | "PAID";
+
+export interface SaleCollectionView {
+  collection_id: string;
+  collection_code: string;
+  collected_on: string;
+  /** Negative when this receipt undoes another one. */
+  amount: string;
+  payment_method: ManualPaymentMethod;
+  payment_ref: string | null;
+  note: string | null;
+  reverses_code: string | null;
+  is_reversed: boolean;
+  collected_by_display_name: string;
+  created_at: string;
+}
+
+export interface CollectSalePaymentPayload {
+  amount: string;
+  payment_method: ManualPaymentMethod;
+  payment_ref?: string | null;
+  note?: string | null;
+  idempotency_key: string;
+}
 export type PaymentExecutionMode = "MANUAL_RECORD_ONLY_NO_LIVE_BANK";
 export type OperationalPublishStatus =
   | "NOT_APPLICABLE"
@@ -406,13 +464,18 @@ export interface OperationalSaleOrderPayloadBase {
   lines: OperationalSaleLineInputPayload[];
 }
 
-export interface CreateOperationalSaleRequestPayload
+export interface UpdateOperationalSaleRequestPayload
   extends OperationalSaleOrderPayloadBase {
+  /** Total the cashier saw; the server refuses to save when the live total differs. */
+  expected_grand_total_amount?: string | null;
+}
+
+export interface CreateOperationalSaleRequestPayload
+  extends UpdateOperationalSaleRequestPayload {
   idempotency_key?: string | null;
 }
 
 export type QuoteOperationalSaleRequestPayload = OperationalSaleOrderPayloadBase;
-export type UpdateOperationalSaleRequestPayload = OperationalSaleOrderPayloadBase;
 
 export interface ConfirmOperationalSaleRequestPayload {
   idempotency_key?: string | null;
@@ -421,6 +484,10 @@ export interface ConfirmOperationalSaleRequestPayload {
   cash_received_amount?: string | null;
   manual_payment_ref?: string | null;
   note?: string | null;
+  /** Needed when the sale is left unpaid and the draft has no customer name yet. */
+  customer_display_label?: string | null;
+  /** Needed only when the sale date is before the current Vietnam day. */
+  backdate_reason?: string | null;
 }
 
 export interface CancelOperationalSaleRequestPayload {
@@ -438,20 +505,31 @@ export interface OperationalStoreOption {
 
 export interface OperationalVariantOption {
   variant_id: string;
+  product_code?: string | null;
   variant_sku: string;
   variant_name: string;
   selling_unit: string;
   unit_conversion_factor: number;
   selling_price: string | null;
+  /** Only the branches whose price differs from selling_price. */
+  price_by_location?: Record<string, string>;
 }
 
 export interface OperationalCatalogProductOption {
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
   category_name: string;
+  brand_name?: string | null;
+  barcode?: string | null;
+  pack_spec?: string | null;
+  thumbnail_url?: string | null;
+  photo_status?: PhotoStatus;
   base_unit: string;
   base_selling_price: string | null;
+  /** Only the branches whose price differs from base_selling_price. */
+  price_by_location?: Record<string, string>;
   sellable_by_location: Record<string, number>;
   variants: OperationalVariantOption[];
 }
@@ -460,6 +538,9 @@ export interface OperationalSalesWorkspaceResponse {
   source_namespace: string;
   currency: string;
   ledger_active: boolean;
+  can_override_price?: boolean;
+  /** Current Vietnam day on the server. */
+  business_date: string;
   active_snapshot_id: string | null;
   stores: OperationalStoreOption[];
   products: OperationalCatalogProductOption[];
@@ -480,6 +561,9 @@ export interface OperationalSaleLineView {
   line_id: string;
   line_number: number;
   product_id: string;
+  product_code?: string | null;
+  thumbnail_url?: string | null;
+  photo_status?: PhotoStatus;
   external_product_id_snapshot: string;
   product_name_snapshot: string;
   category_name_snapshot: string;
@@ -572,6 +656,9 @@ export interface OperationalSaleOrderSummaryItem {
   grand_total_amount: string;
   payment_method: ManualPaymentMethod;
   payment_status: ManualPaymentStatus;
+  collection_status: SaleCollectionStatus;
+  collected_amount: string;
+  outstanding_amount: string;
   payment_execution_mode: PaymentExecutionMode;
   publish_status: OperationalPublishStatus;
   published_snapshot_id: string | null;
@@ -596,14 +683,19 @@ export interface OperationalSaleOrderDetail
   manual_payment_ref: string | null;
   note: string | null;
   cancel_reason: string | null;
+  /** Vietnam day on the server when this answer was made. */
+  business_date: string;
   is_immutable: boolean;
   idempotent_replay: boolean;
+  collections: SaleCollectionView[];
   lines: OperationalSaleLineView[];
   events: OperationalSaleEventView[];
 }
 
 export interface OperationalSaleOrderListResponse {
   items: OperationalSaleOrderSummaryItem[];
+  /** Money customers still owe over every order of the filter, not only this page. */
+  total_outstanding_amount: string;
   total: number;
   page: number;
   page_size: number;
@@ -642,6 +734,9 @@ export interface OperationalSaleReceiptResponse {
   grand_total_amount: string;
   payment_method: ManualPaymentMethod;
   payment_status: ManualPaymentStatus;
+  collection_status: SaleCollectionStatus;
+  collected_amount: string;
+  outstanding_amount: string;
   payment_execution_mode: PaymentExecutionMode;
   cash_received_amount: string | null;
   change_due_amount: string | null;

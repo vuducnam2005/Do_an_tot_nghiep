@@ -44,7 +44,7 @@ async function WebsiteAdminAuthGate({ children }: { children: ReactNode }) {
           <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-red-50 text-red-700">
             <ShieldAlert className="h-5 w-5" aria-hidden="true" />
           </div>
-          <h1 className="text-lg font-semibold">Không có quyền truy cập khu quản lý website</h1>
+          <h1 className="text-lg font-semibold">Không có quyền truy cập khu quản lý trang bán hàng</h1>
           <p className="mt-2 text-sm text-[#57534E]">
             Tài khoản hiện tại không được phân quyền quản trị hoặc vận hành kênh bán hàng trực tuyến.
           </p>
@@ -53,7 +53,7 @@ async function WebsiteAdminAuthGate({ children }: { children: ReactNode }) {
             className="mt-6 inline-flex items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#115E59]"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Quay về Retail
+            Quay về trang quản lý
           </Link>
         </div>
       </div>
@@ -72,7 +72,7 @@ export default function WebsiteAdminLayout({ children }: { children: ReactNode }
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-[#F9F8F6] text-sm text-[#57534E]">
-          Đang kiểm tra quyền truy cập quản lý website…
+          Đang kiểm tra quyền truy cập quản lý trang bán hàng…
         </div>
       }
     >

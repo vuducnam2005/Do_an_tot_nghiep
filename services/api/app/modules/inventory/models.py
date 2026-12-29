@@ -217,6 +217,14 @@ class StockBalance(Base):
             name="ck_stock_balances_verified_cost_pool_nonneg",
         ),
         CheckConstraint(
+            "verified_costed_quantity <= on_hand_quantity",
+            name="ck_stock_balances_verified_within_on_hand",
+        ),
+        CheckConstraint(
+            "verified_costed_quantity > 0 OR verified_cost_pool_amount = 0",
+            name="ck_stock_balances_no_value_without_goods",
+        ),
+        CheckConstraint(
             "latest_verified_unit_cost IS NULL OR latest_verified_unit_cost >= 0",
             name="ck_stock_balances_latest_cost_nonneg",
         ),
@@ -319,13 +327,13 @@ class StockLedgerEntry(Base):
     __tablename__ = "stock_ledger_entries"
     __table_args__ = (
         CheckConstraint(
-            "movement_type IN ('OPENING_CUTOVER', 'STOCKTAKE_GAIN', 'STOCKTAKE_LOSS', 'TRANSFER_OUT', 'TRANSFER_IN', 'TRANSFER_RETURN_IN', 'DAMAGE_LOSS', 'DISCREPANCY_IN', 'DISCREPANCY_OUT', 'REVERSAL_IN', 'REVERSAL_OUT', 'LEGACY_ADJUSTMENT', 'SNAPSHOT_RECONCILE', 'PURCHASE_RECEIPT', 'VENDOR_RETURN_OUT', 'SALE_ISSUE', 'CUSTOMER_RETURN_RESTOCK', 'CUSTOMER_RETURN_DAMAGED_IN', 'CUSTOMER_RETURN_DAMAGE_WRITEOFF')",
+            "movement_type IN ('OPENING_CUTOVER', 'STOCKTAKE_GAIN', 'STOCKTAKE_LOSS', 'TRANSFER_OUT', 'TRANSFER_IN', 'TRANSFER_RETURN_IN', 'DAMAGE_LOSS', 'DISCREPANCY_IN', 'DISCREPANCY_OUT', 'REVERSAL_IN', 'REVERSAL_OUT', 'LEGACY_ADJUSTMENT', 'SNAPSHOT_RECONCILE', 'PURCHASE_RECEIPT', 'VENDOR_RETURN_OUT', 'SALE_ISSUE', 'CUSTOMER_RETURN_RESTOCK', 'CUSTOMER_RETURN_DAMAGED_IN', 'CUSTOMER_RETURN_DAMAGE_WRITEOFF', 'COST_DECLARATION')",
             name="ck_stock_ledger_movement_type",
         ),
         CheckConstraint("quantity_before >= 0", name="ck_stock_ledger_before_nonneg"),
         CheckConstraint("quantity_after >= 0", name="ck_stock_ledger_after_nonneg"),
         CheckConstraint(
-            "quantity_delta <> 0 OR movement_type = 'OPENING_CUTOVER'",
+            "quantity_delta <> 0 OR movement_type IN ('OPENING_CUTOVER', 'COST_DECLARATION')",
             name="ck_stock_ledger_delta_nonzero",
         ),
         CheckConstraint(
@@ -338,7 +346,11 @@ class StockLedgerEntry(Base):
         ),
         CheckConstraint("unit_cost IS NULL OR unit_cost >= 0", name="ck_stock_ledger_unit_cost_nonneg"),
         CheckConstraint(
-            "reference_doc_type IN ('CUTOVER', 'STOCKTAKE', 'TRANSFER', 'TRANSFER_RECEIPT', 'ADJUSTMENT_DOC', 'LEGACY_ADJUSTMENT', 'INVENTORY_IMPORT', 'GOODS_RECEIPT', 'VENDOR_RETURN', 'OPERATIONAL_SALE', 'CUSTOMER_RETURN')",
+            "cost_value_after = cost_value_before + cost_value_delta AND cost_value_after >= 0",
+            name="ck_stock_ledger_cost_value_math",
+        ),
+        CheckConstraint(
+            "reference_doc_type IN ('CUTOVER', 'STOCKTAKE', 'TRANSFER', 'TRANSFER_RECEIPT', 'ADJUSTMENT_DOC', 'LEGACY_ADJUSTMENT', 'INVENTORY_IMPORT', 'GOODS_RECEIPT', 'VENDOR_RETURN', 'OPERATIONAL_SALE', 'CUSTOMER_RETURN', 'COST_DECLARATION')",
             name="ck_stock_ledger_ref_doc_type",
         ),
         Index(
@@ -390,6 +402,13 @@ class StockLedgerEntry(Base):
         default="NOT_APPLICABLE_NO_COST",
         server_default=sa.text("'NOT_APPLICABLE_NO_COST'"),
     )
+    # What the move did to the proven cost of the balance. NULL only on rows older than migration 20261231_0064.
+    verified_quantity_delta: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cost_value_before: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    cost_value_delta: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    cost_value_after: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    # Stock value that left minus the amount on the document (cost of goods sold, supplier credit).
+    cost_difference_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     reference_doc_type: Mapped[str] = mapped_column(String(32), nullable=False)
     reference_doc_id: Mapped[str] = mapped_column(String(40), nullable=False)
     reference_code: Mapped[str] = mapped_column(String(48), nullable=False)
@@ -545,6 +564,11 @@ class StockTransfer(Base):
             postgresql_where=sa.text("dispatch_idempotency_key IS NOT NULL"),
         ),
         Index("ix_stock_transfers_ns_status", "source_namespace", "status", "created_at"),
+        Index(
+            "ix_stock_transfers_commerce_order",
+            "commerce_order_id",
+            postgresql_where=sa.text("commerce_order_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -564,6 +588,9 @@ class StockTransfer(Base):
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="DRAFT")
     dispatch_idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The online order these goods travel for; never changes once set. The database holds the foreign key: orders already
+    # point at transfers, and the stock tables must load without the shop's.
+    commerce_order_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_by_user_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey("auth_users.id", ondelete="RESTRICT"),
@@ -658,6 +685,49 @@ class StockTransferLine(Base):
     line_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     transfer: Mapped[StockTransfer] = relationship(back_populates="lines")
+    lots: Mapped[list[StockTransferLineLot]] = relationship(
+        cascade="all, delete-orphan",
+        order_by="StockTransferLineLot.id.asc()",
+        lazy="selectin",
+    )
+
+
+class StockTransferLineLot(Base):
+    """One lot carried by a transfer line. The dates are copied at dispatch, so they survive the whole trip.
+
+    Units of the line that are in no row here left without a known lot.
+    """
+
+    __tablename__ = "stock_transfer_line_lots"
+    __table_args__ = (
+        UniqueConstraint("transfer_line_id", "source_lot_id", name="uq_stock_trf_line_lots_line_lot"),
+        CheckConstraint("dispatched_qty > 0", name="ck_stock_trf_line_lots_sent_pos"),
+        CheckConstraint(
+            "received_qty >= 0 AND returned_to_source_qty >= 0 AND transit_loss_qty >= 0 "
+            "AND received_qty + returned_to_source_qty + transit_loss_qty <= dispatched_qty",
+            name="ck_stock_trf_line_lots_parts",
+        ),
+        Index("ix_stock_trf_line_lots_lot", "source_lot_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    transfer_line_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("stock_transfer_lines.id", ondelete="CASCADE", name="fk_stock_trf_line_lots_line"), nullable=False
+    )
+    source_lot_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("inventory_lots.id", ondelete="RESTRICT", name="fk_stock_trf_line_lots_lot"), nullable=False
+    )
+    dispatch_ledger_entry_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("stock_ledger_entries.id", ondelete="RESTRICT", name="fk_stock_trf_line_lots_ledger"), nullable=False
+    )
+    lot_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    manufactured_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    expiry_date_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    dispatched_qty: Mapped[int] = mapped_column(Integer, nullable=False)
+    received_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=sa.text("0"))
+    returned_to_source_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=sa.text("0"))
+    transit_loss_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=sa.text("0"))
 
 
 class StockTransferReceipt(Base):

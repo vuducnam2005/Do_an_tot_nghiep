@@ -1,6 +1,5 @@
 import { ApiClientError, AUTH_REDIRECT_EVENT } from "@/lib/api/client";
 import type {
-  BranchManagerWorkspaceResponse,
   BranchOperationalRequestItem,
   UpdateBranchRequestExecutionPayload,
 } from "@/types/branch-ops";
@@ -8,16 +7,10 @@ import type {
   AttachmentItem,
   BusinessCardType,
   ConversationListResponse,
-  ConversationMediaResponse,
   ConversationSummaryItem,
-  CreateWorkFromMessagePayload,
-  CreateWorkFromMessageResponse,
   DirectoryListResponse,
   MessageItem,
   MessageListResponse,
-  MessagingAiAssistResponse,
-  MessagingAiMode,
-  MessagingPolicyResponse,
   WorkEntityType,
 } from "@/types/messaging";
 
@@ -72,17 +65,6 @@ async function msgFetch<T>(
 // Store Manager Workspace & Execution Separation
 // ---------------------------------------------------------------------------
 
-export function fetchBranchManagerWorkspace(
-  locationId?: string | null,
-  signal?: AbortSignal,
-): Promise<BranchManagerWorkspaceResponse> {
-  const qs = locationId ? `?location_id=${encodeURIComponent(locationId)}` : "";
-  return msgFetch<BranchManagerWorkspaceResponse>(
-    `/api/v1/branch-ops/manager-workspace${qs}`,
-    { method: "GET", signal },
-  );
-}
-
 export function updateBranchRequestExecution(
   requestId: string,
   payload: UpdateBranchRequestExecutionPayload,
@@ -99,15 +81,6 @@ export function updateBranchRequestExecution(
 // ---------------------------------------------------------------------------
 // Internal Messaging Client
 // ---------------------------------------------------------------------------
-
-export function fetchMessagingPolicy(
-  signal?: AbortSignal,
-): Promise<MessagingPolicyResponse> {
-  return msgFetch<MessagingPolicyResponse>("/api/v1/messages/policy", {
-    method: "GET",
-    signal,
-  });
-}
 
 export function fetchMessagingDirectory(
   signal?: AbortSignal,
@@ -220,16 +193,6 @@ export function fetchConversationMessages(
   );
 }
 
-export function fetchConversationMedia(
-  conversationId: string,
-  signal?: AbortSignal,
-): Promise<ConversationMediaResponse> {
-  return msgFetch<ConversationMediaResponse>(
-    `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/media`,
-    { method: "GET", signal },
-  );
-}
-
 export function sendChatMessage(
   conversationId: string,
   payload: {
@@ -276,28 +239,6 @@ export function markConversationDelivered(
   );
 }
 
-export function acknowledgeAnnouncement(
-  conversationId: string,
-): Promise<ConversationSummaryItem> {
-  return msgFetch<ConversationSummaryItem>(
-    `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/ack`,
-    { method: "POST", body: JSON.stringify({}) },
-  );
-}
-
-export function updateConversationPrefs(
-  conversationId: string,
-  payload: { is_pinned?: boolean; is_muted?: boolean },
-): Promise<ConversationSummaryItem> {
-  return msgFetch<ConversationSummaryItem>(
-    `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/prefs`,
-    {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
 export function manageConversationMembers(
   conversationId: string,
   payload: { add_user_ids?: number[]; remove_user_id?: number | null },
@@ -324,16 +265,6 @@ export function pingTyping(
   );
 }
 
-export function toggleMessagePin(
-  conversationId: string,
-  messageId: string,
-): Promise<{ pinned: boolean }> {
-  return msgFetch(
-    `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/pins/${encodeURIComponent(messageId)}`,
-    { method: "POST", body: JSON.stringify({}) },
-  );
-}
-
 export function editChatMessage(
   messageId: string,
   bodyText: string,
@@ -354,58 +285,6 @@ export function recallChatMessage(messageId: string): Promise<MessageItem> {
   );
 }
 
-export function hideChatMessageForSelf(
-  messageId: string,
-): Promise<{ hidden: boolean }> {
-  return msgFetch(
-    `/api/v1/messages/items/${encodeURIComponent(messageId)}/hide`,
-    { method: "POST", body: JSON.stringify({}) },
-  );
-}
-
-export function toggleMessageReaction(
-  messageId: string,
-  emoji: string,
-): Promise<MessageItem> {
-  return msgFetch<MessageItem>(
-    `/api/v1/messages/items/${encodeURIComponent(messageId)}/reactions`,
-    {
-      method: "POST",
-      body: JSON.stringify({ emoji }),
-    },
-  );
-}
-
-export function forwardChatMessage(
-  messageId: string,
-  targetConversationId: string,
-  noteText?: string | null,
-): Promise<MessageItem> {
-  return msgFetch<MessageItem>(
-    `/api/v1/messages/items/${encodeURIComponent(messageId)}/forward`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        target_conversation_id: targetConversationId,
-        note_text: noteText || null,
-      }),
-    },
-  );
-}
-
-export function createWorkFromChatMessage(
-  messageId: string,
-  payload: CreateWorkFromMessagePayload,
-): Promise<CreateWorkFromMessageResponse> {
-  return msgFetch<CreateWorkFromMessageResponse>(
-    `/api/v1/messages/items/${encodeURIComponent(messageId)}/create-work`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
 export function shareReportToConversation(
   conversationId: string,
   exportId: string,
@@ -419,25 +298,6 @@ export function shareReportToConversation(
         export_id: exportId,
         note_text: noteText || null,
       }),
-    },
-  );
-}
-
-export function requestMessagingAiAssist(
-  conversationId: string,
-  payload: {
-    mode: MessagingAiMode;
-    focus_message_id?: string | null;
-    user_instruction?: string | null;
-  },
-  signal?: AbortSignal,
-): Promise<MessagingAiAssistResponse> {
-  return msgFetch<MessagingAiAssistResponse>(
-    `/api/v1/messages/conversations/${encodeURIComponent(conversationId)}/ai-assist`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-      signal,
     },
   );
 }

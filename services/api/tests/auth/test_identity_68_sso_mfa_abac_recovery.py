@@ -261,7 +261,7 @@ def test_identity_68_alembic_0039_upgrade_downgrade_roundtrip() -> None:
 def test_identity_68_end_to_end_flows_mfa_recovery_oidc_abac_and_backup(tmp_path: Path) -> None:
     """Exercise full E2E PostgreSQL + FastAPI contracts for profile, recovery, MFA, OIDC, sessions, grants & ABAC."""
     with isolated_postgres_schema() as (scoped_dsn, schema, _):
-        _run_alembic(scoped_dsn, schema, "upgrade", "20261127_0039")
+        _run_alembic(scoped_dsn, schema, "upgrade", "head")
         lake_dir = tmp_path / "lake"
         meta_dir = tmp_path / "metadata"
         qual_dir = tmp_path / "quality"
@@ -635,6 +635,9 @@ def test_identity_68_end_to_end_flows_mfa_recovery_oidc_abac_and_backup(tmp_path
                     headers=mfa_admin_h,
                 )
                 assert acc_ok.status_code == 200
+                # A new role takes effect on a fresh sign-in: the session opened under the old role is closed
+                assert client.get("/api/v1/auth/me", headers=viewer_h).status_code == 401
+                viewer_h = _login_bearer(client, "id_viewer", "IdViewerPass#2026!")
                 assert client.get("/api/v1/auth/me", headers=viewer_h).json()["role"] == "analyst"
 
                 acc_rev = client.post(

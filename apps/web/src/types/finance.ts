@@ -1,5 +1,8 @@
 export type ReturnItemCondition = "RESTOCKABLE" | "DAMAGED";
 
+/** Phiếu trả của đơn online có thể chỉ hoàn tiền, khách không gửi lại hàng. */
+export type RecordedReturnCondition = ReturnItemCondition | "NOT_RETURNED";
+
 export type ReturnReasonCategory =
   | "DEFECTIVE_PRODUCT"
   | "WRONG_ITEM"
@@ -20,6 +23,9 @@ export type CustomerRefundStatus =
   | "PENDING_MANUAL"
   | "REFUNDED_MANUAL"
   | "NO_REFUND_UNPAID_ORDER";
+
+export type RecordedRefundMethod = CustomerRefundMethod | "ONLINE_ORDER_REFUND";
+export type RecordedRefundStatus = CustomerRefundStatus | "FOLLOW_ONLINE_ORDER";
 
 export type OriginalCostBasisStatus =
   | "VERIFIED_WEIGHTED_AVG"
@@ -74,6 +80,8 @@ export interface ReturnableSaleOrderItem {
   grand_total_amount: string;
   already_refunded_amount: string;
   remaining_order_refundable_amount: string;
+  /** What the customer still owes on this sale. */
+  outstanding_amount: string;
   returns_count: number;
   has_remaining_returnable_qty: boolean;
   lines: ReturnableSaleLineItem[];
@@ -161,6 +169,8 @@ export interface CustomerReturnQuoteResponse {
   effective_refund_amount: string;
   effective_refund_method: CustomerRefundMethod;
   effective_refund_status: CustomerRefundStatus;
+  debt_reduction_amount: string;
+  outstanding_after_amount: string;
   refund_execution_mode: "MANUAL_RECORD_ONLY_NO_LIVE_BANK";
   has_unverified_cost_lines: boolean;
   verified_restocked_cogs_reversed_amount: string | null;
@@ -170,7 +180,7 @@ export interface CustomerReturnQuoteResponse {
 
 export interface CustomerReturnLineView {
   return_line_id: string;
-  sale_line_id: string;
+  sale_line_id: string | null;
   product_id: string;
   external_product_id_snapshot: string;
   product_name_snapshot: string;
@@ -178,7 +188,7 @@ export interface CustomerReturnLineView {
   selling_unit_snapshot: string;
   base_stock_unit_snapshot: string;
   unit_conversion_factor_snapshot: number;
-  item_condition: ReturnItemCondition;
+  item_condition: RecordedReturnCondition;
   return_quantity_sold: number;
   return_base_qty: number;
   reversed_net_revenue_amount: string;
@@ -198,7 +208,9 @@ export interface CustomerReturnSummaryItem {
   return_id: string;
   return_code: string;
   status: "POSTED";
-  sale_id: string;
+  sale_origin: "COUNTER" | "ONLINE";
+  sale_id: string | null;
+  online_order_id: string | null;
   sale_code: string;
   sale_date: string;
   return_date: string;
@@ -214,12 +226,13 @@ export interface CustomerReturnSummaryItem {
   total_returned_base_qty: number;
   total_restocked_base_qty: number;
   total_damaged_base_qty: number;
+  total_not_returned_base_qty: number;
   reversed_net_revenue_amount: string;
   reversed_tax_amount: string;
   max_refundable_amount: string;
   refund_amount: string;
-  refund_method: CustomerRefundMethod;
-  refund_status: CustomerRefundStatus;
+  refund_method: RecordedRefundMethod;
+  refund_status: RecordedRefundStatus;
   refund_execution_mode: "MANUAL_RECORD_ONLY_NO_LIVE_BANK";
   manual_refund_ref: string | null;
   has_unverified_cost_lines: boolean;
@@ -248,6 +261,7 @@ export interface CustomerReturnsListResponse {
 export interface ProductProfitabilityRow {
   product_id: string;
   external_product_id: string;
+  product_code?: string | null;
   product_name: string;
   category: string;
   sold_base_units: number;
@@ -347,6 +361,7 @@ export interface ProfitabilityReportResponse {
   overall_return_rate_revenue_pct: number | null;
   gross_sales_revenue_vnd: string;
   operational_gross_sales_revenue_vnd: string;
+  online_gross_sales_revenue_vnd: string;
   historical_import_revenue_vnd: string;
   customer_returns_revenue_vnd: string;
   net_revenue_after_returns_vnd: string;
@@ -380,6 +395,7 @@ export interface StockValuationCoverageRow {
   location_name: string;
   product_id: string;
   external_product_id: string;
+  product_code?: string | null;
   product_name: string;
   category: string;
   base_unit: string | null;
@@ -393,7 +409,7 @@ export interface StockValuationCoverageRow {
     | "UNVERIFIED_OPENING_ONLY"
     | "ZERO_ON_HAND";
   weighted_avg_verified_unit_cost: string | null;
-  verified_pool_value_vnd: string;
+  verified_pool_value_vnd: string | null;
   total_inventory_value_vnd: string | null;
   reference_catalog_cost: string | null;
 }
@@ -412,7 +428,80 @@ export interface InventoryValuationCoverageResponse {
   verified_costed_units: number;
   unverified_opening_units: number;
   unit_cost_coverage_pct: number | null;
-  verified_inventory_value_vnd: string;
+  verified_inventory_value_vnd: string | null;
   total_inventory_value_vnd: string | null;
   items: StockValuationCoverageRow[];
+}
+
+export interface UncostedStockLocation {
+  location_id: string;
+  location_name: string;
+  on_hand_quantity: number;
+  uncosted_quantity: number;
+}
+
+export interface CostDeclarationItem {
+  declaration_id: string;
+  declaration_code: string;
+  status: "POSTED" | "VOIDED";
+  unit_cost: string;
+  evidence_reference: string;
+  evidence_date: string;
+  reason: string;
+  created_by: string | null;
+  created_at: string;
+  voided_by: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  lines: { location_name: string; quantity: number }[];
+  covers_other_locations: boolean;
+  idempotent_replay: boolean;
+}
+
+export interface ProductCostDeclarationsResponse {
+  product_id: string;
+  product_name: string;
+  base_unit: string;
+  locations: UncostedStockLocation[];
+  declarations: CostDeclarationItem[];
+}
+
+export interface CreateCostDeclarationPayload {
+  product_id: string;
+  unit_cost: string;
+  evidence_reference: string;
+  evidence_date: string;
+  reason: string;
+  lines: { location_id: string; quantity: number }[];
+  idempotency_key: string;
+}
+
+export interface CostDeclarationFileRow {
+  row_number: number;
+  product_code: string;
+  product_name: string;
+  units: number | null;
+  unit_cost: string | null;
+  message: string;
+}
+
+export interface CostDeclarationFilePreview {
+  total_rows: number;
+  unpriced_rows: number;
+  already_costed_rows: number;
+  error_rows: number;
+  above_selling_price_rows: number;
+  products_count: number;
+  total_units: number;
+  total_value: string;
+  errors: CostDeclarationFileRow[];
+  above_selling_price: CostDeclarationFileRow[];
+  sample: CostDeclarationFileRow[];
+  entries: CreateCostDeclarationPayload[];
+}
+
+export interface CostDeclarationBatchResult {
+  idempotency_key: string;
+  declaration_code: string | null;
+  message: string;
 }

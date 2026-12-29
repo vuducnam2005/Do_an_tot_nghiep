@@ -418,9 +418,9 @@ def _build_profitability_pillar(
                 raw_value=None,
                 unit="%",
                 benchmark_vi="Mục tiêu lành mạnh >= 20%",
-                score=margin_score,
+                score=None,
                 weight_pct=45.0,
-                available=margin_score is not None,
+                available=False,
             ),
             HealthSubMetricItem(
                 key="cost_coverage_pct",
@@ -1193,7 +1193,7 @@ def _derive_flags_and_strengths(
                 title_vi="Chất lượng dữ liệu chưa đạt chuẩn tin cậy cao",
                 evidence_vi=f"Điểm chất lượng dữ liệu hiện ở mức {_fmt_pct(inp.data_quality_score_pct)}.",
                 action_label_vi="Kiểm tra chất lượng dữ liệu",
-                action_href="/data-quality",
+                action_href="/sales",
             )
         )
 

@@ -171,22 +171,15 @@ export function ChangePasswordView({ user }: ChangePasswordViewProps) {
           <div className="space-y-4 xl:space-y-5">
             <BrandLogo variant="dark" size="md" showWordmark showSlogan />
             <div className="max-w-xl space-y-2">
-              <p className="text-xs font-semibold text-[#93C5FD]">
-                Bảo mật tài khoản
-              </p>
               <h2 className="text-[25px] font-bold leading-[1.2] tracking-tight text-white xl:text-[30px] xl:leading-tight">
-                Thiết lập mật khẩu riêng trước khi phân tích dữ liệu.
+                Đặt mật khẩu của riêng bạn.
               </h2>
               <p className="text-sm leading-relaxed text-on-navy-muted">
-                Sau khi đổi mật khẩu thành công, các phiên đăng nhập trước đây sẽ
-                tự động kết thúc để đảm bảo an toàn cho tài khoản của bạn.
+                Đổi xong, các thiết bị khác đang đăng nhập sẽ bị đăng xuất.
               </p>
             </div>
             <LoginIllustration />
           </div>
-          <p className="border-t border-white/10 pt-4 text-xs text-on-navy-muted">
-            Phiên truy cập được bảo vệ riêng theo từng thành viên trong tổ chức.
-          </p>
         </div>
       </aside>
 
@@ -194,9 +187,6 @@ export function ChangePasswordView({ user }: ChangePasswordViewProps) {
         <div className="w-full max-w-[424px] rounded-2xl border border-border bg-surface p-5 shadow-[0_12px_32px_rgba(16,42,67,0.08)] sm:p-6">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-primary">
-                Quản lý mật khẩu
-              </span>
               <Badge variant={user.is_admin ? "default" : "neutral"}>
                 {getRoleLabel(user.role)}
               </Badge>
@@ -204,35 +194,27 @@ export function ChangePasswordView({ user }: ChangePasswordViewProps) {
             <h1 className="text-[22px] font-bold tracking-tight text-navy-900 sm:text-2xl">
               {user.must_change_password
                 ? "Đổi mật khẩu lần đầu"
-                : "Đổi mật khẩu tài khoản"}
+                : "Đổi mật khẩu"}
             </h1>
             <p className="text-xs text-text-secondary">
-              Tài khoản đang đăng nhập:{" "}
+              Tài khoản:{" "}
               <strong className="font-semibold text-on-surface">
                 {user.display_name}
               </strong>{" "}
-              (<span className="font-mono">@{user.username}</span>)
+              ({user.username})
             </p>
           </div>
 
           {user.must_change_password ? (
             <div
               role="status"
-              className="mt-4 flex items-start gap-2.5 rounded-lg border border-warning-border bg-warning-bg px-3.5 py-3 text-xs leading-relaxed text-warning-text"
+              className="mt-4 flex items-center gap-2.5 rounded-lg border border-warning-border bg-warning-bg px-3.5 py-2.5 text-xs font-medium text-warning-text"
             >
               <ShieldAlert
-                className="mt-0.5 h-4 w-4 shrink-0 text-warning-text"
+                className="h-4 w-4 shrink-0 text-warning-text"
                 aria-hidden="true"
               />
-              <div>
-                <p className="font-semibold">
-                  Bắt buộc đổi mật khẩu khởi tạo trước khi tiếp tục.
-                </p>
-                <p className="mt-0.5">
-                  Các phân hệ phân tích và nghiệp vụ chỉ mở sau khi bạn
-                  thiết lập mật khẩu mới từ 12 ký tự trở lên.
-                </p>
-              </div>
+              <span>Đổi mật khẩu tạm để bắt đầu.</span>
             </div>
           ) : null}
 
@@ -343,12 +325,12 @@ export function ChangePasswordView({ user }: ChangePasswordViewProps) {
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  <span>Đang cập nhật mật khẩu...</span>
+                  <span>Đang đổi mật khẩu...</span>
                 </>
               ) : (
                 <>
                   <KeyRound className="h-4 w-4" aria-hidden="true" />
-                  <span>Cập nhật mật khẩu và tiếp tục</span>
+                  <span>Đổi mật khẩu</span>
                 </>
               )}
             </Button>
@@ -364,9 +346,7 @@ export function ChangePasswordView({ user }: ChangePasswordViewProps) {
                 <span>Quay lại Tổng quan</span>
               </Link>
             ) : (
-              <span className="text-xs text-text-muted">
-                Cần đổi mật khẩu để tiếp tục sử dụng
-              </span>
+              <span />
             )}
 
             <Button

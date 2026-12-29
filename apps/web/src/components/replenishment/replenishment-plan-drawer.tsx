@@ -48,6 +48,7 @@ import {
   submitReplenishmentPlan,
 } from "@/lib/api/client";
 import {
+  formatCostVnd,
   formatCurrency,
   formatDateTimeVi,
   formatDateVi,
@@ -115,6 +116,14 @@ export function ReplenishmentPlanDrawer({
 
   const prevPlanVerKey = plan ? `${plan.plan_id}:${plan.current_version}` : "";
   const [syncedKey, setSyncedKey] = useState<string>("");
+  const [showAllLines, setShowAllLines] = useState(false);
+  const orderLines = (plan?.lines ?? []).filter(
+    (ln) =>
+      ln.eligibility_status !== "ABSTAINED_MISSING_INPUTS" &&
+      ln.eligibility_status !== "SUFFICIENT_INVENTORY_POSITION",
+  );
+  const shownLines =
+    showAllLines || orderLines.length === 0 ? (plan?.lines ?? []) : orderLines;
   if (prevPlanVerKey && prevPlanVerKey !== syncedKey && plan) {
     setSyncedKey(prevPlanVerKey);
     setBudgetEditInput(plan.budget_cap_vnd ?? "");
@@ -557,11 +566,11 @@ export function ReplenishmentPlanDrawer({
               ) : null}
 
               {/* Summary Strip */}
-              <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2 @xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 @xl:grid-cols-4">
                 <Card>
                   <CardContent className="p-3.5">
                     <p className="text-xs text-text-secondary">
-                      Dòng đề xuất khả thi / thiếu căn cứ
+                      Cần bù / Thiếu thông tin
                     </p>
                     <p className="mt-1 text-lg font-bold text-on-surface tabular-nums">
                       {formatNumberVi(plan.actionable_lines_count)} /{" "}
@@ -574,7 +583,7 @@ export function ReplenishmentPlanDrawer({
                 <Card>
                   <CardContent className="p-3.5">
                     <p className="text-xs text-text-secondary">
-                      Tổng điều chuyển nội bộ
+                      Điều chuyển
                     </p>
                     <p className="mt-1 text-lg font-bold text-primary tabular-nums">
                       {formatNumberVi(plan.recommended_transfer_base_qty)} đơn vị
@@ -584,7 +593,7 @@ export function ReplenishmentPlanDrawer({
                 <Card>
                   <CardContent className="p-3.5">
                     <p className="text-xs text-text-secondary">
-                      Tổng đặt mua nhà cung cấp
+                      Đặt mua
                     </p>
                     <p className="mt-1 text-lg font-bold text-on-surface tabular-nums">
                       {formatNumberVi(plan.recommended_buy_base_qty)} đơn vị
@@ -594,32 +603,18 @@ export function ReplenishmentPlanDrawer({
                 <Card>
                   <CardContent className="p-3.5">
                     <p className="text-xs text-text-secondary">
-                      Chi phí mua ước tính / Trần ngân sách
+                      Tiền mua dự kiến
                     </p>
                     <p className="mt-1 text-base font-bold text-on-surface tabular-nums whitespace-nowrap">
-                      {formatCurrency(
-                        Number(plan.estimated_total_buy_cost_vnd),
-                        "VND",
-                      )}
+                      {formatCostVnd(plan.estimated_total_buy_cost_vnd)}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-text-muted tabular-nums whitespace-nowrap">
-                      Trần:{" "}
-                      {plan.budget_cap_vnd
-                        ? formatCurrency(Number(plan.budget_cap_vnd), "VND")
-                        : "Không giới hạn"}
-                    </p>
+                    {plan.budget_cap_vnd ? (
+                      <p className="mt-0.5 text-[11px] text-text-muted tabular-nums whitespace-nowrap">
+                        Tối đa {formatCurrency(Number(plan.budget_cap_vnd), "VND")}
+                      </p>
+                    ) : null}
                   </CardContent>
                 </Card>
-              </div>
-
-              {/* Assumptions & Formula Box */}
-              <div className="space-y-1.5 rounded-xl border border-border bg-neutral/70 p-3.5 text-xs text-text-secondary">
-                <p className="font-semibold text-on-surface">
-                  Căn cứ tính toán &amp; chống tính trùng (Quy tắc bổ sung v1.0)
-                </p>
-                <p>{sanitizeBusinessNote(plan.assumptions.inventory_position_formula_vi)}</p>
-                <p>{sanitizeBusinessNote(plan.assumptions.target_stock_formula_vi)}</p>
-                <p>{sanitizeBusinessNote(plan.assumptions.rounding_and_budget_formula_vi)}</p>
               </div>
 
               {/* Budget adjustment & Approval Action Panel */}
@@ -627,7 +622,7 @@ export function ReplenishmentPlanDrawer({
                 <CardContent className="space-y-3.5 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-on-surface">
-                      Thao tác rà soát, phê duyệt &amp; sinh chứng từ nháp (không tự động đặt hàng)
+                      Duyệt kế hoạch
                     </p>
                     {plan.linked_decision_proposal_id ? (
                       <Link
@@ -635,7 +630,7 @@ export function ReplenishmentPlanDrawer({
                         data-testid="replenishment-linked-decision-link"
                         className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                       >
-                        <span>Xem hồ sơ quyết định liên kết</span>
+                        <span>Xem hồ sơ đề xuất</span>
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     ) : null}
@@ -648,7 +643,7 @@ export function ReplenishmentPlanDrawer({
                           htmlFor="drawer-budget-cap"
                           className="mb-1 block text-xs font-medium text-text-secondary"
                         >
-                          Trần ngân sách mua (VND, để trống = bỏ trần)
+                          Tiền mua tối đa (đồng)
                         </label>
                         <input
                           id="drawer-budget-cap"
@@ -656,7 +651,7 @@ export function ReplenishmentPlanDrawer({
                           inputMode="numeric"
                           value={budgetEditInput}
                           onChange={(e) => setBudgetEditInput(e.target.value)}
-                          placeholder="Ví dụ: 20000000"
+                          placeholder="Không giới hạn"
                           className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                         />
                       </div>
@@ -665,7 +660,7 @@ export function ReplenishmentPlanDrawer({
                           htmlFor="drawer-change-note"
                           className="mb-1 block text-xs font-medium text-text-secondary"
                         >
-                          Ghi chú phiên bản điều chỉnh
+                          Lý do điều chỉnh
                         </label>
                         <div className="flex flex-wrap gap-2">
                           <input
@@ -673,7 +668,7 @@ export function ReplenishmentPlanDrawer({
                             type="text"
                             value={changeNote}
                             onChange={(e) => setChangeNote(e.target.value)}
-                            placeholder="Ghi nhận lý do cập nhật trần ngân sách hoặc điều chỉnh..."
+                            placeholder="Không bắt buộc"
                             className="h-9 min-w-[200px] flex-1 rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                           />
                           <Button
@@ -687,7 +682,7 @@ export function ReplenishmentPlanDrawer({
                               className="h-3.5 w-3.5"
                               aria-hidden="true"
                             />
-                            <span>Lưu ngân sách</span>
+                            <span>Lưu mức tối đa</span>
                           </Button>
                         </div>
                       </div>
@@ -704,7 +699,7 @@ export function ReplenishmentPlanDrawer({
                         htmlFor="drawer-decision-reason"
                         className="block text-xs font-medium text-text-secondary"
                       >
-                        Ý kiến trình duyệt / phê duyệt / ghi chú khởi tạo nháp
+                        Ý kiến
                       </label>
                       <input
                         id="drawer-decision-reason"
@@ -712,7 +707,7 @@ export function ReplenishmentPlanDrawer({
                         type="text"
                         value={decisionReason}
                         onChange={(e) => setDecisionReason(e.target.value)}
-                        placeholder="Nhập nhận xét quản lý hoặc lý do phê duyệt / từ chối..."
+                        placeholder="Bắt buộc khi từ chối"
                         className="h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       />
 
@@ -729,7 +724,7 @@ export function ReplenishmentPlanDrawer({
                             onClick={() => void handleSubmitForApproval()}
                           >
                             <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Gửi chờ quản lý duyệt</span>
+                            <span>Gửi duyệt</span>
                           </Button>
                         ) : null}
 
@@ -740,7 +735,7 @@ export function ReplenishmentPlanDrawer({
                             <Button
                               type="button"
                               size="sm"
-                              variant="primary"
+                              variant="outline"
                               data-testid="replenishment-approve-btn"
                               disabled={
                                 busyAction !== null ||
@@ -752,13 +747,13 @@ export function ReplenishmentPlanDrawer({
                                 className="h-3.5 w-3.5"
                                 aria-hidden="true"
                               />
-                              <span>Phê duyệt kế hoạch</span>
+                              <span>Chỉ duyệt</span>
                             </Button>
 
                             <Button
                               type="button"
                               size="sm"
-                              variant="outline"
+                              variant="primary"
                               data-testid="replenishment-approve-and-draft-btn"
                               disabled={
                                 busyAction !== null ||
@@ -770,7 +765,7 @@ export function ReplenishmentPlanDrawer({
                                 className="h-3.5 w-3.5"
                                 aria-hidden="true"
                               />
-                              <span>Duyệt &amp; sinh nháp ngay</span>
+                              <span>Duyệt &amp; Tạo phiếu nháp</span>
                             </Button>
 
                             <Button
@@ -853,10 +848,7 @@ export function ReplenishmentPlanDrawer({
                             </p>
                             <p className="mt-0.5 text-text-secondary tabular-nums">
                               {formatNumberVi(po.total_ordered_base_qty)} đơn vị ·{" "}
-                              {formatCurrency(
-                                Number(po.total_ordered_amount_vnd),
-                                "VND",
-                              )}
+                              {formatCostVnd(po.total_ordered_amount_vnd)}
                             </p>
                           </Link>
                         );
@@ -900,9 +892,23 @@ export function ReplenishmentPlanDrawer({
               {/* Plan Lines Table & Inline Adjustment */}
               <Card>
                 <CardContent className="space-y-3 p-4">
-                  <p className="text-xs font-semibold text-on-surface">
-                    Chi tiết từng dòng mặt hàng – địa điểm ({plan.lines.length} dòng)
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm font-semibold text-on-surface">
+                      Mặt hàng{" "}
+                      <span className="font-normal text-text-secondary">
+                        {formatNumberVi(shownLines.length)}
+                      </span>
+                    </p>
+                    {plan.lines.length > orderLines.length && orderLines.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllLines((current) => !current)}
+                        className="cursor-pointer rounded text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        {showAllLines ? "Chỉ xem dòng cần bù" : "Xem cả dòng không đặt"}
+                      </button>
+                    ) : null}
+                  </div>
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[780px] border-collapse text-left text-xs">
                       <thead>
@@ -917,7 +923,7 @@ export function ReplenishmentPlanDrawer({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border">
-                        {plan.lines.map((ln) => {
+                        {shownLines.map((ln) => {
                           const isAbstain =
                             ln.eligibility_status === "ABSTAINED_MISSING_INPUTS";
                           const eligMeta = getEligibilityMeta(
@@ -938,16 +944,10 @@ export function ReplenishmentPlanDrawer({
                             >
                               <td className="py-3 pr-3">
                                 <p className="font-semibold text-on-surface">
-                                  {ln.product_name}{" "}
-                                  <span className="font-mono text-[11px] text-text-muted">
-                                    ({ln.external_product_id})
-                                  </span>
+                                  {ln.product_name}
                                 </p>
                                 <p className="text-[11px] text-text-secondary">
                                   {ln.destination_location_name} · {ln.category}
-                                </p>
-                                <p className="mt-1 text-[11px] leading-relaxed text-text-secondary">
-                                  {sanitizeBusinessNote(ln.explanation_vi)}
                                 </p>
                                 {ln.blocking_reasons.length > 0 ? (
                                   <div className="mt-1 flex flex-wrap gap-1">
@@ -958,15 +958,21 @@ export function ReplenishmentPlanDrawer({
                                     ))}
                                   </div>
                                 ) : null}
-                                {ln.risk_flags.length > 0 ? (
-                                  <div className="mt-1 flex flex-wrap gap-1">
-                                    {ln.risk_flags.map((rf) => (
-                                      <Badge key={rf} variant="warning">
-                                        {getRiskFlagLabelVi(rf)}
-                                      </Badge>
-                                    ))}
-                                  </div>
-                                ) : null}
+                                <details className="mt-1 text-[11px] text-text-secondary">
+                                  <summary className="w-fit cursor-pointer rounded font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                                    Xem căn cứ
+                                  </summary>
+                                  <p className="mt-1 leading-relaxed">
+                                    {sanitizeBusinessNote(ln.explanation_vi)}
+                                  </p>
+                                  <p className="mt-1">
+                                    {[
+                                      `${prioMeta.label} (${ln.priority_score.toFixed(0)} điểm)`,
+                                      riskMeta.label,
+                                      ...ln.risk_flags.map(getRiskFlagLabelVi),
+                                    ].join(" · ")}
+                                  </p>
+                                </details>
                               </td>
 
                               <td className="px-2 py-3 text-right tabular-nums">
@@ -1067,18 +1073,6 @@ export function ReplenishmentPlanDrawer({
                                     className="whitespace-nowrap"
                                   >
                                     {eligMeta.label}
-                                  </Badge>
-                                  <Badge
-                                    variant={prioMeta.variant}
-                                    className="whitespace-nowrap"
-                                  >
-                                    {prioMeta.label} ({ln.priority_score.toFixed(0)})
-                                  </Badge>
-                                  <Badge
-                                    variant={riskMeta.variant}
-                                    className="whitespace-nowrap"
-                                  >
-                                    {riskMeta.label}
                                   </Badge>
                                 </div>
 
@@ -1188,13 +1182,24 @@ export function ReplenishmentPlanDrawer({
                 </CardContent>
               </Card>
 
+              <details className="rounded-xl border border-border bg-surface text-sm">
+                <summary className="cursor-pointer rounded-xl px-4 py-3 font-semibold text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  Căn cứ &amp; công thức
+                </summary>
+                <div className="space-y-2 border-t border-border px-4 py-3 text-text-secondary">
+                  <p>{sanitizeBusinessNote(plan.assumptions.inventory_position_formula_vi)}</p>
+                  <p>{sanitizeBusinessNote(plan.assumptions.target_stock_formula_vi)}</p>
+                  <p>{sanitizeBusinessNote(plan.assumptions.rounding_and_budget_formula_vi)}</p>
+                </div>
+              </details>
+
               {/* Observational Outcome Evaluation Section */}
               {plan.status === "APPROVED" ? (
                 <Card data-testid="replenishment-outcome-card">
                   <CardContent className="space-y-3 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-semibold text-on-surface">
-                        Đối chiếu thực nhận chứng từ &amp; quan sát sản lượng bán trước–sau (phi nhân quả)
+                        Kết quả sau khi duyệt
                       </p>
                       <Badge variant="neutral">Quan sát trước–sau</Badge>
                     </div>
@@ -1310,7 +1315,7 @@ export function ReplenishmentPlanDrawer({
                   <CardContent className="space-y-2 p-4">
                     <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-on-surface">
                       <History className="h-3.5 w-3.5 text-primary" />
-                      <span>Lịch sử phiên bản bất biến ({plan.versions.length})</span>
+                      <span>Lịch sử phiên bản ({plan.versions.length})</span>
                     </p>
                     <div className="space-y-2 text-xs">
                       {plan.versions.map((ver) => (

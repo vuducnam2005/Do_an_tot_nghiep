@@ -24,7 +24,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return noStoreJson(
       {
         error_code: "REQUEST_ORIGIN_REJECTED",
-        message: "Yêu cầu bị từ chối do nguồn gốc (Origin) không hợp lệ.",
+        message: "Yêu cầu bị từ chối do nguồn gốc không hợp lệ.",
         details: null,
       },
       403,
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return noStoreJson(
       {
         error_code: "UNSUPPORTED_MEDIA_TYPE",
-        message: "Yêu cầu tải tệp phải sử dụng multipart/form-data.",
+        message: "Tệp gửi lên không đúng định dạng.",
         details: null,
       },
       415,

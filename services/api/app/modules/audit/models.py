@@ -48,6 +48,7 @@ class CentralAuditEvent(Base):
         Index("ix_central_audit_ns_created", "source_namespace", "created_at"),
         Index("ix_central_audit_ns_loc", "source_namespace", "location_id"),
         Index("ix_central_audit_domain_sev", "event_domain", "severity"),
+        Index("ix_central_audit_actor_user", "actor_user_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -61,14 +62,12 @@ class CentralAuditEvent(Base):
     severity: Mapped[str] = mapped_column(String(16), nullable=False, default="INFO")
     actor_user_id: Mapped[int | None] = mapped_column(
         BigInteger,
-        ForeignKey("auth_users.id", ondelete="SET NULL"),
         nullable=True,
     )
     actor_username_redacted: Mapped[str] = mapped_column(String(80), nullable=False)
     actor_role: Mapped[str] = mapped_column(String(32), nullable=False, default="system")
     location_id: Mapped[int | None] = mapped_column(
         BigInteger,
-        ForeignKey("org_locations.id", ondelete="SET NULL"),
         nullable=True,
     )
     target_type: Mapped[str] = mapped_column(String(64), nullable=False)

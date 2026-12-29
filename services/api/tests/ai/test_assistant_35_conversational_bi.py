@@ -444,6 +444,8 @@ def test_assistant_35_conversations_owner_isolation_tools_rbac_budget_and_drafts
                         {"tool_id": "query_data_quality_and_source_trust", "arguments": {}},
                         {"tool_id": "preview_business_report", "arguments": {"report_type": "daily_revenue"}},
                         {"tool_id": "preview_business_report", "arguments": {"report_type": "product_performance"}},
+                        {"tool_id": "preview_business_report", "arguments": {"report_type": "store_performance"}},
+                        {"tool_id": "preview_business_report", "arguments": {"report_type": "period_revenue"}},
                         {"tool_id": "query_scoped_forecast", "arguments": {"horizon": 7}},
                     ]
                 }
@@ -481,8 +483,8 @@ def test_assistant_35_conversations_owner_isolation_tools_rbac_budget_and_drafts
             cat_body = cat_res.json()
             assert cat_body["raw_sql_execution_allowed"] is False
             assert cat_body["code_execution_allowed"] is False
-            assert cat_body["max_tool_calls_per_turn"] == 3
-            assert len(cat_body["tools"]) == 13
+            assert cat_body["max_tool_calls_per_turn"] == 5
+            assert len(cat_body["tools"]) == 18
             for t in cat_body["tools"]:
                 assert t["is_permitted_for_current_user"] is True
                 assert t["input_json_schema"].get("additionalProperties") is False
@@ -612,7 +614,7 @@ def test_assistant_35_conversations_owner_isolation_tools_rbac_budget_and_drafts
             assert t4["assistant_message"]["verification_status"] == "VERIFIED_GROUNDED"
             assert "860.000" in t4["assistant_message"]["content_text"]
             assert "200.000" not in json.dumps(t4["assistant_message"]["citations"])
-            assert t4["tool_budget_used_calls"] <= 3
+            assert t4["tool_budget_used_calls"] <= 5
             statuses = {a["status"] for a in t4["assistant_message"]["tool_calls"]}
             assert "TOOL_NOT_ALLOWLISTED" in statuses
             assert "VALIDATION_FAILED" in statuses

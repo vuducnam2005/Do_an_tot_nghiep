@@ -12,7 +12,7 @@ import {
 import {
   formatDecimalVnd,
   getManualPaymentMethodLabel,
-  getManualPaymentStatusMeta,
+  getSaleCollectionMeta,
   getOperationalSaleStatusMeta,
   getPriceSourceLabel,
 } from "@/components/sales/sales-helpers";
@@ -207,8 +207,8 @@ export function OperationalSaleReceiptModal({
                   <Badge variant={getOperationalSaleStatusMeta(receipt.status).variant}>
                     {getOperationalSaleStatusMeta(receipt.status).label}
                   </Badge>
-                  <Badge variant={getManualPaymentStatusMeta(receipt.payment_status).variant}>
-                    {getManualPaymentStatusMeta(receipt.payment_status).label}
+                  <Badge variant={getSaleCollectionMeta(receipt).variant}>
+                    {getSaleCollectionMeta(receipt).label}
                   </Badge>
                 </div>
               </div>
@@ -256,7 +256,7 @@ export function OperationalSaleReceiptModal({
                         Mặt hàng
                       </th>
                       <th scope="col" className="px-2.5 py-2 text-right">
-                        SL bán
+                        Số lượng bán
                       </th>
                       <th scope="col" className="px-2.5 py-2 text-right">
                         Đơn giá
@@ -281,16 +281,24 @@ export function OperationalSaleReceiptModal({
                               {line.product_name_snapshot}
                             </p>
                             <p className="text-[11px] text-text-muted">
-                              Mã: <span className="font-mono">{line.external_product_id_snapshot}</span>
-                              {" · "}
+                              {line.product_code ? (
+                                <>
+                                  <span className="font-mono font-semibold text-on-surface">
+                                    {line.product_code}
+                                  </span>
+                                  {" · "}
+                                </>
+                              ) : null}
                               {getPriceSourceLabel(line.price_source_snapshot)}
-                              {line.unit_conversion_factor_snapshot > 1
-                                ? ` · Xuất ${formatNumberVi(line.issued_base_qty)} ${line.base_stock_unit_snapshot}`
-                                : ""}
                             </p>
                           </td>
                           <td className="px-2.5 py-2 text-right font-medium tabular-nums whitespace-nowrap">
                             {formatNumberVi(line.quantity_sold)} {line.selling_unit_snapshot}
+                            {line.unit_conversion_factor_snapshot > 1 ? (
+                              <span className="block text-[11px] font-normal text-text-secondary">
+                                = {formatNumberVi(line.issued_base_qty)} {line.base_stock_unit_snapshot}
+                              </span>
+                            ) : null}
                           </td>
                           <td className="px-2.5 py-2 text-right tabular-nums whitespace-nowrap">
                             {formatDecimalVnd(line.unit_price_snapshot, receipt.currency)}
@@ -356,9 +364,21 @@ export function OperationalSaleReceiptModal({
                     <span className="text-text-secondary">Phương thức thanh toán:</span>
                     <span className="font-medium">
                       {getManualPaymentMethodLabel(receipt.payment_method)} ·{" "}
-                      {getManualPaymentStatusMeta(receipt.payment_status).label}
+                      {getSaleCollectionMeta(receipt).label}
                     </span>
                   </div>
+                  {receipt.outstanding_amount !== "0" ? (
+                    <>
+                      <div className="mt-1 flex items-center justify-between">
+                        <span className="text-text-secondary">Đã thu:</span>
+                        <span className="tabular-nums">{formatDecimalVnd(receipt.collected_amount, receipt.currency)}</span>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between font-semibold" data-testid="receipt-outstanding">
+                        <span>Khách còn nợ:</span>
+                        <span className="tabular-nums">{formatDecimalVnd(receipt.outstanding_amount, receipt.currency)}</span>
+                      </div>
+                    </>
+                  ) : null}
                   {receipt.cash_received_amount !== null ? (
                     <div className="mt-1 flex items-center justify-between">
                       <span className="text-text-secondary">Tiền mặt khách đưa:</span>

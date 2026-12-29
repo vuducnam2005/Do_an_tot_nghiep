@@ -1,15 +1,3 @@
-import type { DataMode } from "@/types/dashboard";
-import type {
-  AlertFilter,
-  ForecastContextSummary,
-  InventorySummary,
-  OverviewStatus,
-  ProductAlertSeverity,
-  ProductAlertType,
-  RuleEvaluationItem,
-  RuleStatus,
-  WindowDays,
-} from "@/types/recommendations";
 import type {
   DecisionConfounderCode,
   DecisionEvaluationStatus,
@@ -21,352 +9,6 @@ import type {
   DecisionProposalType,
   DecisionRiskLevel,
 } from "@/types/decisions-governance";
-
-export interface RuleStatusMeta {
-  label: string;
-  badgeVariant: "warning" | "success" | "neutral";
-}
-
-export interface OverviewStatusMeta {
-  label: string;
-  description: string;
-  badgeVariant: "warning" | "success" | "neutral";
-}
-
-export interface DecisionErrorState {
-  title: string;
-  message: string;
-  isRetryable: boolean;
-}
-
-export interface ProductAlertBadgeMeta {
-  label: string;
-  variant: "danger" | "warning" | "neutral" | "success" | "teal";
-}
-
-export const ALERT_FILTER_OPTIONS: readonly {
-  value: AlertFilter;
-  label: string;
-}[] = [
-  { value: "ALL", label: "Tất cả sản phẩm" },
-  { value: "ATTENTION", label: "Cần xem xét ngay" },
-  { value: "OUT_OF_STOCK", label: "Đã hết hàng" },
-  { value: "LOW_STOCK", label: "Tồn kho thấp" },
-  { value: "MISSING_DATA", label: "Thiếu dữ liệu đối chiếu" },
-  { value: "HIGH_STOCK", label: "Tồn kho cao" },
-] as const;
-
-export const DECISION_AI_SUGGESTED_QUESTIONS: readonly string[] = [
-  "Tóm tắt các mặt hàng đang bán tốt nhưng tồn kho thấp cần ưu tiên xem xét.",
-  "Những mặt hàng nào đã hết hàng nhưng vẫn có sức mua trong kỳ?",
-  "Đánh giá chung giữa tốc độ bán gần đây, tồn kho hiện tại và các giới hạn dữ liệu.",
-] as const;
-
-export function formatRulePercent(
-  value: number | null | undefined,
-  options: { signed?: boolean } = {},
-): string {
-  if (value === null || value === undefined || Number.isNaN(value)) {
-    return "Chưa đủ căn cứ";
-  }
-  const normalized =
-    Object.is(value, -0) || Math.abs(value) < 0.005 ? 0 : value;
-  const prefix = options.signed && normalized > 0 ? "+" : "";
-  return `${prefix}${normalized.toFixed(2).replace(".", ",")}%`;
-}
-
-export function formatDaysOfCover(
-  days: number | null | undefined,
-  unitsSoldInWindow: number,
-): string {
-  if (unitsSoldInWindow <= 0) {
-    return "Chưa phát sinh bán";
-  }
-  if (days === null || days === undefined || Number.isNaN(days)) {
-    return "Chưa đủ dữ liệu";
-  }
-  return `${days.toFixed(1).replace(".", ",")} ngày`;
-}
-
-export function formatAverageDailyUnits(value: number): string {
-  return `${value.toFixed(2).replace(".", ",")} / ngày`;
-}
-
-export function getRuleStatusMeta(status: RuleStatus): RuleStatusMeta {
-  switch (status) {
-    case "TRIGGERED":
-      return {
-        label: "Cần xem xét",
-        badgeVariant: "warning",
-      };
-    case "NOT_TRIGGERED":
-      return {
-        label: "Chưa kích hoạt",
-        badgeVariant: "success",
-      };
-    case "INSUFFICIENT_DATA":
-      return {
-        label: "Chưa đủ dữ liệu",
-        badgeVariant: "neutral",
-      };
-    case "NOT_APPLICABLE":
-      return {
-        label: "Không áp dụng",
-        badgeVariant: "neutral",
-      };
-  }
-}
-
-export function getProductAlertBadgeMeta(
-  severity: ProductAlertSeverity,
-  alertType: ProductAlertType,
-): ProductAlertBadgeMeta {
-  if (alertType === "OUT_OF_STOCK_WITH_DEMAND" || alertType === "HIGH_DEMAND_LOW_STOCK") {
-    return {
-      label:
-        alertType === "OUT_OF_STOCK_WITH_DEMAND"
-          ? "Hết hàng có sức mua"
-          : "Bán tốt, tồn thấp",
-      variant: "danger",
-    };
-  }
-  if (alertType === "OUT_OF_STOCK" || alertType === "BELOW_REORDER_POINT") {
-    return {
-      label: alertType === "OUT_OF_STOCK" ? "Hết tồn kho" : "Dưới ngưỡng tối thiểu",
-      variant: "warning",
-    };
-  }
-  if (alertType === "MISSING_PRODUCT_DATA" || severity === "INSUFFICIENT_DATA") {
-    return {
-      label: "Thiếu dữ liệu",
-      variant: "neutral",
-    };
-  }
-  if (alertType === "SLOW_MOVING_HIGH_STOCK") {
-    return {
-      label: "Tồn kho cao",
-      variant: "teal",
-    };
-  }
-  return {
-    label: "Ổn định",
-    variant: "success",
-  };
-}
-
-export function getInventoryStatusBanner(
-  inventory: InventorySummary,
-): {
-  title: string;
-  message: string;
-  tone: "warning" | "neutral";
-} | null {
-  switch (inventory.status) {
-    case "NO_PRODUCTS":
-      return {
-        title: "Chưa có danh mục sản phẩm",
-        message:
-          "Vui lòng nhập danh mục sản phẩm và số lượng tồn kho trước để đối chiếu cảnh báo nhập hàng.",
-        tone: "neutral",
-      };
-    case "NO_INVENTORY_SNAPSHOT":
-      return {
-        title: "Chưa có số liệu kiểm kê tồn kho",
-        message:
-          "Đã có danh mục sản phẩm nhưng chưa có dữ liệu tồn kho thực tế. Hệ thống không tự suy tồn kho từ doanh thu bán hàng.",
-        tone: "warning",
-      };
-    case "SOURCE_MISMATCH":
-      return {
-        title: "Nguồn sản phẩm và bán hàng chưa đồng bộ",
-        message:
-          inventory.provenance_message ||
-          "Nguồn danh mục sản phẩm và nguồn bán hàng hiện chưa khớp nhau nên hệ thống tạm ẩn đối chiếu tồn kho.",
-        tone: "warning",
-      };
-    case "UNAVAILABLE":
-      return {
-        title: "Chưa kết nối được dữ liệu tồn kho",
-        message:
-          inventory.provenance_message ||
-          "Hiện chưa thể đọc số liệu tồn kho. Vui lòng thử lại sau.",
-        tone: "neutral",
-      };
-    case "READY":
-      return null;
-  }
-}
-
-export function getForecastSummaryStatusMeta(forecast: ForecastContextSummary): {
-  label: string;
-  badgeVariant: "success" | "warning" | "neutral";
-} {
-  switch (forecast.status) {
-    case "READY":
-      return { label: "Đã đồng bộ dữ liệu", badgeVariant: "success" };
-    case "SOURCE_MISMATCH":
-      return { label: "Cần cập nhật lại dự báo", badgeVariant: "warning" };
-    case "NOT_TRAINED":
-      return { label: "Chưa có dự báo", badgeVariant: "neutral" };
-    case "UNAVAILABLE":
-      return { label: "Chưa sẵn sàng", badgeVariant: "neutral" };
-  }
-}
-
-export function getOverviewStatusMeta(
-  status: OverviewStatus,
-  triggeredCount: number,
-): OverviewStatusMeta {
-  if (status === "EMPTY") {
-    return {
-      label: "Chưa có dữ liệu",
-      description:
-        "Không có giao dịch trong kỳ hiện tại theo bộ lọc đang chọn.",
-      badgeVariant: "neutral",
-    };
-  }
-  if (status === "PARTIAL") {
-    return {
-      label: "Đủ dữ liệu một phần",
-      description:
-        "Một số tiêu chí thiếu số ngày đối chiếu đầy đủ; các tiêu chí đủ căn cứ vẫn được đánh giá độc lập.",
-      badgeVariant: "warning",
-    };
-  }
-  if (triggeredCount > 0) {
-    return {
-      label: "Có dấu hiệu cần xem xét",
-      description: `Phát hiện ${triggeredCount} tiêu chí vượt ngưỡng tham khảo trong kỳ đánh giá.`,
-      badgeVariant: "warning",
-    };
-  }
-  return {
-    label: "Chưa có biến động bất thường",
-    description:
-      "Các tiêu chí tổng hợp theo kỳ đang nằm trong ngưỡng ổn định theo bộ lọc hiện tại.",
-    badgeVariant: "success",
-  };
-}
-
-const REASON_LABELS: Record<string, string> = {
-  CURRENT_PERIOD_EMPTY: "Kỳ hiện tại chưa có giao dịch bán hàng.",
-  PREVIOUS_PERIOD_EMPTY: "Kỳ liền trước chưa có giao dịch để đối chiếu.",
-  INCOMPLETE_CURRENT_PERIOD: "Kỳ hiện tại chưa đủ số ngày giao dịch theo cửa sổ chọn.",
-  INCOMPLETE_PREVIOUS_PERIOD: "Kỳ liền trước chưa đủ số ngày giao dịch theo cửa sổ chọn.",
-  ZERO_PREVIOUS_REVENUE: "Doanh thu kỳ liền trước bằng 0 nên không tính tỷ lệ biến động.",
-  ZERO_CURRENT_REVENUE: "Doanh thu kỳ hiện tại bằng 0 nên chưa tính tỷ trọng.",
-  CATEGORY_FILTER_ACTIVE: "Đang lọc riêng theo một danh mục sản phẩm.",
-};
-
-export function getReasonCodeLabel(reasonCode: string | null): string | null {
-  if (!reasonCode) {
-    return null;
-  }
-  return REASON_LABELS[reasonCode] ?? "Chưa đáp ứng điều kiện áp dụng tiêu chí.";
-}
-
-export function getDecisionClassificationBadge(dataMode: DataMode): {
-  label: string;
-  variant: "teal" | "success" | "default";
-} {
-  if (dataMode === "REAL_DATA") {
-    return { label: "Nguồn dữ liệu vận hành", variant: "success" };
-  }
-  if (dataMode === "EXTERNAL_RESEARCH_DATA") {
-    return { label: "Nguồn dữ liệu nghiên cứu", variant: "default" };
-  }
-  return { label: "Nguồn dữ liệu phân tích", variant: "teal" };
-}
-
-export function splitRulesByActivation(rules: readonly RuleEvaluationItem[]): {
-  triggered: RuleEvaluationItem[];
-  remaining: RuleEvaluationItem[];
-} {
-  const triggered: RuleEvaluationItem[] = [];
-  const remaining: RuleEvaluationItem[] = [];
-  for (const rule of rules) {
-    if (rule.status === "TRIGGERED") {
-      triggered.push(rule);
-    } else {
-      remaining.push(rule);
-    }
-  }
-  return { triggered, remaining };
-}
-
-export function normalizeWindowDays(raw: unknown): WindowDays {
-  if (raw === 7 || raw === 14 || raw === 30) {
-    return raw;
-  }
-  if (raw === "14") {
-    return 14;
-  }
-  if (raw === "30") {
-    return 30;
-  }
-  return 7;
-}
-
-export function classifyRecommendationsError(error: unknown): DecisionErrorState {
-  if (
-    typeof error === "object" &&
-    error !== null &&
-    "errorCode" in error &&
-    typeof (error as { errorCode: unknown }).errorCode === "string"
-  ) {
-    const err = error as {
-      errorCode: string;
-    };
-
-    switch (err.errorCode) {
-      case "BACKEND_UNREACHABLE":
-        return {
-          title: "Không thể kết nối máy chủ",
-          message: "Không thể tải dữ liệu. Vui lòng thử lại.",
-          isRetryable: true,
-        };
-      case "DECISION_CONTEXT_INVALID":
-        return {
-          title: "Dữ liệu kỳ đối chiếu chưa nhất quán",
-          message:
-            "Không thể đối chiếu số liệu trong khoảng ngày này. Vui lòng thử lại.",
-          isRetryable: true,
-        };
-      case "LAKEHOUSE_NOT_READY":
-        return {
-          title: "Dữ liệu phân tích chưa sẵn sàng",
-          message: "Không thể tải dữ liệu. Vui lòng thử lại.",
-          isRetryable: true,
-        };
-      case "VALIDATION_ERROR":
-        return {
-          title: "Bộ lọc chưa hợp lệ",
-          message:
-            "Vui lòng kiểm tra lại khoảng ngày, từ khóa hoặc danh mục đã chọn.",
-          isRetryable: true,
-        };
-      default:
-        return {
-          title: "Không thể tải cảnh báo hỗ trợ quyết định",
-          message: "Không thể tải dữ liệu. Vui lòng thử lại.",
-          isRetryable: true,
-        };
-    }
-  }
-
-  return {
-    title: "Đã xảy ra lỗi khi tải hỗ trợ quyết định",
-    message: "Không thể tải dữ liệu. Vui lòng thử lại.",
-    isRetryable: true,
-  };
-}
-
-export type DecisionTabId =
-  | "alerts"
-  | "anomalies"
-  | "inbox"
-  | "proposals"
-  | "outcomes";
 
 export interface DecisionBadgeMeta {
   label: string;
@@ -440,33 +82,6 @@ export const DECISION_CONFOUNDER_OPTIONS: readonly {
   },
 ] as const;
 
-export function parseDecisionTabParam(raw: string | null | undefined): DecisionTabId {
-  if (
-    raw === "anomalies" ||
-    raw === "inbox" ||
-    raw === "proposals" ||
-    raw === "outcomes"
-  ) {
-    return raw;
-  }
-  return "alerts";
-}
-
-export function buildDecisionUrl(params: {
-  tab?: DecisionTabId;
-  proposalId?: string | null;
-}): string {
-  const search = new URLSearchParams();
-  if (params.tab && params.tab !== "alerts") {
-    search.set("tab", params.tab);
-  }
-  if (params.proposalId && params.proposalId.trim()) {
-    search.set("proposal_id", params.proposalId.trim());
-  }
-  const qs = search.toString();
-  return qs ? `/decisions?${qs}` : "/decisions";
-}
-
 export function getProposalStatusMeta(status: DecisionProposalStatus): DecisionBadgeMeta {
   switch (status) {
     case "DRAFT":
@@ -536,9 +151,9 @@ export function getExecutionStatusLabel(status: DecisionExecutionStatus): string
 export function getEvaluationStatusMeta(status: DecisionEvaluationStatus): DecisionBadgeMeta {
   switch (status) {
     case "AWAITING_OUTCOME_WINDOW":
-      return { label: "Đang chờ đủ cửa sổ sau", variant: "neutral" };
+      return { label: "Đang chờ đủ kỳ theo dõi", variant: "neutral" };
     case "PARTIAL_WINDOW_OBSERVED":
-      return { label: "Quan sát một phần cửa sổ", variant: "warning" };
+      return { label: "Theo dõi một phần kỳ", variant: "warning" };
     case "OBSERVATIONAL_READY":
       return { label: "Đã ghi nhận trước–sau", variant: "teal" };
     case "INSUFFICIENT_EVIDENCE":
@@ -628,4 +243,57 @@ export function classifyDecisionGovernanceError(
     }
   }
   return fallback;
+}
+
+// =============================================================================
+// Redesigned Executive Decision Workspace Helpers
+// =============================================================================
+
+export function formatTaskStatusVi(status: string | null | undefined): string {
+  switch (status) {
+    case "OPEN":
+      return "Chờ triển khai";
+    case "IN_PROGRESS":
+      return "Đang thực hiện";
+    case "RESOLVED":
+      return "Đã hoàn tất";
+    case "CANCELLED":
+      return "Đã hủy";
+    default:
+      return "Chưa tạo việc";
+  }
+}
+
+export function sanitizeDecisionTextVi(raw: string | null | undefined): string {
+  if (!raw) {
+    return "";
+  }
+  return raw
+    .replace(/\(OBSERVATIONAL_BEFORE_AFTER_ONLY\)/gi, "(chỉ so sánh số liệu trước–sau)")
+    .replace(/\(thiết kế kiểm định nhân quả nằm ở chặng[^)]*\)/gi, "")
+    .replace(/thiết kế thí nghiệm tách nhóm đối chứng thực hiện ở CAUSAL-64\.?/gi, "chưa có nhóm đối chứng riêng nên chỉ dùng để tham khảo.")
+    .replace(/\bCAUSAL-64\b/gi, "đánh giá đối chứng")
+    .replace(/\bPENDING_APPROVAL\b/g, "Chờ phê duyệt")
+    .replace(/\bAPPROVED\b/g, "Đã phê duyệt")
+    .replace(/\bREJECTED\b/g, "Từ chối")
+    .replace(/\bDRAFT\b/g, "Bản nháp")
+    .replace(/\bPARTIAL_WINDOW_OBSERVED\b/g, "đối chiếu một phần khoảng thời gian")
+    .replace(/\bOBSERVATIONAL_READY\b/g, "đủ số liệu trước–sau")
+    .replace(/\bAWAITING_OUTCOME_WINDOW\b/g, "đang chờ đủ dữ liệu sau thực hiện")
+    .replace(/\bINSUFFICIENT_EVIDENCE\b/g, "chưa đủ dữ liệu đối chiếu")
+    .replace(/\bdecision-rank-v\d+(?:\.\d+)?\b/gi, "quy tắc ưu tiên nội bộ")
+    .replace(/Chụp dữ liệu:\s*snap_[a-zA-Z0-9_-]+/g, "Đã chốt số liệu tại thời điểm lập")
+    .replace(/\bsnap_[a-zA-Z0-9_-]+\b/g, "phiên số liệu hiện hành")
+    .replace(/Cửa sổ so sánh/g, "Khoảng thời gian")
+    .replace(/cửa sổ so sánh/gi, "khoảng thời gian")
+    .replace(/Cửa sổ căn cứ/g, "Thời gian dùng để đánh giá")
+    .replace(/cửa sổ căn cứ/gi, "thời gian dùng để đánh giá")
+    .replace(/Cửa sổ theo dõi/g, "Khoảng thời gian theo dõi")
+    .replace(/cửa sổ theo dõi/gi, "khoảng thời gian theo dõi")
+    .replace(/Cửa sổ nền/g, "Kỳ nền đánh giá")
+    .replace(/cửa sổ nền/gi, "kỳ nền đánh giá")
+    .replace(/Cửa sổ (\d+ ngày)/g, "Khoảng $1")
+    .replace(/cửa sổ (\d+ ngày)/gi, "khoảng $1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }

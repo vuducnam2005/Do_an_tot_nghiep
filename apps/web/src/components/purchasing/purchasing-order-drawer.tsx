@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,8 +17,12 @@ import {
 import {
   getPaymentSettlementLabelVi,
   getPoStatusMeta,
+  getReceiptLotErrors,
   previewReceiptEffectiveUnitCost,
+  type ReceiptLotDraft,
 } from "@/components/purchasing/purchasing-helpers";
+import { LotName } from "@/components/inventory/lot-parts";
+import { ReceiptLotsEditor } from "@/components/purchasing/receipt-lots-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { createClientActionKey } from "@/lib/utils";
@@ -33,13 +37,20 @@ import {
   submitPurchaseOrder,
 } from "@/lib/api/client";
 import {
+  formatCostVnd,
   formatCurrency,
   formatDateTimeVi,
   formatDateVi,
   formatNumberVi,
 } from "@/lib/formatters/retail";
 import { formatUserFacingError } from "@/lib/plain-language";
-import type { PurchaseOrderItem } from "@/types/purchasing";
+import type { DocumentLotItem } from "@/types/inventory";
+import type {
+  DisbursementPaymentMethod,
+  GoodsReceiptLineItem,
+  PurchaseOrderItem,
+  SettlementMode,
+} from "@/types/purchasing";
 
 interface ReceiptLineDraft {
   accepted_base_qty: string;
@@ -49,6 +60,19 @@ interface ReceiptLineDraft {
   actual_unit_price_purchase: string;
   landed_extra_cost_amount: string;
   discrepancy_note: string;
+  lots: ReceiptLotDraft[];
+}
+
+const NO_LOT = "none";
+
+/** Lots of a receipt that still have goods to give back. One of them needs no question; several do. */
+function returnChoices(line: GoodsReceiptLineItem): (DocumentLotItem | null)[] {
+  const lots = line.lots ?? [];
+  const withLot = lots.reduce((sum, lot) => sum + lot.quantity, 0);
+  return [
+    ...lots.filter((lot) => lot.remaining_quantity > 0),
+    ...(lots.length > 0 && line.accepted_base_qty > withLot ? [null] : []),
+  ];
 }
 
 interface PurchasingOrderDrawerProps {
@@ -74,6 +98,11 @@ export function PurchasingOrderDrawer({
   const [supplierDeliveryRef, setSupplierDeliveryRef] = useState("");
   const [receiptNote, setReceiptNote] = useState("");
   const [receiptDrafts, setReceiptDrafts] = useState<Record<string, ReceiptLineDraft>>({});
+  const [receiptSettlementMode, setReceiptSettlementMode] = useState<SettlementMode>("PAY_FULL");
+  const [receiptPaymentMethod, setReceiptPaymentMethod] =
+    useState<DisbursementPaymentMethod>("BANK_TRANSFER");
+  const [receiptUpfrontPaid, setReceiptUpfrontPaid] = useState("");
+  const [receiptDueDate, setReceiptDueDate] = useState("");
 
   const [showCloseCancelMode, setShowCloseCancelMode] = useState<
     "close" | "cancel" | null
@@ -83,6 +112,9 @@ export function PurchasingOrderDrawer({
   const [returnReceiptId, setReturnReceiptId] = useState<string | null>(null);
   const [returnReason, setReturnReason] = useState("");
   const [returnQtyMap, setReturnQtyMap] = useState<Record<string, string>>({});
+  // Kept until the server answers, so saving again after a lost reply never books the goods twice.
+  const receiptKey = useRef("");
+  const returnKey = useRef("");
 
   function buildReceiptDrafts(detail: PurchaseOrderItem): Record<string, ReceiptLineDraft> {
     const nextDrafts: Record<string, ReceiptLineDraft> = {};
@@ -92,9 +124,10 @@ export function PurchasingOrderDrawer({
         damaged_base_qty: "0",
         shortage_base_qty: "0",
         close_discrepancy_qty: "0",
-        actual_unit_price_purchase: line.po_unit_price_purchase,
+        actual_unit_price_purchase: line.po_unit_price_purchase ?? "",
         landed_extra_cost_amount: "0",
         discrepancy_note: "",
+        lots: [],
       };
     }
     return nextDrafts;
@@ -287,12 +320,31 @@ export function PurchasingOrderDrawer({
           actual_unit_price_purchase: d.actual_unit_price_purchase.trim() || null,
           landed_extra_cost_amount: d.landed_extra_cost_amount.trim() || "0",
           discrepancy_note: d.discrepancy_note.trim() || null,
+          lots: d.lots.map((lot) => ({
+            lot_code: lot.lot_code.trim(),
+            quantity: Number(lot.quantity),
+            manufactured_date: lot.manufactured_date || null,
+            expiry_date: lot.expiry_date || null,
+            expiry_date_type: lot.expiry_date ? lot.expiry_date_type : ("NONE" as const),
+          })),
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
 
     if (payloadLines.length === 0) {
       setActionError("Vui lòng nhập số lượng thực nhận cho ít nhất một mặt hàng.");
+      return;
+    }
+    const lineWithLotProblem = po.lines.find((line) => {
+      const errors = getReceiptLotErrors({
+        accepted: Number(receiptDrafts[line.product_id]?.accepted_base_qty || "0"),
+        lots: receiptDrafts[line.product_id]?.lots ?? [],
+        expiryRequired: Boolean(line.expiry_required),
+      });
+      return errors.line !== "" || errors.lots.some((lot) => Object.keys(lot).length > 0);
+    });
+    if (lineWithLotProblem) {
+      setActionError(`Vui lòng kiểm tra lô và hạn dùng của ${lineWithLotProblem.product_name}.`);
       return;
     }
 
@@ -302,9 +354,18 @@ export function PurchasingOrderDrawer({
       const receipt = await postGoodsReceipt(po.purchase_order_id, {
         supplier_delivery_ref: supplierDeliveryRef.trim() || null,
         note: receiptNote.trim() || null,
-        idempotency_key: createClientActionKey("grn"),
+        idempotency_key: (receiptKey.current ||= createClientActionKey("grn")),
+        settlement_mode: po.total_ordered_amount !== null ? receiptSettlementMode : null,
+        payment_method: receiptPaymentMethod,
+        upfront_paid_vnd:
+          receiptSettlementMode === "PAY_PARTIAL" && receiptUpfrontPaid.trim()
+            ? receiptUpfrontPaid.trim()
+            : null,
+        payment_due_date:
+          receiptSettlementMode !== "PAY_FULL" && receiptDueDate ? receiptDueDate : null,
         lines: payloadLines,
       });
+      receiptKey.current = "";
       await loadDetail(po.purchase_order_id);
       setShowReceiptForm(false);
       await onMutated(
@@ -379,16 +440,26 @@ export function PurchasingOrderDrawer({
     }
     const lines = targetReceipt.lines
       .map((line) => {
-        const qty = Math.max(
-          0,
-          Math.trunc(Number(returnQtyMap[line.product_id] || "0")),
-        );
+        const numberAt = (key: string) =>
+          Math.max(0, Math.trunc(Number(returnQtyMap[key] || "0")));
+        const choices = returnChoices(line);
+        const lots = choices
+          .map((lot) => ({
+            lot_id: lot?.lot_id ?? null,
+            quantity: numberAt(`${line.product_id}|${lot?.lot_id ?? NO_LOT}`),
+          }))
+          .filter((lot) => lot.quantity > 0);
+        const qty =
+          choices.length > 1
+            ? lots.reduce((sum, lot) => sum + lot.quantity, 0)
+            : numberAt(line.product_id);
         if (qty <= 0) {
           return null;
         }
         return {
           product_id: line.external_product_id,
           return_base_qty: qty,
+          ...(choices.length > 1 ? { lots } : {}),
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -403,9 +474,10 @@ export function PurchasingOrderDrawer({
     try {
       const vret = await postVendorReturn(receiptId, {
         reason: cleanReason,
-        idempotency_key: createClientActionKey("vret"),
+        idempotency_key: (returnKey.current ||= createClientActionKey("vret")),
         lines,
       });
+      returnKey.current = "";
       await loadDetail(po.purchase_order_id);
       setReturnReceiptId(null);
       setReturnReason("");
@@ -518,7 +590,7 @@ export function PurchasingOrderDrawer({
                 <div className="rounded-lg border border-border bg-surface-subtle/60 p-3">
                   <p className="text-[11px] text-text-muted">Giá trị đặt theo hợp đồng</p>
                   <p className="mt-0.5 text-sm font-bold text-on-surface tabular-nums">
-                    {formatCurrency(Number(po.total_ordered_amount), "VND")}
+                    {formatCostVnd(po.total_ordered_amount)}
                   </p>
                 </div>
               </div>
@@ -731,9 +803,10 @@ export function PurchasingOrderDrawer({
                           damaged_base_qty: "0",
                           shortage_base_qty: "0",
                           close_discrepancy_qty: "0",
-                          actual_unit_price_purchase: line.po_unit_price_purchase,
+                          actual_unit_price_purchase: line.po_unit_price_purchase ?? "",
                           landed_extra_cost_amount: "0",
                           discrepancy_note: "",
+                          lots: [],
                         };
                         const eff = previewReceiptEffectiveUnitCost({
                           acceptedBaseQty: Number(d.accepted_base_qty || "0"),
@@ -753,10 +826,11 @@ export function PurchasingOrderDrawer({
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <p className="font-semibold text-on-surface">
-                                  {line.product_name} ({line.external_product_id})
+                                  {line.product_name} ({line.product_code || line.external_product_id})
                                 </p>
                                 <p className="text-[11px] text-text-muted">
-                                  Còn chờ nhận:{" "}
+                                  Đã đặt {formatNumberVi(line.ordered_base_qty)} · Đã nhận{" "}
+                                  {formatNumberVi(line.received_accepted_base_qty)} · Còn chờ nhận:{" "}
                                   <strong>
                                     {formatNumberVi(line.remaining_base_qty)}{" "}
                                     {line.base_stock_unit}
@@ -901,10 +975,90 @@ export function PurchasingOrderDrawer({
                                 />
                               </label>
                             </div>
+                            {Number(d.accepted_base_qty) > 0 ? (
+                              <>
+                                <ReceiptLotsEditor
+                                  line={line}
+                                  locationId={po.destination_location_id}
+                                  accepted={Number(d.accepted_base_qty)}
+                                  lots={d.lots}
+                                  onChange={(lots) =>
+                                    setReceiptDrafts((prev) => ({
+                                      ...prev,
+                                      [line.product_id]: { ...d, lots },
+                                    }))
+                                  }
+                                />
+                                <p className="rounded-md bg-surface-subtle px-2.5 py-1.5 text-[11px] text-text-secondary tabular-nums">
+                                  Sau khi ghi sổ: tồn tại {po.destination_location_name} tăng{" "}
+                                  <strong>
+                                    {formatNumberVi(Number(d.accepted_base_qty))} {line.base_stock_unit}
+                                  </strong>
+                                  , giá trị kho tăng{" "}
+                                  <strong>{formatCurrency(eff.totalLineCost, "VND")}</strong>.
+                                </p>
+                              </>
+                            ) : null}
                           </div>
                         );
                       })}
                   </div>
+
+                  {po.total_ordered_amount !== null ? (
+                    <div className="space-y-2 rounded-lg border border-border bg-surface p-3">
+                      <p className="text-xs font-semibold text-on-surface">
+                        Thanh toán &amp; Trừ tiền dòng tiền cho phiếu nhận này
+                      </p>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                        <select
+                          aria-label="Chế độ thanh toán phiếu nhận"
+                          value={receiptSettlementMode}
+                          onChange={(e) =>
+                            setReceiptSettlementMode(e.target.value as SettlementMode)
+                          }
+                          className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 text-xs font-semibold text-on-surface"
+                        >
+                          <option value="PAY_FULL">Thanh toán đủ ngay (100%)</option>
+                          <option value="PAY_PARTIAL">Trả trước một phần</option>
+                          <option value="CREDIT_PAY_LATER">Ghi công nợ trả sau</option>
+                        </select>
+                        {receiptSettlementMode !== "CREDIT_PAY_LATER" ? (
+                          <select
+                            aria-label="Hình thức chi tiền"
+                            value={receiptPaymentMethod}
+                            onChange={(e) =>
+                              setReceiptPaymentMethod(
+                                e.target.value as DisbursementPaymentMethod,
+                              )
+                            }
+                            className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 text-xs text-on-surface"
+                          >
+                            <option value="BANK_TRANSFER">Chuyển khoản</option>
+                            <option value="CASH">Tiền mặt</option>
+                          </select>
+                        ) : null}
+                        {receiptSettlementMode === "PAY_PARTIAL" ? (
+                          <input
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={receiptUpfrontPaid}
+                            onChange={(e) => setReceiptUpfrontPaid(e.target.value)}
+                            placeholder="Số tiền trả trước (VND)"
+                            className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 font-mono text-xs text-on-surface tabular-nums"
+                          />
+                        ) : receiptSettlementMode === "CREDIT_PAY_LATER" ? (
+                          <input
+                            type="date"
+                            value={receiptDueDate}
+                            onChange={(e) => setReceiptDueDate(e.target.value)}
+                            aria-label="Ngày hẹn trả nợ"
+                            className="h-9 rounded-lg border border-border-strong bg-surface px-2.5 text-xs text-on-surface tabular-nums"
+                          />
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : null}
 
                   <div className="flex justify-end gap-2">
                     <Button
@@ -945,7 +1099,7 @@ export function PurchasingOrderDrawer({
                             {line.product_name}
                           </p>
                           <p className="font-mono text-[11px] text-text-muted">
-                            {line.external_product_id} · Đặt{" "}
+                            {line.product_code || line.external_product_id} · Đặt{" "}
                             {formatNumberVi(line.ordered_purchase_qty)}{" "}
                             {line.purchase_unit} (×
                             {formatNumberVi(line.unit_conversion_factor)} ={" "}
@@ -955,11 +1109,11 @@ export function PurchasingOrderDrawer({
                         </div>
                         <div className="text-right tabular-nums">
                           <p className="font-semibold text-on-surface">
-                            {formatCurrency(Number(line.line_ordered_amount), "VND")}
+                            {formatCostVnd(line.line_ordered_amount)}
                           </p>
                           <p className="text-[11px] text-text-muted">
                             Đơn giá cơ sở:{" "}
-                            {formatCurrency(Number(line.po_unit_cost_base), "VND")}
+                            {formatCostVnd(line.po_unit_cost_base)}
                           </p>
                         </div>
                       </div>
@@ -988,7 +1142,7 @@ export function PurchasingOrderDrawer({
                         ) : null}
                         {line.returned_to_vendor_base_qty > 0 ? (
                           <span>
-                            Đã trả NCC: {formatNumberVi(line.returned_to_vendor_base_qty)}
+                            Đã trả nhà cung cấp: {formatNumberVi(line.returned_to_vendor_base_qty)}
                           </span>
                         ) : null}
                       </div>
@@ -1034,10 +1188,7 @@ export function PurchasingOrderDrawer({
                               </Badge>
                             </div>
                             <span className="font-semibold text-on-surface tabular-nums">
-                              {formatCurrency(
-                                Number(rec.total_actual_cost_amount),
-                                "VND",
-                              )}
+                              {formatCostVnd(rec.total_actual_cost_amount)}
                             </span>
                           </div>
                           <p className="text-[11px] text-text-muted">
@@ -1060,11 +1211,21 @@ export function PurchasingOrderDrawer({
                                 </span>
                                 <span className="font-mono text-on-surface tabular-nums">
                                   Đơn giá vốn:{" "}
-                                  {formatCurrency(
-                                    Number(l.actual_unit_cost_base),
-                                    "VND",
-                                  )}
+                                  {formatCostVnd(l.actual_unit_cost_base)}
                                 </span>
+                                {l.lots?.length ? (
+                                  <ul className="w-full space-y-1">
+                                    {l.lots.map((lot) => (
+                                      <li
+                                        key={lot.lot_id}
+                                        className="flex flex-wrap items-center gap-2 text-text-secondary tabular-nums"
+                                      >
+                                        <LotName lot={lot} />
+                                        <span>Nhập {formatNumberVi(lot.quantity)}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                ) : null}
                               </div>
                             ))}
                           </div>
@@ -1086,7 +1247,7 @@ export function PurchasingOrderDrawer({
                                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>
                                   {isReturningThis
-                                    ? "Đóng biểu mẫu trả NCC"
+                                    ? "Đóng biểu mẫu trả nhà cung cấp"
                                     : "Xuất trả nhà cung cấp"}
                                 </span>
                               </Button>
@@ -1115,7 +1276,41 @@ export function PurchasingOrderDrawer({
                               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 {rec.lines
                                   .filter((l) => l.returnable_remaining_base_qty > 0)
-                                  .map((l) => (
+                                  .map((l) => returnChoices(l).length > 1 ? (
+                                    <fieldset key={l.product_id} className="space-y-1.5 sm:col-span-2">
+                                      <legend className="text-[11px] text-text-secondary">
+                                        {l.product_name}: chọn lô trả (tối đa{" "}
+                                        {formatNumberVi(l.returnable_remaining_base_qty)})
+                                      </legend>
+                                      {returnChoices(l).map((lot) => {
+                                        const key = `${l.product_id}|${lot?.lot_id ?? NO_LOT}`;
+                                        return (
+                                          <label
+                                            key={key}
+                                            className="flex flex-wrap items-center justify-between gap-2"
+                                          >
+                                            <LotName lot={lot} />
+                                            <input
+                                              type="number"
+                                              inputMode="numeric"
+                                              min={0}
+                                              max={lot?.remaining_quantity ?? l.returnable_remaining_base_qty}
+                                              value={returnQtyMap[key] ?? "0"}
+                                              onChange={(e) =>
+                                                setReturnQtyMap((prev) => ({
+                                                  ...prev,
+                                                  [key]: e.target.value,
+                                                }))
+                                              }
+                                              aria-label={`Số lượng trả của lô ${lot?.lot_code ?? "chưa rõ"}`}
+                                              className="w-24 rounded border border-border bg-surface px-2.5 py-1.5 text-right text-sm text-on-surface tabular-nums"
+                                              data-testid={`vret-lot-qty-${lot?.lot_code ?? NO_LOT}`}
+                                            />
+                                          </label>
+                                        );
+                                      })}
+                                    </fieldset>
+                                  ) : (
                                     <label key={l.product_id} className="space-y-0.5">
                                       <span className="text-[11px] text-text-secondary">
                                         {l.product_name} (tối đa{" "}

@@ -106,3 +106,33 @@
 ForecastRepository kiểm source identity riêng khỏi checksum binary/Parquet. Gold analytics trả `source_fingerprint` từ snapshot đã pin; decisions so fingerprint đó với forecast để không trộn hai snapshot nếu nguồn đổi trong một request. Guard `SOURCE_MISMATCH` giữ nguyên; khi thiếu forecast, cảnh báo doanh thu/tồn kho vẫn được tính độc lập.
 
 Forecast chỉ là tổng doanh thu snapshot mới nhất. Bộ lọc `category`, `q` hoặc `as_of_date` khác ngày cuối dữ liệu làm `forecast_context=UNAVAILABLE` với số dự báo null, thay vì trình bày như dự báo của subset. Assistant analytics toàn kỳ không filter được đính kèm forecast_summary có `scope=overall_revenue`; scope có ngày/danh mục lọc không được nhận con số tổng thể. Gemini chỉ diễn giải số đã được Backend kiểm tra, không tạo forecast hoặc số lượng nhập.
+
+---
+
+## 7. Bảng quyết định Nhập – Xuất – Điều phối (`UI-DECISION-CORE`, 2026-12-25)
+
+Màn **Hỗ trợ quyết định** (`/decisions`) mở ra danh sách việc cần làm, mỗi thẻ là một mặt hàng ở một chi nhánh. Cùng một bảng này cấp số liệu cho chuông thông báo, Tổng quan và Dự báo, nên các màn không lệch nhau.
+
+| Loại thẻ | Khi nào hiện | Duyệt thì tạo ra |
+|---|---|---|
+| Sắp hết hàng | Phần Đề xuất nhập hàng tính ra cần chuyển hoặc mua, hoặc tồn không đủ bán hết kỳ đang xem. Gấp khi đã hết hàng hoặc đủ bán không quá 3 ngày | Phiếu chuyển kho nháp `CK-…` và/hoặc đơn mua nháp `DMH-…` |
+| Nhu cầu tăng vọt | Bán tăng từ 50% so với kỳ trước, có ít nhất 5 đơn vị trong 3 đơn. Bỏ qua khi tồn vẫn đủ trên 60 ngày ở nhịp bán mới | Phiếu nháp nếu cần bù hàng; nếu không, việc nâng mức tồn tối thiểu |
+| Tồn cao hoặc cận hạn | Cửa hàng còn đủ bán từ 60 ngày, hoặc không bán được mà tồn gấp ba mức tối thiểu, hoặc có lô hết hạn trong 30 ngày | Việc xả hàng cho người phụ trách |
+| Biên lãi mỏng | Biên gộp 30 ngày dưới 15% hoặc âm | Việc rà soát giá |
+
+- Hai ngưỡng 3 ngày và 50% lấy từ quy tắc `STOCKOUT_IMMINENT` và `HIGH_DEMAND_SURGE` ở màn Cảnh báo. Quản trị đổi ở đó thì bảng đổi theo.
+- Mọi con số do Backend tính. Số lượng cần bù dùng lại phép tính của phần Đề xuất nhập hàng, có trừ hàng đang về và phiếu nháp đang mở. Không chia doanh thu cho giá bán để đoán số lượng.
+- Duyệt chỉ tạo phiếu nháp hoặc việc cần làm, và gửi một chính sách cho quản lý của đúng cơ sở đó (từ 2026-12-26). Chính sách và phiếu nằm trong cùng một giao dịch: một bên lỗi thì cả hai không được ghi. Kho chỉ thay đổi khi phiếu được xử lý ở màn kho và mua hàng.
+- Mỗi lần duyệt có khóa chống lặp và nhật ký. Hai người cùng bấm thì người sau nhận lại phiếu của người trước.
+- Quản lý chi nhánh chỉ thấy chi nhánh mình và chỉ gửi duyệt. Tài khoản không có `finance:view_cost` không nhận giá vốn, tiền mua và biên lãi từ API.
+- Mở hoặc tải lại màn không gọi AI trả phí.
+
+| Endpoint | Phương thức | Quyền |
+|---|---|---|
+| `/api/v1/decisions/policy-board` | `GET` | `decisions:view` và `inventory:view` |
+| `/api/v1/decisions/policy-board/evidence` | `GET` | như trên |
+| `/api/v1/decisions/policy-board/pipeline` | `GET` | như trên |
+| `/api/v1/decisions/policy-board/approve` | `POST` | `decisions:approve` và `inventory:adjust` (`admin`, `manager`) |
+| `/api/v1/decisions/policy-board/submit` | `POST` | `decisions:propose` |
+
+**Quét cảnh báo tự động:** cứ ba giờ một lần, chỉ quét hai loại sắp hết hàng và nhu cầu tăng vọt. Quét đầy đủ vẫn do quản lý bấm hoặc đặt lịch, vì phần dò bất thường còn gắn mức nghiêm trọng cho mặt hàng bán chậm bỗng bán được 3–4 đơn vị.

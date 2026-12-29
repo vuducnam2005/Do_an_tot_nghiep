@@ -1,4 +1,3 @@
-import type { AssistantCitationItem } from "@/types/ai";
 import type { DateRange } from "@/types/dashboard";
 import type { MetricCompareMode, MetricGrain } from "@/types/metrics";
 import type { CostVisibility, MarginBand } from "@/types/products";
@@ -25,18 +24,12 @@ export type AdvisorSalesSortBy =
   | "growth_pct"
   | "revenue_share_pct";
 
-export type AdvisorProfitFilter =
-  | "all"
-  | "loss"
-  | "low_margin"
-  | "healthy"
-  | "missing_cost";
-
 export type AdvisorStockFilter =
   | "all"
   | "out_of_stock"
   | "low_stock"
   | "overstock"
+  | "healthy"
   | "expiry_risk"
   | "untracked_expiry";
 
@@ -124,6 +117,14 @@ export interface AdvisorEvidenceChip {
   tone: "neutral" | "positive" | "warning" | "danger";
 }
 
+export interface AdvisorExistingProposalSummary {
+  proposal_id: string;
+  proposal_code: string;
+  proposal_status: string;
+  title: string;
+  decisions_href: string;
+}
+
 export interface AdvisorActionItem {
   action_key: string;
   action_code: AdvisorActionCode;
@@ -131,6 +132,7 @@ export interface AdvisorActionItem {
   priority_level: AdvisorPriorityLevel;
   priority_score: number;
   is_probability_of_success: false;
+  product_code?: string | null;
   product_id: string;
   product_name: string;
   category: string;
@@ -145,6 +147,7 @@ export interface AdvisorActionItem {
   next_step_vi: string;
   handoff_proposal_type: string;
   can_handoff_proposal: boolean;
+  existing_proposal?: AdvisorExistingProposalSummary | null;
   rule_version: string;
   as_of_sales_end: string | null;
   as_of_inventory_date: string;
@@ -161,9 +164,31 @@ export interface AdvisorCompactHealthSummary {
   detail_href: string;
 }
 
+export interface AdvisorMixItem {
+  key: "BEST_SELLER" | "STEADY" | "SLOW" | "STOCK_ACTION";
+  label_vi: string;
+  products_count: number;
+}
+
+export type AdvisorCoverBucketKey =
+  | "EMPTY"
+  | "UNDER_7"
+  | "DAYS_7_14"
+  | "DAYS_14_30"
+  | "DAYS_30_60"
+  | "OVER_60";
+
+export interface AdvisorCoverBucketItem {
+  key: AdvisorCoverBucketKey;
+  label_vi: string;
+  count: number;
+}
+
 export interface AdvisorOverviewResponse {
   scope: AdvisorScopeEcho;
   total_revenue_vnd: number;
+  returned_revenue_vnd: number;
+  net_revenue_vnd: number;
   previous_revenue_vnd: number | null;
   revenue_growth_pct: number | null;
   revenue_growth_status: GrowthStatusCode;
@@ -195,9 +220,13 @@ export interface AdvisorOverviewResponse {
   channel_mix?: AdvisorChannelBranchMixItem[];
   top_products?: AdvisorSalesProductItem[];
   slow_or_declining_products?: AdvisorSalesProductItem[];
+  largest_gain: AdvisorSalesProductItem | null;
+  operating_mix: AdvisorMixItem[];
+  short_products_count: number;
   top_opportunities_vi: string[];
   top_risks_vi: string[];
   priority_actions: AdvisorActionItem[];
+  executive_summary_vi?: string;
   data_honesty_notes_vi: string[];
 }
 
@@ -238,6 +267,7 @@ export interface AdvisorChannelBranchMixItem {
 
 export interface AdvisorSalesProductItem {
   rank: number;
+  product_code?: string | null;
   product_id: string;
   product_name: string;
   category: string;
@@ -275,6 +305,7 @@ export interface AdvisorSalesTrendResponse {
   unit_compatibility_note_vi: string;
   order_penetration_note_vi: string;
   tier_counts: Record<SalesTierCode, number>;
+  view_mode_counts?: Record<AdvisorSalesViewMode, number>;
   trend_series: AdvisorTrendPoint[];
   forecast_series_note_vi: string | null;
   category_mix: AdvisorCategoryMixItem[];
@@ -282,6 +313,7 @@ export interface AdvisorSalesTrendResponse {
   branch_mix: AdvisorChannelBranchMixItem[];
   channel_mix: AdvisorChannelBranchMixItem[];
   top_chart_items: AdvisorSalesProductItem[];
+  largest_drops: AdvisorSalesProductItem[];
   total_items: number;
   page: number;
   page_size: number;
@@ -302,6 +334,7 @@ export interface InventoryLotItem {
   public_id: string;
   location_id: string;
   location_name: string;
+  product_code?: string | null;
   product_id: string;
   product_name: string;
   category: string;
@@ -328,6 +361,7 @@ export interface InventoryLotItem {
 }
 
 export interface AdvisorStockRiskItem {
+  product_code?: string | null;
   product_id: string;
   product_name: string;
   category: string;
@@ -361,6 +395,23 @@ export interface AdvisorStockRiskItem {
   earliest_expiry_date: string | null;
 }
 
+export type AdvisorExpiryWindowKey =
+  | "EXPIRED"
+  | "DAYS_0_7"
+  | "DAYS_8_14"
+  | "DAYS_15_30"
+  | "DAYS_GT_30"
+  | "NO_EXPIRY";
+
+export interface AdvisorExpiryWindowItem {
+  window_key: AdvisorExpiryWindowKey;
+  label_vi: string;
+  lots_count: number;
+  products_count: number;
+  units_count: number;
+  is_cumulative: false;
+}
+
 export interface AdvisorInventoryExpiryResponse {
   scope: AdvisorScopeEcho;
   inventory_as_of_note_vi: string;
@@ -371,6 +422,11 @@ export interface AdvisorInventoryExpiryResponse {
   out_of_stock_count: number;
   low_stock_count: number;
   overstock_count: number;
+  healthy_stock_count?: number;
+  no_reorder_point_count?: number;
+  expiry_risk_products_count?: number;
+  untracked_expiry_products_count?: number;
+  total_catalog_stock_items?: number;
   supplier_terms_configured_count: number;
   has_lot_data: boolean;
   total_tracked_lot_units: number;
@@ -378,8 +434,12 @@ export interface AdvisorInventoryExpiryResponse {
   untracked_products_count: number;
   lot_coverage_pct: number | null;
   expiry_buckets: ExpiryBucketSummaryItem[];
+  expiry_windows?: AdvisorExpiryWindowItem[];
+  expiry_window_basis_note_vi?: string;
   near_14d_lots_count?: number;
   near_14d_units?: number;
+  cover_buckets: AdvisorCoverBucketItem[];
+  unsold_store_products_count: number;
   stock_filter: AdvisorStockFilter;
   total_stock_items: number;
   page: number;
@@ -389,21 +449,9 @@ export interface AdvisorInventoryExpiryResponse {
   urgent_lots: InventoryLotItem[];
 }
 
-export interface AdvisorCategoryProfitItem {
-  category: string;
-  net_revenue_vnd: number;
-  cost_covered_revenue_vnd: number;
-  uncovered_revenue_vnd: number;
-  cogs_vnd: number | null;
-  gross_profit_vnd: number | null;
-  gross_margin_pct: number | null;
-  cost_coverage_pct: number | null;
-  products_count: number;
-  loss_products_count: number;
-}
-
 export interface AdvisorProfitProductItem {
   rank: number;
+  product_code?: string | null;
   product_id: string;
   product_name: string;
   category: string;
@@ -425,33 +473,6 @@ export interface AdvisorProfitProductItem {
   margin_band_label_vi: string;
   cost_basis_source: string;
   cost_basis_label_vi: string;
-}
-
-export interface AdvisorProfitabilityResponse {
-  scope: AdvisorScopeEcho;
-  profit_filter: AdvisorProfitFilter;
-  accounting_boundary_note_vi: string;
-  total_net_revenue_vnd: number;
-  cost_covered_revenue_vnd: number;
-  uncovered_revenue_vnd: number;
-  total_cogs_vnd: number | null;
-  total_gross_profit_vnd: number | null;
-  group_gross_margin_pct: number | null;
-  previous_group_gross_margin_pct: number | null;
-  margin_delta_pp: number | null;
-  cost_coverage_pct: number | null;
-  cost_basis_label_vi: string;
-  loss_products_count: number;
-  low_margin_products_count: number;
-  missing_cost_products_count: number;
-  can_use_profit_share_pie: boolean;
-  category_profitability: AdvisorCategoryProfitItem[];
-  top_signed_products: AdvisorProfitProductItem[];
-  total_items: number;
-  page: number;
-  page_size: number;
-  total_pages: number;
-  items: AdvisorProfitProductItem[];
 }
 
 export interface AdvisorActionsResponse {
@@ -502,37 +523,6 @@ export interface UpdateInventoryLotStatusPayload {
   note: string;
 }
 
-export interface LotCsvRowPreview {
-  row_number: number;
-  location_id: string | null;
-  location_name: string | null;
-  product_id: string | null;
-  product_name: string | null;
-  lot_code: string | null;
-  quantity: number | null;
-  manufactured_date: string | null;
-  expiry_date: string | null;
-  expiry_date_type: ExpiryDateType;
-  status: "VALID" | "ERROR";
-  error_message_vi: string | null;
-}
-
-export interface LotCsvImportPreviewResponse {
-  total_rows: number;
-  valid_rows: number;
-  error_rows: number;
-  can_commit: boolean;
-  rows: LotCsvRowPreview[];
-}
-
-export interface LotCsvImportCommitResponse {
-  idempotency_key: string;
-  replayed: boolean;
-  created_lots_count: number;
-  total_assigned_units: number;
-  lots: InventoryLotItem[];
-}
-
 export interface AdvisorActionHandoffPayload {
   product_id: string;
   action_code: AdvisorActionCode;
@@ -552,41 +542,4 @@ export interface AdvisorActionHandoffResponse {
   title: string;
   decisions_href: string;
   note_vi: string;
-}
-
-export interface AdvisorAiTurn {
-  role: "user" | "assistant";
-  content: string;
-}
-
-export interface AdvisorAiExplainPayload {
-  question: string;
-  active_tab: AdvisorTabKey;
-  start_date?: string | null;
-  end_date?: string | null;
-  period_days?: number;
-  compare_mode?: MetricCompareMode;
-  location_id?: string | null;
-  category?: string | null;
-  product_id?: string | null;
-  history?: AdvisorAiTurn[];
-  force_refresh?: boolean;
-}
-
-export interface AdvisorAiExplainResponse {
-  summary_vi: string;
-  key_findings_vi: string[];
-  priority_actions_vi: string[];
-  missing_data_notes_vi: string[];
-  citations: AssistantCitationItem[];
-  verification_status: string;
-  verification_note_vi: string;
-  provider_name: string;
-  model_name: string | null;
-  cache_hit: boolean;
-  context_fingerprint: string;
-  scope_summary_vi: string;
-  cost_visibility: CostVisibility;
-  disclaimer_vi: string;
-  generated_at: string;
 }

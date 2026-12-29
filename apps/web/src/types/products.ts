@@ -9,8 +9,25 @@ export type MarginBandFilter = "ALL" | MarginBand;
 export type CostVisibility = "VISIBLE" | "RESTRICTED";
 
 export type ProductStatus = "ACTIVE" | "INACTIVE";
-export type StockLevelFilter = "ALL" | "IN_STOCK" | "LOW_STOCK" | "OUT_OF_STOCK";
+export type StockLevelFilter =
+  | "ALL"
+  | "IN_STOCK"
+  | "LOW_STOCK"
+  | "OUT_OF_STOCK"
+  /** Empty or down to the minimum at a store in view. */
+  | "NEEDS_STOCK"
+  | "HIGH_STOCK";
+export type PublishedOnlineFilter = "ALL" | "PUBLISHED" | "UNPUBLISHED";
+export type IncompleteProductFilter =
+  | "ALL"
+  | "ANY"
+  | "missing_image"
+  | "missing_cost"
+  | "missing_price"
+  | "missing_spec";
 export type ProductSortOption =
+  | "code_asc"
+  | "code_desc"
   | "name_asc"
   | "name_desc"
   | "updated_at_desc"
@@ -31,12 +48,6 @@ export type AdjustmentType =
   | "IMPORT_SYNC"
   | "SNAPSHOT_IMPORT";
 
-export type ManualAdjustmentType =
-  | "RESTOCK"
-  | "CORRECTION"
-  | "DAMAGE_LOSS"
-  | "STOCKTAKE";
-
 export type ProductImportStatus =
   | "PREVIEW_VALID"
   | "PREVIEW_INVALID"
@@ -44,11 +55,6 @@ export type ProductImportStatus =
   | "FAILED_COMMIT";
 
 export type ProductRowAction = "NEW" | "REPAIR_UPDATE" | "DUPLICATE_SKIP" | "CONFLICT";
-export type InventoryRowAction =
-  | "NEW_SNAPSHOT"
-  | "UPDATE_SNAPSHOT"
-  | "DUPLICATE_SKIP"
-  | "CONFLICT";
 
 export type AttentionReason =
   | "OUT_OF_STOCK"
@@ -58,10 +64,46 @@ export type AttentionReason =
   | "SELLING_BELOW_COST"
   | "LOW_MARGIN_ALERT";
 
+/** WRONG_PACK: the only photo on file shows a smaller pack, so it is not displayed. */
+export type PhotoStatus = "OK" | "MISSING" | "WRONG_PACK";
+
+/** Units one store can sell now. */
+export interface ProductStoreStock {
+  location_id: string;
+  location_name: string;
+  /** "PX" for Cơ sở Phố Xốm. */
+  short_name: string;
+  units: number;
+  is_short: boolean;
+}
+
+export interface ProductStoreOption {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  /** Over every product on sale. */
+  units: number;
+  short_count: number;
+}
+
 export interface ProductSummaryItem {
+  /** Every store this account may see. */
+  store_stock: ProductStoreStock[];
+  central_stock_units: number | null;
+  central_stock_name: string | null;
   product_id: string;
+  product_code?: string;
   external_product_id: string;
   product_name: string;
+  brand_name?: string | null;
+  barcode?: string | null;
+  pack_spec?: string | null;
+  primary_image_url?: string | null;
+  primary_thumbnail_url?: string | null;
+  photo_status?: PhotoStatus;
+  primary_image_alt?: string | null;
+  /** Price a new sale of one base unit pays today (price lists included). */
+  current_price: string | null;
   category: string;
   parent_category?: string | null;
   category_path?: string | null;
@@ -82,8 +124,14 @@ export interface ProductSummaryItem {
   cost_visibility?: CostVisibility;
   currency: string;
   reorder_point: number | null;
+  expiry_required?: boolean;
   status: ProductStatus;
   on_hand_quantity: number;
+  available_quantity?: number | null;
+  reserved_quantity?: number;
+  non_sellable_quantity?: number;
+  is_published_online?: boolean;
+  missing_fields?: string[];
   last_adjusted_at: string | null;
   needs_attention: boolean;
   attention_reasons: AttentionReason[];
@@ -94,6 +142,9 @@ export interface ProductSummaryItem {
 }
 
 export interface ProductCatalogSummaryMetrics {
+  store_sellable_units: number;
+  central_sellable_units: number | null;
+  short_at_stores_count: number;
   total_products: number;
   active_count: number;
   inactive_count: number;
@@ -102,7 +153,13 @@ export interface ProductCatalogSummaryMetrics {
   missing_price_count: number;
   missing_cost_count: number;
   attention_count: number;
+  published_online_count?: number;
+  incomplete_info_count?: number;
   total_on_hand_units: number;
+  total_sellable_units?: number;
+  total_reserved_units?: number;
+  total_non_sellable_units?: number;
+  stock_source_mode?: "STOCK_LEDGER" | "LEGACY_SNAPSHOT";
   total_inventory_retail_value?: string | null;
   total_inventory_cost_value?: string | null;
   potential_inventory_gross_profit?: string | null;
@@ -131,6 +188,7 @@ export interface ProductListResponse {
   total_pages: number;
   summary: ProductCatalogSummaryMetrics;
   categories: string[];
+  stores: ProductStoreOption[];
   unmatched_sales_count: number;
   unmatched_sales_products: UnmatchedSalesProductItem[];
   items: ProductSummaryItem[];
@@ -148,6 +206,7 @@ export interface ProductSalesLinkSummary {
 export interface InventoryAdjustmentItem {
   adjustment_id: string;
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
   adjustment_type: AdjustmentType;
@@ -161,9 +220,16 @@ export interface InventoryAdjustmentItem {
 }
 
 export interface ProductLocationStockItem {
+  location_id?: string | null;
+  location_code?: string | null;
   location: string;
   snapshot_date: string;
   quantity_on_hand: number;
+  reserved_quantity?: number;
+  non_sellable_quantity?: number;
+  available_quantity?: number | null;
+  in_transit_quantity?: number;
+  pending_po_quantity?: number;
   reorder_level: number | null;
   unit: string | null;
   currency: string;
@@ -215,6 +281,7 @@ export interface UpdateCategoryPayload {
 export interface ProductVariantItem {
   variant_id: string;
   product_id: string;
+  product_code?: string;
   variant_sku: string;
   variant_name: string;
   attributes: Record<string, string>;
@@ -229,31 +296,6 @@ export interface ProductVariantItem {
   updated_at: string;
 }
 
-export interface CreateVariantPayload {
-  variant_sku: string;
-  variant_name: string;
-  attributes?: Record<string, string>;
-  selling_unit?: string | null;
-  purchase_unit?: string | null;
-  unit_conversion_factor?: string;
-  selling_price?: string | null;
-  cost_price?: string | null;
-  status?: ProductStatus;
-  price_change_reason?: string | null;
-}
-
-export interface UpdateVariantPayload {
-  variant_name?: string;
-  attributes?: Record<string, string>;
-  selling_unit?: string | null;
-  purchase_unit?: string | null;
-  unit_conversion_factor?: string;
-  selling_price?: string | null;
-  cost_price?: string | null;
-  status?: ProductStatus;
-  price_change_reason?: string | null;
-}
-
 export interface PriceListItemEntry {
   price_item_id: string;
   price_list_id: string;
@@ -264,9 +306,11 @@ export interface PriceListItemEntry {
   location_id: string | null;
   location_name: string | null;
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   product_name: string;
   variant_id: string | null;
+  variant_product_code?: string | null;
   variant_sku: string | null;
   unit_price: string;
   currency: string;
@@ -290,10 +334,14 @@ export interface PriceListSummary {
   items_count: number;
   items: PriceListItemEntry[];
   updated_at: string;
+  /** False when the reader's branch scope only lets them see this list. */
+  can_change_prices: boolean;
 }
 
 export interface PriceListCollectionResponse {
   source_namespace: string;
+  /** Vietnam day on the server: the first day a price may still be changed. */
+  business_date: string;
   items: PriceListSummary[];
   total: number;
 }
@@ -316,6 +364,28 @@ export interface UpsertPriceListItemPayload {
   note?: string | null;
 }
 
+export interface ReplacePriceListItemPayload {
+  unit_price: string;
+  effective_from: string;
+  effective_to: string | null;
+  reason: string;
+}
+
+export interface EndPriceListItemPayload {
+  /** First day the price no longer applies. */
+  end_from: string;
+  reason: string;
+}
+
+export interface EndPriceListItemResponse {
+  end_from: string;
+  /** Null when the price had not applied on any earlier day and was taken out of the list. */
+  last_day: string | null;
+  /** Null when nothing else prices this pack, so it cannot be sold from that day. */
+  next_price: string | null;
+  next_price_source: EffectivePriceResponse["price_source"];
+}
+
 export interface ProductPriceAuditItem {
   audit_id: string;
   product_id: string;
@@ -335,6 +405,7 @@ export interface ProductPriceAuditItem {
 
 export interface EffectivePriceResponse {
   product_id: string;
+  product_code?: string | null;
   external_product_id: string;
   variant_id: string | null;
   effective_on: string;
@@ -366,9 +437,12 @@ export interface ProductDetailResponse {
 }
 
 export interface CreateProductRequestPayload {
-  external_product_id: string;
+  external_product_id?: string | null;
   product_name: string;
   category: string;
+  brand_name?: string | null;
+  barcode?: string | null;
+  pack_spec?: string | null;
   unit?: string | null;
   purchase_unit?: string | null;
   unit_conversion_factor?: string;
@@ -376,6 +450,7 @@ export interface CreateProductRequestPayload {
   cost_price?: string | null;
   currency?: "VND";
   reorder_point?: number | null;
+  expiry_required?: boolean;
   status?: ProductStatus;
   initial_stock?: number;
   initial_stock_reason?: string | null;
@@ -384,68 +459,21 @@ export interface CreateProductRequestPayload {
 export interface UpdateProductRequestPayload {
   product_name?: string;
   category?: string;
+  brand_name?: string | null;
+  barcode?: string | null;
+  pack_spec?: string | null;
   unit?: string | null;
   purchase_unit?: string | null;
   unit_conversion_factor?: string;
   selling_price?: string | null;
   cost_price?: string | null;
   reorder_point?: number | null;
+  expiry_required?: boolean;
   status?: ProductStatus;
   price_change_reason?: string | null;
-}
-
-export interface InventoryListItem {
-  product_id: string;
-  external_product_id: string;
-  product_name: string;
-  category: string;
-  status: ProductStatus;
-  selling_price: string | null;
-  cost_price: string | null;
-  currency: string;
-  on_hand_quantity: number;
-  reorder_point: number | null;
-  needs_attention: boolean;
-  attention_reasons: AttentionReason[];
-  last_adjusted_at: string | null;
-  linked_orders_count: number;
-  linked_quantity_sold: number;
-}
-
-export interface InventoryListResponse {
-  total: number;
-  page: number;
-  page_size: number;
-  total_pages: number;
-  categories: string[];
-  items: InventoryListItem[];
-}
-
-export interface CreateInventoryAdjustmentRequestPayload {
-  product_id: string;
-  adjustment_type: ManualAdjustmentType;
-  quantity_delta: number;
-  reason: string;
-  location_id?: string | null;
-  idempotency_key?: string;
-}
-
-export interface InventoryAdjustmentResponse {
-  idempotent_replay: boolean;
-  adjustment: InventoryAdjustmentItem;
-  on_hand_quantity: number;
-}
-
-export interface InventoryHistoryResponse {
-  product_id: string;
-  external_product_id: string;
-  product_name: string;
-  on_hand_quantity: number;
-  total: number;
-  page: number;
-  page_size: number;
-  total_pages: number;
-  items: InventoryAdjustmentItem[];
+  /** The unit being renamed: confirms that one of it is exactly one of the new unit. */
+  confirmed_old_unit?: string;
+  unit_change_reason?: string;
 }
 
 export interface ProductImportPreviewRequestPayload {
@@ -523,72 +551,6 @@ export interface ProductImportCommitResponse {
 }
 
 export interface ProductImportErrorListResponse {
-  import_id: string;
-  total: number;
-  page: number;
-  page_size: number;
-  total_pages: number;
-  items: ProductImportErrorItem[];
-}
-
-export interface InventoryImportPreviewRequestPayload {
-  filename: string;
-  csv_text: string;
-  source_profile: string;
-  source_confirmed: boolean;
-}
-
-export interface InventoryPreviewRow {
-  row_number: number;
-  snapshot_date: string;
-  external_product_id: string;
-  product_name: string;
-  location: string;
-  quantity_on_hand: number;
-  reorder_level: number | null;
-  unit: string | null;
-  currency: string;
-  row_action: InventoryRowAction;
-}
-
-export interface InventoryImportBatchSummary {
-  import_id: string;
-  original_filename: string;
-  source_profile: string;
-  source_namespace: string;
-  currency: string;
-  import_status: ProductImportStatus;
-  snapshot_date_min: string | null;
-  snapshot_date_max: string | null;
-  locations_count: number;
-  total_rows: number;
-  valid_rows: number;
-  error_rows: number;
-  warning_count: number;
-  new_snapshots_count: number;
-  duplicate_rows_count: number;
-  conflict_rows_count: number;
-  updated_products_count: number;
-  adjustments_created_count: number;
-  total_quantity_in_file: number;
-  can_commit: boolean;
-  created_at: string;
-  committed_at: string | null;
-}
-
-export interface InventoryImportPreviewResponse extends InventoryImportBatchSummary {
-  warnings: ProductImportWarning[];
-  preview_rows: InventoryPreviewRow[];
-  errors_preview: ProductImportErrorItem[];
-  has_more_errors: boolean;
-}
-
-export interface InventoryImportCommitResponse {
-  idempotent_replay: boolean;
-  batch: InventoryImportBatchSummary;
-}
-
-export interface InventoryImportErrorListResponse {
   import_id: string;
   total: number;
   page: number;

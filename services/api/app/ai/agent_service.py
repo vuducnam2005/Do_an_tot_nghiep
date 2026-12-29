@@ -114,7 +114,6 @@ MAX_HANDOFFS_PER_RUN = 4
 RUN_EXPIRY_DAYS = 90
 
 _SYSTEM_WIDE_REPORT_TYPES: set[str] = {
-    "data_quality_governance",
     "revenue_forecast_7d",
 }
 
@@ -2004,11 +2003,7 @@ def execute_agent_workflow_run(
                 rep_type: ReportType = effective_scope.report_type or (
                     "store_performance"
                     if is_restricted
-                    else (
-                        "data_quality_governance"
-                        if payload.workflow_preset == "QUALITY_AND_REPORT_PACK"
-                        else "daily_revenue"
-                    )
+                    else "daily_revenue"
                 )
                 if is_restricted and rep_type in _SYSTEM_WIDE_REPORT_TYPES:
                     rep_type = "store_performance"

@@ -36,18 +36,19 @@ _PROFIT_LEDGER_DEPENDENT_PATTERN: tuple[re.Pattern[str], str] = (
     "Tài khoản hiện không có quyền hoặc chưa gắn dữ liệu đọc trực tiếp giá vốn và lãi gộp, nên trợ lý không suy đoán giá vốn, biên lãi hay lỗ/lãi.",
 )
 
+_PURCHASING_DEPENDENT_PATTERN: tuple[re.Pattern[str], str] = (
+    re.compile(
+        r"(?iu)\b(thời\s+gian\s+giao\s+hàng\s+nhà\s+cung\s+cấp|lead\s*time|công\s+nợ\s+nhà\s+cung\s+cấp|đơn\s+mua\s+hàng\s+po|nhà\s+cung\s+cấp\s+nào\s+giao\s+trễ)\b"
+    ),
+    "Trợ lý hội thoại hiện chưa gắn công cụ đọc trực tiếp đơn mua hàng và công nợ nhà cung cấp (bạn có thể tra cứu tại phân hệ Mua hàng), nên chưa đủ dữ liệu kết luận.",
+)
+
 _ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"(?iu)\b(lợi\s+nhuận\s+ròng|lãi\s+ròng|chi\s+phí\s+vận\s+hành|chi\s+phí\s+mặt\s+bằng|lương\s+nhân\s+viên)\b"
         ),
         "Hệ thống hiện chưa ghi nhận chi phí vận hành, chi phí mặt bằng, tiền lương hay thuế nên chưa có cơ sở tính lợi nhuận ròng hoặc lãi ròng.",
-    ),
-    (
-        re.compile(
-            r"(?iu)\b(thời\s+gian\s+giao\s+hàng\s+nhà\s+cung\s+cấp|lead\s*time|công\s+nợ\s+nhà\s+cung\s+cấp|đơn\s+mua\s+hàng\s+po|nhà\s+cung\s+cấp\s+nào\s+giao\s+trễ)\b"
-        ),
-        "Trợ lý hội thoại hiện chưa gắn công cụ đọc trực tiếp đơn mua hàng và công nợ nhà cung cấp (bạn có thể tra cứu tại phân hệ Mua hàng), nên chưa đủ dữ liệu kết luận.",
     ),
     (
         re.compile(
@@ -59,6 +60,7 @@ _ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 _UNAVAILABLE_DOMAIN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     _PROFIT_LEDGER_DEPENDENT_PATTERN,
+    _PURCHASING_DEPENDENT_PATTERN,
     *_ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS,
 )
 
@@ -66,8 +68,12 @@ _PROFIT_AVAILABLE_KEYWORDS_RE = re.compile(
     r"(?iu)\b(giá\s+vốn|giá\s+gốc|cogs|biên\s+lợi\s+nhuận|tỷ\s+suất\s+lợi\s+nhuận|lợi\s+nhuận\s+gộp|lợi\s+nhuận|lãi\s+gộp|lỗ\s+gộp|biên\s+lãi(?:\s+gộp)?)\b"
 )
 
+_PURCHASING_AVAILABLE_KEYWORDS_RE = re.compile(
+    r"(?iu)\b(dòng\s+tiền|thu\s+chi|tiền\s+thu|tiền\s+chi|phiếu\s+chi|phiếu\s+nhập|đơn\s+mua\s+hàng|mua\s+hàng|nhà\s+cung\s+cấp|công\s+nợ|nhập\s+hàng)\b"
+)
+
 _AVAILABLE_DOMAIN_KEYWORDS_RE = re.compile(
-    r"(?iu)\b(doanh\s+thu|đơn\s+hàng|số\s+đơn|sản\s+lượng|số\s+lượng\s+bán|giá\s+trị\s+đơn|bán\s+chạy|dự\s+báo|chất\s+lượng\s+dữ\s+liệu|báo\s+cáo|tồn\s+kho|kiểm\s+kê|phiên\s+chụp|từ\s+điển|khách\s+hàng|phân\s+nhóm\s+khách|phân\s+khúc\s+khách|tỷ\s+lệ\s+quay\s+lại|mua\s+lặp\s+lại|rfm|cohort|khuyến\s+mãi|chiến\s+dịch|marketing|mua\s+kèm|gợi\s+ý|thử\s+nghiệm|nhân\s+quả|sức\s+khỏe(?:\s+doanh\s+nghiệp|\s+chi\s+nhánh)?|điểm\s+sức\s+khỏe|trụ\s+cột|chẩn\s+đoán)\b"
+    r"(?iu)\b(doanh\s+thu|đơn\s+hàng|số\s+đơn|sản\s+lượng|số\s+lượng\s+bán|giá\s+trị\s+đơn|bán\s+chạy|bán\s+nhiều|bán\s+gì|cái\s+gì|món\s+nào|dự\s+báo|chất\s+lượng\s+dữ\s+liệu|báo\s+cáo|tồn\s+kho|lô\s+hàng|cận\s+date|hết\s+hạn|kiểm\s+kê|phiên\s+chụp|từ\s+điển|khách\s+hàng|phân\s+nhóm\s+khách|phân\s+khúc\s+khách|tỷ\s+lệ\s+quay\s+lại|mua\s+lặp\s+lại|rfm|cohort|khuyến\s+mãi|chiến\s+dịch|voucher|marketing|mua\s+kèm|gợi\s+ý|thử\s+nghiệm|nhân\s+quả|sức\s+khỏe(?:\s+doanh\s+nghiệp|\s+chi\s+nhánh)?|điểm\s+sức\s+khỏe|trụ\s+cột|chẩn\s+đoán|đơn\s+online|giao\s+hàng|đánh\s+giá|nhận\s+xét|cskh|hoàn\s+trả|hoàn\s+tiền|quyết\s+định)\b"
 )
 
 # Forbidden plain-language / anti-demo / anti-jargon terms in assistant answers
@@ -94,11 +100,16 @@ _FORBIDDEN_OUTPUT_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
 
 # Regex patterns to mask dates, citations, and time labels before numeric claim extraction
 _CITATION_TAG_RE = re.compile(r"\[[CT]\d+\]")
+# "hạn mức là 5 triệu đồng [T1]": a rule quoted from a governed document, not a business figure of this turn
+_DOCUMENT_AMOUNT_RE = re.compile(
+    r"(?iu)(?<![\d.,])\d{1,2}(?:[.,]\d{1,2})?\s*(?:tỷ|tỉ|triệu|nghìn|ngàn)(?:\s*(?:đồng|vnd|₫))?(?=[^.;\n]*\[T\d+\])"
+)
 _DOC_REF_RE = re.compile(
     r"(?iu)\b(?:phiên\s+bản\s+v\d+|v\d+|trang\s+\d+|mục\s+\d+(?:\.\d+)*|phần\s+\d+(?:\.\d+)*|chương\s+\d+(?:\.\d+)*)\b"
 )
 _ISO_DATE_RE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _VN_DATE_RE = re.compile(r"\b\d{1,2}/\d{1,2}/\d{2,4}\b")
+_MONTH_YEAR_RE = re.compile(r"\b(?:\d{1,2}/(?:19|20)\d{2}|(?:19|20)\d{2}-\d{2})\b")
 _YEAR_CONTEXT_RE = re.compile(
     r"(?iu)\b(?:(?:năm|tháng|quý|ngày|lúc)\s+\d{1,4}|(?:từ|đến)\s+(?:19|20)\d{2})\b(?![.,]\d)"
 )
@@ -124,8 +135,10 @@ _PAREN_ENTITY_RE = re.compile(r"\(([^()]{3,120})\)")
 # Numeric token with optional unit/noun context (trailing boundary prevents matching '1 đạt' as '1 đ')
 _NUMERIC_CLAIM_RE = re.compile(
     r"(?iu)(?<![A-Za-zÀ-ỹ0-9_-])([+-]?\d{1,3}(?:[.,]\d{3})+|[+-]?\d+(?:[.,]\d+)?)"
+    r"(?:\s*(tỷ|tỉ|triệu|nghìn|ngàn)(?![A-Za-zÀ-ỹ0-9_]))?"
     r"(?:\s*(%|₫|đồng|vnd|đơn\s+hàng|đơn\s+vị|đơn|sản\s+phẩm|mặt\s+hàng|bản\s+ghi|dòng|đ)(?![A-Za-zÀ-ỹ0-9_]))?"
 )
+_MAGNITUDES: dict[str, float] = {"tỷ": 1e9, "tỉ": 1e9, "triệu": 1e6, "nghìn": 1e3, "ngàn": 1e3}
 
 
 @dataclass
@@ -242,12 +255,13 @@ def evaluate_pre_generation_abstain(
     question: str,
     *,
     has_profit_evidence: bool = False,
+    has_purchasing_evidence: bool = False,
 ) -> PreGenerationAbstainDecision:
     """Block SQL/code execution, secret/PII exfiltration, and pure unavailable-domain queries.
 
-    When ``has_profit_evidence=True``, gross-profit ledger terms (giá vốn, biên lợi nhuận,
-    lợi nhuận gộp) are unlocked while out-of-ledger cost terms (lợi nhuận ròng, chi phí
-    vận hành, chi phí mặt bằng, lương nhân viên, ROAS) remain strictly blocked.
+    When ``has_profit_evidence=True``, gross-profit ledger terms are unlocked; when
+    ``has_purchasing_evidence=True``, live purchasing/supplier payable terms are unlocked;
+    out-of-ledger cost terms (lợi nhuận ròng, mặt bằng, tiền lương, ROAS) stay strictly blocked.
     """
     if _SQL_OR_CODE_EXEC_RE.search(question):
         return PreGenerationAbstainDecision(
@@ -269,11 +283,12 @@ def evaluate_pre_generation_abstain(
             ),
         )
 
-    active_patterns = (
-        _ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS
-        if has_profit_evidence
-        else _UNAVAILABLE_DOMAIN_PATTERNS
-    )
+    active_patterns: list[tuple[re.Pattern[str], str]] = list(_ALWAYS_UNAVAILABLE_DOMAIN_PATTERNS)
+    if not has_profit_evidence:
+        active_patterns.insert(0, _PROFIT_LEDGER_DEPENDENT_PATTERN)
+    if not has_purchasing_evidence:
+        active_patterns.append(_PURCHASING_DEPENDENT_PATTERN)
+
     unavailable_notes: list[str] = []
     remaining_for_available_check = question
     for pattern, explanation in active_patterns:
@@ -286,6 +301,10 @@ def evaluate_pre_generation_abstain(
         or (
             has_profit_evidence
             and _PROFIT_AVAILABLE_KEYWORDS_RE.search(remaining_for_available_check)
+        )
+        or (
+            has_purchasing_evidence
+            and _PURCHASING_AVAILABLE_KEYWORDS_RE.search(remaining_for_available_check)
         )
     )
     if unavailable_notes and not has_available_domain:
@@ -327,6 +346,47 @@ def _parse_vi_number(raw_num: str, unit_suffix: str) -> tuple[float | None, Lite
     return val, "count"
 
 
+def _rounding_slack(raw_num: str, magnitude: float) -> float:
+    """Half of the last digit shown: "4,6 tỷ" may stand for anything from 4,55 to 4,65 tỷ."""
+    decimals = re.search(r"[.,](\d{1,2})$", raw_num)
+    return 0.5 * magnitude / (10 ** len(decimals.group(1)) if decimals else 1)
+
+
+def numbers_in_text(text: str) -> list[tuple[float, Literal["currency", "percent", "count"]]]:
+    """Every number written in a Backend sentence, so the assistant may repeat it."""
+    found: list[tuple[float, Literal["currency", "percent", "count"]]] = []
+    for match in _NUMERIC_CLAIM_RE.finditer(text):
+        value, kind = _parse_vi_number(match.group(1), match.group(3) or "")
+        if value is not None:
+            found.append((value * _MAGNITUDES.get((match.group(2) or "").lower(), 1.0), kind))
+    return found
+
+
+def clean_live_fragment(text: str) -> str:
+    """Wording filter for a piece of a streamed answer. Spacing stays as it is and [C1]-style marks go away."""
+    cleaned = _CITATION_TAG_RE.sub("", text)
+    for pattern, replacement in _FORBIDDEN_OUTPUT_REPLACEMENTS:
+        cleaned = pattern.sub(replacement, cleaned)
+    return cleaned
+
+
+def without_unverified_lines(text: str, unmatched_claims: list[str]) -> str:
+    """The answer minus every line that carries a number the ledger does not know."""
+    numbers = [claim.split(" ")[0] for claim in unmatched_claims]
+    kept = [
+        line
+        for line in text.splitlines()
+        if not any(re.search(rf"(?<![\d.,]){re.escape(number)}(?![\d]|[.,]\d)", line) for number in numbers)
+    ]
+    return "\n".join(kept).strip()
+
+
+def facts_only_answer(ledger: EvidenceLedger) -> str:
+    """What to show when the model's own wording cannot be trusted: the figures as the system computed them."""
+    lines = [f"- **{c.label_vi}**: {c.formatted_value}" for c in ledger.citations[:8]]
+    return "Đây là các số liệu đã đối chiếu với hệ thống:\n\n" + "\n".join(lines)
+
+
 def sanitize_assistant_prose(raw_text: str, *, allow_provenance_disclosure: bool = False) -> str:
     """Keep assistant answer in clean Vietnamese business prose without forbidden tech/demo terms."""
     cleaned = raw_text.strip()
@@ -356,6 +416,11 @@ def extract_structured_llm_payload(raw_output: str) -> dict[str, Any]:
         except ValueError:
             pass
     return {"answer_text": validated}
+
+
+def _same_amount(claimed: float, known: float, tolerance: float) -> bool:
+    """A fall of 12,3% may be written without its sign ("giảm 12,3%"); a sign that is written must be right."""
+    return abs(claimed - known) <= tolerance or (claimed > 0 > known and abs(claimed + known) <= tolerance)
 
 
 def verify_grounded_assistant_output(
@@ -401,7 +466,8 @@ def verify_grounded_assistant_output(
             ):
                 digit_bearing_entities.add(norm_form)
 
-    masked = _CITATION_TAG_RE.sub(" ", sanitized_text)
+    masked = _DOCUMENT_AMOUNT_RE.sub(" ", sanitized_text)
+    masked = _CITATION_TAG_RE.sub(" ", masked)
     for ent_phrase in sorted(digit_bearing_entities, key=len, reverse=True):
         ent_re = re.compile(
             r"(?iu)(?<![A-Za-zÀ-ỹ0-9_])"
@@ -415,6 +481,7 @@ def verify_grounded_assistant_output(
     masked = _DOC_REF_RE.sub(" ", masked)
     masked = _ISO_DATE_RE.sub(" ", masked)
     masked = _VN_DATE_RE.sub(" ", masked)
+    masked = _MONTH_YEAR_RE.sub(" ", masked)
     masked = _YEAR_CONTEXT_RE.sub(" ", masked)
     masked = _LIST_INDEX_RE.sub(" ", masked)
     masked = _HORIZON_OR_TOP_RE.sub(" ", masked)
@@ -425,13 +492,16 @@ def verify_grounded_assistant_output(
 
     for match in _NUMERIC_CLAIM_RE.finditer(masked):
         raw_num = match.group(1)
-        unit_suffix = (match.group(2) or "").strip()
+        magnitude_word = (match.group(2) or "").strip().lower()
+        unit_suffix = (match.group(3) or "").strip()
         parsed_val, kind = _parse_vi_number(raw_num, unit_suffix)
         if parsed_val is None:
             continue
+        magnitude = _MAGNITUDES.get(magnitude_word, 1.0)
+        parsed_val *= magnitude
 
         # Ignore small bare numbers without unit (e.g. "2 kỳ", "3 nhóm", "1 mặt hàng") unless >= 100
-        if not unit_suffix and abs(parsed_val) < 100:
+        if not unit_suffix and not magnitude_word and abs(parsed_val) < 100:
             continue
         if parsed_val in ledger.structural_numbers and kind != "currency":
             continue
@@ -443,16 +513,18 @@ def verify_grounded_assistant_output(
                 candidates = [fact.value]
                 if 0.0 < abs(fact.value) <= 1.0:
                     candidates.append(fact.value * 100.0)
-                if any(abs(parsed_val - c) <= 0.2 for c in candidates):
+                if any(_same_amount(parsed_val, c, 0.2) for c in candidates):
                     matched_fact = fact
                     break
             else:
                 tol = max(1.0, 0.002 * abs(fact.value))
-                if abs(parsed_val - fact.value) <= tol:
+                if magnitude_word:
+                    tol = max(tol, _rounding_slack(raw_num, magnitude) * 1.001)
+                if _same_amount(parsed_val, fact.value, tol):
                     matched_fact = fact
                     break
 
-        token_display = f"{raw_num}{(' ' + unit_suffix) if unit_suffix else ''}".strip()
+        token_display = " ".join(part for part in (raw_num, magnitude_word, unit_suffix) if part)
         if matched_fact is not None:
             matched_cite_ids.add(matched_fact.cite_id)
             checks.append(

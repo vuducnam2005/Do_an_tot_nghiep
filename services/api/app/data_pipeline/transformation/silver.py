@@ -120,6 +120,8 @@ def transform_bronze_to_silver(
     bronze: BronzeBatchMetadata,
     paths: PipelinePaths,
     max_rejection_rate: float = 0.5,
+    *,
+    allow_empty_baseline: bool = False,
 ) -> SilverTransformResult:
     """Validate Bronze raw CSV, write Silver valid/rejected Parquet, and emit quality report."""
     paths.ensure_directories()
@@ -160,9 +162,9 @@ def transform_bronze_to_silver(
             "Thiếu cột bắt buộc trong tệp nguồn: "
             + ", ".join(outcome.missing_columns)
         )
-    elif input_count == 0:
+    elif input_count == 0 and not allow_empty_baseline:
         failure_reason = "Tệp nguồn không có dòng dữ liệu nào."
-    elif valid_count == 0:
+    elif valid_count == 0 and not allow_empty_baseline:
         failure_reason = "Toàn bộ bản ghi không vượt qua bước kiểm tra hợp lệ Silver."
     elif len(outcome.currencies_detected) > 1:
         error_breakdown["MIXED_CURRENCY_WITHOUT_FX_RATE"] = len(
@@ -179,6 +181,12 @@ def transform_bronze_to_silver(
             f"({max_rejection_rate:.2%})."
         )
 
+    currencies_detected = (
+        ["VND"]
+        if (allow_empty_baseline and input_count == 0 and not outcome.currencies_detected)
+        else outcome.currencies_detected
+    )
+
     quality_report = DataQualityReport(
         batch_id=bronze.batch_id,
         silver_run_id=silver_run_id,
@@ -193,7 +201,7 @@ def transform_bronze_to_silver(
         warning_count=sum(outcome.warning_breakdown.values()),
         error_breakdown=error_breakdown,
         warning_breakdown=outcome.warning_breakdown,
-        currencies_detected=outcome.currencies_detected,
+        currencies_detected=currencies_detected,
         excluded_cancelled_count=outcome.excluded_cancelled_count,
         assumptions_applied=list(SILVER_ASSUMPTIONS),
         quality_gate_passed=failure_reason is None,

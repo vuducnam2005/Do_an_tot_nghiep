@@ -80,19 +80,6 @@ export function getRoleLabel(role: UserRole | string | undefined): string {
   }
 }
 
-export function getRoleDescription(role: UserRole | string | undefined): string {
-  const matched = USER_ROLE_OPTIONS.find((item) => item.value === role);
-  return (
-    matched?.description ??
-    "Truy cập các phân hệ báo cáo phù hợp với vai trò được cấp."
-  );
-}
-
-export function getRoleScopeSummary(role: UserRole | string | undefined): string {
-  const matched = USER_ROLE_OPTIONS.find((item) => item.value === role);
-  return matched?.scopeSummary ?? "Theo phạm vi chi nhánh được phân công";
-}
-
 export function getRoleBadgeVariant(
   role: UserRole | string | undefined,
 ): "default" | "teal" | "warning" | "neutral" {

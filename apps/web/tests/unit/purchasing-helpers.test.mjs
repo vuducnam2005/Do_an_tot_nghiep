@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildPurchasingDeepLink,
   getCostSnapshotEventLabelVi,
   getPaymentSettlementLabelVi,
   getPoStatusMeta,
+  getReceiptLotErrors,
   getSupplierStatusMeta,
   normalizePurchasingTab,
   previewPurchaseLineConversion,
@@ -13,21 +13,13 @@ import {
 import { createClientActionKey } from "../../src/lib/utils.ts";
 
 test("PURCHASE-29 tab normalization and deep link builders behave deterministically", () => {
-  assert.equal(normalizePurchasingTab(undefined), "orders");
+  assert.equal(normalizePurchasingTab(undefined), "receipts");
   assert.equal(normalizePurchasingTab("RECEIPTS"), "receipts");
+  assert.equal(normalizePurchasingTab("disbursements"), "disbursements");
   assert.equal(normalizePurchasingTab("suppliers"), "suppliers");
-  assert.equal(normalizePurchasingTab("costs"), "costs");
-  assert.equal(normalizePurchasingTab("other"), "orders");
-
-  assert.equal(buildPurchasingDeepLink(), "/purchasing");
-  assert.equal(
-    buildPurchasingDeepLink({
-      tab: "receipts",
-      locationId: "loc_0123456789abcdef",
-      poId: "po_0123456789abcdef",
-    }),
-    "/purchasing?tab=receipts&locationId=loc_0123456789abcdef&poId=po_0123456789abcdef",
-  );
+  assert.equal(normalizePurchasingTab("orders"), "suppliers");
+  assert.equal(normalizePurchasingTab("costs"), "suppliers");
+  assert.equal(normalizePurchasingTab("other"), "receipts");
 });
 
 test("PURCHASE-29 status labels and honest no-AP settlement label match specifications", () => {
@@ -43,8 +35,20 @@ test("PURCHASE-29 status labels and honest no-AP settlement label match specific
   assert.equal(getSupplierStatusMeta("INACTIVE").variant, "neutral");
 
   assert.equal(
+    getPaymentSettlementLabelVi("PAID"),
+    "Đã thanh toán đủ",
+  );
+  assert.equal(
+    getPaymentSettlementLabelVi("PARTIALLY_PAID"),
+    "Trả một phần",
+  );
+  assert.equal(
+    getPaymentSettlementLabelVi("UNPAID"),
+    "Đang nợ NCC",
+  );
+  assert.equal(
     getPaymentSettlementLabelVi("UNTRACKED_NO_AP_SCOPE"),
-    "Chưa theo dõi thanh toán",
+    "Chưa theo dõi TT",
   );
   assert.equal(
     getCostSnapshotEventLabelVi("RECEIPT_COSTED").variant,
@@ -99,4 +103,31 @@ test("PURCHASE-29 conversion, MOQ/multiple validation, and receipt effective uni
 
   const key = createClientActionKey("grn");
   assert.ok(key.startsWith("grn-"));
+});
+
+test("receipt lots are checked beside the field before anything is saved", () => {
+  const lot = (over = {}) => ({
+    lot_code: "LO-A",
+    quantity: "6",
+    manufactured_date: "",
+    expiry_date: "2027-01-31",
+    expiry_date_type: "EXPIRY",
+    ...over,
+  });
+  const check = (lots, expiryRequired = false, accepted = 10) =>
+    getReceiptLotErrors({ accepted, lots, expiryRequired });
+
+  assert.deepEqual(check([]), { line: "", lots: [] });
+  assert.deepEqual(check([lot()]), { line: "", lots: [{}] });
+  assert.match(check([], true).line, /đủ 10 đơn vị/);
+  assert.match(check([lot({ quantity: "11" })]).line, /vượt số thực nhận 10/);
+  assert.equal(check([lot(), lot({ lot_code: " lo-a ", quantity: "4" })]).lots[1].lot_code, "Mã lô bị lặp.");
+  assert.equal(
+    check([lot({ quantity: "10", expiry_date: "" })], true).lots[0].expiry_date,
+    "Sản phẩm này bắt buộc có hạn dùng.",
+  );
+  assert.equal(
+    check([lot({ manufactured_date: "2027-02-01" })]).lots[0].expiry_date,
+    "Hạn dùng phải sau ngày sản xuất.",
+  );
 });

@@ -1,7 +1,7 @@
 /**
  * Lightweight, strictly user-scoped in-memory cache for AppShell auxiliary probes
  * and Advisor tab responses. Never writes to localStorage/sessionStorage.
- * Cleared immediately on logout, auth redirect, tenant switch, or manual refresh.
+ * Cleared immediately on logout, auth redirect, or manual refresh.
  */
 
 interface CacheEntry<T> {
@@ -10,7 +10,6 @@ interface CacheEntry<T> {
 }
 
 const SHELL_PROBE_TTL_MS = 30_000;
-const ADVISOR_CACHE_TTL_MS = 45_000;
 
 const shellCache = new Map<string, CacheEntry<unknown>>();
 const shellInFlight = new Map<string, Promise<unknown>>();
@@ -81,78 +80,182 @@ export function invalidateShellProbeCache(prefix?: string): void {
   }
 }
 
-export function readAdvisorCache<T>(key: string): T | null {
-  if (typeof window === "undefined") return null;
-  const hit = advisorCache.get(key);
-  if (!hit) return null;
-  if (Date.now() >= hit.expiresAt) {
-    advisorCache.delete(key);
-    return null;
-  }
-  return hit.value as T;
+const REMEMBER_FOR_MS = 10 * 60_000;
+const REMEMBER_AT_MOST = 60;
+const answers = new Map<string, CacheEntry<unknown>>();
+
+/** The last answer to the same question, to show while a newer one loads. Never kept on the server. */
+export function recallAnswer<T>(key: string): T | null {
+  const hit = answers.get(key);
+  return hit && Date.now() < hit.expiresAt ? (hit.value as T) : null;
 }
 
-export function writeAdvisorCache<T>(
-  key: string,
-  value: T,
-  ttlMs = ADVISOR_CACHE_TTL_MS,
-): void {
+export function rememberAnswer(key: string, value: unknown): void {
   if (typeof window === "undefined") return;
-  if (advisorCache.size > 60) {
-    const oldestKey = advisorCache.keys().next().value;
-    if (oldestKey) advisorCache.delete(oldestKey);
-  }
-  advisorCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+  answers.delete(key);
+  answers.set(key, { value, expiresAt: Date.now() + REMEMBER_FOR_MS });
+  const oldest = answers.keys().next().value;
+  if (answers.size > REMEMBER_AT_MOST && oldest !== undefined) answers.delete(oldest);
 }
 
-export function runDeduplicatedAdvisorFetch<T>(
-  key: string,
-  fetcher: () => Promise<T>,
-  options?: { force?: boolean; ttlMs?: number; signal?: AbortSignal },
-): Promise<T> {
-  if (!options?.force) {
-    const cached = readAdvisorCache<T>(key);
-    if (cached !== null) {
-      return Promise.resolve(cached);
-    }
-    const pending = advisorInFlight.get(key);
-    if (pending) {
-      return pending as Promise<T>;
-    }
-  }
+export function forgetAnswers(): void {
+  answers.clear();
+}
 
-  const req = fetcher()
-    .then((res) => {
-      writeAdvisorCache(key, res, options?.ttlMs ?? ADVISOR_CACHE_TTL_MS);
-      return res;
-    })
-    .finally(() => {
-      if (advisorInFlight.get(key) === req) {
-        advisorInFlight.delete(key);
+const DOMAIN_ANSWER_PREFIXES: Readonly<Record<string, readonly string[]>> = {
+  sales: [
+    "dashboard-",
+    "operating-cashflow-strip",
+    "analytics-figures",
+    "advisor-",
+    "report|",
+    "forecast",
+    "stores",
+    "finance-",
+    "decisions|",
+  ],
+  commerce_orders: [
+    "dashboard-",
+    "operating-cashflow-strip",
+    "analytics-figures",
+    "advisor-",
+    "report|",
+    "stores",
+    "finance-",
+    "decisions|",
+  ],
+  inventory: [
+    "inventory-",
+    "products|",
+    "dashboard-",
+    "advisor-",
+    "report|",
+    "finance-stock-value",
+    "decisions|",
+    "stores",
+  ],
+  products_pricing: [
+    "products|",
+    "inventory-",
+    "advisor-",
+    "finance-",
+    "decisions|",
+    "report|",
+  ],
+  purchasing_finance: [
+    "purchasing-",
+    "operating-cashflow-strip",
+    "finance-",
+    "dashboard-",
+    "analytics-figures",
+    "advisor-",
+    "report|",
+    "decisions|",
+  ],
+  promotions_vouchers: ["decisions|", "advisor-", "dashboard-"],
+  customers_reviews: ["decisions|", "dashboard-"],
+  decisions_alerts: [
+    "decisions|",
+    "issued-policies|",
+    "dashboard-issues|",
+    "advisor-decision-counts|",
+    "advisor-action-",
+    "advisor-pauses|",
+    "advisor-overview|",
+    "advisor-health|",
+    "report|",
+    "forecast",
+    "stores-decisions|",
+  ],
+  cskh: [],
+  messages_directives: [
+    "conversations|",
+    "policies|",
+    "issued-policies|",
+    "decisions|",
+    "dashboard-issues|",
+  ],
+  org_ops: [
+    "stores",
+    "dashboard-",
+    "analytics-figures",
+    "advisor-",
+    "report|",
+    "products|",
+    "inventory-",
+  ],
+  cms_storefront: ["products|"],
+};
+
+export function invalidateRuntimeCachesForDomains(
+  domains: readonly string[],
+): void {
+  if (!domains.length) return;
+  const prefixes = new Set<string>();
+  let clearAlertsShell = false;
+  let clearHealthShell = false;
+  let clearAdvisor = false;
+
+  for (const dom of domains) {
+    const mapped = DOMAIN_ANSWER_PREFIXES[dom];
+    if (mapped) {
+      for (const p of mapped) {
+        prefixes.add(p);
+        if (p.startsWith("advisor-")) clearAdvisor = true;
       }
-    });
-
-  advisorInFlight.set(key, req);
-  if (options?.signal) {
-    options.signal.addEventListener(
-      "abort",
-      () => {
-        if (advisorInFlight.get(key) === req) {
-          advisorInFlight.delete(key);
-        }
-      },
-      { once: true },
-    );
+    }
+    if (
+      dom === "decisions_alerts" ||
+      dom === "cskh" ||
+      dom === "messages_directives" ||
+      dom === "inventory" ||
+      dom === "sales" ||
+      dom === "commerce_orders"
+    ) {
+      clearAlertsShell = true;
+    }
+    if (dom === "org_ops") {
+      clearHealthShell = true;
+      clearAlertsShell = true;
+    }
   }
-  return req;
-}
 
-export function invalidateAdvisorCache(): void {
-  advisorCache.clear();
-  advisorInFlight.clear();
+  if (prefixes.size > 0) {
+    const prefixArr = Array.from(prefixes);
+    for (const key of Array.from(answers.keys())) {
+      if (prefixArr.some((p) => key.startsWith(p))) {
+        answers.delete(key);
+      }
+    }
+  }
+
+  if (clearAdvisor) {
+    advisorCache.clear();
+    advisorInFlight.clear();
+  }
+
+  if (clearAlertsShell || clearHealthShell) {
+    for (const key of Array.from(shellCache.keys())) {
+      if (
+        (clearAlertsShell && key.includes(":alerts-inbox")) ||
+        (clearHealthShell && key.startsWith("shell:health"))
+      ) {
+        shellCache.delete(key);
+      }
+    }
+    for (const key of Array.from(shellInFlight.keys())) {
+      if (
+        (clearAlertsShell && key.includes(":alerts-inbox")) ||
+        (clearHealthShell && key.startsWith("shell:health"))
+      ) {
+        shellInFlight.delete(key);
+      }
+    }
+  }
 }
 
 export function clearAllClientRuntimeCaches(): void {
+  forgetAnswers();
   shellCache.clear();
   shellInFlight.clear();
   advisorCache.clear();

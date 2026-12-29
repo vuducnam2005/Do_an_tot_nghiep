@@ -1306,7 +1306,7 @@ def get_lakehouse_lineage(
             status="READY",
             version_tag="Đã kiểm định",
             record_count=valid_cnt,
-            target_href="/data-quality",
+            target_href="/sales",
         ),
         LineageNodeItem(
             node_id="gold_snapshot",

@@ -64,7 +64,7 @@ async function handleBffRequest(
       return noStoreJson(
         {
           error_code: "REQUEST_ORIGIN_REJECTED",
-          message: "Yêu cầu bị từ chối do nguồn gốc (Origin) không hợp lệ.",
+          message: "Yêu cầu bị từ chối do nguồn gốc không hợp lệ.",
           details: null,
         },
         403,
@@ -106,17 +106,9 @@ async function handleBffRequest(
   // Never forward browser Authorization or Cookie headers; inject Bearer only from HttpOnly session cookie.
   const upstreamHeaders = new Headers({
     Accept: isFileDownloadRoute
-      ? `application/zip, ${XLSX_MIME_TYPE}, text/csv, application/json`
+      ? `${XLSX_MIME_TYPE}, text/csv, application/json`
       : "application/json",
   });
-  const reqTenantHeader = request.headers.get("x-tenant-id")?.trim();
-  if (reqTenantHeader && /^[a-z0-9_-]{4,36}$/i.test(reqTenantHeader)) {
-    upstreamHeaders.set("X-Tenant-ID", reqTenantHeader);
-  }
-  const reqWorkspaceHeader = request.headers.get("x-workspace-id")?.trim();
-  if (reqWorkspaceHeader && /^[a-z0-9_-]{4,36}$/i.test(reqWorkspaceHeader)) {
-    upstreamHeaders.set("X-Workspace-ID", reqWorkspaceHeader);
-  }
   const rawUserAgent = request.headers.get("user-agent") ?? "";
   const safeUserAgent = rawUserAgent
     .replace(/[\x00-\x1f\x7f]+/g, " ")
@@ -127,24 +119,18 @@ async function handleBffRequest(
   }
 
   const isLoginRoute = routeCheck.upstreamPath === "/api/v1/auth/login";
-  const isOidcCallbackRoute = /^\/api\/v1\/auth\/oidc\/(?:google|microsoft)\/callback$/.test(
-    routeCheck.upstreamPath,
-  );
   const isMfaVerifyLoginRoute =
     routeCheck.upstreamPath === "/api/v1/identity/mfa/verify-login";
   const isTokenIssuingRoute =
     isLoginRoute ||
-    isOidcCallbackRoute ||
     isMfaVerifyLoginRoute ||
     routeCheck.upstreamPath === "/api/v1/auth/change-password";
   const isPublicAuthRoute =
     isLoginRoute ||
-    isOidcCallbackRoute ||
     isMfaVerifyLoginRoute ||
     routeCheck.upstreamPath === "/api/v1/auth/public-options" ||
     routeCheck.upstreamPath === "/api/v1/auth/register" ||
-    routeCheck.upstreamPath.startsWith("/api/v1/auth/recovery/") ||
-    /^\/api\/v1\/auth\/oidc\/(?:google|microsoft)\/start$/.test(routeCheck.upstreamPath);
+    routeCheck.upstreamPath.startsWith("/api/v1/auth/recovery/");
   const isLogoutRoute = routeCheck.upstreamPath === "/api/v1/auth/logout";
 
   const sessionToken = readSessionTokenFromCookies(request.cookies);
@@ -190,19 +176,62 @@ async function handleBffRequest(
   }
 
   let upstreamResponse: Response;
-  try {
-    upstreamResponse = await fetch(upstreamUrl, {
+  const timeoutMs = getUpstreamTimeoutMsForPath(routeCheck.upstreamPath);
+  const executeUpstreamFetch = (): Promise<Response> => {
+    const timeoutSignal = AbortSignal.timeout(timeoutMs);
+    const combinedSignal =
+      typeof AbortSignal.any === "function" && request.signal
+        ? AbortSignal.any([request.signal, timeoutSignal])
+        : timeoutSignal;
+    return fetch(upstreamUrl, {
       method: methodUpper,
       headers: upstreamHeaders,
       body: requiresJsonBody ? bodyText : undefined,
       cache: "no-store",
-      signal: AbortSignal.timeout(getUpstreamTimeoutMsForPath(routeCheck.upstreamPath)),
+      signal: combinedSignal,
     });
+  };
+  try {
+    upstreamResponse = await executeUpstreamFetch();
   } catch (error) {
-    if (
+    const isClientAborted = Boolean(request.signal?.aborted);
+    const isTimeoutOrAbort =
       error instanceof DOMException &&
-      (error.name === "TimeoutError" || error.name === "AbortError")
+      (error.name === "TimeoutError" || error.name === "AbortError");
+    // Retry once immediately for idempotent GET on stale keep-alive socket reset (not timeout/abort).
+    if (
+      methodUpper === "GET" &&
+      !isFileDownloadRoute &&
+      !isClientAborted &&
+      !isTimeoutOrAbort
     ) {
+      try {
+        await new Promise((r) => setTimeout(r, 120));
+        upstreamResponse = await executeUpstreamFetch();
+      } catch (retryError) {
+        if (
+          retryError instanceof DOMException &&
+          (retryError.name === "TimeoutError" || retryError.name === "AbortError")
+        ) {
+          return noStoreJson(
+            {
+              error_code: "GATEWAY_TIMEOUT",
+              message: "Yêu cầu xử lý quá lâu. Vui lòng thử lại.",
+              details: null,
+            },
+            504,
+          );
+        }
+        return noStoreJson(
+          {
+            error_code: "BACKEND_UNREACHABLE",
+            message: "Không thể tải dữ liệu. Vui lòng thử lại.",
+            details: null,
+          },
+          503,
+        );
+      }
+    } else if (isTimeoutOrAbort) {
       return noStoreJson(
         {
           error_code: "GATEWAY_TIMEOUT",
@@ -211,15 +240,16 @@ async function handleBffRequest(
         },
         504,
       );
+    } else {
+      return noStoreJson(
+        {
+          error_code: "BACKEND_UNREACHABLE",
+          message: "Không thể tải dữ liệu. Vui lòng thử lại.",
+          details: null,
+        },
+        503,
+      );
     }
-    return noStoreJson(
-      {
-        error_code: "BACKEND_UNREACHABLE",
-        message: "Không thể tải dữ liệu. Vui lòng thử lại.",
-        details: null,
-      },
-      503,
-    );
   }
 
   if (isFileDownloadRoute && upstreamResponse.ok) {
@@ -227,11 +257,7 @@ async function handleBffRequest(
       upstreamResponse.headers.get("content-type")?.toLowerCase() ?? "";
     const isXlsx = upstreamType.includes(XLSX_MIME_TYPE);
     const isCsv = upstreamType.includes("text/csv");
-    const isZip = upstreamType.includes("application/zip");
-    const isJsonDoc =
-      upstreamType.includes("application/json") &&
-      routeCheck.upstreamPath.startsWith("/api/v1/saas/invoices/");
-    if (!isXlsx && !isCsv && !isZip && !isJsonDoc) {
+    if (!isXlsx && !isCsv) {
       return noStoreJson(
         {
           error_code: "INVALID_UPSTREAM_RESPONSE",
@@ -245,24 +271,12 @@ async function handleBffRequest(
     const fileBuffer = await upstreamResponse.arrayBuffer();
     const safeDisposition = sanitizeAttachmentContentDisposition(
       upstreamResponse.headers.get("content-disposition"),
-      isZip
-        ? "goi-chuyen-doi.zip"
-        : isJsonDoc
-          ? "bang-ke-chi-phi.json"
-          : isXlsx
-            ? "bao-cao.xlsx"
-            : "bao-cao.csv",
+      isXlsx ? "bao-cao.xlsx" : "bao-cao.csv",
     );
     const snapshotToken = upstreamResponse.headers.get("x-report-snapshot-token");
     const contentSha256 = upstreamResponse.headers.get("x-content-sha256");
     const fileHeaders = new Headers({
-      "Content-Type": isZip
-        ? "application/zip"
-        : isJsonDoc
-          ? "application/json; charset=utf-8"
-          : isXlsx
-            ? XLSX_MIME_TYPE
-            : "text/csv; charset=utf-8",
+      "Content-Type": isXlsx ? XLSX_MIME_TYPE : "text/csv; charset=utf-8",
       "Content-Disposition": safeDisposition,
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
@@ -286,6 +300,28 @@ async function handleBffRequest(
         "Cache-Control": "no-store",
       },
     });
+  }
+
+  if (
+    !isTokenIssuingRoute &&
+    !isLogoutRoute &&
+    isJsonContentType(upstreamResponse.headers.get("content-type"))
+  ) {
+    const rawBytes = await upstreamResponse.arrayBuffer().catch(() => null);
+    if (rawBytes && rawBytes.byteLength > 0) {
+      const outHeaders = new Headers({
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      const upstreamTiming = upstreamResponse.headers.get("x-response-time-ms");
+      if (upstreamTiming) {
+        outHeaders.set("X-Upstream-Response-Time-Ms", upstreamTiming);
+      }
+      return new NextResponse(rawBytes, {
+        status: upstreamResponse.status,
+        headers: outHeaders,
+      });
+    }
   }
 
   let parsedPayload: unknown = null;

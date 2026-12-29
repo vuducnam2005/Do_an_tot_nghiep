@@ -7,6 +7,7 @@ import {
 } from "@/components/purchasing/purchasing-helpers";
 import { Badge } from "@/components/ui/badge";
 import {
+  formatCostVnd,
   formatCurrency,
   formatDateTimeVi,
   formatNumberVi,
@@ -84,7 +85,7 @@ export function PurchasingReceiptsReturnsTab({
                     </td>
                     <td className="px-3 py-3">
                       <p className="font-medium text-on-surface">
-                        {snap.product_name} ({snap.external_product_id})
+                        {snap.product_name} ({snap.product_code || snap.external_product_id})
                       </p>
                       <p className="text-xs text-text-muted">
                         {snap.location_name}
@@ -95,7 +96,7 @@ export function PurchasingReceiptsReturnsTab({
                       {formatNumberVi(snap.quantity_delta_base)}
                     </td>
                     <td className="px-3 py-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      {formatCurrency(Number(snap.unit_cost_base), "VND")}
+                      {formatCostVnd(snap.unit_cost_base)}
                     </td>
                     <td className="px-3 py-3 text-right font-mono font-semibold text-on-surface tabular-nums whitespace-nowrap">
                       {snap.weighted_avg_verified_cost_after
@@ -103,7 +104,9 @@ export function PurchasingReceiptsReturnsTab({
                             Number(snap.weighted_avg_verified_cost_after),
                             "VND",
                           )
-                        : "Đã xuất hết lô có giá"}
+                        : snap.unit_cost_base === null
+                          ? "—"
+                          : "Đã xuất hết lô có giá"}
                     </td>
                     <td className="px-3 py-3 text-xs text-text-muted tabular-nums">
                       {formatDateTimeVi(snap.occurred_at)}
@@ -132,11 +135,11 @@ export function PurchasingReceiptsReturnsTab({
                   <Badge variant={evMeta.variant}>{evMeta.label}</Badge>
                 </div>
                 <p className="mt-1 font-medium text-on-surface">
-                  {snap.product_name} ({snap.external_product_id})
+                  {snap.product_name} ({snap.product_code || snap.external_product_id})
                 </p>
                 <p className="text-xs text-text-muted">
                   {snap.location_name} · Đơn giá{" "}
-                  {formatCurrency(Number(snap.unit_cost_base), "VND")}
+                  {formatCostVnd(snap.unit_cost_base)}
                 </p>
               </button>
             );
@@ -197,7 +200,7 @@ export function PurchasingReceiptsReturnsTab({
                     </Badge>
                   </div>
                   <span className="font-mono text-sm font-bold text-on-surface tabular-nums whitespace-nowrap">
-                    {formatCurrency(Number(rec.total_actual_cost_amount), "VND")}
+                    {formatCostVnd(rec.total_actual_cost_amount)}
                   </span>
                 </div>
                 <p className="mt-1.5 text-text-secondary">
@@ -249,13 +252,17 @@ export function PurchasingReceiptsReturnsTab({
                     </Badge>
                   </div>
                   <span className="font-mono font-semibold text-on-surface tabular-nums">
-                    Hoàn trừ giá vốn:{" "}
-                    {formatCurrency(
-                      Number(ret.total_reversed_cost_amount),
-                      "VND",
-                    )}
+                    Nhà cung cấp hoàn:{" "}
+                    {formatCostVnd(ret.total_reversed_cost_amount)}
                   </span>
                 </div>
+                {ret.total_reversed_cost_amount !== null ? (
+                  <p className="mt-1.5 text-text-secondary tabular-nums">
+                    {ret.total_inventory_value_amount === null
+                      ? "Chưa ghi nhận giá trị hàng rời kho"
+                      : `Giá trị hàng rời kho: ${formatCostVnd(ret.total_inventory_value_amount)} · Chênh lệch giá: ${formatCostVnd(ret.total_cost_difference_amount)}`}
+                  </p>
+                ) : null}
                 <p className="mt-1.5 text-text-secondary">
                   {ret.supplier_name} · {ret.location_name} · Lý do: {ret.reason}
                 </p>

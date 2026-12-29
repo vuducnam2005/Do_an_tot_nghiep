@@ -39,6 +39,7 @@ from app.modules.products.models import (
     ProductCategory,
     ProductVariant,
 )
+from app.modules.products.profitability import COST_FIELDS
 from app.modules.sales.worker import SalesImportWorker
 from tests.sales.test_sales_postgres_integration import (
     SalesPgTestContext,
@@ -592,7 +593,7 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
         sale1_conf = client.post(
             f"/api/v1/sales/operational-orders/{sale1_id}/confirm",
             headers=h_mgr_q1,
-            json={"idempotency_key": "conf-s1"},
+            json={"idempotency_key": "conf-s1", "backdate_reason": "Nhập bù đơn cũ"},
         )
         assert sale1_conf.status_code == 200, sale1_conf.text
         assert sale1_conf.json()["net_revenue_amount"] == "410000"
@@ -601,7 +602,7 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
 
         prof_day1 = client.get(
             f"/api/v1/finance/profitability?start_date=2026-04-10&end_date=2026-04-10&location_id={_LOC_Q1}",
-            headers=h_viewer,
+            headers=h_analyst,
         ).json()
         assert prof_day1["cost_coverage_status"] == "FULL_VERIFIED"
         assert prof_day1["cost_coverage_revenue_pct"] == 100.0
@@ -646,14 +647,14 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
         # CRITICAL INVARIANT: Current cost (40,000) MUST NOT rewrite Day 1 historical COGS (270,000) or profit (140,000)!
         prof_day1_after_po2 = client.get(
             f"/api/v1/finance/profitability?start_date=2026-04-10&end_date=2026-04-10&location_id={_LOC_Q1}",
-            headers=h_viewer,
+            headers=h_analyst,
         ).json()
         assert prof_day1_after_po2["total_net_cogs_vnd"] == "270000"
         assert prof_day1_after_po2["total_gross_profit_vnd"] == "140000"
 
         cov_after_po2 = client.get(
             f"/api/v1/finance/cost-coverage?location_id={_LOC_Q1}&q=SP-VER",
-            headers=h_viewer,
+            headers=h_analyst,
         ).json()
         assert cov_after_po2["items"][0]["weighted_avg_verified_unit_cost"] == "40000"
         assert cov_after_po2["items"][0]["verified_pool_value_vnd"] == "2520000"
@@ -780,7 +781,7 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
         assert bal_sp_ver["balance"]["verified_costed_quantity"] == 66
         cov_sp_ver = client.get(
             f"/api/v1/finance/cost-coverage?location_id={_LOC_Q1}&q=SP-VER",
-            headers=h_viewer,
+            headers=h_analyst,
         ).json()["items"][0]
         assert cov_sp_ver["verified_pool_value_vnd"] == "2610000"
         mov_types = [m["movement_type"] for m in bal_sp_ver["movements"][:3]]
@@ -886,7 +887,7 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
         # Gross profit = 0 - 90,000 = -90,000!
         prof_full_ret = client.get(
             f"/api/v1/finance/profitability?location_id={_LOC_Q1}",
-            headers=h_viewer,
+            headers=h_analyst,
         ).json()
         assert prof_full_ret["cost_coverage_status"] == "FULL_VERIFIED"
         assert prof_full_ret["gross_sales_revenue_vnd"] == "410000"
@@ -927,6 +928,7 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
                 "sale_date": "2026-04-12",
                 "payment_method": "CASH_MANUAL",
                 "payment_status": "UNPAID_MANUAL",
+                "customer_display_label": "Anh Minh",
                 "lines": [{"product_id": "SP-OPEN", "quantity_sold": 2}],  # 2 * 60,000 = 120,000
             },
         ).json()
@@ -936,7 +938,7 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
             client.post(
                 f"/api/v1/sales/operational-orders/{sale2_id}/confirm",
                 headers=h_mgr_q1,
-                json={},
+                json={"backdate_reason": "Nhập bù đơn cũ"},
             ).status_code
             == 200
         )
@@ -1015,7 +1017,7 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
         # Mixed verified + unverified scope -> PARTIAL_VERIFIED: total_net_cogs_vnd & total_gross_profit_vnd MUST be None!
         prof_mixed = client.get(
             f"/api/v1/finance/profitability?location_id={_LOC_Q1}",
-            headers=h_viewer,
+            headers=h_analyst,
         ).json()
         assert prof_mixed["cost_coverage_status"] == "PARTIAL_VERIFIED"
         assert prof_mixed["total_net_cogs_vnd"] is None
@@ -1030,7 +1032,7 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
         # Unverified-only category -> NO_VERIFIED_COST, 0.0% coverage, ALL cogs/profit fields None (NEVER "0"!)
         prof_bakery = client.get(
             f"/api/v1/finance/profitability?location_id={_LOC_Q1}&category=Bánh ngọt",
-            headers=h_viewer,
+            headers=h_analyst,
         ).json()
         assert prof_bakery["cost_coverage_status"] == "NO_VERIFIED_COST"
         assert prof_bakery["cost_coverage_revenue_pct"] == 0.0
@@ -1040,18 +1042,30 @@ def test_returns_original_cost_reversal_past_profit_immutability_missing_cost_ne
         assert prof_bakery["verified_gross_profit_vnd"] is None
 
         # Opening valuation coverage explicitly marks opening stock valuation UNKNOWN (total_inventory_value_vnd = None)
-        cov_all = client.get("/api/v1/finance/cost-coverage", headers=h_viewer).json()
+        cov_all = client.get("/api/v1/finance/cost-coverage", headers=h_analyst).json()
         assert cov_all["opening_valuation_status"] == "UNVERIFIED_OPENING_COST_UNKNOWN"
         assert cov_all["unverified_opening_units"] > 0
         assert cov_all["total_inventory_value_vnd"] is None
         assert cov_all["verified_inventory_value_vnd"] == "2700000"  # 69 Gói SP-VER = 2,610,000 + 90,000!
 
         # 9. Cross-module: D18 /inventory/overview-summary, /inventory/reconcile, ALERTS-36 RETURN_SPIKE_ALERT, RBAC & Scope
-        d18 = client.get(f"/api/v1/inventory/overview-summary?location_id={_LOC_Q1}", headers=h_viewer).json()
+        d18 = client.get(f"/api/v1/inventory/overview-summary?location_id={_LOC_Q1}", headers=h_analyst).json()
         assert d18["inventory_turnover_status"] == "PARTIAL_VERIFIED_LEDGER_COGS"
         assert d18["profit_overview"]["cost_coverage_status"] == "PARTIAL_VERIFIED"
         assert d18["profit_overview"]["verified_net_cogs_vnd"] == "90000"
         assert d18["profit_overview"]["total_gross_profit_vnd"] is None
+
+        # A viewer may read revenue and coverage, but no figure that reveals cost, from the same three endpoints.
+        seen = client.get(f"/api/v1/finance/profitability?location_id={_LOC_Q1}", headers=h_viewer).json()
+        assert seen["net_revenue_after_returns_vnd"] == "260000"
+        assert seen["cost_coverage_status"] == "PARTIAL_VERIFIED"
+        seen_stock = client.get("/api/v1/finance/cost-coverage", headers=h_viewer).json()
+        assert seen_stock["total_on_hand_units"] == cov_all["total_on_hand_units"]
+        seen_d18 = client.get(f"/api/v1/inventory/overview-summary?location_id={_LOC_Q1}", headers=h_viewer).json()
+        assert seen_d18["inventory_turnover_status"] == "PARTIAL_VERIFIED_LEDGER_COGS"
+        for block in (seen, *seen["by_product"], *seen["by_category"], *seen["by_location"], *seen["daily_series"], seen_stock, *seen_stock["items"]):
+            assert not {k: v for k, v in block.items() if k in COST_FIELDS and v is not None}
+        assert not {k: v for k, v in seen_d18["profit_overview"].items() if k in COST_FIELDS and v is not None}
 
         reconcile = client.get("/api/v1/inventory/reconcile", headers=h_mgr_all).json()
         assert reconcile["equation_all_balanced"] is True

@@ -32,6 +32,7 @@ from app.modules.advisor.schemas import (
 )
 from app.modules.advisor.service import (
     export_advisor_csv,
+    export_advisor_xlsx,
     get_advisor_actions,
     get_advisor_inventory_expiry,
     get_advisor_item_detail,
@@ -40,6 +41,7 @@ from app.modules.advisor.service import (
     get_advisor_sales_trend,
     handoff_advisor_action_to_proposal,
 )
+from app.modules.analytics.xlsx_writer import XLSX_MEDIA_TYPE
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.metrics.schemas import MetricCompareMode, MetricGrain
@@ -349,6 +351,47 @@ def export_advisor_csv_endpoint(
         media_type="text/csv; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@advisor_router.get(
+    "/export.xlsx",
+    summary="Xuất báo cáo Excel (.xlsx) dữ liệu Cố vấn kinh doanh kèm ảnh sản phẩm và mã SP0001...",
+)
+def export_advisor_xlsx_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(_require_analytics_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    tab: Literal["sales", "inventory", "profit", "actions"] = Query(default="sales"),
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    period_days: int = Query(default=30, ge=1, le=365),
+    compare_mode: MetricCompareMode = Query(default="previous_period"),
+    location_id: str | None = Query(default=None, max_length=40),
+    category: str | None = Query(default=None, max_length=120),
+    search: str | None = Query(default=None, max_length=120),
+) -> Response:
+    with session_scope(settings) as session:
+        filename, xlsx_bytes = export_advisor_xlsx(
+            session,
+            settings=settings,
+            current_user=current_user,
+            tab=tab,
+            start_date=start_date,
+            end_date=end_date,
+            period_days=period_days,
+            compare_mode=compare_mode,
+            location_id=location_id,
+            category=category,
+            search=search,
+        )
+    return Response(
+        content=xlsx_bytes,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
         },
     )

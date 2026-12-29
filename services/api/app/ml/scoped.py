@@ -5,7 +5,7 @@ Supports:
   * overall ("ALL")
   * category (each product category in Gold/Silver)
   * product (each SKU / product_id in Gold/Silver & catalog, with intermittent/cold-start regime handling)
-  * location (each active store/branch OrgLocation with VERIFIED channel mapping & business calendar evidence)
+  * location (each active branch: sales that carry the branch, then sales of its VERIFIED channels)
 - Targets: revenue (VND), quantity (UNITS), and order_count (ORDERS) — each trained independently
   (never dividing revenue by price/AOV or allocating overall forecast by revenue share).
 - Horizons:
@@ -13,7 +13,8 @@ Supports:
   * H=14 (min 125 days, warmup=14, embargo=14, cal=14, test=14)
   * H=30 (min 231 days, warmup=28, embargo=30, cal=20, test=20, extended 28-day causal covariates)
 - Cold / low-count series policy:
-  * Never zero-fills missing store dates without explicit CLOSED/HOLIDAY business calendar evidence.
+  * Never zero-fills missing store dates without explicit CLOSED/HOLIDAY business calendar evidence:
+    days cut off by such a gap are left out, and the latest unbroken stretch long enough to train on is used.
   * Never zero-fills pre-introduction days before an item/category/branch's first sale.
   * Classifies ADI & CV^2 into smooth / erratic / intermittent / lumpy / low_count_sparse / cold_start.
   * Enforces baseline-only (Croston-SBA, Moving Average, Seasonal Naive, Naive) on low_count_sparse series
@@ -33,6 +34,8 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import threading
+import time
 from typing import Any, Literal
 
 import duckdb
@@ -45,6 +48,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import REPO_ROOT, Settings
 from app.core.errors import DataSourceUnavailableError, GoldDatasetNotReadyError
+from app.data_pipeline.duckdb_rows import insert_rows
 from app.data_pipeline.gold_manifest import ResolvedGoldSnapshot, compute_file_sha256
 from app.db.session import session_scope
 from app.ml.backtest import (
@@ -143,6 +147,8 @@ UNIT_CODE_BY_TARGET: dict[ForecastTargetMetric, ForecastUnitCode] = {
 }
 
 MIN_ACTIVE_SALES_DAYS_SPARSE = 15
+# How many days of newer sales a forecast may miss and still be shown (with its own data date on it)
+MAX_FORECAST_AGE_DAYS = 7
 ULTRA_SPARSE_NONZERO_RATIO = 0.08
 LOW_COUNT_BASELINE_ONLY_RATIO = 0.25
 SYNTETOS_BOYLAN_ADI_CUTOFF = 1.32
@@ -275,14 +281,35 @@ class ExtractedScopedSeries:
 @dataclass(frozen=True)
 class SnapshotSeriesCatalog:
     snapshot: ResolvedGoldSnapshot
-    store_start: date
-    store_end: date
+    store_start: date | None
+    store_end: date | None
     store_observed_days: int
     calendar_closed_zero_days: int
     overall_series: ExtractedScopedSeries
     category_series: dict[str, ExtractedScopedSeries]
     product_series: dict[str, ExtractedScopedSeries]
     location_series: dict[str, ExtractedScopedSeries]
+    # Days that hold sales but sit outside the unbroken stretch the forecasts use
+    skipped_days: int = 0
+
+
+def recent_history(
+    series_info: ExtractedScopedSeries,
+    target_metric: ForecastTargetMetric,
+    horizon: int,
+    *,
+    until: date | None = None,
+) -> list[ScopedHistoricalPoint]:
+    """The last days of real sales before a forecast: four weeks, or the length of the forecast if longer."""
+    frame = series_info.df
+    if frame.empty:
+        return []
+    if until is not None:
+        frame = frame[frame["date"].map(lambda day: day <= until)]
+    return [
+        ScopedHistoricalPoint(date=row["date"], actual_value=max(0, int(row[target_metric])))
+        for _, row in frame.tail(max(28, horizon)).iterrows()
+    ]
 
 
 def compute_demand_diagnostics(
@@ -515,8 +542,10 @@ def _load_db_org_and_catalog_metadata(
                     )
                 )
             }
-            for prow in db.scalars(
-                select(Product).where(Product.source_namespace == source_namespace)
+            for prow in db.execute(
+                select(
+                    Product.external_product_id, Product.product_name, Product.category_id, Product.status
+                ).where(Product.source_namespace == source_namespace)
             ):
                 ext_id = str(prow.external_product_id).strip()
                 if not ext_id:
@@ -545,22 +574,102 @@ def _load_db_org_and_catalog_metadata(
         return set(), {}, [], {}, {}
 
 
+_EMPTY_CATALOG_CACHE_LOCK = threading.Lock()
+_EMPTY_CATALOG_CACHE_TTL_SEC = 8.0
+_EMPTY_CATALOG_CACHE_MAX = 16
+_EMPTY_CATALOG_CACHE: dict[tuple[str, str, int], tuple[float, SnapshotSeriesCatalog]] = {}
+
+# Building the series of a few hundred products takes seconds, while the read endpoints only look at them.
+# The key holds everything the result depends on, so a new snapshot or an edited product, branch, channel
+# mapping or closing day is seen at once.
+_READ_CATALOG_CACHE_LOCK = threading.Lock()
+_READ_CATALOG_CACHE_MAX = 4
+_READ_CATALOG_CACHE: dict[tuple[Any, ...], SnapshotSeriesCatalog] = {}
+
+
+def _read_catalog_key(snapshot: ResolvedGoldSnapshot, metadata: tuple[Any, ...]) -> tuple[Any, ...]:
+    files = tuple(
+        (str(path), path.stat().st_mtime_ns, path.stat().st_size)
+        for path in (snapshot.daily_parquet, snapshot.silver_valid_parquet)
+        if path is not None and path.is_file()
+    )
+    closed, closed_by_location, locations, channels, products = metadata
+    return (
+        snapshot.manifest.source_namespace,
+        snapshot.manifest.gold_run_id,
+        files,
+        frozenset(closed),
+        frozenset((loc_id, frozenset(days)) for loc_id, days in closed_by_location.items()),
+        tuple(locations),
+        frozenset((loc_id, tuple(names)) for loc_id, names in channels.items()),
+        frozenset(products.items()),
+    )
+
+
+def _usable_stretch(
+    days: list[date], *, closed: set[date], fallback_to_latest: bool
+) -> tuple[tuple[date, date] | None, int]:
+    """(first and last day of the stretch to use, number of unexplained missing days).
+
+    A missing day breaks a stretch unless the calendar says the shops were closed. Without any break the whole
+    history is used, whatever its length. After a break it is the latest stretch long enough for the shortest
+    forecast. If none is, readers still get the latest one and see why there is no forecast; training gets None.
+    """
+    stretches: list[tuple[date, date]] = [(days[0], days[0])]
+    missing = 0
+    for previous, day in zip(days, days[1:]):
+        gap = [d for i in range(1, (day - previous).days) if (d := previous + timedelta(days=i)) not in closed]
+        missing += len(gap)
+        if gap:
+            stretches.append((day, day))
+        else:
+            stretches[-1] = (stretches[-1][0], day)
+    if len(stretches) == 1:
+        return stretches[0], 0
+    needed = SPLIT_CONFIG_BY_HORIZON[7].minimum_required_days
+    for first, last in reversed(stretches):
+        if (last - first).days + 1 >= needed:
+            return (first, last), missing
+    return (stretches[-1] if fallback_to_latest else None), missing
+
+
 def extract_snapshot_series_catalog(
     snapshot: ResolvedGoldSnapshot,
     *,
     settings: Settings | None = None,
     session: Session | None = None,
     allow_explicit_zero_fill_store_gaps: bool = False,
+    allow_empty: bool = False,
 ) -> SnapshotSeriesCatalog:
     """Extract verified overall, category, product (SKU), and location daily series from Gold/Silver."""
     source_ns = snapshot.manifest.source_namespace or "default"
+    empty_cache_key: tuple[str, str, int] | None = None
+    if allow_empty and session is None:
+        try:
+            mtime_ns = snapshot.daily_parquet.stat().st_mtime_ns
+            empty_cache_key = (source_ns, str(snapshot.daily_parquet), int(mtime_ns))
+            with _EMPTY_CATALOG_CACHE_LOCK:
+                hit = _EMPTY_CATALOG_CACHE.get(empty_cache_key)
+                if hit is not None and hit[0] > time.monotonic():
+                    return hit[1]
+        except OSError:
+            empty_cache_key = None
+
+    metadata = _load_db_org_and_catalog_metadata(source_ns, settings=settings, session=session)
     (
         org_closed_dates,
         loc_closed_by_id,
         active_locations,
         verified_channels_by_loc,
         catalog_products_meta,
-    ) = _load_db_org_and_catalog_metadata(source_ns, settings=settings, session=session)
+    ) = metadata
+    read_key: tuple[Any, ...] | None = None
+    if allow_empty and not allow_explicit_zero_fill_store_gaps:
+        read_key = _read_catalog_key(snapshot, metadata)
+        with _READ_CATALOG_CACHE_LOCK:
+            known = _READ_CATALOG_CACHE.get(read_key)
+        if known is not None:
+            return known
 
     con = duckdb.connect()
     try:
@@ -590,7 +699,114 @@ def extract_snapshot_series_catalog(
         ).df()
 
         if daily_df.empty:
-            raise ValueError("Tập daily_revenue.parquet trống, không thể trích xuất chuỗi dự báo.")
+            if not allow_empty:
+                raise ValueError(
+                    "Tập daily_revenue.parquet trống, không thể trích xuất chuỗi dự báo."
+                )
+            empty_cols_df = pd.DataFrame(columns=["date", "revenue", "quantity", "order_count"])
+            overall_empty = ExtractedScopedSeries(
+                scope_type="overall",
+                segment_key="ALL",
+                category=None,
+                df=empty_cols_df,
+                first_active_date=None,
+                last_active_date=None,
+                pre_introduction_days=0,
+                observed_in_life_days=0,
+                active_sales_days=0,
+                in_life_zero_days=0,
+                nonzero_ratio=0.0,
+                total_revenue_vnd=0,
+                total_quantity_sold=0,
+                total_orders_count=0,
+                calendar_closed_zero_days=0,
+            )
+            cat_empty_map: dict[str, ExtractedScopedSeries] = {}
+            prod_empty_map: dict[str, ExtractedScopedSeries] = {}
+            for ext_id, (pname, pcat, c_status) in sorted(catalog_products_meta.items()):
+                prod_empty_map[ext_id] = ExtractedScopedSeries(
+                    scope_type="product",
+                    segment_key=ext_id,
+                    category=pcat,
+                    df=empty_cols_df,
+                    first_active_date=None,
+                    last_active_date=None,
+                    pre_introduction_days=0,
+                    observed_in_life_days=0,
+                    active_sales_days=0,
+                    in_life_zero_days=0,
+                    nonzero_ratio=0.0,
+                    total_revenue_vnd=0,
+                    total_quantity_sold=0,
+                    total_orders_count=0,
+                    product_id=ext_id,
+                    product_name=pname,
+                    catalog_status=c_status,
+                )
+                cat_clean = (pcat or "").strip()
+                if cat_clean and cat_clean not in cat_empty_map:
+                    cat_empty_map[cat_clean] = ExtractedScopedSeries(
+                        scope_type="category",
+                        segment_key=cat_clean,
+                        category=cat_clean,
+                        df=empty_cols_df,
+                        first_active_date=None,
+                        last_active_date=None,
+                        pre_introduction_days=0,
+                        observed_in_life_days=0,
+                        active_sales_days=0,
+                        in_life_zero_days=0,
+                        nonzero_ratio=0.0,
+                        total_revenue_vnd=0,
+                        total_quantity_sold=0,
+                        total_orders_count=0,
+                    )
+            loc_empty_map: dict[str, ExtractedScopedSeries] = {}
+            for loc_db_id, loc_pub_id, loc_code, loc_name, loc_type in active_locations:
+                v_chans = tuple(verified_channels_by_loc.get(loc_db_id, []))
+                loc_empty_map[loc_pub_id] = ExtractedScopedSeries(
+                    scope_type="location",
+                    segment_key=loc_pub_id,
+                    category=None,
+                    df=empty_cols_df,
+                    first_active_date=None,
+                    last_active_date=None,
+                    pre_introduction_days=0,
+                    observed_in_life_days=0,
+                    active_sales_days=0,
+                    in_life_zero_days=0,
+                    nonzero_ratio=0.0,
+                    total_revenue_vnd=0,
+                    total_quantity_sold=0,
+                    total_orders_count=0,
+                    location_id=loc_pub_id,
+                    location_code=loc_code,
+                    location_name=loc_name,
+                    location_type=loc_type,
+                    mapping_verified=bool(v_chans),
+                    mapped_channels=v_chans,
+                    calendar_closed_zero_days=0,
+                )
+            empty_cat = SnapshotSeriesCatalog(
+                snapshot=snapshot,
+                store_start=None,
+                store_end=None,
+                store_observed_days=0,
+                calendar_closed_zero_days=0,
+                overall_series=overall_empty,
+                category_series=dict(sorted(cat_empty_map.items())),
+                product_series=prod_empty_map,
+                location_series=loc_empty_map,
+            )
+            if empty_cache_key is not None:
+                with _EMPTY_CATALOG_CACHE_LOCK:
+                    if len(_EMPTY_CATALOG_CACHE) >= _EMPTY_CATALOG_CACHE_MAX:
+                        _EMPTY_CATALOG_CACHE.clear()
+                    _EMPTY_CATALOG_CACHE[empty_cache_key] = (
+                        time.monotonic() + _EMPTY_CATALOG_CACHE_TTL_SEC,
+                        empty_cat,
+                    )
+            return empty_cat
 
         daily_df["date"] = pd.to_datetime(daily_df["date"]).dt.date
         if (
@@ -604,6 +820,19 @@ def extract_snapshot_series_catalog(
         if daily_df["date"].duplicated().any():
             raise ValueError("Phát hiện ngày trùng lặp trong daily_revenue.parquet.")
 
+        skipped_days = 0
+        if not allow_explicit_zero_fill_store_gaps:
+            traded_days = daily_df["date"].tolist()
+            stretch, gap_days = _usable_stretch(
+                traded_days, closed=set(org_closed_dates), fallback_to_latest=allow_empty
+            )
+            if stretch is None:
+                raise ValueError(
+                    f"Chuỗi ngày toàn hệ thống có {gap_days} ngày thiếu chưa có bằng chứng lịch nghỉ."
+                )
+            inside = (daily_df["date"] >= stretch[0]) & (daily_df["date"] <= stretch[1])
+            skipped_days = int((~inside).sum())
+            daily_df = daily_df[inside].reset_index(drop=True)
         store_start: date = daily_df["date"].min()
         store_end: date = daily_df["date"].max()
         expected_span = (store_end - store_start).days + 1
@@ -613,11 +842,6 @@ def extract_snapshot_series_catalog(
 
         evidenced_closed_count = 0
         if missing_dates:
-            unexplained_gaps = [d for d in missing_dates if d not in org_closed_dates]
-            if unexplained_gaps and not allow_explicit_zero_fill_store_gaps:
-                raise ValueError(
-                    f"Chuỗi ngày toàn hệ thống có {len(unexplained_gaps)} ngày thiếu chưa có bằng chứng lịch nghỉ."
-                )
             evidenced_closed_count = sum(1 for d in missing_dates if d in org_closed_dates)
             full_spine = pd.DataFrame({"date": all_calendar_dates})
             daily_df = full_spine.merge(daily_df, on="date", how="left")
@@ -630,18 +854,25 @@ def extract_snapshot_series_catalog(
         has_silver = (
             snapshot.silver_valid_parquet is not None and snapshot.silver_valid_parquet.is_file()
         )
+        silver_columns: set[str] = set()
+        if has_silver:
+            # Every series below reads the same days as the overall one
+            con.execute(
+                "CREATE TEMP TABLE stretch_sales AS SELECT * FROM read_parquet($path)"
+                " WHERE CAST(order_date AS DATE) BETWEEN $first AND $last",
+                {"path": str(snapshot.silver_valid_parquet), "first": store_start, "last": store_end},
+            )
+            silver_columns = {str(r[0]) for r in con.execute("DESCRIBE stretch_sales").fetchall()}
         if has_silver and "order_count" not in daily_cols:
-            assert snapshot.silver_valid_parquet is not None
             sv_orders_df = con.execute(
                 """
                 SELECT
                     CAST(order_date AS DATE) AS date,
                     CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count
-                FROM read_parquet(?)
+                FROM stretch_sales
                 GROUP BY 1
                 ORDER BY 1 ASC
-                """,
-                [str(snapshot.silver_valid_parquet)],
+                """
             ).df()
             if not sv_orders_df.empty:
                 sv_orders_df["date"] = pd.to_datetime(sv_orders_df["date"]).dt.date
@@ -677,9 +908,6 @@ def extract_snapshot_series_catalog(
         loc_series_map: dict[str, ExtractedScopedSeries] = {}
 
         if has_silver:
-            assert snapshot.silver_valid_parquet is not None
-            silver_path_str = str(snapshot.silver_valid_parquet)
-
             # Verify overall daily order_count reconciliation when order_count was in daily_revenue
             if "order_count" in daily_cols:
                 silver_daily_orders_sum = int(
@@ -688,11 +916,10 @@ def extract_snapshot_series_catalog(
                         SELECT COALESCE(SUM(cnt), 0)
                         FROM (
                             SELECT CAST(order_date AS DATE) AS d, COUNT(DISTINCT order_id) AS cnt
-                            FROM read_parquet(?)
+                            FROM stretch_sales
                             GROUP BY 1
                         )
-                        """,
-                        [silver_path_str],
+                        """
                     ).fetchone()[0]  # type: ignore[index]
                 )
                 if silver_daily_orders_sum != overall_series.total_orders_count:
@@ -709,12 +936,11 @@ def extract_snapshot_series_catalog(
                     CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT) AS revenue,
                     CAST(COALESCE(SUM(quantity), 0) AS BIGINT) AS quantity,
                     CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count
-                FROM read_parquet(?)
+                FROM stretch_sales
                 WHERE category IS NOT NULL AND TRIM(CAST(category AS VARCHAR)) <> ''
                 GROUP BY 1, 2
                 ORDER BY 1 ASC, 2 ASC
-                """,
-                [silver_path_str],
+                """
             ).df()
 
             if not cat_daily.empty:
@@ -811,12 +1037,11 @@ def extract_snapshot_series_catalog(
                     CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT) AS revenue,
                     CAST(COALESCE(SUM(quantity), 0) AS BIGINT) AS quantity,
                     CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count
-                FROM read_parquet(?)
+                FROM stretch_sales
                 WHERE product_id IS NOT NULL AND TRIM(CAST(product_id AS VARCHAR)) <> ''
                 GROUP BY 1, 4
                 ORDER BY 1 ASC, 4 ASC
-                """,
-                [silver_path_str],
+                """
             ).df()
 
             if not prod_daily.empty:
@@ -959,77 +1184,46 @@ def extract_snapshot_series_catalog(
                     catalog_status=c_status,
                 )
 
-            # 3. Store / Location daily series from ORG-45 verified channel mappings
+            # 3. Branch daily series: a sale belongs to the branch written on it, else to the branch of its verified channel
             if active_locations:
-                chan_daily = con.execute(
-                    """
+                channel_rows = [
+                    (channel, loc_pub_id)
+                    for loc_db_id, loc_pub_id, *_ in active_locations
+                    for channel in verified_channels_by_loc.get(loc_db_id, [])
+                ]
+                con.execute("CREATE TEMP TABLE channel_places (channel VARCHAR, place VARCHAR)")
+                if channel_rows:
+                    insert_rows(con, "channel_places", channel_rows)
+                own_place = (
+                    "NULLIF(TRIM(CAST(s.location_id AS VARCHAR)), '')"
+                    if "location_id" in silver_columns
+                    else "CAST(NULL AS VARCHAR)"
+                )
+                place_daily = con.execute(
+                    f"""
                     SELECT
-                        TRIM(CAST(channel AS VARCHAR)) AS channel,
-                        CAST(order_date AS DATE) AS date,
-                        CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT) AS revenue,
-                        CAST(COALESCE(SUM(quantity), 0) AS BIGINT) AS quantity,
-                        CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count
-                    FROM read_parquet(?)
-                    WHERE channel IS NOT NULL AND TRIM(CAST(channel AS VARCHAR)) <> ''
+                        COALESCE({own_place}, m.place) AS place,
+                        CAST(s.order_date AS DATE) AS date,
+                        CAST(COALESCE(SUM(s.line_revenue), 0) AS BIGINT) AS revenue,
+                        CAST(COALESCE(SUM(s.quantity), 0) AS BIGINT) AS quantity,
+                        CAST(COUNT(DISTINCT s.order_id) AS BIGINT) AS order_count
+                    FROM stretch_sales s
+                    LEFT JOIN channel_places m ON m.channel = TRIM(CAST(s.channel AS VARCHAR))
+                    WHERE COALESCE({own_place}, m.place) IS NOT NULL
                     GROUP BY 1, 2
                     ORDER BY 1 ASC, 2 ASC
-                    """,
-                    [silver_path_str],
+                    """
                 ).df()
-                if not chan_daily.empty:
-                    chan_daily["date"] = pd.to_datetime(chan_daily["date"]).dt.date
+                if not place_daily.empty:
+                    place_daily["date"] = pd.to_datetime(place_daily["date"]).dt.date
 
                 for loc_db_id, loc_pub_id, loc_code, loc_name, loc_type in active_locations:
                     v_chans = tuple(verified_channels_by_loc.get(loc_db_id, []))
                     loc_closed_set = loc_closed_by_id.get(loc_db_id, org_closed_dates)
-                    if not v_chans or chan_daily.empty:
-                        loc_series_map[loc_pub_id] = ExtractedScopedSeries(
-                            scope_type="location",
-                            segment_key=loc_pub_id,
-                            category=None,
-                            df=pd.DataFrame(columns=["date", "revenue", "quantity", "order_count"]),
-                            first_active_date=None,
-                            last_active_date=None,
-                            pre_introduction_days=store_days,
-                            observed_in_life_days=0,
-                            active_sales_days=0,
-                            in_life_zero_days=0,
-                            nonzero_ratio=0.0,
-                            total_revenue_vnd=0,
-                            total_quantity_sold=0,
-                            total_orders_count=0,
-                            location_id=loc_pub_id,
-                            location_code=loc_code,
-                            location_name=loc_name,
-                            location_type=loc_type,
-                            mapping_verified=False,
-                            mapped_channels=(),
-                            calendar_closed_zero_days=0,
-                        )
-                        continue
-
-                    if len(v_chans) == 1:
-                        loc_sub = chan_daily[chan_daily["channel"] == v_chans[0]][
-                            ["date", "revenue", "quantity", "order_count"]
-                        ].copy()
-                    else:
-                        placeholders = ", ".join(["?"] * len(v_chans))
-                        loc_sub = con.execute(
-                            f"""
-                            SELECT
-                                CAST(order_date AS DATE) AS date,
-                                CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT) AS revenue,
-                                CAST(COALESCE(SUM(quantity), 0) AS BIGINT) AS quantity,
-                                CAST(COUNT(DISTINCT order_id) AS BIGINT) AS order_count
-                            FROM read_parquet(?)
-                            WHERE TRIM(CAST(channel AS VARCHAR)) IN ({placeholders})
-                            GROUP BY 1
-                            ORDER BY 1 ASC
-                            """,
-                            [silver_path_str, *v_chans],
-                        ).df()
-                        if not loc_sub.empty:
-                            loc_sub["date"] = pd.to_datetime(loc_sub["date"]).dt.date
+                    loc_sub = place_daily[place_daily["place"] == loc_pub_id][
+                        ["date", "revenue", "quantity", "order_count"]
+                    ].copy()
+                    has_source = bool(v_chans) or not loc_sub.empty
 
                     active_loc_sub = loc_sub[
                         (loc_sub["revenue"] > 0)
@@ -1056,7 +1250,7 @@ def extract_snapshot_series_catalog(
                             location_code=loc_code,
                             location_name=loc_name,
                             location_type=loc_type,
-                            mapping_verified=True,
+                            mapping_verified=has_source,
                             mapped_channels=v_chans,
                             calendar_closed_zero_days=0,
                         )
@@ -1108,7 +1302,7 @@ def extract_snapshot_series_catalog(
     finally:
         con.close()
 
-    return SnapshotSeriesCatalog(
+    catalog = SnapshotSeriesCatalog(
         snapshot=snapshot,
         store_start=store_start,
         store_end=store_end,
@@ -1118,7 +1312,14 @@ def extract_snapshot_series_catalog(
         category_series=cat_series_map,
         product_series=prod_series_map,
         location_series=loc_series_map,
+        skipped_days=skipped_days,
     )
+    if read_key is not None:
+        with _READ_CATALOG_CACHE_LOCK:
+            while len(_READ_CATALOG_CACHE) >= _READ_CATALOG_CACHE_MAX:
+                _READ_CATALOG_CACHE.pop(next(iter(_READ_CATALOG_CACHE)))
+            _READ_CATALOG_CACHE[read_key] = catalog
+    return catalog
 
 
 def _build_honest_assessment_vi(
@@ -1389,15 +1590,7 @@ def _train_and_serialize_single_slot(
             )
         )
 
-    hist_window = 30 if horizon >= 30 else 14
-    hist_slice = series_info.df.iloc[max(0, len(series_info.df) - hist_window) :]
-    hist_points = [
-        ScopedHistoricalPoint(
-            date=row["date"],
-            actual_value=max(0, int(row[target_metric])),
-        )
-        for _, row in hist_slice.iterrows()
-    ]
+    hist_points = recent_history(series_info, target_metric, horizon)
 
     total_pred = sum(p.predicted_value for p in predictions)
     avg_pred = int(round(total_pred / horizon))
@@ -1628,6 +1821,7 @@ def run_scoped_forecast_suite(
     categories_filter: list[str] | None = None,
     products_filter: list[str] | None = None,
     locations_filter: list[str] | None = None,
+    products_limit: int | None = None,
     include_overall: bool | None = None,
     max_folds: int = 4,
     hgbr_max_iter: int = 60,
@@ -1702,10 +1896,16 @@ def run_scoped_forecast_suite(
 
     if "product" in eff_scopes:
         prod_allow = set(products_filter) if products_filter is not None else None
-        for pid, prod_series in catalog.product_series.items():
-            if prod_allow is not None and pid not in prod_allow:
-                continue
-            series_to_process.append(prod_series)
+        chosen = [
+            prod_series
+            for pid, prod_series in catalog.product_series.items()
+            if prod_allow is None or pid in prod_allow
+        ]
+        if products_limit is not None:
+            # The products that brought in the most money over the last 90 days
+            chosen.sort(key=lambda item: (-int(item.df["revenue"].tail(90).sum()), item.segment_key))
+            chosen = chosen[:products_limit]
+        series_to_process.extend(chosen)
 
     if "location" in eff_scopes:
         loc_allow = set(locations_filter) if locations_filter is not None else None
@@ -1870,6 +2070,20 @@ def run_scoped_forecast_suite(
     }
 
 
+def _still_usable(suite: dict[str, Any], *, snapshot: ResolvedGoldSnapshot, last_day: date | None) -> bool:
+    """A forecast made a few sales ago is still worth showing, as long as it comes from the same shop's data."""
+    try:
+        cutoff = date.fromisoformat(str(suite.get("store_period_end")))
+    except ValueError:
+        return False
+    return (
+        suite.get("source_namespace") == snapshot.manifest.source_namespace
+        and suite.get("data_classification") == snapshot.manifest.data_classification
+        and last_day is not None
+        and timedelta(0) <= last_day - cutoff <= timedelta(days=MAX_FORECAST_AGE_DAYS)
+    )
+
+
 class ScopedForecastRepository:
     """Read-only tamper-evident repository serving overall, category, product (SKU), and location forecasts."""
 
@@ -1878,7 +2092,7 @@ class ScopedForecastRepository:
         self.models_dir = (models_dir or settings.forecast_models_dir or DEFAULT_MODELS_DIR).resolve()
         self.scoped_root = self.models_dir / "scoped"
 
-    def _load_verified_suite(self) -> tuple[Path, dict[str, Any]] | None:
+    def load_verified_suite(self) -> tuple[Path, dict[str, Any]] | None:
         pointer_path = self.scoped_root / "active_scoped_suite.json"
         if not pointer_path.is_file():
             return None
@@ -1920,6 +2134,14 @@ class ScopedForecastRepository:
             raise DataSourceUnavailableError("Tệp mô tả phiên dự báo mở rộng bị lỗi.") from exc
 
         return run_dir, manifest
+
+    def active_data_fingerprint(self) -> str | None:
+        """Which sales the forecast in use was made from. None when there is no readable forecast."""
+        try:
+            loaded = self.load_verified_suite()
+        except DataSourceUnavailableError:
+            return None
+        return str(loaded[1].get("data_fingerprint") or "") or None if loaded is not None else None
 
     def _verify_slot_artifacts(
         self,
@@ -1988,7 +2210,7 @@ class ScopedForecastRepository:
         try:
             snapshot = pin_active_snapshot(self.settings)
             catalog = extract_snapshot_series_catalog(
-                snapshot, settings=self.settings, session=session
+                snapshot, settings=self.settings, session=session, allow_empty=True
             )
         except (GoldDatasetNotReadyError, ValueError):
             return ScopedForecastCapabilitiesResponse(
@@ -2010,7 +2232,7 @@ class ScopedForecastRepository:
                 covariate_availability_by_horizon=cov_by_hz,
             )
 
-        loaded = self._load_verified_suite()
+        loaded = self.load_verified_suite()
         suite_manifest = loaded[1] if loaded is not None else None
         slots = suite_manifest.get("slots", {}) if suite_manifest is not None else {}
 
@@ -2303,7 +2525,7 @@ class ScopedForecastRepository:
         try:
             snapshot = pin_active_snapshot(self.settings)
             catalog = extract_snapshot_series_catalog(
-                snapshot, settings=self.settings, session=session
+                snapshot, settings=self.settings, session=session, allow_empty=True
             )
         except (GoldDatasetNotReadyError, ValueError) as exc:
             raise DataSourceUnavailableError(
@@ -2329,19 +2551,7 @@ class ScopedForecastRepository:
         is_demo = data_cls != "REAL_DATA"
         currency = snapshot.manifest.currency or "VND"
 
-        hist_window = 30 if horizon >= 30 else 14
-        hist_slice = (
-            s_info.df.iloc[max(0, len(s_info.df) - hist_window) :]
-            if not s_info.df.empty
-            else s_info.df
-        )
-        hist_points = [
-            ScopedHistoricalPoint(
-                date=row["date"],
-                actual_value=max(0, int(row[target_metric])),
-            )
-            for _, row in hist_slice.iterrows()
-        ]
+        hist_points = recent_history(s_info, target_metric, horizon)
 
         base_fields: dict[str, Any] = {
             "scope_type": s_info.scope_type,
@@ -2384,7 +2594,7 @@ class ScopedForecastRepository:
                 **base_fields,
             )
 
-        loaded = self._load_verified_suite()
+        loaded = self.load_verified_suite()
         if loaded is None:
             return ScopedForecastResponse(
                 status="NOT_TRAINED",
@@ -2394,7 +2604,8 @@ class ScopedForecastRepository:
             )
 
         run_dir, suite_manifest = loaded
-        if suite_manifest.get("data_fingerprint") != snap_fp:
+        is_outdated = suite_manifest.get("data_fingerprint") != snap_fp
+        if is_outdated and not _still_usable(suite_manifest, snapshot=snapshot, last_day=catalog.store_end):
             return ScopedForecastResponse(
                 status="SOURCE_MISMATCH",
                 suite_run_id=suite_manifest.get("suite_run_id"),
@@ -2432,7 +2643,84 @@ class ScopedForecastRepository:
             )
         except Exception as exc:
             raise DataSourceUnavailableError("Nội dung dự báo mở rộng không hợp lệ.") from exc
-        return parsed
+
+        # Enrich read-only temporal honesty metadata & any realized actuals (never mutates verified artifact!)
+        from app.modules.inventory.lot_service import business_today_vn
+
+        today_vn = business_today_vn()
+        window_status: Literal["UPCOMING", "PARTIAL_PAST", "HISTORICAL_PAST"] | None = None
+        window_note_vi: str | None = None
+        if parsed.forecast_start_date is not None and parsed.forecast_end_date is not None:
+            f_start = parsed.forecast_start_date.strftime("%d/%m/%Y")
+            f_end = parsed.forecast_end_date.strftime("%d/%m/%Y")
+            today_str = today_vn.strftime("%d/%m/%Y")
+            cutoff_str = (
+                parsed.cutoff_date.strftime("%d/%m/%Y")
+                if parsed.cutoff_date is not None
+                else "không rõ"
+            )
+            if parsed.forecast_end_date < today_vn:
+                window_status = "HISTORICAL_PAST"
+                window_note_vi = (
+                    f"Khoảng dự báo {f_start} – {f_end} đã nằm trong quá khứ so với ngày hiện tại "
+                    f"({today_str}) vì dữ liệu đầu vào gần nhất dừng ở ngày {cutoff_str}."
+                )
+            elif parsed.forecast_start_date <= today_vn:
+                window_status = "PARTIAL_PAST"
+                window_note_vi = (
+                    f"Khoảng dự báo {f_start} – {f_end} (tính từ mốc dữ liệu {cutoff_str}) bao gồm "
+                    f"một phần ngày đã qua và các ngày sắp tới so với hôm nay ({today_str})."
+                )
+            else:
+                window_status = "UPCOMING"
+
+        actual_by_date: dict[date, int] = {}
+        if not s_info.df.empty:
+            for _, row in s_info.df.iterrows():
+                d_val = row["date"]
+                if isinstance(d_val, datetime):
+                    d_val = d_val.date()
+                actual_by_date[d_val] = max(0, int(row[target_metric]))
+
+        enriched_predictions = [
+            pt.model_copy(update={"actual_value": actual_by_date.get(pt.date)})
+            if pt.date in actual_by_date
+            else pt
+            for pt in parsed.predictions
+        ]
+        history = recent_history(s_info, target_metric, horizon, until=parsed.cutoff_date)
+        previous = [point.actual_value for point in history[-horizon:]] if len(history) >= horizon else []
+        total = parsed.total_predicted_value
+        updates: dict[str, Any] = {
+            "historical_context": history,
+            "previous_total_value": sum(previous) if previous else None,
+            "previous_start_date": history[-horizon].date if previous else None,
+            "change_pct": (
+                round((total - sum(previous)) / sum(previous) * 100, 2)
+                if total is not None and sum(previous) > 0
+                else None
+            ),
+            "evaluated_as_of_date": today_vn,
+            "forecast_window_status": window_status,
+            "forecast_window_note_vi": window_note_vi,
+            "predictions": enriched_predictions,
+        }
+        if is_outdated:
+            # The numbers stay true to the day they were made for; the status and the note say they are not the newest
+            updates["status"] = "SOURCE_MISMATCH"
+            updates["readiness_message_vi"] = (
+                f"Dự báo lập từ dữ liệu bán đến ngày {parsed.cutoff_date:%d/%m/%Y}. "
+                "Đơn ghi nhận sau lần lập này sẽ được tính khi cập nhật dự báo."
+                if parsed.cutoff_date is not None
+                else "Có đơn mới sau lần lập dự báo này. Hãy cập nhật dự báo để tính thêm."
+            )
+        if catalog.skipped_days:
+            message = updates.get("readiness_message_vi") or parsed.readiness_message_vi or ""
+            updates["readiness_message_vi"] = (
+                f"{message} Dữ liệu bán có quãng trống, nên {catalog.skipped_days} ngày bán "
+                "nằm ngoài đoạn liên tục gần nhất không được dùng."
+            ).strip()
+        return parsed.model_copy(update=updates)
 
     def get_scoped_evaluation(
         self,
@@ -2448,7 +2736,7 @@ class ScopedForecastRepository:
         try:
             snapshot = pin_active_snapshot(self.settings)
             catalog = extract_snapshot_series_catalog(
-                snapshot, settings=self.settings, session=session
+                snapshot, settings=self.settings, session=session, allow_empty=True
             )
         except (GoldDatasetNotReadyError, ValueError) as exc:
             raise DataSourceUnavailableError(
@@ -2466,7 +2754,7 @@ class ScopedForecastRepository:
         if r_status != DataReadinessStatus.READY:
             raise HTTPException(status_code=404, detail=r_msg)
 
-        loaded = self._load_verified_suite()
+        loaded = self.load_verified_suite()
         if loaded is None:
             raise HTTPException(
                 status_code=404,

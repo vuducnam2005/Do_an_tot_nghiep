@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request, status
@@ -25,12 +26,14 @@ class AppServiceError(Exception):
         error_code: str,
         message: str,
         headers: dict[str, str] | None = None,
+        details: list[str] | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.error_code = error_code
         self.message = message
         self.headers = headers
+        self.details = details
 
 
 class DataSourceUnavailableError(AppServiceError):
@@ -648,10 +651,15 @@ class ProductConflictError(AppServiceError):
 class InvalidProductDataError(AppServiceError):
     """Raised when product catalog or inventory input violates validation rules."""
 
-    def __init__(self, message: str = "Dữ liệu sản phẩm hoặc tồn kho không hợp lệ.") -> None:
+    def __init__(
+        self,
+        message: str = "Dữ liệu sản phẩm hoặc tồn kho không hợp lệ.",
+        *,
+        error_code: str = "INVALID_PRODUCT_DATA",
+    ) -> None:
         super().__init__(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            error_code="INVALID_PRODUCT_DATA",
+            error_code=error_code,
             message=message,
         )
 
@@ -1946,6 +1954,17 @@ class InvalidOperationalSaleError(AppServiceError):
         )
 
 
+class SaleBackdateNotAllowedError(AppServiceError):
+    """Raised when someone without the right confirms a counter sale dated before the current Vietnam day."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status_code=status.HTTP_403_FORBIDDEN,
+            error_code="BACKDATE_NOT_ALLOWED",
+            message="Bạn không có quyền ghi lùi ngày bán.",
+        )
+
+
 class FinanceNotFoundError(AppServiceError):
     """Raised when a customer return or target operational sale line cannot be found."""
 
@@ -2645,12 +2664,61 @@ def _json_error(
     return JSONResponse(status_code=status_code, content=payload.model_dump(), headers=headers)
 
 
+# Pydantic writes its own messages in English; the first matching prefix of the error type wins.
+_VALIDATION_MESSAGES_VI: tuple[tuple[str, str], ...] = (
+    ("missing", "Thiếu thông tin bắt buộc."),
+    ("string_too_short", "Cần ít nhất {min_length} ký tự."),
+    ("string_too_long", "Không được quá {max_length} ký tự."),
+    ("too_short", "Cần ít nhất {min_length} mục."),
+    ("too_long", "Không được quá {max_length} mục."),
+    ("greater_than_equal", "Giá trị phải từ {ge} trở lên."),
+    ("greater_than", "Giá trị phải lớn hơn {gt}."),
+    ("less_than_equal", "Giá trị không được quá {le}."),
+    ("less_than", "Giá trị phải nhỏ hơn {lt}."),
+    ("int_", "Cần nhập số nguyên."),
+    ("float_", "Cần nhập số."),
+    ("decimal_", "Cần nhập số hợp lệ."),
+    ("finite_number", "Cần nhập số hợp lệ."),
+    ("bool_", "Cần chọn có hoặc không."),
+    ("string_type", "Cần nhập chữ."),
+    ("string_pattern_mismatch", "Chưa đúng định dạng."),
+    ("date", "Ngày giờ không hợp lệ."),
+    ("time", "Thời gian không hợp lệ."),
+    ("literal_error", "Giá trị không nằm trong danh sách cho phép."),
+    ("enum", "Giá trị không nằm trong danh sách cho phép."),
+    ("extra_forbidden", "Thông tin này không được hỗ trợ."),
+    ("json_", "Nội dung gửi lên không đúng định dạng."),
+)
+_VIETNAMESE_LETTER_RE = re.compile(r"[À-ỹĐđ]")
+
+
+def _validation_message_vi(err: dict[str, Any]) -> str:
+    """Say what is wrong with one input in Vietnamese. Validators of this app already do."""
+    msg = str(err.get("msg") or "").removeprefix("Value error, ").strip()
+    if _VIETNAMESE_LETTER_RE.search(msg):
+        return msg
+    kind = str(err.get("type") or "")
+    for prefix, template in _VALIDATION_MESSAGES_VI:
+        if kind.startswith(prefix):
+            try:
+                return template.format(**(err.get("ctx") or {}))
+            except (KeyError, IndexError):
+                break
+    return "Giá trị không hợp lệ."
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Attach global sanitized exception handlers to the FastAPI instance."""
 
     @app.exception_handler(AppServiceError)
     async def handle_app_error(_: Request, exc: AppServiceError) -> JSONResponse:
-        return _json_error(exc.status_code, exc.error_code, exc.message, headers=exc.headers)
+        return _json_error(
+            exc.status_code,
+            exc.error_code,
+            exc.message,
+            details=exc.details,
+            headers=exc.headers,
+        )
 
     @app.exception_handler(RequestValidationError)
     async def handle_validation_error(
@@ -2660,7 +2728,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         issues: list[str] = []
         for err in exc.errors():
             loc = ".".join(str(part) for part in err.get("loc", ()))
-            msg = str(err.get("msg", "Tham số không hợp lệ"))
+            msg = _validation_message_vi(err)
             issues.append(f"{loc}: {msg}" if loc else msg)
         return _json_error(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

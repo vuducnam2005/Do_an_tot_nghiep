@@ -60,9 +60,10 @@ decisions_router = APIRouter(
 )
 def read_decision_workspace(
     current_user: Annotated[AuthUserPublic, Depends(_require_decisions_view)],
+    location_id: Annotated[str | None, Query(max_length=40)] = None,
     settings: Settings = Depends(get_settings),
 ) -> DecisionWorkspaceResponse:
-    return get_decision_workspace(settings, current_user)
+    return get_decision_workspace(settings, current_user, location_id=location_id)
 
 
 @decisions_router.get(

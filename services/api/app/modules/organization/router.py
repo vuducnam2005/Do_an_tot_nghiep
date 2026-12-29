@@ -10,6 +10,7 @@ from app.core.errors import ErrorResponse
 from app.db.session import session_scope
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.organization.network import OrgNetworkResponse, get_org_network
 from app.modules.organization.schemas import (
     BranchPerformanceResponse,
     CreateOrgLocationRequest,
@@ -114,6 +115,21 @@ def list_org_locations_endpoint(
             current_user=current_user,
             include_inactive=include_inactive,
         )
+
+
+@org_router.get(
+    "/network",
+    response_model=OrgNetworkResponse,
+    summary="Từng cơ sở và Kho trung tâm: người phụ trách, tồn kho, chính sách đang triển khai",
+)
+def get_org_network_endpoint(
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(_require_org_manage)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OrgNetworkResponse:
+    response.headers["Cache-Control"] = "no-store"
+    with session_scope(settings) as session:
+        return get_org_network(session, settings=settings, current_user=current_user)
 
 
 @org_router.post(

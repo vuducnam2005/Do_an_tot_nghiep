@@ -39,7 +39,14 @@ metrics_router = APIRouter(
 
 
 _COST_METRIC_IDS: frozenset[str] = frozenset(
-    {"total_cogs", "gross_profit", "gross_margin_pct", "cost_coverage_pct"}
+    {
+        "total_cogs",
+        "gross_profit",
+        "gross_margin_pct",
+        "cost_coverage_pct",
+        "cogs_after_returns",
+        "gross_profit_after_returns",
+    }
 )
 
 
@@ -60,8 +67,8 @@ def list_metric_definitions_endpoint(
     repository = resolve_analytics_repository(settings)
     catalog = get_metric_definitions_catalog(repository)
     if not _caller_can_view_cost(current_user):
-        catalog.metrics = [
-            m for m in catalog.metrics if m.metric_id not in _COST_METRIC_IDS
+        catalog.definitions = [
+            m for m in catalog.definitions if m.metric_id not in _COST_METRIC_IDS
         ]
     profile = resolve_sales_source_profile(settings)
     scope = resolve_user_location_scope(

@@ -2,15 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
-  Banknote,
   CheckCircle2,
   ChevronDown,
-  History,
+  FileSpreadsheet,
   Info,
-  PackageCheck,
   Plus,
   Printer,
   ShoppingBag,
@@ -18,7 +16,6 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { KpiCard } from "@/components/dashboard/kpi-card";
 import { OperationalSaleDrawer } from "@/components/sales/operational-sale-drawer";
 import { OperationalSaleReceiptModal } from "@/components/sales/operational-sale-receipt-modal";
 import { OrderDetailDrawer } from "@/components/sales/order-detail-drawer";
@@ -33,43 +30,67 @@ import { cn } from "@/lib/utils";
 import type {
   OperationalSaleOrderDetail,
   SalesImportBatchSummary,
-  SalesOrderListResponse,
-  SalesOrderListSummary,
 } from "@/types/sales";
 
 interface SalesViewProps {
   isAdmin: boolean;
   canOperate?: boolean;
+  canBackdate?: boolean;
 }
 
-type ActiveTab = "orders" | "operational" | "history";
+type ActiveTab = "orders" | "create" | "import";
 
 function resolveTabParam(raw: string | null): ActiveTab {
-  if (raw === "operational" || raw === "history" || raw === "orders") {
-    return raw;
+  if (raw === "create" || raw === "operational") {
+    return "create";
+  }
+  if (raw === "import" || raw === "history") {
+    return "import";
   }
   return "orders";
 }
 
-export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
+export function SalesView({ isAdmin, canOperate = isAdmin, canBackdate = false }: SalesViewProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+
   const urlTab = searchParams.get("tab");
   const urlSaleId = searchParams.get("sale_id");
+  const urlOrderId = searchParams.get("order_id");
+  const urlImportId = searchParams.get("import_id");
   const urlCampaignCode = searchParams.get("campaign_code")?.trim() ?? "";
   const urlLocationId = searchParams.get("location_id")?.trim() ?? "";
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
-    resolveTabParam(urlTab),
-  );
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (urlImportId && /^imp_[0-9a-f]{16,24}$/.test(urlImportId.trim())) {
+      return "import";
+    }
+    if (urlSaleId && /^opso_[0-9a-f]{16,24}$/.test(urlSaleId.trim())) {
+      return "create";
+    }
+    return resolveTabParam(urlTab);
+  });
+
   const [wizardOpen, setWizardOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [openComposerNonce, setOpenComposerNonce] = useState(0);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [operationalStatusPreset, setOperationalStatusPreset] = useState<string>("");
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(() =>
+    urlOrderId && /^ord_[0-9a-f]{16,24}$/.test(urlOrderId.trim())
+      ? urlOrderId.trim()
+      : null,
+  );
   const [selectedOperationalSaleId, setSelectedOperationalSaleId] = useState<
     string | null
   >(() =>
     urlSaleId && /^opso_[0-9a-f]{16,24}$/.test(urlSaleId.trim())
       ? urlSaleId.trim()
+      : null,
+  );
+  const [focusedImportId, setFocusedImportId] = useState<string | null>(() =>
+    urlImportId && /^imp_[0-9a-f]{16,24}$/.test(urlImportId.trim())
+      ? urlImportId.trim()
       : null,
   );
   const [receiptSaleId, setReceiptSaleId] = useState<string | null>(null);
@@ -80,33 +101,61 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
   const [historyRefreshNonce, setHistoryRefreshNonce] = useState(0);
   const [operationalRefreshNonce, setOperationalRefreshNonce] = useState(0);
 
-  const [orderSummary, setOrderSummary] = useState<SalesOrderListSummary | null>(
-    null,
-  );
   const [lastPublishedBatch, setLastPublishedBatch] =
     useState<SalesImportBatchSummary | null>(null);
   const [lastPublishedOpSale, setLastPublishedOpSale] =
     useState<OperationalSaleOrderDetail | null>(null);
 
+  const syncTabToUrl = useCallback(
+    (nextTab: ActiveTab, extra?: Record<string, string | null>) => {
+      setActiveTab(nextTab);
+      const params = new URLSearchParams(searchParams.toString());
+      params.set("tab", nextTab);
+      if (nextTab !== "import") {
+        params.delete("import_id");
+      }
+      if (nextTab !== "create") {
+        params.delete("sale_id");
+      }
+      if (extra) {
+        for (const [k, v] of Object.entries(extra)) {
+          if (v) {
+            params.set(k, v);
+          } else {
+            params.delete(k);
+          }
+        }
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
+
   useEffect(() => {
-    if (!urlTab && !urlSaleId) {
+    if (!urlTab && !urlSaleId && !urlOrderId && !urlImportId) {
       return;
     }
     const timer = window.setTimeout(() => {
+      if (urlImportId && /^imp_[0-9a-f]{16,24}$/.test(urlImportId.trim())) {
+        setActiveTab("import");
+        setFocusedImportId(urlImportId.trim());
+        return;
+      }
+      if (urlSaleId && /^opso_[0-9a-f]{16,24}$/.test(urlSaleId.trim())) {
+        setActiveTab("create");
+        setSelectedOperationalSaleId(urlSaleId.trim());
+        return;
+      }
+      if (urlOrderId && /^ord_[0-9a-f]{16,24}$/.test(urlOrderId.trim())) {
+        setSelectedOrderId(urlOrderId.trim());
+      }
       if (urlTab) {
         setActiveTab(resolveTabParam(urlTab));
       }
-      if (urlSaleId && /^opso_[0-9a-f]{16,24}$/.test(urlSaleId.trim())) {
-        setActiveTab("operational");
-        setSelectedOperationalSaleId(urlSaleId.trim());
-      }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [urlTab, urlSaleId]);
-
-  const handleSummaryLoaded = useCallback((res: SalesOrderListResponse) => {
-    setOrderSummary(res.summary);
-  }, []);
+  }, [urlTab, urlSaleId, urlOrderId, urlImportId]);
 
   const handleImportPublished = useCallback((batch: SalesImportBatchSummary) => {
     setLastPublishedBatch(batch);
@@ -117,6 +166,9 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
   const handleHistoryChanged = useCallback(() => {
     setHistoryRefreshNonce((n) => n + 1);
   }, []);
+
+  // Stable on purpose: the drawer reloads, and drops what was typed in it, when this changes.
+  const closeOperationalSale = useCallback(() => setSelectedOperationalSaleId(null), []);
 
   const handleOperationalOrderChanged = useCallback(
     (detail: OperationalSaleOrderDetail) => {
@@ -137,72 +189,26 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
     [],
   );
 
+  const handleOpenOperationalFiltered = useCallback(
+    (statusFilter: string) => {
+      setOperationalStatusPreset(statusFilter);
+      syncTabToUrl("create");
+    },
+    [syncTabToUrl],
+  );
+
   return (
     <div className="@container min-w-0 space-y-4">
-      {/* Unified 1-line Workflow Tab & Primary Action Toolbar */}
-      <div className="rounded-xl border border-border bg-surface p-2 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
-        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-          <div
-            role="tablist"
-            aria-label="Phân khu quản lý bán hàng"
-            className="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5 lg:pb-0"
-          >
-            <button
-              type="button"
-              role="tab"
-              id="sales-tab-orders"
-              aria-selected={activeTab === "orders"}
-              aria-controls="sales-panel-orders"
-              onClick={() => setActiveTab("orders")}
-              data-testid="sales-tab-orders"
-              className={cn(
-                "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                activeTab === "orders"
-                  ? "bg-primary text-white shadow-xs"
-                  : "text-text-secondary hover:bg-neutral hover:text-on-surface",
-              )}
-            >
-              <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Danh sách đơn hàng</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              id="sales-tab-operational"
-              aria-selected={activeTab === "operational"}
-              aria-controls="sales-panel-operational"
-              onClick={() => setActiveTab("operational")}
-              data-testid="sales-tab-operational"
-              className={cn(
-                "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                activeTab === "operational"
-                  ? "bg-primary text-white shadow-xs"
-                  : "text-text-secondary hover:bg-neutral hover:text-on-surface",
-              )}
-            >
-              <ShoppingCart className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Đơn bán mới &amp; xuất kho</span>
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              id="sales-tab-history"
-              aria-selected={activeTab === "history"}
-              aria-controls="sales-panel-history"
-              onClick={() => setActiveTab("history")}
-              data-testid="sales-tab-history"
-              className={cn(
-                "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                activeTab === "history"
-                  ? "bg-primary text-white shadow-xs"
-                  : "text-text-secondary hover:bg-neutral hover:text-on-surface",
-              )}
-            >
-              <History className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>Lịch sử nhập dữ liệu</span>
-            </button>
+      {/* Executive Page Header + Navigation Bar */}
+      <section className="rounded-xl border border-border bg-surface p-4 shadow-[0_1px_3px_rgba(16,42,67,0.05)]">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-lg font-bold tracking-tight text-on-surface sm:text-xl">
+              Đơn bán &amp; Nhập liệu
+            </h1>
+            <p className="mt-0.5 text-xs text-text-secondary">
+              Tra cứu đơn bán tại quầy, đơn trực tuyến và nhập tệp dữ liệu lịch sử vào hệ thống.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -214,7 +220,7 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
               aria-controls="sales-business-rules-panel"
               onClick={() => setRulesOpen((prev) => !prev)}
             >
-              <Info className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <Info className="h-4 w-4 text-primary" aria-hidden="true" />
               <span>Quy tắc nghiệp vụ</span>
               <ChevronDown
                 className={cn(
@@ -225,62 +231,158 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
               />
             </Button>
 
-            <Button
-              variant="outline"
-              size="md"
-              disabled={!isAdmin}
-              title={
-                isAdmin
-                  ? "Mở trình nhập dữ liệu bán hàng từ tệp CSV hoặc Excel"
-                  : "Thao tác nhập dữ liệu yêu cầu quyền quản lý hoặc quản trị viên"
-              }
-              onClick={() => setWizardOpen((prev) => !prev)}
-            >
-              <Upload className="h-4 w-4" aria-hidden="true" />
-              <span>{wizardOpen ? "Đóng trình nhập tệp" : "Nhập tệp bán hàng"}</span>
-            </Button>
-
-            <Button
-              variant="primary"
-              size="md"
-              onClick={() => {
-                setActiveTab("operational");
-                if (canOperate) {
-                  setOpenComposerNonce((n) => n + 1);
+            {activeTab === "import" ? (
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                disabled={!isAdmin}
+                title={
+                  isAdmin
+                    ? "Mở trình nhập tệp dữ liệu bán hàng CSV / Excel"
+                    : "Thao tác nhập tệp dữ liệu yêu cầu quyền quản lý hoặc quản trị viên"
                 }
-              }}
-              data-testid="quick-open-operational-sales-btn"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Tạo đơn bán</span>
-            </Button>
+                onClick={() => setWizardOpen((prev) => !prev)}
+                data-testid="sales-open-import-wizard-btn"
+              >
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                <span>
+                  {wizardOpen ? "Thu gọn trình nhập tệp" : "Nhập tệp dữ liệu"}
+                </span>
+              </Button>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={!isAdmin}
+                  title={
+                    isAdmin
+                      ? "Chuyển sang khu vực nhập tệp dữ liệu bán hàng lịch sử"
+                      : "Thao tác nhập tệp dữ liệu yêu cầu quyền quản lý hoặc quản trị viên"
+                  }
+                  onClick={() => {
+                    syncTabToUrl("import");
+                    setWizardOpen(true);
+                  }}
+                >
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  <span>Nhập tệp dữ liệu</span>
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="md"
+                  disabled={!canOperate}
+                  title={
+                    canOperate
+                      ? "Lập đơn bán mới và xuất kho tại quầy"
+                      : "Tài khoản hiện tại chỉ có quyền xem, chưa được cấp quyền lập đơn bán"
+                  }
+                  onClick={() => {
+                    syncTabToUrl("create");
+                    setOpenComposerNonce((n) => n + 1);
+                  }}
+                  data-testid="quick-open-operational-sales-btn"
+                >
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  <span>Tạo đơn bán</span>
+                </Button>
+              </>
+            )}
           </div>
+        </div>
+
+        {/* 3-Tab Segmented Navigation */}
+        <div
+          role="tablist"
+          aria-label="Phân khu Đơn bán và Nhập liệu"
+          className="mt-3.5 flex min-w-0 flex-wrap items-center gap-1 border-t border-border/80 pt-3"
+        >
+          <button
+            type="button"
+            role="tab"
+            id="sales-tab-orders"
+            aria-selected={activeTab === "orders"}
+            aria-controls="sales-panel-orders"
+            onClick={() => syncTabToUrl("orders")}
+            data-testid="sales-tab-orders"
+            className={cn(
+              "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              activeTab === "orders"
+                ? "bg-primary text-white shadow-xs"
+                : "text-text-secondary hover:bg-neutral hover:text-on-surface",
+            )}
+          >
+            <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Đơn hàng</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            id="sales-tab-operational"
+            aria-selected={activeTab === "create"}
+            aria-controls="sales-panel-operational"
+            onClick={() => syncTabToUrl("create")}
+            data-testid="sales-tab-operational"
+            className={cn(
+              "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              activeTab === "create"
+                ? "bg-primary text-white shadow-xs"
+                : "text-text-secondary hover:bg-neutral hover:text-on-surface",
+            )}
+          >
+            <ShoppingCart className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Tạo đơn bán</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            id="sales-tab-history"
+            aria-selected={activeTab === "import"}
+            aria-controls="sales-panel-history"
+            onClick={() => syncTabToUrl("import")}
+            data-testid="sales-tab-history"
+            className={cn(
+              "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+              activeTab === "import"
+                ? "bg-primary text-white shadow-xs"
+                : "text-text-secondary hover:bg-neutral hover:text-on-surface",
+            )}
+          >
+            <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Nhập tệp &amp; Lịch sử</span>
+          </button>
         </div>
 
         {rulesOpen ? (
           <div
             id="sales-business-rules-panel"
-            className="mt-2.5 grid grid-cols-1 gap-2.5 border-t border-border pt-2.5 text-xs text-text-secondary md:grid-cols-2"
+            className="mt-3 grid grid-cols-1 gap-2.5 border-t border-border pt-3 text-xs text-text-secondary md:grid-cols-2"
           >
-            <div className="rounded-lg border border-border bg-neutral/70 px-3 py-2">
+            <div className="rounded-lg border border-border bg-neutral/70 px-3.5 py-2.5">
               <p className="font-semibold text-on-surface">
-                1. Đơn bán mới tại quầy (VND đồng nguyên)
+                1. Đơn bán tại quầy &amp; cửa hàng trực tuyến
               </p>
-              <p className="mt-0.5 leading-relaxed">
-                Đơn nháp chưa trừ tồn kho; chỉ khi xác nhận mới ghi sổ xuất kho nguyên tử và xếp hàng cập nhật Tổng quan. Thu tiền ghi nhận thủ công tại quầy, không gọi cổng thanh toán trực tuyến.
+              <p className="mt-1 leading-relaxed">
+                Đơn nháp chưa ghi nhận doanh thu và chưa trừ tồn kho. Khi xác nhận đơn tại quầy, hệ thống khóa tồn kho chi nhánh, xuất kho ngay và cập nhật báo cáo Tổng quan. Trạng thái thu tiền tại quầy được nhân viên ghi nhận thủ công, phân biệt với thanh toán trực tuyến đã xác nhận.
               </p>
             </div>
-            <div className="rounded-lg border border-border bg-neutral/70 px-3 py-2">
+            <div className="rounded-lg border border-border bg-neutral/70 px-3.5 py-2.5">
               <p className="font-semibold text-on-surface">
-                2. Nhập tệp lịch sử tách biệt tồn kho hiện hành
+                2. “Nhập tệp dữ liệu” khác với “Nhập hàng”
               </p>
-              <p className="mt-0.5 leading-relaxed">
-                Tệp CSV / Excel lịch sử phục vụ phân tích xu hướng và đối chiếu doanh thu quá khứ, tách biệt hoàn toàn với đơn quầy mới và không tự động trừ lại số dư tồn kho vật lý hiện tại.
+              <p className="mt-1 leading-relaxed">
+                Nhập tệp CSV / Excel chỉ đưa dữ liệu bán hàng lịch sử vào hệ thống để phân tích và dự báo — <strong>không phải phiếu nhập hàng</strong> và <strong>không tự động trừ hoặc cộng tồn kho hiện tại</strong>. Để nhận hàng thực tế, dùng phân hệ Mua hàng / Tồn kho.
               </p>
             </div>
           </div>
         ) : null}
-      </div>
+      </section>
 
       {/* Operational Sale Published Banner */}
       {lastPublishedOpSale ? (
@@ -293,11 +395,11 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-semibold">
-                Đã xuất kho và đồng bộ Tổng quan cho hóa đơn {lastPublishedOpSale.sale_code}
+                Đã xuất kho và cập nhật phân tích cho hóa đơn {lastPublishedOpSale.sale_code}
               </p>
               <p className="mt-0.5 tabular-nums">
-                Cửa hàng {lastPublishedOpSale.location_name} · Xuất{" "}
-                {formatNumberVi(lastPublishedOpSale.total_issued_base_qty)} đơn vị · Doanh thu thuần{" "}
+                Chi nhánh {lastPublishedOpSale.location_name} · Xuất{" "}
+                {formatNumberVi(lastPublishedOpSale.total_items_count)} mặt hàng · Doanh thu thuần{" "}
                 {formatDecimalVnd(lastPublishedOpSale.net_revenue_amount, lastPublishedOpSale.currency)}.
               </p>
             </div>
@@ -333,81 +435,34 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <div>
               <p className="font-semibold">
-                Đã cập nhật báo cáo phân tích từ tệp lịch sử {lastPublishedBatch.filename}
+                Đã cập nhật báo cáo phân tích từ tệp dữ liệu {lastPublishedBatch.filename}
               </p>
               <p className="mt-0.5 tabular-nums">
                 Đã lưu {formatNumberVi(lastPublishedBatch.inserted_orders_count)} đơn mới, bỏ qua{" "}
-                {formatNumberVi(lastPublishedBatch.skipped_duplicate_orders_count)} đơn trùng (không trừ lại tồn kho hiện hành).
+                {formatNumberVi(lastPublishedBatch.skipped_duplicate_orders_count)} đơn trùng (không ảnh hưởng tồn kho hiện tại).
               </p>
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <Link
               href="/dashboard"
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3.5 text-xs font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-white transition-colors hover:bg-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
               <span>Mở Tổng quan</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
             <Link
               href="/assistant"
-              className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3.5 text-xs font-semibold text-on-surface transition-colors hover:bg-neutral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-xs font-semibold text-on-surface transition-colors hover:bg-neutral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             >
-              <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Hỏi Trợ lý phân tích</span>
+              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span>Hỏi Trợ lý</span>
             </Link>
           </div>
         </div>
       ) : null}
 
-      {/* Import Wizard */}
-      {wizardOpen ? (
-        <SalesImportWizard
-          isAdmin={isAdmin}
-          isOpen
-          onClose={() => setWizardOpen(false)}
-          onImportPublished={handleImportPublished}
-          onHistoryChanged={handleHistoryChanged}
-        />
-      ) : null}
-
-      {/* 3 Filtered Summary Cards when viewing Orders / History */}
-      {activeTab !== "operational" ? (
-        <section aria-label="Tổng hợp đơn hàng đang hiển thị">
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-            <KpiCard
-              title="Tổng doanh thu"
-              value={
-                orderSummary
-                  ? formatDecimalVnd(orderSummary.total_revenue, orderSummary.currency)
-                  : "—"
-              }
-              subtitle="Tổng giá trị các đơn hàng đang lọc"
-              icon={Banknote}
-              emphasis="hero"
-              accent="primary"
-            />
-            <KpiCard
-              title="Số đơn hàng"
-              value={orderSummary ? formatNumberVi(orderSummary.total_orders) : "—"}
-              subtitle="Tổng số đơn hàng trong danh sách"
-              icon={ShoppingBag}
-              accent="secondary"
-            />
-            <div className="sm:col-span-2 lg:col-span-1">
-              <KpiCard
-                title="Số lượng đã bán"
-                value={orderSummary ? formatNumberVi(orderSummary.total_quantity) : "—"}
-                subtitle="Tổng đơn vị sản phẩm trên các đơn"
-                icon={PackageCheck}
-                accent="primary"
-              />
-            </div>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Tab Panels */}
+      {/* Tab 1: Unified Orders List */}
       <div
         role="tabpanel"
         id="sales-panel-orders"
@@ -422,23 +477,27 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
             onOpenOperationalSale={(saleId) => {
               setSelectedOperationalSaleId(saleId);
             }}
-            onSummaryLoaded={handleSummaryLoaded}
+            onJumpToOperationalStatus={handleOpenOperationalFiltered}
           />
         ) : null}
       </div>
 
+      {/* Tab 2: Create Operational Sale & Manage POS Orders */}
       <div
         role="tabpanel"
         id="sales-panel-operational"
         aria-labelledby="sales-tab-operational"
         className="min-w-0"
-        hidden={activeTab !== "operational"}
+        hidden={activeTab !== "create"}
       >
-        {activeTab === "operational" ? (
+        {activeTab === "create" ? (
           <SalesOperationalPanel
             canOperate={canOperate}
+            canBackdate={canBackdate}
             refreshNonce={operationalRefreshNonce}
             openComposerNonce={openComposerNonce}
+            presetStatusFilter={operationalStatusPreset}
+            onClearPresetStatusFilter={() => setOperationalStatusPreset("")}
             editingDraft={editingDraft}
             initialCampaignCode={urlCampaignCode}
             initialLocationId={urlLocationId}
@@ -451,22 +510,37 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
         ) : null}
       </div>
 
+      {/* Tab 3: File Import Wizard + Import History Unified */}
       <div
         role="tabpanel"
         id="sales-panel-history"
         aria-labelledby="sales-tab-history"
-        className="min-w-0"
-        hidden={activeTab !== "history"}
+        className="min-w-0 space-y-4"
+        hidden={activeTab !== "import"}
       >
-        {activeTab === "history" ? (
-          <SalesImportHistoryPanel
-            isAdmin={isAdmin}
-            refreshNonce={historyRefreshNonce}
-            onRetryTriggered={() => {
-              setOrdersRefreshNonce((n) => n + 1);
-              setHistoryRefreshNonce((n) => n + 1);
-            }}
-          />
+        {activeTab === "import" ? (
+          <>
+            {wizardOpen || (isAdmin && !focusedImportId) ? (
+              <SalesImportWizard
+                isAdmin={isAdmin}
+                isOpen
+                showCloseButton={wizardOpen && Boolean(focusedImportId)}
+                onClose={() => setWizardOpen(false)}
+                onImportPublished={handleImportPublished}
+                onHistoryChanged={handleHistoryChanged}
+              />
+            ) : null}
+            <SalesImportHistoryPanel
+              isAdmin={isAdmin}
+              refreshNonce={historyRefreshNonce}
+              initialInspectImportId={focusedImportId}
+              onClearInitialInspect={() => setFocusedImportId(null)}
+              onRetryTriggered={() => {
+                setOrdersRefreshNonce((n) => n + 1);
+                setHistoryRefreshNonce((n) => n + 1);
+              }}
+            />
+          </>
         ) : null}
       </div>
 
@@ -483,10 +557,11 @@ export function SalesView({ isAdmin, canOperate = isAdmin }: SalesViewProps) {
       <OperationalSaleDrawer
         saleId={selectedOperationalSaleId}
         canOperate={canOperate}
-        onClose={() => setSelectedOperationalSaleId(null)}
+        canBackdate={canBackdate}
+        onClose={closeOperationalSale}
         onEditDraft={(detail) => {
           setSelectedOperationalSaleId(null);
-          setActiveTab("operational");
+          syncTabToUrl("create");
           setEditingDraft(detail);
         }}
         onOpenReceipt={(saleId) => setReceiptSaleId(saleId)}

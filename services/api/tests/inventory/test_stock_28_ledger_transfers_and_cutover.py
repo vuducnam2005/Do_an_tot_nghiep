@@ -7,13 +7,14 @@ from contextlib import contextmanager
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 from alembic import command
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 import pytest
-from sqlalchemy import create_engine, inspect, pool, select, text
+from sqlalchemy import column as sql_column, create_engine, insert, inspect, literal, pool, select, table as sql_table, text
+from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.errors import InsufficientStockError, StockConflictError
@@ -65,6 +66,28 @@ _LOC_WH = "loc_a280000111223344"
 _LOC_Q1 = "loc_a280000211223344"
 _LOC_Q7 = "loc_a280000311223344"
 _LOC_UNK = "loc_a280000411223344"
+
+
+def _insert_old_row(session: Session, row: Any) -> int | None:
+    """Insert into a database stepped back to an older release, using only the columns it has there."""
+    table = row.__table__
+    now = datetime.now(timezone.utc)
+    present = {c["name"]: c for c in inspect(session.connection()).get_columns(table.name, schema=session.scalar(text("SELECT current_schema()")))}
+    values: dict[str, Any] = {}
+    for column in table.columns:
+        if column.name not in present:
+            continue
+        value = getattr(row, column.key, None)
+        if value is None and column.default is not None and column.default.is_scalar:
+            value = column.default.arg
+        if value is None and column.name in ("created_at", "updated_at"):
+            value = now
+        if value is not None:
+            values[column.name] = value
+    # A bare table of the present columns: insert() on the mapped table would add the defaults of newer columns
+    old_table = sql_table(table.name, *(sql_column(name, table.c[name].type) for name in present if name in table.c))
+    result = session.execute(insert(old_table).values(values).returning(*([old_table.c.id] if "id" in present else [literal(None)])))
+    return result.scalar_one()
 
 
 @contextmanager
@@ -191,39 +214,36 @@ def test_stock_28_alembic_0026_roundtrip_and_auto_cutover_with_unknown_and_no_sa
                 location_access_mode="ALL_LOCATIONS",
                 must_change_password=False,
             )
-            session.add(admin_u)
-            session.flush()
+            admin_u.id = _insert_old_row(session, admin_u)
 
-            session.add_all(
-                [
-                    OrgLocation(
-                        public_id=_LOC_UNK,
-                        source_namespace=ns,
-                        location_code="UNKNOWN",
-                        location_name="Chưa xác định đơn vị",
-                        location_type="UNKNOWN",
-                        status="ACTIVE",
-                        is_system_unknown=True,
-                    ),
-                    OrgLocation(
-                        public_id=_LOC_Q1,
-                        source_namespace=ns,
-                        location_code="CN-Q1",
-                        location_name="Chi nhánh Quận 1",
-                        location_type="STORE",
-                        status="ACTIVE",
-                        legacy_inventory_location="Chi nhánh Quận 1",
-                    ),
-                ]
-            )
+            for location in (
+                OrgLocation(
+                    public_id=_LOC_UNK,
+                    source_namespace=ns,
+                    location_code="UNKNOWN",
+                    location_name="Chưa xác định đơn vị",
+                    location_type="UNKNOWN",
+                    status="ACTIVE",
+                    is_system_unknown=True,
+                ),
+                OrgLocation(
+                    public_id=_LOC_Q1,
+                    source_namespace=ns,
+                    location_code="CN-Q1",
+                    location_name="Chi nhánh Quận 1",
+                    location_type="STORE",
+                    status="ACTIVE",
+                    legacy_inventory_location="Chi nhánh Quận 1",
+                ),
+            ):
+                _insert_old_row(session, location)
             cat = ProductCategory(
                 public_id="cat_s28boot00112233",
                 source_namespace=ns,
                 name="Đồ uống",
                 normalized_name="đồ uống",
             )
-            session.add(cat)
-            session.flush()
+            cat.id = _insert_old_row(session, cat)
             prod = Product(
                 public_id="prd_s28boot00112233",
                 source_namespace=ns,
@@ -240,8 +260,7 @@ def test_stock_28_alembic_0026_roundtrip_and_auto_cutover_with_unknown_and_no_sa
                 created_by_user_id=admin_u.id,
                 updated_by_user_id=admin_u.id,
             )
-            session.add(prod)
-            session.flush()
+            prod.id = _insert_old_row(session, prod)
 
             # Insert committed SalesOrder using 0025-compatible SQL to prove cutover NEVER deducts historical sales!
             s_batch_id = int(
@@ -298,38 +317,38 @@ def test_stock_28_alembic_0026_roundtrip_and_auto_cutover_with_unknown_and_no_sa
             )
 
             # Inventory: total=25, Q1=20, Unmapped Legacy="Kho phụ chưa gán"=5 -> maps into UNKNOWN without inventing fake store!
-            session.add(
+            _insert_old_row(
+                session,
                 InventoryItem(
                     product_id=prod.id,
                     source_namespace=ns,
                     on_hand_quantity=25,
                     updated_at=now,
-                )
+                ),
             )
-            session.add_all(
-                [
-                    InventoryLocationStock(
-                        source_namespace=ns,
-                        product_id=prod.id,
-                        location="Chi nhánh Quận 1",
-                        snapshot_date=date(2026, 11, 23),
-                        quantity_on_hand=20,
-                        reorder_level=10,
-                        unit="Ly",
-                        currency="VND",
-                    ),
-                    InventoryLocationStock(
-                        source_namespace=ns,
-                        product_id=prod.id,
-                        location="Kho phụ chưa gán",
-                        snapshot_date=date(2026, 11, 23),
-                        quantity_on_hand=5,
-                        reorder_level=None,
-                        unit="Ly",
-                        currency="VND",
-                    ),
-                ]
-            )
+            for stock in (
+                InventoryLocationStock(
+                    source_namespace=ns,
+                    product_id=prod.id,
+                    location="Chi nhánh Quận 1",
+                    snapshot_date=date(2026, 11, 23),
+                    quantity_on_hand=20,
+                    reorder_level=10,
+                    unit="Ly",
+                    currency="VND",
+                ),
+                InventoryLocationStock(
+                    source_namespace=ns,
+                    product_id=prod.id,
+                    location="Kho phụ chưa gán",
+                    snapshot_date=date(2026, 11, 23),
+                    quantity_on_hand=5,
+                    reorder_level=None,
+                    unit="Ly",
+                    currency="VND",
+                ),
+            ):
+                _insert_old_row(session, stock)
             session.commit()
 
         # 3. Run Alembic upgrade to 20261126_0026 and assert auto-bootstrap reconciled accurately!
@@ -801,6 +820,12 @@ def test_stock_28_end_to_end_cutover_staging_transfers_stocktake_reversals_rbac_
             assert over_rcv.status_code == 409
             assert over_rcv.json()["error_code"] == "STOCK_TRANSFER_OVER_RECEIVE"
 
+            # The short list keeps the lines of a transfer somebody still has to receive
+            brief = {"finished_lines": "false"}
+            full_list = client.get("/api/v1/inventory/transfers", headers=q1_h).json()
+            assert client.get("/api/v1/inventory/transfers", headers=q1_h, params=brief).json() == full_list
+            assert [len(t["lines"]) for t in full_list["items"]] == [t["line_count"] for t in full_list["items"]]
+
             # Final receive for remaining 3 SP-1: 2 received + 1 WRITE_OFF_TRANSIT_LOSS!
             rcv2 = client.post(
                 f"/api/v1/inventory/transfers/{trf_id}/receive",
@@ -825,6 +850,13 @@ def test_stock_28_end_to_end_cutover_staging_transfers_stocktake_reversals_rbac_
             assert len(rcv2.json()["receipts"]) == 2
             assert rcv2.json()["receipts"][0]["lines"][0]["linked_adjustment_doc_id"].startswith("sdoc_")
 
+            # Once finished it comes with the same totals but without its lines; the detail still has them
+            whole = client.get("/api/v1/inventory/transfers", headers=q1_h).json()["items"]
+            short = client.get("/api/v1/inventory/transfers", headers=q1_h, params=brief).json()["items"]
+            assert short == [{**t, "lines": [], "receipts": []} for t in whole]
+            assert whole[0]["line_count"] == 2 and whole[0]["total_received_units"] > 0
+            assert client.get(f"/api/v1/inventory/transfers/{trf_id}", headers=q1_h).json() == whole[0]
+
             # Check single-source sync across Products & Reports after transfer:
             # SP-1 total: 30 initial - 1 transit loss = 29 (WH=12, Q1=10+5+2=17)
             # SP-2 total: 10 initial (WH=10-4+1=7, Q1=3)
@@ -846,7 +878,7 @@ def test_stock_28_end_to_end_cutover_staging_transfers_stocktake_reversals_rbac_
             assert bal_detail.json()["equation_verified"] is True
             assert len(bal_detail.json()["receipts_linkage"]) == 2
 
-            # 4. Stocktake book drift guard + refresh_book_if_changed
+            # 4. Stocktake book drift guard + explicit choice
             stk_res = client.post(
                 "/api/v1/inventory/stocktakes",
                 headers=q1_h,
@@ -878,15 +910,21 @@ def test_stock_28_end_to_end_cutover_staging_transfers_stocktake_reversals_rbac_
             post_blocked = client.post(
                 f"/api/v1/inventory/stocktakes/{stk_id}/post",
                 headers=q1_h,
-                json={"refresh_book_if_changed": False, "idempotency_key": "stk-post-1"},
+                json={"idempotency_key": "stk-post-1"},
             )
             assert post_blocked.status_code == 409
             assert post_blocked.json()["error_code"] == "STOCKTAKE_BOOK_CHANGED"
 
+            stk_detail = client.get(f"/api/v1/inventory/stocktakes/{stk_id}", headers=q1_h)
+            keep_count = {
+                "conflict_resolution": "KEEP_COUNT",
+                "conflict_token": stk_detail.json()["conflict"]["token"],
+                "idempotency_key": "stk-post-1",
+            }
             post_ok = client.post(
                 f"/api/v1/inventory/stocktakes/{stk_id}/post",
                 headers=q1_h,
-                json={"refresh_book_if_changed": True, "idempotency_key": "stk-post-1"},
+                json=keep_count,
             )
             assert post_ok.status_code == 200, post_ok.text
             assert post_ok.json()["status"] == "POSTED"
@@ -897,7 +935,7 @@ def test_stock_28_end_to_end_cutover_staging_transfers_stocktake_reversals_rbac_
             post_replay = client.post(
                 f"/api/v1/inventory/stocktakes/{stk_id}/post",
                 headers=q1_h,
-                json={"refresh_book_if_changed": True, "idempotency_key": "stk-post-1"},
+                json=keep_count,
             )
             assert post_replay.status_code == 200
             assert post_replay.json()["idempotent_replay"] is True

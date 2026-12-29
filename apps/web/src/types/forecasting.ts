@@ -1,81 +1,5 @@
 export type IntervalStatus = "CALIBRATED" | "UNAVAILABLE" | "LEGACY_UNVERIFIED";
 
-export interface ForecastPoint {
-  step: number;
-  date: string;
-  predicted_revenue: number;
-  lower_bound: number | null;
-  upper_bound: number | null;
-  confidence_level: number | null;
-}
-
-export interface HistoricalContextPoint {
-  date: string;
-  actual_revenue: number;
-}
-
-export interface ForecastMetricsSummary {
-  protocol_version?: string | null;
-  mae: number;
-  rmse: number;
-  wape: number | null;
-  mape: number | null;
-  test_days: number;
-  test_origins?: number;
-  nominal_confidence_level?: number | null;
-  empirical_coverage?: number | null;
-  calibration_samples?: number | null;
-}
-
-export interface ForecastResponse {
-  forecast_id: string;
-  model_id: string;
-  model_type: string;
-  model_display_name: string;
-  generated_at: string;
-  cutoff_date: string;
-  forecast_start_date: string;
-  forecast_end_date: string;
-  forecast_horizon: number;
-  total_forecast_revenue: number;
-  currency: string;
-  source_identity?: Record<string, string | number | null> | null;
-  interval_status: IntervalStatus;
-  interval_method: string | null;
-  predictions: ForecastPoint[];
-  historical_context: HistoricalContextPoint[];
-  metrics_summary: ForecastMetricsSummary;
-  data_classification: string;
-  is_demo: boolean;
-  disclaimer: string;
-}
-
-export interface ForecastStatusResponse {
-  status: string;
-  model_status:
-    | "NOT_TRAINED"
-    | "INSUFFICIENT_DATA"
-    | "TRAINED"
-    | "VALIDATED"
-    | "RELEASED"
-    | "FAILED";
-  data_readiness: "NOT_READY" | "INSUFFICIENT_DATA" | "READY";
-  active_model_id: string | null;
-  active_model_type: string | null;
-  active_model_name: string | null;
-  protocol_version?: string | null;
-  last_trained_at: string | null;
-  training_data_days: number | null;
-  observed_data_days?: number | null;
-  missing_days_count?: number;
-  calendar_policy?: string;
-  forecast_horizon: number;
-  active_mae: number | null;
-  active_wape: number | null;
-  data_classification: string;
-  message: string;
-}
-
 export interface BaselineComparison {
   model_type: string;
   display_name: string;
@@ -101,62 +25,6 @@ export interface StepCoverageMetric {
   covered_count: number;
   empirical_coverage: number | null;
   half_width: number | null;
-}
-
-export interface IntervalCalibrationReport {
-  status: IntervalStatus;
-  method: string | null;
-  nominal_level: number | null;
-  calibration_sample_count: number;
-  test_sample_count: number;
-  empirical_coverage: number | null;
-  step_coverage: StepCoverageMetric[];
-  notes: string | null;
-}
-
-export interface EvaluationWindow {
-  start: string;
-  end: string;
-  points: number;
-  train_points?: number;
-  val_points?: number;
-  cal_points?: number;
-  protocol_version?: string | null;
-  selection_mode?: string;
-  validation_champion_id?: string;
-  horizon?: number;
-  warmup_days?: number;
-  embargo_days?: number;
-  dropped_boundary_origins?: number;
-  train_origins?: number;
-  val_origins?: number;
-  cal_origins?: number;
-  test_origins?: number;
-  test_target_cells?: number;
-  test_target_start?: string;
-  test_target_end?: string;
-}
-
-export interface ResidualAnalysis {
-  mean_residual: number;
-  residuals_definition?: string;
-  method: string;
-  leakage_guard: string;
-  selection_mode?: string;
-  validation_champion_id?: string;
-}
-
-export interface EvaluationDetailResponse {
-  model_id: string;
-  model_type: string;
-  display_name: string;
-  comparison_table: BaselineComparison[];
-  step_metrics: StepMetric[];
-  evaluation_window: EvaluationWindow;
-  residual_analysis: ResidualAnalysis;
-  interval_calibration?: IntervalCalibrationReport | null;
-  limitations: string[];
-  disclaimer: string;
 }
 
 export type ForecastScopeType = "overall" | "category" | "product" | "location";
@@ -262,142 +130,6 @@ export interface MultiWindowBacktestSuiteResult {
   aggregated_candidates: BacktestAggregateCandidateSummary[];
 }
 
-export interface CategorySeriesReadinessItem {
-  category: string;
-  first_active_date: string | null;
-  last_active_date: string | null;
-  pre_introduction_days: number;
-  observed_in_life_days: number;
-  active_sales_days: number;
-  in_life_zero_days: number;
-  nonzero_ratio: number;
-  adi?: number | null;
-  cv2?: number | null;
-  demand_regime?: DemandRegime;
-  policy_mode?: ForecastPolicyMode;
-  total_revenue_vnd: number;
-  total_quantity_sold: number;
-  total_orders_count?: number;
-  readiness_h7: DataReadinessLevel;
-  readiness_h14: DataReadinessLevel;
-  readiness_h30: DataReadinessLevel;
-  trained_h7_revenue: boolean;
-  trained_h7_quantity: boolean;
-  trained_h7_order_count?: boolean;
-  trained_h14_revenue: boolean;
-  trained_h14_quantity: boolean;
-  trained_h14_order_count?: boolean;
-  trained_h30_revenue?: boolean;
-  trained_h30_quantity?: boolean;
-  trained_h30_order_count?: boolean;
-  status_note_vi: string;
-}
-
-export interface ProductSeriesReadinessItem {
-  product_id: string;
-  product_name: string;
-  category: string;
-  catalog_status: "ACTIVE" | "INACTIVE" | "UNLISTED";
-  first_active_date: string | null;
-  last_active_date: string | null;
-  pre_introduction_days: number;
-  observed_in_life_days: number;
-  active_sales_days: number;
-  in_life_zero_days: number;
-  nonzero_ratio: number;
-  adi: number | null;
-  cv2: number | null;
-  demand_regime: DemandRegime;
-  policy_mode: ForecastPolicyMode;
-  total_revenue_vnd: number;
-  total_quantity_sold: number;
-  total_orders_count: number;
-  readiness_h7: DataReadinessLevel;
-  readiness_h14: DataReadinessLevel;
-  readiness_h30: DataReadinessLevel;
-  trained_h7_revenue: boolean;
-  trained_h7_quantity: boolean;
-  trained_h7_order_count: boolean;
-  trained_h14_revenue: boolean;
-  trained_h14_quantity: boolean;
-  trained_h14_order_count: boolean;
-  trained_h30_revenue: boolean;
-  trained_h30_quantity: boolean;
-  trained_h30_order_count: boolean;
-  status_note_vi: string;
-}
-
-export interface LocationSeriesReadinessItem {
-  location_id: string;
-  location_code: string;
-  location_name: string;
-  location_type: string;
-  mapping_verified: boolean;
-  mapped_channels: string[];
-  calendar_closed_zero_days: number;
-  first_active_date: string | null;
-  last_active_date: string | null;
-  pre_introduction_days: number;
-  observed_in_life_days: number;
-  active_sales_days: number;
-  in_life_zero_days: number;
-  nonzero_ratio: number;
-  adi: number | null;
-  cv2: number | null;
-  demand_regime: DemandRegime;
-  policy_mode: ForecastPolicyMode;
-  total_revenue_vnd: number;
-  total_quantity_sold: number;
-  total_orders_count: number;
-  readiness_h7: DataReadinessLevel;
-  readiness_h14: DataReadinessLevel;
-  readiness_h30: DataReadinessLevel;
-  trained_h7_revenue: boolean;
-  trained_h7_quantity: boolean;
-  trained_h7_order_count: boolean;
-  trained_h14_revenue: boolean;
-  trained_h14_quantity: boolean;
-  trained_h14_order_count: boolean;
-  trained_h30_revenue: boolean;
-  trained_h30_quantity: boolean;
-  trained_h30_order_count: boolean;
-  status_note_vi: string;
-}
-
-export interface ScopedForecastCapabilitiesResponse {
-  status: "READY" | "NOT_TRAINED" | "SOURCE_MISMATCH" | "NOT_READY";
-  location_access_mode: "ALL_LOCATIONS" | "SCOPED";
-  suite_run_id: string | null;
-  trained_at: string | null;
-  snapshot_id: string | null;
-  data_fingerprint: string | null;
-  source_namespace: string | null;
-  data_classification: string;
-  is_demo: boolean;
-  currency: string;
-  store_period_start: string | null;
-  store_period_end: string | null;
-  store_observed_days: number;
-  calendar_closed_zero_days: number;
-  minimum_days_h7: number;
-  minimum_days_h14: number;
-  minimum_days_h30: number;
-  overall_readiness_h7: DataReadinessLevel;
-  overall_readiness_h14: DataReadinessLevel;
-  overall_readiness_h30: DataReadinessLevel;
-  supported_scopes: ForecastScopeType[];
-  supported_targets: ForecastTargetMetric[];
-  supported_horizons: ForecastHorizon[];
-  unsupported_horizons: number[];
-  sku_scope_supported: boolean;
-  location_scope_supported: boolean;
-  scope_boundary_note_vi: string;
-  categories: CategorySeriesReadinessItem[];
-  products: ProductSeriesReadinessItem[];
-  locations: LocationSeriesReadinessItem[];
-  covariate_availability_by_horizon: Record<string, CovariateAvailabilityItem[]>;
-}
-
 export interface ScopedHistoricalPoint {
   date: string;
   actual_value: number;
@@ -410,7 +142,13 @@ export interface ScopedForecastPoint {
   lower_bound: number | null;
   upper_bound: number | null;
   confidence_level: number | null;
+  actual_value?: number | null;
 }
+
+export type ForecastWindowStatus =
+  | "UPCOMING"
+  | "PARTIAL_PAST"
+  | "HISTORICAL_PAST";
 
 export interface ScopedForecastResponse {
   status: "READY" | "INSUFFICIENT_DATA" | "NOT_TRAINED" | "SOURCE_MISMATCH";
@@ -455,8 +193,15 @@ export interface ScopedForecastResponse {
   cutoff_date: string | null;
   forecast_start_date: string | null;
   forecast_end_date: string | null;
+  evaluated_as_of_date?: string | null;
+  forecast_window_status?: ForecastWindowStatus | null;
+  forecast_window_note_vi?: string | null;
   total_predicted_value: number | null;
   average_daily_predicted: number | null;
+  /** Real sales of the same number of days right before the forecast. */
+  previous_total_value: number | null;
+  previous_start_date: string | null;
+  change_pct: number | null;
   holdout_mae: number | null;
   holdout_rmse: number | null;
   holdout_wape: number | null;
@@ -471,6 +216,28 @@ export interface ScopedForecastResponse {
   is_demo: boolean;
   historical_context: ScopedHistoricalPoint[];
   predictions: ScopedForecastPoint[];
+}
+
+export interface BranchForecastItem {
+  location_id: string;
+  location_code: string;
+  location_name: string;
+  status: ScopedForecastResponse["status"];
+  total_predicted_value: number | null;
+  previous_total_value: number | null;
+  change_pct: number | null;
+}
+
+export interface ScopedForecastChoicesResponse {
+  suite_status: "READY" | "NOT_TRAINED" | "SOURCE_MISMATCH" | "NOT_READY";
+  trained_at: string | null;
+  cutoff_date: string | null;
+  covers_all_locations: boolean;
+  target_metric: ForecastTargetMetric;
+  horizon: ForecastHorizon;
+  branches: BranchForecastItem[];
+  categories: string[];
+  products: { product_id: string; product_name: string }[];
 }
 
 export interface HoldoutEvaluationWindowSummary {
@@ -536,6 +303,7 @@ export interface TriggerScopedForecastTrainPayload {
   categories?: string[] | null;
   product_ids?: string[] | null;
   location_ids?: string[] | null;
+  products_limit?: number;
   stage_as_candidate?: boolean;
 }
 
@@ -545,13 +313,6 @@ export interface TriggerScopedForecastTrainResponse {
   staged_as_candidate?: boolean;
   message_vi: string;
 }
-
-export type ForecastWorkspaceView =
-  | "forecast"
-  | "research"
-  | "registry"
-  | "monitoring"
-  | "schedules";
 
 export type RunLifecycleStatus =
   | "CANDIDATE"
@@ -1241,38 +1002,4 @@ export interface RunForecastResearchResponse {
   persisted_bias_code: string;
   message_vi: string;
   workspace: ForecastResearchWorkspaceResponse;
-}
-
-export interface ForecastResearchOverviewSummaryResponse {
-  status: "READY" | "INSUFFICIENT_DATA" | "NOT_READY";
-  scope_type: ForecastScopeType;
-  segment_key: string;
-  segment_label_vi: string;
-  target_metric: ForecastTargetMetric;
-  unit_code: ForecastUnitCode;
-  horizon: ForecastHorizon;
-  series_validation_status: ValidationBadgeStatus;
-  coherence_status:
-    | "COHERENT_RECONCILED"
-    | "BRANCH_SCOPED_SINGLE_NODE"
-    | "NON_ADDITIVE_ORDERS"
-    | "NOT_VALIDATED";
-  coherence_label_vi: string;
-  reconciliation_method_label_vi: string | null;
-  post_reconciliation_max_gap: number | null;
-  probabilistic_status:
-    | "QUANTILE_MONOTONE_VALIDATED"
-    | "CONFORMAL_CALIBRATED"
-    | "NOT_VALIDATED";
-  probabilistic_label_vi: string;
-  nominal_coverage_pct: number | null;
-  empirical_coverage_pct: number | null;
-  quantile_crossing_after_count: number;
-  segment_bias_status: SegmentBiasStatus;
-  segment_bias_label_vi: string;
-  signed_bias_pct: number | null;
-  top_predictive_driver_label_vi: string | null;
-  is_causal_claim: false;
-  non_causal_note_vi: string;
-  research_href_view: "research";
 }

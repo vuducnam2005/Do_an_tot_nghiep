@@ -63,6 +63,10 @@ ReplenishmentRiskFlag = Literal[
 PriorityTierCode = Literal["P1_CRITICAL", "P2_HIGH", "P3_MODERATE"]
 RiskLevelCode = Literal["LOW", "MEDIUM", "HIGH"]
 ForecastScopeKind = Literal["STORE_PRODUCT_QUANTITY", "PRODUCT_CHAIN_QUANTITY", "UNAVAILABLE"]
+ReferenceShortfallBasis = Literal["FORECAST_DEMAND", "STOCK_THRESHOLD"]
+REFERENCE_SHORTFALL_NOTE_VI = (
+    "Ước tính lượng thiếu theo dự báo/nhịp bán — cần cấu hình điều khoản NCC để chốt quy cách đặt hàng"
+)
 UnitCostBasisSource = Literal[
     "SUPPLIER_CONTRACT_TERM",
     "VERIFIED_WEIGHTED_AVG_STOCK",
@@ -330,6 +334,11 @@ class ReplenishmentEvaluatedLine(BaseModel):
     risk_flags: list[ReplenishmentRiskFlag] = Field(default_factory=list)
     explanation_vi: str
 
+    # How much is missing when no order quantity can be stated yet (never an order suggestion)
+    reference_shortfall_units: int | None = Field(default=None, ge=0)
+    reference_shortfall_basis: ReferenceShortfallBasis | None = None
+    reference_shortfall_note_vi: str | None = None
+
     generated_po_id: str | None = None
     generated_po_code: str | None = None
     generated_po_status: str | None = None
@@ -356,7 +365,7 @@ class ReplenishmentComputationResult(BaseModel):
     budget_deferred_lines_count: int = Field(ge=0)
     total_recommended_transfer_base_qty: int = Field(ge=0)
     total_recommended_buy_base_qty: int = Field(ge=0)
-    estimated_total_buy_cost_vnd: str
+    estimated_total_buy_cost_vnd: str | None = None
     budget_cap_vnd: str | None = None
     budget_remaining_vnd: str | None = None
     budget_utilization_pct: float | None = None
@@ -523,7 +532,7 @@ class GeneratedPurchaseOrderDraftSummary(BaseModel):
     destination_location_name: str
     status: str
     total_ordered_base_qty: int
-    total_ordered_amount_vnd: str
+    total_ordered_amount_vnd: str | None = None
 
 
 class GeneratedTransferDraftSummary(BaseModel):
@@ -608,7 +617,7 @@ class ReplenishmentPlanSummaryItem(BaseModel):
     abstained_lines_count: int
     recommended_transfer_base_qty: int
     recommended_buy_base_qty: int
-    estimated_total_buy_cost_vnd: str
+    estimated_total_buy_cost_vnd: str | None = None
     budget_cap_vnd: str | None = None
     linked_decision_proposal_id: str | None = None
     created_by_display_name: str

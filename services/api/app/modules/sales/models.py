@@ -902,3 +902,47 @@ class OperationalSaleEvent(Base):
     )
 
     sale_order: Mapped[OperationalSaleOrder] = relationship(back_populates="events")
+
+
+class OperationalSaleCollection(Base):
+    """Money received for a sale confirmed as unpaid. Never edited: a mistake is undone by a second, negative receipt."""
+
+    __tablename__ = "operational_sale_collections"
+    __table_args__ = (
+        UniqueConstraint("source_namespace", "collection_code", name="uq_op_sale_coll_code"),
+        UniqueConstraint("reverses_id", name="uq_op_sale_coll_reverses"),
+        UniqueConstraint("operational_sale_id", "idempotency_key", name="uq_op_sale_coll_idem"),
+        CheckConstraint(
+            "(reverses_id IS NULL AND amount > 0) OR (reverses_id IS NOT NULL AND amount < 0 AND note IS NOT NULL)",
+            name="ck_op_sale_coll_sign",
+        ),
+        CheckConstraint(
+            "payment_method IN ('CASH_MANUAL', 'BANK_TRANSFER_MANUAL', 'CARD_POS_MANUAL', 'EWALLET_MANUAL')",
+            name="ck_op_sale_coll_method",
+        ),
+        Index("ix_op_sale_coll_loc_day", "source_namespace", "location_id", "collected_on"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
+    collection_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    operational_sale_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("operational_sale_orders.id", ondelete="RESTRICT"), nullable=False
+    )
+    location_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("org_locations.id", ondelete="RESTRICT"), nullable=False)
+    collected_on: Mapped[date] = mapped_column(Date, nullable=False)  # Vietnam day on the server
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 0), nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(32), nullable=False)
+    payment_ref: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    reverses_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("operational_sale_collections.id", ondelete="RESTRICT"), nullable=True
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by_user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("auth_users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now, server_default=sa.func.now()
+    )

@@ -1,0 +1,108 @@
+{
+  "session_id": "PERF_OPT_20261218_A53C",
+  "release": "20261218-perf-opt",
+  "host_verified_origins": [
+    "https://shop.ducnamdev.site",
+    "https://retail.ducnamdev.site"
+  ],
+  "host_verified_latest_screenshot": "final_step_141.png",
+  "sanitized": true,
+  "storefront_desktop_1440x900": {
+    "homepage_reload": {
+      "status": 200,
+      "dcl_ms": 351,
+      "load_ms": 482,
+      "visible_ms": 1412,
+      "homepage_feed_calls": 1,
+      "catalog_page_size_1_calls": 0,
+      "console_errors": 0
+    },
+    "instant_search_nuoc_lru_cached_runs": {
+      "samples": 4,
+      "api_network_calls": 0,
+      "post_fill_wait_opt_ms": [151, 163, 191, 152],
+      "post_fill_wait_opt_median_ms": 157.5,
+      "post_fill_wait_opt_p95_ms": 191,
+      "options_count": 14
+    },
+    "accent_folded_zero_network_cache_hits": [
+      { "query": "nuoc", "api_calls": 0, "wait_opt_ms": 154, "options": 14 },
+      { "query": "sua", "api_calls": 0, "wait_opt_ms": 588, "options": 14 },
+      { "query": "gao", "api_calls": 0, "wait_opt_ms": 532, "options": 14 }
+    ],
+    "rapid_typing_race_test": {
+      "sequence": ["n", "nu", "nuo", "nuoc", "clear", "sua"],
+      "final_value": "sua",
+      "first_option": "Sữa hạt hạnh nhân óc chó 137 Degrees hộp 1L",
+      "stale_overwrite": false
+    },
+    "routes": {
+      "home_to_products_ms": 1372,
+      "baseline_home_to_products_ms": 4134,
+      "full_search_products_q_nuoc_ms": 404,
+      "sale_ms": 1030,
+      "pdp_ms": 1585,
+      "branch_switch_ms": 152,
+      "stores_map_ready_ms": 550,
+      "baseline_stores_map_ready_ms": 8017,
+      "address_autocomplete_13_pho_xo_top": "Số 13 Phố Xốm — Phường Phú Lương, Quận Hà Đông, Thành phố Hà Nội (0.4 km · Miễn phí)"
+    }
+  },
+  "storefront_mobile_390x844": {
+    "reload_dcl_ms": 451,
+    "reload_load_ms": 609,
+    "stores_list_first_ms": 834,
+    "initial_maplibre_canvas_count": 0,
+    "search_nuoc_cached_wait_opt_ms": [204, 171]
+  },
+  "retail_and_website_admin_1440x900": {
+    "dashboard_3_reloads": {
+      "dcl_median_ms": 242,
+      "load_median_ms": 389,
+      "heading_median_ms": 664,
+      "all_apis_settled_warm_ms": [2112, 2209],
+      "api_v1_request_count": [20, 22, 22],
+      "post_reset_zero_revenue_displayed": "Chưa có giao dịch trong kỳ / 0 ₫",
+      "http_4xx_5xx_errors": 0
+    },
+    "sidebar_transitions": {
+      "aside_stayed_mounted_all_routes": true,
+      "new_sse_messages_stream_reconnects": 0,
+      "routes_settled_ms": {
+        "/products": 1047,
+        "/inventory": 5769,
+        "/reports": 7061,
+        "/decisions": 3804,
+        "/analytics": 4147,
+        "/sales": 2493,
+        "/forecasting": 2113,
+        "/assistant": 2206
+      }
+    },
+    "retail_products_search": {
+      "nuoc_rows": 20,
+      "nuoc_no_accent_rows": 20,
+      "accent_insensitive_parity": true
+    },
+    "inventory_tab_switches_ms": {
+      "transfers_before_ms": 3823,
+      "transfers_after_ms": 275,
+      "operations_before_ms": 3518,
+      "operations_after_ms": 295,
+      "balances_before_ms": 729,
+      "balances_after_ms": 407,
+      "balances_filter_fires_only_stock_balances": true
+    },
+    "website_admin": {
+      "overview_heading_ms": 1107,
+      "products_search_nuoc_api_ms": 1034,
+      "products_search_nuoc_settled_ms": 1563,
+      "baseline_products_search_nuoc_settled_ms": 2014,
+      "media_audit_before_settled_ms": 16120,
+      "media_audit_after_settled_ms": 2471,
+      "media_audit_before_img_count": 500,
+      "media_audit_after_img_count": 32,
+      "media_audit_broken_thumbnails": 0
+    }
+  }
+}

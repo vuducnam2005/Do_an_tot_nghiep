@@ -23,6 +23,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import DataSourceUnavailableError
 from app.db.session import dispose_cached_engines
 from app.main import app
+from app.ml import scoped
 from app.ml.backtest import MultiWindowBacktester, plan_chronological_folds
 from app.ml.baselines import (
     MovingAverageForecaster,
@@ -546,6 +547,10 @@ def test_scoped_suite_readiness_failure_isolation_and_tamper_guard(tmp_path: Pat
     )
     assert fc_mid_h7_after.status == "READY"
     assert fc_mid_h7_after.suite_run_id == active_suite_before
+    assert fc_mid_h7_after.evaluated_as_of_date is not None
+    assert fc_mid_h7_after.forecast_window_status in {"UPCOMING", "PARTIAL_PAST", "HISTORICAL_PAST"}
+    if fc_mid_h7_after.forecast_window_status != "UPCOMING":
+        assert fc_mid_h7_after.forecast_window_note_vi is not None
     assert hashlib.sha256(sentinel_root_pointer.read_bytes()).hexdigest() == sentinel_sha
 
     # Tamper detection: corrupting forecast.json must fail closed with DataSourceUnavailableError
@@ -557,6 +562,28 @@ def test_scoped_suite_readiness_failure_isolation_and_tamper_guard(tmp_path: Pat
     overall_fc_file.write_text('{"corrupted": true}', encoding="utf-8")
     with pytest.raises(DataSourceUnavailableError):
         repo.get_scoped_latest(scope_type="overall", target_metric="revenue", horizon=7)
+
+
+def test_read_catalog_is_reused_until_something_it_depends_on_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = _build_synthetic_lakehouse(tmp_path)
+    snapshot = scoped.pin_active_snapshot(settings)
+    products: dict[str, tuple[str, str, str]] = {}
+    monkeypatch.setattr(
+        scoped, "_load_db_org_and_catalog_metadata", lambda *_a, **_k: (set(), {}, [], {}, dict(products))
+    )
+
+    def read() -> scoped.SnapshotSeriesCatalog:
+        return scoped.extract_snapshot_series_catalog(snapshot, settings=settings, allow_empty=True)
+
+    first = read()
+    assert read() is first
+    products["SKU-RENAMED"] = ("Tên mới", "Nhóm mới", "ACTIVE")
+    changed = read()
+    assert changed is not first and "SKU-RENAMED" in changed.product_series
+    # Training always reads the files again.
+    assert scoped.extract_snapshot_series_catalog(snapshot, settings=settings) is not changed
 
 
 @pytest.mark.postgres_integration

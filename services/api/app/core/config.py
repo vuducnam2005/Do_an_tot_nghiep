@@ -4,6 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlparse
 
 # Resolve repository root safely in both repo checkout and container (/app) layouts.
 def _resolve_repo_root() -> Path:
@@ -45,6 +46,25 @@ def parse_bool_flag(raw_value: str | None) -> bool:
     if raw_value is None:
         return False
     return raw_value.strip().lower() in _TRUTHY_FLAG_VALUES
+
+
+def resolve_primary_storefront_origin(
+    raw_value: str | None,
+    fallback: str = "",
+) -> str:
+    """Extract the single primary HTTP(S) storefront origin from a possibly comma-separated env list."""
+    if not raw_value:
+        return fallback
+    cleaned = _strip_env_quotes(raw_value)
+    for part in cleaned.split(","):
+        candidate = _strip_env_quotes(part).strip()
+        if not candidate or any(ch.isspace() for ch in candidate):
+            continue
+        parsed = urlparse(candidate)
+        scheme = parsed.scheme.lower()
+        if scheme in ("http", "https") and parsed.netloc:
+            return f"{scheme}://{parsed.netloc}"
+    return fallback
 
 
 @dataclass(frozen=True)
@@ -118,10 +138,27 @@ class Settings:
     bank_transfer_account_number: str = "023620059999"
     bank_transfer_account_name: str = "VU DUC NAM"
     bank_transfer_qr_asset_path: Path | None = None
+    bank_transfer_dynamic_qr_enabled: bool = True
     sepay_enabled: bool = False
+    sepay_webhook_api_key: str = field(default="", repr=False)
     storefront_app_origin: str = "http://127.0.0.1:3100"
     commerce_worker_enabled: bool = True
     commerce_worker_poll_interval_seconds: float = 2.0
+    commerce_reservation_ttl_seconds: int = 900
+    commerce_bank_transfer_ttl_seconds: int = 900
+    commerce_vnpay_ttl_seconds: int = 900
+    # How long a customer may think about a pickup date before the store has to offer a new one.
+    commerce_schedule_response_hours: int = 48
+    # How long goods wait for the rest after a customer sent only part of the money.
+    commerce_short_payment_hold_minutes: int = 120
+    commerce_bank_webhook_secret: str = field(default="", repr=False)
+    # Free OpenStreetMap + OpenFreeMap + OSRM map configuration (zero API keys required)
+    map_tile_style_url: str = "https://tiles.openfreemap.org/styles/liberty"
+    map_photon_base_url: str = "https://photon.komoot.io"
+    map_nominatim_base_url: str = "https://nominatim.openstreetmap.org"
+    map_osrm_base_url: str = "https://router.project-osrm.org"
+    map_timeout_seconds: float = 8.0
+    map_daily_quota_soft_limit: int = 10000
 
 
 def _resolve_repo_path(raw_path: str, default: Path) -> Path:
@@ -309,14 +346,65 @@ def get_settings() -> Settings:
             if _strip_env_quotes(os.getenv("BANK_TRANSFER_QR_ASSET_PATH", ""))
             else None
         ),
+        bank_transfer_dynamic_qr_enabled=(
+            True
+            if os.getenv("BANK_TRANSFER_DYNAMIC_QR_ENABLED") is None
+            else parse_bool_flag(os.getenv("BANK_TRANSFER_DYNAMIC_QR_ENABLED"))
+        ),
         sepay_enabled=parse_bool_flag(os.getenv("SEPAY_ENABLED")),
-        storefront_app_origin=(
-            _strip_env_quotes(os.getenv("STOREFRONT_APP_ORIGIN", ""))
-            or "http://127.0.0.1:3100"
+        sepay_webhook_api_key=_strip_env_quotes(os.getenv("SEPAY_WEBHOOK_API_KEY", "")),
+        storefront_app_origin=resolve_primary_storefront_origin(
+            os.getenv("STOREFRONT_APP_ORIGIN", ""),
+            fallback="http://127.0.0.1:3100",
         ),
         commerce_worker_enabled=(
             True
             if os.getenv("COMMERCE_WORKER_ENABLED") is None
             else parse_bool_flag(os.getenv("COMMERCE_WORKER_ENABLED"))
+        ),
+        commerce_reservation_ttl_seconds=max(
+            60,
+            min(86400, int(_strip_env_quotes(os.getenv("COMMERCE_RESERVATION_TTL_SECONDS", "")) or "900")),
+        ),
+        commerce_bank_transfer_ttl_seconds=max(
+            60,
+            min(86400, int(_strip_env_quotes(os.getenv("COMMERCE_BANK_TRANSFER_TTL_SECONDS", "")) or "900")),
+        ),
+        commerce_vnpay_ttl_seconds=max(
+            60,
+            min(86400, int(_strip_env_quotes(os.getenv("COMMERCE_VNPAY_TTL_SECONDS", "")) or "900")),
+        ),
+        commerce_schedule_response_hours=max(
+            1,
+            min(336, int(_strip_env_quotes(os.getenv("COMMERCE_SCHEDULE_RESPONSE_HOURS", "")) or "48")),
+        ),
+        commerce_short_payment_hold_minutes=max(
+            15,
+            min(2880, int(_strip_env_quotes(os.getenv("COMMERCE_SHORT_PAYMENT_HOLD_MINUTES", "")) or "120")),
+        ),
+        commerce_bank_webhook_secret=_strip_env_quotes(os.getenv("COMMERCE_BANK_WEBHOOK_SECRET", "")),
+        map_tile_style_url=(
+            _strip_env_quotes(os.getenv("MAP_TILE_STYLE_URL", ""))
+            or "https://tiles.openfreemap.org/styles/liberty"
+        ),
+        map_photon_base_url=(
+            _strip_env_quotes(os.getenv("MAP_PHOTON_BASE_URL", "")).rstrip("/")
+            or "https://photon.komoot.io"
+        ),
+        map_nominatim_base_url=(
+            _strip_env_quotes(os.getenv("MAP_NOMINATIM_BASE_URL", "")).rstrip("/")
+            or "https://nominatim.openstreetmap.org"
+        ),
+        map_osrm_base_url=(
+            _strip_env_quotes(os.getenv("MAP_OSRM_BASE_URL", "")).rstrip("/")
+            or "https://router.project-osrm.org"
+        ),
+        map_timeout_seconds=max(
+            2.0,
+            min(30.0, float(_strip_env_quotes(os.getenv("MAP_TIMEOUT_SECONDS", "")) or "8.0")),
+        ),
+        map_daily_quota_soft_limit=max(
+            100,
+            int(_strip_env_quotes(os.getenv("MAP_DAILY_QUOTA_SOFT_LIMIT", "")) or "10000"),
         ),
     )

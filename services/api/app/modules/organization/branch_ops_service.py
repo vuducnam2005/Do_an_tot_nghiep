@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -14,6 +15,7 @@ from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.business_time import vietnam_today
 from app.core.config import Settings
 from app.core.errors import (
     AppServiceError,
@@ -39,8 +41,11 @@ from app.modules.auth.service import (
 )
 from app.modules.finance.models import SalesCustomerReturn
 from app.modules.inventory.lot_models import InventoryLot
+from app.modules.inventory.lot_flow import LotStock, lot_stock_map
 from app.modules.inventory.models import StockBalance
+from app.modules.messaging.directive_sources import issue_for_branch_request
 from app.modules.messaging.models import MsgConversation, MsgParticipant
+from app.modules.messaging.realtime import notify_messaging_subscribers
 from app.modules.messaging.service import emit_work_event_system_message_post_commit
 from app.modules.organization.access import (
     UserLocationScope,
@@ -90,7 +95,7 @@ from app.modules.products.profitability import (
 )
 from app.modules.products.repository import resolve_product_by_identifier
 from app.modules.products.schemas import format_decimal_amount
-from app.modules.sales.models import OperationalSaleOrder, SalesOrder, SalesOrderItem
+from app.modules.sales.models import OperationalSaleCollection, OperationalSaleOrder, SalesOrder, SalesOrderItem
 from app.modules.sales.profiles import resolve_sales_source_profile
 
 
@@ -157,8 +162,23 @@ class _DailySystemMetrics:
     reconciliation_scope: str
     pos_cash_revenue_vnd: Decimal | None
     pos_non_cash_revenue_vnd: Decimal | None
+    pos_unpaid_revenue_vnd: Decimal
+    debt_returns_vnd: Decimal
+    debt_collected_cash_vnd: Decimal
+    debt_collected_non_cash_vnd: Decimal
     pos_orders_count: int
     imported_orders_count: int
+
+    @property
+    def expected_receipts_vnd(self) -> Decimal:
+        """Money the store should hold for this day: its revenue, less what was sold on credit, plus old debts paid."""
+        return (
+            self.net_revenue_vnd
+            - self.pos_unpaid_revenue_vnd
+            + self.debt_returns_vnd
+            + self.debt_collected_cash_vnd
+            + self.debt_collected_non_cash_vnd
+        )
 
 
 def _scope_note_vi(scope_code: str, pos_orders: int, imported_orders: int) -> str:
@@ -234,19 +254,20 @@ def _compute_daily_system_metrics(
     cogs_val = _quantize_vnd(Decimal(sales_row[2])) if cogs_count > 0 and sales_row[2] is not None else None
     costed_rev = Decimal(sales_row[4] or 0)
 
-    returns_val = _quantize_vnd(
-        Decimal(
-            session.scalar(
-                select(func.coalesce(func.sum(SalesCustomerReturn.reversed_net_revenue_amount), 0)).where(
-                    SalesCustomerReturn.source_namespace == source_namespace,
-                    SalesCustomerReturn.location_id == location.id,
-                    SalesCustomerReturn.return_date == closing_date,
-                    SalesCustomerReturn.status == "POSTED",
-                )
-            )
-            or 0
+    returned_sum, restocked_cost_sum = session.execute(
+        select(
+            func.coalesce(func.sum(SalesCustomerReturn.reversed_net_revenue_amount), 0),
+            func.coalesce(func.sum(SalesCustomerReturn.verified_restocked_cogs_reversed_amount), 0),
+        ).where(
+            SalesCustomerReturn.source_namespace == source_namespace,
+            SalesCustomerReturn.location_id == location.id,
+            SalesCustomerReturn.return_date == closing_date,
+            SalesCustomerReturn.status == "POSTED",
         )
-    )
+    ).one()
+    returns_val = _quantize_vnd(Decimal(returned_sum))
+    if cogs_val is not None:  # goods back on the shelf take their cost with them
+        cogs_val -= _quantize_vnd(Decimal(restocked_cost_sum))
 
     net_rev = gross_rev - returns_val
     gross_profit = (net_rev - cogs_val) if cogs_val is not None else None
@@ -263,6 +284,7 @@ def _compute_daily_system_metrics(
     pos_rows = session.execute(
         select(
             OperationalSaleOrder.payment_method,
+            OperationalSaleOrder.payment_status,
             func.count(OperationalSaleOrder.id),
             func.coalesce(func.sum(OperationalSaleOrder.net_revenue_amount), 0),
         )
@@ -272,20 +294,47 @@ def _compute_daily_system_metrics(
             OperationalSaleOrder.sale_date == closing_date,
             OperationalSaleOrder.status == "CONFIRMED",
         )
-        .group_by(OperationalSaleOrder.payment_method)
+        .group_by(OperationalSaleOrder.payment_method, OperationalSaleOrder.payment_status)
     ).all()
     pos_cash = Decimal("0")
     pos_non_cash = Decimal("0")
+    pos_unpaid = Decimal("0")
     pos_orders_cnt = 0
-    for pm, cnt, amt in pos_rows:
+    for pm, paid, cnt, amt in pos_rows:
         c_int = int(cnt or 0)
         a_dec = _quantize_vnd(Decimal(amt or 0))
         pos_orders_cnt += c_int
-        if str(pm) == "CASH_MANUAL":
+        if paid == "UNPAID_MANUAL":
+            pos_unpaid += a_dec
+        elif str(pm) == "CASH_MANUAL":
             pos_cash += a_dec
         else:
             pos_non_cash += a_dec
     imported_cnt = max(0, orders_count - pos_orders_cnt)
+
+    # Goods of an unpaid sale that come back lower the revenue, yet no money left the store for them.
+    kept_back = func.greatest(0, SalesCustomerReturn.reversed_net_revenue_amount - SalesCustomerReturn.refund_amount)
+    debt_returns = session.scalar(
+        select(func.coalesce(func.sum(kept_back), 0))
+        .join(OperationalSaleOrder, OperationalSaleOrder.id == SalesCustomerReturn.operational_sale_id)
+        .where(
+            SalesCustomerReturn.source_namespace == source_namespace,
+            SalesCustomerReturn.location_id == location.id,
+            SalesCustomerReturn.return_date == closing_date,
+            OperationalSaleOrder.payment_status == "UNPAID_MANUAL",
+        )
+    )
+    is_cash = OperationalSaleCollection.payment_method == "CASH_MANUAL"
+    collected_cash, collected_non_cash = session.execute(
+        select(
+            func.coalesce(func.sum(OperationalSaleCollection.amount).filter(is_cash), 0),
+            func.coalesce(func.sum(OperationalSaleCollection.amount).filter(~is_cash), 0),
+        ).where(
+            OperationalSaleCollection.source_namespace == source_namespace,
+            OperationalSaleCollection.location_id == location.id,
+            OperationalSaleCollection.collected_on == closing_date,
+        )
+    ).one()
     rec_scope = (
         "POS_PAYMENT_BREAKDOWN_REFERENCE"
         if pos_orders_cnt > 0
@@ -303,6 +352,10 @@ def _compute_daily_system_metrics(
         reconciliation_scope=rec_scope,
         pos_cash_revenue_vnd=pos_cash if pos_orders_cnt > 0 else None,
         pos_non_cash_revenue_vnd=pos_non_cash if pos_orders_cnt > 0 else None,
+        pos_unpaid_revenue_vnd=pos_unpaid,
+        debt_returns_vnd=_quantize_vnd(Decimal(debt_returns or 0)),
+        debt_collected_cash_vnd=Decimal(collected_cash),
+        debt_collected_non_cash_vnd=Decimal(collected_non_cash),
         pos_orders_count=pos_orders_cnt,
         imported_orders_count=imported_cnt,
     )
@@ -354,6 +407,13 @@ def _closing_to_item(
             _fmt_vnd_str(Decimal(row.pos_non_cash_revenue_vnd))
             if row.pos_non_cash_revenue_vnd is not None
             else None
+        ),
+        pos_unpaid_revenue_vnd=_fmt_vnd_str(row.pos_unpaid_revenue_vnd),
+        debt_returns_vnd=_fmt_vnd_str(row.debt_returns_vnd),
+        debt_collected_cash_vnd=_fmt_vnd_str(row.debt_collected_cash_vnd),
+        debt_collected_non_cash_vnd=_fmt_vnd_str(row.debt_collected_non_cash_vnd),
+        expected_receipts_vnd=_fmt_vnd_str(
+            row.system_net_revenue_vnd if row.expected_receipts_vnd is None else row.expected_receipts_vnd
         ),
         pos_orders_count=pos_cnt,
         imported_orders_count=imp_cnt,
@@ -447,6 +507,11 @@ def preview_branch_daily_closing(
             if metrics.pos_non_cash_revenue_vnd is not None
             else None
         ),
+        pos_unpaid_revenue_vnd=_fmt_vnd_str(metrics.pos_unpaid_revenue_vnd),
+        debt_returns_vnd=_fmt_vnd_str(metrics.debt_returns_vnd),
+        debt_collected_cash_vnd=_fmt_vnd_str(metrics.debt_collected_cash_vnd),
+        debt_collected_non_cash_vnd=_fmt_vnd_str(metrics.debt_collected_non_cash_vnd),
+        expected_receipts_vnd=_fmt_vnd_str(metrics.expected_receipts_vnd),
         pos_orders_count=metrics.pos_orders_count,
         imported_orders_count=metrics.imported_orders_count,
         existing_closing_id=existing.public_id if existing else None,
@@ -565,8 +630,12 @@ def list_branch_daily_closings(
         if row.location_id in locs_by_id
     ]
 
-    board_date = closing_date or date.today()
-    active_locs = [loc for loc in locs if loc.status == "ACTIVE"]
+    board_date = closing_date or vietnam_today()
+    # A warehouse sells nothing, so it has no day to close.
+    active_locs = sorted(
+        (loc for loc in locs if loc.status == "ACTIVE" and loc.location_type != "WAREHOUSE"),
+        key=lambda loc: loc.location_code,
+    )
     board_rows = {
         r.location_id: r
         for r in session.scalars(
@@ -649,7 +718,7 @@ def upsert_branch_daily_closing(
     )
     declared_cash = _quantize_vnd(payload.declared_cash_vnd)
     declared_transfer = _quantize_vnd(payload.declared_transfer_vnd)
-    variance_vnd = (declared_cash + declared_transfer) - metrics.net_revenue_vnd
+    variance_vnd = (declared_cash + declared_transfer) - metrics.expected_receipts_vnd
 
     now = _utc_now()
     existing = session.scalar(
@@ -687,6 +756,11 @@ def upsert_branch_daily_closing(
             reconciliation_scope=metrics.reconciliation_scope,
             pos_cash_revenue_vnd=metrics.pos_cash_revenue_vnd,
             pos_non_cash_revenue_vnd=metrics.pos_non_cash_revenue_vnd,
+            pos_unpaid_revenue_vnd=metrics.pos_unpaid_revenue_vnd,
+            debt_returns_vnd=metrics.debt_returns_vnd,
+            debt_collected_cash_vnd=metrics.debt_collected_cash_vnd,
+            debt_collected_non_cash_vnd=metrics.debt_collected_non_cash_vnd,
+            expected_receipts_vnd=metrics.expected_receipts_vnd,
             pos_orders_count=metrics.pos_orders_count,
             imported_orders_count=metrics.imported_orders_count,
             revision_number=1,
@@ -715,6 +789,11 @@ def upsert_branch_daily_closing(
         row.reconciliation_scope = metrics.reconciliation_scope
         row.pos_cash_revenue_vnd = metrics.pos_cash_revenue_vnd
         row.pos_non_cash_revenue_vnd = metrics.pos_non_cash_revenue_vnd
+        row.pos_unpaid_revenue_vnd = metrics.pos_unpaid_revenue_vnd
+        row.debt_returns_vnd = metrics.debt_returns_vnd
+        row.debt_collected_cash_vnd = metrics.debt_collected_cash_vnd
+        row.debt_collected_non_cash_vnd = metrics.debt_collected_non_cash_vnd
+        row.expected_receipts_vnd = metrics.expected_receipts_vnd
         row.pos_orders_count = metrics.pos_orders_count
         row.imported_orders_count = metrics.imported_orders_count
         row.revision_number = int(row.revision_number or 1) + 1
@@ -764,9 +843,9 @@ def upsert_branch_daily_closing(
         target_id=row.public_id,
         outcome="SUCCEEDED",
         summary_vi=(
-            f"Chi nhánh {loc.location_name} "
+            f"{loc.location_name} "
             f"{'gửi chốt sổ' if payload.submit_now else 'lưu nháp chốt sổ'} "
-            f"ngày {payload.closing_date.isoformat()} (chênh lệch khai báo {variance_vnd} ₫)."
+            f"ngày {payload.closing_date.strftime('%d/%m/%Y')} (chênh lệch {variance_vnd} ₫)."
         ),
         details={
             "location_id": loc.public_id,
@@ -774,6 +853,7 @@ def upsert_branch_daily_closing(
             "status": next_status,
             "revision_number": int(row.revision_number),
             "system_net_revenue_vnd": str(metrics.net_revenue_vnd),
+            "expected_receipts_vnd": str(metrics.expected_receipts_vnd),
             "variance_vnd": str(variance_vnd),
         },
     )
@@ -1099,7 +1179,7 @@ def _validate_and_enrich_request_payload(
             source_namespace=source_namespace,
             product_ref=raw_pid,
         )
-        eff_from_raw = str(clean.get("effective_from") or date.today().isoformat()).strip()
+        eff_from_raw = str(clean.get("effective_from") or vietnam_today().isoformat()).strip()
         eff_to_raw = str(clean.get("effective_to") or "").strip() or None
         try:
             eff_from = date.fromisoformat(eff_from_raw)
@@ -1401,7 +1481,7 @@ def create_branch_request(
         target_id=row.public_id,
         outcome="SUCCEEDED",
         summary_vi=(
-            f"Chi nhánh {loc.location_name} gửi đề xuất {payload.request_type}: {payload.title}."
+            f"{loc.location_name} gửi đề xuất: {payload.title}."
         ),
         details={
             "location_id": loc.public_id,
@@ -1471,7 +1551,7 @@ def decide_branch_request(
                 rounding=ROUND_HALF_UP,
             )
             eff_from = date.fromisoformat(
-                str(parsed_payload.get("effective_from") or date.today().isoformat())
+                str(parsed_payload.get("effective_from") or vietnam_today().isoformat())
             )
             eff_to_raw = parsed_payload.get("effective_to")
             eff_to = date.fromisoformat(str(eff_to_raw)) if eff_to_raw else None
@@ -1530,7 +1610,7 @@ def decide_branch_request(
         target_id=row.public_id,
         outcome="SUCCEEDED",
         summary_vi=(
-            f"Tổng công ty xử lý đề xuất {row.public_id} ({loc.location_name}): {payload.decision}."
+            f"{'Duyệt' if payload.decision == 'APPROVED' else 'Từ chối'} đề xuất của {loc.location_name}: {row.title}."
         ),
         details={
             "decision": payload.decision,
@@ -1540,7 +1620,10 @@ def decide_branch_request(
             "execution_status": row.execution_status,
         },
     )
+    if payload.decision == "APPROVED":
+        issue_for_branch_request(session, ns=ns, actor=current_user, request=row)
     session.commit()
+    notify_messaging_subscribers()
     session.refresh(row)
 
     # Strictly post-commit work-thread notification (never fires on rollback)
@@ -1577,6 +1660,13 @@ def decide_branch_request(
         },
     )
     return _request_to_item(row, location=loc, users_by_id=users)
+
+
+_EXECUTION_VI = {
+    "IN_PROGRESS": "Bắt đầu thực hiện",
+    "COMPLETED": "Đã làm xong",
+    "VERIFIED_OUTCOME": "Đã đối chiếu kết quả",
+}
 
 
 def update_branch_request_execution(
@@ -1654,7 +1744,7 @@ def update_branch_request_execution(
         target_type="BRANCH_OPERATIONAL_REQUEST",
         target_id=row.public_id,
         outcome="SUCCEEDED",
-        summary_vi=f"Cập nhật thực hiện đề xuất {row.public_id} ({loc.location_name}): {payload.execution_status}.",
+        summary_vi=f"{_EXECUTION_VI[payload.execution_status]} đề xuất của {loc.location_name}: {row.title}.",
         details={
             "execution_status": payload.execution_status,
             "execution_doc_ref": row.execution_doc_ref,
@@ -1669,7 +1759,7 @@ def update_branch_request_execution(
         work_entity_type="BRANCH_REQUEST",
         work_entity_id=row.public_id,
         summary_vi=(
-            f"{current_user.display_name} đã cập nhật trạng thái thực hiện đề xuất \"{row.title}\" -> {payload.execution_status}"
+            f"{current_user.display_name} cập nhật đề xuất \"{row.title}\": {_EXECUTION_VI[payload.execution_status].lower()}"
             + (f" (Chứng từ: {row.execution_doc_ref})" if row.execution_doc_ref else "")
             + "."
         ),
@@ -1696,6 +1786,23 @@ def update_branch_request_execution(
 # ---------------------------------------------------------------------------
 # Own-Branch Staff Management (exclusively for branch_manager)
 # ---------------------------------------------------------------------------
+
+
+def _low_stock_by_location(session: Session, source_namespace: str, location_ids: list[int]) -> Counter[int]:
+    """Products per branch that are sold out or at their reorder level, counted like the stock screen does."""
+    lots = lot_stock_map(session, source_namespace=source_namespace, location_ids=location_ids)
+    found: Counter[int] = Counter()
+    for loc, product, on_hand, reserved, reorder_level in session.execute(
+        select(
+            StockBalance.location_id,
+            StockBalance.product_id,
+            StockBalance.on_hand_quantity,
+            StockBalance.reserved_quantity,
+            StockBalance.reorder_level,
+        ).where(StockBalance.source_namespace == source_namespace, StockBalance.location_id.in_(location_ids))
+    ):
+        found[loc] += lots.get((loc, product), LotStock()).sellable(on_hand, reserved) <= (reorder_level or 0)
+    return found
 
 
 def _resolve_branch_manager_scope(
@@ -2027,7 +2134,7 @@ def get_branch_manager_workspace(
         source_namespace=ns,
     )
     now = _utc_now()
-    today = date.today()
+    today = vietnam_today()
     is_scoped = bool(scope.enforced and not scope.has_all_access)
 
     # Find primary active coordinator so Store Manager has 1-click "Nhắn chủ doanh nghiệp"
@@ -2228,23 +2335,16 @@ def get_branch_manager_workspace(
     near14_lots_cnt = 0
     untracked_units = 0
     if "inventory:view" in current_user.permissions and target_loc_ids:
-        bal_rows = session.execute(
-            select(
-                StockBalance.location_id,
-                StockBalance.product_id,
-                StockBalance.on_hand_quantity,
-                StockBalance.reorder_level,
-            ).where(
-                StockBalance.source_namespace == ns,
-                StockBalance.location_id.in_(target_loc_ids),
+        low_stock_cnt = sum(_low_stock_by_location(session, ns, target_loc_ids).values())
+        total_on_hand = int(
+            session.scalar(
+                select(func.coalesce(func.sum(StockBalance.on_hand_quantity), 0)).where(
+                    StockBalance.source_namespace == ns,
+                    StockBalance.location_id.in_(target_loc_ids),
+                )
             )
-        ).all()
-        total_on_hand = 0
-        for _, _, on_hand, rop in bal_rows:
-            oh = int(on_hand or 0)
-            total_on_hand += max(0, oh)
-            if oh <= 0 or (rop is not None and oh <= int(rop)):
-                low_stock_cnt += 1
+            or 0
+        )
 
         lot_rows = list(
             session.scalars(
@@ -2281,7 +2381,7 @@ def get_branch_manager_workspace(
                     location_name=active_loc.location_name,
                     due_label_vi="Cuối ngày hôm nay",
                     status_label_vi="Chưa gửi" if today_closing_item.status == "NOT_SUBMITTED" else "Bản nháp",
-                    target_href=f"/branch-ops?tab=closings&closing_date={today.isoformat()}",
+                    target_href=f"/ops?tab=closings&closing_date={today.isoformat()}",
                 )
             )
     for fc in flagged_closings[:3]:
@@ -2296,7 +2396,7 @@ def get_branch_manager_workspace(
                 location_name=floc.location_name if floc else None,
                 due_label_vi="Ưu tiên xử lý ngay",
                 status_label_vi="Cần giải trình",
-                target_href=f"/branch-ops?tab=closings&closing_date={fc.closing_date.isoformat()}",
+                target_href=f"/ops?tab=closings&closing_date={fc.closing_date.isoformat()}",
             )
         )
     for pr in pending_reqs[:3]:
@@ -2309,7 +2409,7 @@ def get_branch_manager_workspace(
                 detail_vi=f"{pr.location_name} · Đang chờ phê duyệt.",
                 location_name=pr.location_name,
                 status_label_vi="Chờ duyệt",
-                target_href=f"/branch-ops?tab=requests&request_id={pr.request_id}",
+                target_href=f"/ops?tab=requests&request_id={pr.request_id}",
             )
         )
     for er in pending_exec_rows[:3]:
@@ -2323,7 +2423,7 @@ def get_branch_manager_workspace(
                 detail_vi="Đề xuất đã được duyệt, cần hoàn tất chứng từ nhập/điều chuyển kho và cập nhật kết quả.",
                 location_name=eloc.location_name if eloc else None,
                 status_label_vi="Chờ thực hiện" if er.execution_status == "PENDING_EXECUTION" else "Đang thực hiện",
-                target_href=f"/branch-ops?tab=requests&request_id={er.public_id}",
+                target_href=f"/ops?tab=requests&request_id={er.public_id}",
             )
         )
     if expired_lots_cnt > 0 or near14_lots_cnt > 0:
@@ -2454,23 +2554,7 @@ def get_branch_manager_workspace(
                 .group_by(InventoryLot.location_id)
             ).all()
         )
-        low_by_loc = dict(
-            session.execute(
-                select(StockBalance.location_id, func.count(StockBalance.id))
-                .where(
-                    StockBalance.source_namespace == ns,
-                    StockBalance.location_id.in_(all_loc_ids),
-                    or_(
-                        StockBalance.on_hand_quantity <= 0,
-                        and_(
-                            StockBalance.reorder_level.is_not(None),
-                            StockBalance.on_hand_quantity <= StockBalance.reorder_level,
-                        ),
-                    ),
-                )
-                .group_by(StockBalance.location_id)
-            ).all()
-        )
+        low_by_loc = _low_stock_by_location(session, ns, all_loc_ids)
         for loc in locs:
             tc = today_closings_map.get(loc.id)
             bm_pair = bm_by_loc.get(loc.id)

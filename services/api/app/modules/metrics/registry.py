@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import date
 from typing import Literal
 
+from app.modules.analytics.returns import AfterReturns
 from app.modules.metrics.schemas import (
     MetricDefinition,
     MetricId,
@@ -185,6 +187,74 @@ METRIC_DEFINITIONS: dict[MetricId, MetricDefinition] = {
         effective_date=date(2026, 12, 13),
         required_permission="analytics:view",
     ),
+    "returned_revenue": MetricDefinition(
+        metric_id="returned_revenue",
+        version="1.0.0",
+        display_name="Giá trị hàng trả",
+        description="Giá trị theo giá lúc bán của hàng khách đã trả và được cửa hàng chấp nhận, tính vào ngày nhận trả.",
+        formula_summary="Tổng giá trị các dòng trả hàng có ngày trả trong phạm vi lọc",
+        unit="VND",
+        currency="VND",
+        supported_grains=list(_STANDARD_GRAINS),
+        supported_dimensions=list(_STANDARD_DIMENSIONS),
+        null_policy="NULL_WHEN_RETURNS_UNAVAILABLE",
+        missing_day_policy="Ngày không có hàng trả là 0.",
+        scope_note="Không gồm khoản hoàn tiền không kèm trả hàng.",
+        owner="Tầng phân tích bán lẻ",
+        effective_date=date(2026, 12, 22),
+        required_permission="analytics:view",
+    ),
+    "net_revenue": MetricDefinition(
+        metric_id="net_revenue",
+        version="1.0.0",
+        display_name="Doanh thu thuần",
+        description="Doanh thu gộp trong kỳ trừ giá trị hàng trả trong kỳ. Đơn bán gốc vẫn giữ nguyên trong doanh thu gộp.",
+        formula_summary="Tổng doanh thu − Giá trị hàng trả",
+        unit="VND",
+        currency="VND",
+        supported_grains=list(_STANDARD_GRAINS),
+        supported_dimensions=list(_STANDARD_DIMENSIONS),
+        null_policy="NULL_WHEN_RETURNS_UNAVAILABLE",
+        missing_day_policy="Ngày không có giao dịch là 0; ngày chỉ có hàng trả có thể âm.",
+        scope_note="Hàng trả tính vào ngày trả, không sửa lại ngày bán.",
+        owner="Tầng phân tích bán lẻ",
+        effective_date=date(2026, 12, 22),
+        required_permission="analytics:view",
+    ),
+    "cogs_after_returns": MetricDefinition(
+        metric_id="cogs_after_returns",
+        version="1.0.0",
+        display_name="Giá vốn sau trả hàng",
+        description="Giá vốn hàng đã bán trừ giá vốn của hàng trả đã nhập lại kho. Hàng hỏng hoặc không thu hồi vẫn tính giá vốn.",
+        formula_summary="Tổng giá vốn − Giá vốn hàng trả nhập lại kho",
+        unit="VND",
+        currency="VND",
+        supported_grains=list(_STANDARD_GRAINS),
+        supported_dimensions=list(_STANDARD_DIMENSIONS),
+        null_policy="NULL_WHEN_COST_UNAVAILABLE",
+        missing_day_policy="Trống khi còn dòng thiếu giá vốn.",
+        scope_note="Chỉ có giá trị khi mọi dòng bán và hàng nhập lại đều có giá vốn.",
+        owner="Tầng phân tích bán lẻ",
+        effective_date=date(2026, 12, 22),
+        required_permission="analytics:view",
+    ),
+    "gross_profit_after_returns": MetricDefinition(
+        metric_id="gross_profit_after_returns",
+        version="1.0.0",
+        display_name="Lợi nhuận gộp sau trả hàng",
+        description="Doanh thu thuần trừ giá vốn sau trả hàng, trước chi phí vận hành.",
+        formula_summary="Doanh thu thuần − Giá vốn sau trả hàng",
+        unit="VND",
+        currency="VND",
+        supported_grains=list(_STANDARD_GRAINS),
+        supported_dimensions=list(_STANDARD_DIMENSIONS),
+        null_policy="NULL_WHEN_COST_UNAVAILABLE",
+        missing_day_policy="Trống khi còn dòng thiếu giá vốn.",
+        scope_note="Không phải lợi nhuận ròng.",
+        owner="Tầng phân tích bán lẻ",
+        effective_date=date(2026, 12, 22),
+        required_permission="analytics:view",
+    ),
 }
 
 
@@ -239,6 +309,7 @@ def build_metric_references(
     gross_profit: int | None = None,
     gross_margin_pct: float | None = None,
     cost_coverage_pct: float | None = None,
+    after_returns: AfterReturns = AfterReturns(),
     metric_ids: tuple[MetricId, ...] = (
         "gross_revenue",
         "distinct_orders",
@@ -256,6 +327,7 @@ def build_metric_references(
         "gross_profit": gross_profit,
         "gross_margin_pct": gross_margin_pct,
         "cost_coverage_pct": cost_coverage_pct,
+        **asdict(after_returns),
     }
     references: list[MetricReference] = []
     for idx, metric_id in enumerate(metric_ids, start=1):

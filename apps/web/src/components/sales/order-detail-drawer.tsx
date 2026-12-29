@@ -1,12 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowUpRight,
   Calendar,
+  Info,
   Package,
   RefreshCw,
   Store,
+  User,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +18,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   formatDecimalVnd,
+  getOperationalPublishStatusMeta,
   getOrderOriginMeta,
+  getSalesChannelLabel,
+  getUnifiedOrderStatusMeta,
+  getUnifiedPaymentStatusMeta,
+  getUnifiedStockIssueMeta,
 } from "@/components/sales/sales-helpers";
 import { fetchSalesOrderDetail } from "@/lib/api/client";
 import {
@@ -23,7 +32,10 @@ import {
   formatNumberVi,
 } from "@/lib/formatters/retail";
 import { formatUserFacingError } from "@/lib/plain-language";
-import type { SalesOrderDetailResponse } from "@/types/sales";
+import type {
+  OperationalPublishStatus,
+  SalesOrderDetailResponse,
+} from "@/types/sales";
 
 interface OrderDetailDrawerProps {
   orderId: string | null;
@@ -56,7 +68,7 @@ export function OrderDetailDrawer({
       setErrorMsg(
         formatUserFacingError(
           error,
-          "Không thể tải dữ liệu. Vui lòng thử lại.",
+          "Không thể tải thông tin đơn hàng. Vui lòng thử lại.",
         ),
       );
       setStatus("error");
@@ -98,12 +110,30 @@ export function OrderDetailDrawer({
     return null;
   }
 
+  const originMeta = detail ? getOrderOriginMeta(detail.order_origin) : null;
+  const orderStatusMeta = detail
+    ? getUnifiedOrderStatusMeta(detail.order_status)
+    : null;
+  const payStatusMeta = detail
+    ? getUnifiedPaymentStatusMeta(detail.payment_status)
+    : null;
+  const stockMeta = detail
+    ? getUnifiedStockIssueMeta(detail.stock_issue_status)
+    : null;
+  const pubMeta =
+    detail?.publish_status
+      ? getOperationalPublishStatusMeta(
+          detail.publish_status as OperationalPublishStatus,
+        )
+      : null;
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end"
       role="dialog"
       aria-modal="true"
       aria-labelledby="order-detail-title"
+      data-testid="order-detail-drawer"
     >
       <div
         className="fixed inset-0 bg-navy-900/50 backdrop-blur-[1px]"
@@ -163,6 +193,39 @@ export function OrderDetailDrawer({
             </div>
           ) : detail ? (
             <>
+              {/* Separated Status Strip (Honest per Origin) */}
+              <div className="flex flex-wrap items-center gap-2">
+                {originMeta ? (
+                  <Badge variant={originMeta.variant}>{originMeta.label}</Badge>
+                ) : null}
+                {detail.order_origin === "HISTORICAL_IMPORT" ? (
+                  <Badge variant="neutral">Dữ liệu lịch sử đã ghi nhận</Badge>
+                ) : (
+                  <>
+                    {orderStatusMeta ? (
+                      <Badge variant={orderStatusMeta.variant}>
+                        Đơn: {orderStatusMeta.label}
+                      </Badge>
+                    ) : null}
+                    {payStatusMeta ? (
+                      <Badge variant={payStatusMeta.variant}>
+                        Thu tiền: {payStatusMeta.label}
+                      </Badge>
+                    ) : null}
+                    {stockMeta ? (
+                      <Badge variant={stockMeta.variant}>
+                        Kho: {stockMeta.label}
+                      </Badge>
+                    ) : null}
+                    {pubMeta ? (
+                      <Badge variant={pubMeta.variant}>
+                        Báo cáo: {pubMeta.label}
+                      </Badge>
+                    ) : null}
+                  </>
+                )}
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-border bg-neutral p-3.5 text-xs">
                   <div className="flex items-center gap-1.5 text-text-muted">
@@ -172,61 +235,100 @@ export function OrderDetailDrawer({
                   <p className="mt-1 text-sm font-semibold text-on-surface tabular-nums">
                     {formatDateVi(detail.order_date)}
                   </p>
+                  <p className="mt-0.5 text-[11px] text-text-muted tabular-nums">
+                    Lưu lúc: {formatDateTimeVi(detail.created_at)}
+                  </p>
                 </div>
+
                 <div className="rounded-xl border border-border bg-neutral p-3.5 text-xs">
                   <div className="flex items-center gap-1.5 text-text-muted">
                     <Store className="h-3.5 w-3.5 text-secondary" aria-hidden="true" />
-                    <span>Kênh bán</span>
+                    <span>Chi nhánh &amp; Kênh bán</span>
                   </div>
                   <p className="mt-1 text-sm font-semibold text-on-surface">
-                    {detail.channel}
+                    {detail.location_name || getSalesChannelLabel(detail.channel)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-text-muted">
+                    Kênh: {getSalesChannelLabel(detail.channel)}
+                    {detail.branch_code ? ` · Mã CN: ${detail.branch_code}` : ""}
                   </p>
                 </div>
+
                 <div className="rounded-xl border border-navy-800 bg-navy-900 p-3.5 text-xs text-white">
                   <span className="text-on-navy-muted">Tổng giá trị đơn</span>
                   <p className="mt-1 text-lg font-bold tabular-nums">
                     {formatDecimalVnd(detail.total_revenue, detail.currency)}
                   </p>
-                </div>
-                <div className="rounded-xl border border-border bg-neutral p-3.5 text-xs">
-                  <div className="flex items-center gap-1.5 text-text-muted">
-                    <Package className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    <span>Quy mô dòng sản phẩm</span>
-                  </div>
-                  <p className="mt-1 text-sm font-semibold text-on-surface tabular-nums">
+                  <p className="mt-0.5 text-[11px] text-on-navy-muted tabular-nums">
                     {formatNumberVi(detail.item_count)} mặt hàng ·{" "}
                     {formatNumberVi(detail.total_quantity)} đơn vị
                   </p>
                 </div>
+
+                <div className="rounded-xl border border-border bg-neutral p-3.5 text-xs">
+                  <div className="flex items-center gap-1.5 text-text-muted">
+                    <User className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span>Khách hàng</span>
+                  </div>
+                  <p className="mt-1 text-sm font-semibold text-on-surface">
+                    {detail.customer_name ||
+                      (detail.order_origin === "HISTORICAL_IMPORT"
+                        ? "Không lưu trong tệp lịch sử"
+                        : "Khách lẻ")}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-text-muted">
+                    Đơn vị tiền tệ: {detail.currency}
+                  </p>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-xs text-text-secondary">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant={getOrderOriginMeta(detail.order_origin).variant}>
-                    {getOrderOriginMeta(detail.order_origin).label}
-                  </Badge>
-                  <span className="tabular-nums">
-                    Lưu lúc: {formatDateTimeVi(detail.created_at)}
+              {/* Action / Provenance Bar */}
+              {detail.operational_sale_id && onOpenOperationalSale ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary-soft/30 px-4 py-3 text-xs">
+                  <span className="text-on-surface">
+                    Đơn phát sinh tại quầy có kèm chứng từ xuất kho và hóa đơn bán lẻ.
                   </span>
-                </div>
-                {detail.operational_sale_id && onOpenOperationalSale ? (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="primary"
                     size="sm"
                     onClick={() => onOpenOperationalSale(detail.operational_sale_id!)}
                   >
                     <span>Mở chứng từ xuất kho &amp; hóa đơn</span>
                   </Button>
-                ) : null}
-              </div>
+                </div>
+              ) : detail.order_origin === "ONLINE_STOREFRONT" ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-neutral px-4 py-3 text-xs">
+                  <span className="text-text-secondary">
+                    Đơn hàng đồng bộ từ cửa hàng trực tuyến. Quản lý giao vận và xác nhận thanh toán tại quản trị trang bán hàng.
+                  </span>
+                  <Link
+                    href="/website-admin"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-border-strong bg-surface px-3 text-xs font-semibold text-primary hover:bg-primary-soft"
+                  >
+                    <span>Mở quản trị trang bán hàng</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              ) : (
+                <div className="flex items-start gap-2 rounded-xl border border-border bg-neutral/80 px-4 py-3 text-xs text-text-secondary">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span>
+                    Giao dịch được nhập từ tệp lịch sử để phục vụ phân tích doanh thu — không có chứng từ xuất kho và không tự động trừ tồn kho hiện tại.
+                  </span>
+                </div>
+              )}
 
+              {/* Line Items with Thumbnails and SP Code */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-on-surface">
-                    Danh sách sản phẩm trong đơn ({detail.items.length})
+                    Sản phẩm trong đơn ({detail.items.length})
                   </h3>
-                  <Badge variant="neutral">{detail.currency}</Badge>
+                  <span className="inline-flex items-center gap-1 text-xs text-text-muted">
+                    <Package className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{formatNumberVi(detail.total_quantity)} đơn vị</span>
+                  </span>
                 </div>
 
                 <div className="overflow-x-auto rounded-xl border border-border">
@@ -237,10 +339,10 @@ export function OrderDetailDrawer({
                           Sản phẩm
                         </th>
                         <th scope="col" className="py-2.5 px-3">
-                          Danh mục
+                          Nhóm hàng
                         </th>
                         <th scope="col" className="py-2.5 px-3 text-right">
-                          Số lượng
+                          SL
                         </th>
                         <th scope="col" className="py-2.5 px-3 text-right">
                           Đơn giá
@@ -254,18 +356,46 @@ export function OrderDetailDrawer({
                       {detail.items.map((item) => (
                         <tr key={`${item.product_id}-${item.source_row_number}`}>
                           <td className="py-2.5 px-3">
-                            <p className="font-medium text-on-surface">
-                              {item.product_name}
-                            </p>
-                            <p className="font-mono text-[11px] text-text-muted">
-                              Mã sản phẩm: {item.product_id}
-                            </p>
+                            <div className="flex items-center gap-2.5">
+                              {item.thumbnail_url ? (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={item.thumbnail_url}
+                                  alt={item.product_name}
+                                  loading="lazy"
+                                  className="h-9 w-9 shrink-0 rounded-lg border border-border object-cover bg-neutral"
+                                />
+                              ) : (
+                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-neutral text-text-muted">
+                                  <Package className="h-4 w-4" aria-hidden="true" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="font-medium text-on-surface">
+                                  {item.product_name}
+                                </p>
+                                <p className="font-mono text-[11px] text-text-muted">
+                                  {item.product_code ? (
+                                    <>
+                                      <span className="font-semibold text-primary">
+                                        {item.product_code}
+                                      </span>
+                                      {" · "}
+                                      <span>{item.product_id}</span>
+                                    </>
+                                  ) : (
+                                    <>Mã SP: {item.product_id}</>
+                                  )}
+                                </p>
+                              </div>
+                            </div>
                           </td>
                           <td className="py-2.5 px-3 text-text-secondary">
                             {item.category}
                           </td>
-                          <td className="py-2.5 px-3 text-right font-medium text-on-surface tabular-nums">
+                          <td className="py-2.5 px-3 text-right font-medium text-on-surface tabular-nums whitespace-nowrap">
                             {formatNumberVi(item.quantity)}
+                            {item.unit ? ` ${item.unit}` : ""}
                           </td>
                           <td className="py-2.5 px-3 text-right text-text-secondary tabular-nums whitespace-nowrap">
                             {formatDecimalVnd(item.unit_price, detail.currency)}

@@ -13,7 +13,7 @@ import {
 } from "@/lib/bff";
 
 const MUTATION_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-const PRIVATE_PREFIXES = ["auth/", "addresses", "cart", "checkout", "orders", "cskh", "payments/"];
+const PRIVATE_PREFIXES = ["auth/", "account/", "addresses", "cart", "checkout", "orders", "cskh", "notifications", "payments/", "maps/", "stores/nearest", "vouchers"];
 
 function isPrivatePath(joined: string): boolean {
   return PRIVATE_PREFIXES.some((p) => joined === p || joined.startsWith(p));
@@ -48,7 +48,8 @@ async function handle(
 
   const joined = (path ?? []).join("/");
   const token = readCustomerTokenFromCookies(request.cookies);
-  const headers = new Headers({ Accept: "application/json" });
+  const requestId = crypto.randomUUID();
+  const headers = new Headers({ Accept: "application/json", "X-Request-ID": requestId });
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
   let body: BodyInit | undefined;
@@ -76,37 +77,63 @@ async function handle(
       cache: "no-store",
       signal: AbortSignal.timeout(30_000),
     });
-  } catch {
+  } catch (err) {
+    // Distinguish an upstream timeout from an unreachable Backend (e.g. API container restarting).
+    const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
     const errRes = NextResponse.json(
-      { error_code: "BACKEND_UNREACHABLE", message: "Hệ thống đang tạm gián đoạn. Vui lòng thử lại.", details: null },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
+      timedOut
+        ? { error_code: "UPSTREAM_TIMEOUT", message: "Máy chủ phản hồi chậm. Vui lòng thử lại.", details: null }
+        : { error_code: "BACKEND_UNREACHABLE", message: "Hệ thống đang tạm gián đoạn. Vui lòng thử lại.", details: null },
+      {
+        status: timedOut ? 504 : 503,
+        headers: { "Cache-Control": "no-store", "Retry-After": "5", "X-Request-ID": requestId },
+      },
     );
     if (joined === "auth/logout") clearCustomerCookies(errRes, request);
     return errRes;
   }
 
-  const data = (await upstreamRes.json().catch(() => null)) as Record<string, unknown> | null;
-
-  if ((joined === "auth/login" || joined === "auth/register") && upstreamRes.ok && data && typeof data.access_token === "string") {
-    const res = NextResponse.json(
-      { customer: data.customer, expires_at: data.expires_at },
-      { status: upstreamRes.status, headers: { "Cache-Control": "private, no-store" } },
-    );
-    const cookieName = resolveCustomerCookieName(request);
-    res.cookies.set(cookieName, data.access_token, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      secure: shouldUseSecureCustomerCookie(request),
-      maxAge: 60 * 60 * 24 * 7,
+  if (joined === "auth/login" || joined === "auth/register") {
+    const data = (await upstreamRes.json().catch(() => null)) as Record<string, unknown> | null;
+    if (upstreamRes.ok && data && typeof data.access_token === "string") {
+      const res = NextResponse.json(
+        { customer: data.customer, expires_at: data.expires_at },
+        { status: upstreamRes.status, headers: { "Cache-Control": "private, no-store" } },
+      );
+      const cookieName = resolveCustomerCookieName(request);
+      res.cookies.set(cookieName, data.access_token, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: shouldUseSecureCustomerCookie(request),
+        maxAge: 60 * 60 * 24 * 7,
+      });
+      return res;
+    }
+    return NextResponse.json(data, {
+      status: upstreamRes.status,
+      headers: { "Cache-Control": "private, no-store", "X-Request-ID": requestId },
     });
-    return res;
   }
 
-  const cacheHdr = isPrivatePath(joined) ? "private, no-store" : upstreamRes.headers.get("cache-control") ?? "public, max-age=30";
-  const res = NextResponse.json(data, {
+  const cacheHdr = isPrivatePath(joined)
+    ? "private, no-store"
+    : upstreamRes.headers.get("cache-control") ?? "no-cache, no-store, must-revalidate";
+  const outHeaders = new Headers({
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": cacheHdr,
+    "X-Request-ID": requestId,
+  });
+  const upstreamTiming = upstreamRes.headers.get("x-response-time-ms");
+  if (upstreamTiming) {
+    outHeaders.set("X-Upstream-Response-Time-Ms", upstreamTiming);
+  }
+  const rawBytes = await upstreamRes.arrayBuffer().catch(() => null);
+  const bodyPayload =
+    rawBytes && rawBytes.byteLength > 0 ? rawBytes : new TextEncoder().encode("null");
+  const res = new NextResponse(bodyPayload, {
     status: upstreamRes.status,
-    headers: { "Cache-Control": cacheHdr },
+    headers: outHeaders,
   });
   if (joined === "auth/logout" || (joined === "auth/change-password" && upstreamRes.ok)) {
     clearCustomerCookies(res, request);

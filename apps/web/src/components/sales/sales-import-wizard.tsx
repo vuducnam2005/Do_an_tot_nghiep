@@ -79,6 +79,7 @@ interface SalesImportWizardProps {
   onClose: () => void;
   onImportPublished: (batch: SalesImportBatchSummary) => void;
   onHistoryChanged: () => void;
+  showCloseButton?: boolean;
 }
 
 type WizardStep = "SELECT" | "PREVIEW" | "TRACKING";
@@ -98,6 +99,7 @@ export function SalesImportWizard({
   onClose,
   onImportPublished,
   onHistoryChanged,
+  showCloseButton = true,
 }: SalesImportWizardProps) {
   const [step, setStep] = useState<WizardStep>("SELECT");
   const [sourceProfile, setSourceProfile] = useState("standard_retail_vnd");
@@ -653,23 +655,26 @@ export function SalesImportWizard({
   return (
     <Card className="border-[#C7D7FE] bg-surface shadow-sm">
       <CardHeader className="border-b border-border bg-neutral/70 pb-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div ref={headingRef} tabIndex={-1} className="focus:outline-none">
+        <div className="flex items-start justify-between gap-3">
+          <div ref={headingRef} tabIndex={-1} className="min-w-0 focus:outline-none">
             <CardTitle>
-              Nhập dữ liệu bán hàng từ tệp CSV hoặc Excel
+              Nhập tệp dữ liệu bán hàng lịch sử (CSV / Excel)
             </CardTitle>
             <CardDescription className="mt-1">
-              Kiểm tra cấu trúc cột, định dạng ngày/số tiền và đối chiếu trùng lặp trước khi lưu vào hệ thống.
+              Kiểm tra cột, định dạng ngày/tiền và chống trùng theo mã đơn trước khi lưu. Lưu ý: nhập tệp dữ liệu không phải nhập hàng và không tự động trừ tồn kho hiện tại.
             </CardDescription>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Đóng trình nhập dữ liệu"
-            onClick={onClose}
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </Button>
+          {showCloseButton ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0"
+              aria-label="Đóng trình nhập dữ liệu"
+              onClick={onClose}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          ) : null}
         </div>
 
         {/* Step Indicator */}
@@ -1053,7 +1058,7 @@ export function SalesImportWizard({
                 <p className="mb-2 text-xs font-semibold text-on-surface">
                   Theo đơn hàng (gộp theo mã đơn)
                 </p>
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
                   {[
                     {
                       label: "Tổng đơn trong tệp",
@@ -1075,6 +1080,14 @@ export function SalesImportWizard({
                       value: preview.conflict_orders_count,
                       tone:
                         preview.conflict_orders_count > 0
+                          ? "text-danger-text"
+                          : "text-on-surface",
+                    },
+                    {
+                      label: "Đơn bị lỗi",
+                      value: preview.invalid_orders_count ?? 0,
+                      tone:
+                        (preview.invalid_orders_count ?? 0) > 0
                           ? "text-danger-text"
                           : "text-on-surface",
                     },
@@ -1507,9 +1520,11 @@ export function SalesImportWizard({
                 <Button variant="outline" size="md" onClick={resetToSelect}>
                   Nhập tệp mới
                 </Button>
-                <Button variant="ghost" size="md" onClick={onClose}>
-                  Đóng trình nhập
-                </Button>
+                {showCloseButton ? (
+                  <Button variant="ghost" size="md" onClick={onClose}>
+                    Đóng trình nhập
+                  </Button>
+                ) : null}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

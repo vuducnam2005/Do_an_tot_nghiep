@@ -18,13 +18,13 @@ import threading
 import time
 from typing import Any
 
-from sqlalchemy import create_engine, inspect, pool, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.data_pipeline.config import PipelinePaths
 from app.data_pipeline.gold_manifest import load_active_gold_snapshot
-from app.db.session import normalize_postgres_dsn
+from app.db.session import get_engine
 from app.modules.audit.redaction import sanitize_audit_text
 from app.modules.ops.schemas import (
     DependencyProbeItem,
@@ -35,7 +35,7 @@ from app.modules.ops.schemas import (
     ReadinessStatus,
 )
 
-EXPECTED_ALEMBIC_HEAD = "20261219_0051"
+EXPECTED_ALEMBIC_HEAD = "20270121_0079"
 _REQUEST_ID_SAFE_RE = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 _SENSITIVE_LOG_QUERY_KEYS = ("token", "key", "secret", "password", "pass", "auth")
 _HTTP_LOGGER = logging.getLogger("retail_ai.ops.http")
@@ -294,16 +294,15 @@ def evaluate_dependency_readiness(
         )
     else:
         db_t0 = time.perf_counter()
-        own_engine = None
+        pooled_conn = None
         try:
             if session is not None:
                 session.execute(text("SELECT 1"))
-                conn_or_session = session
+                conn_or_session: Any = session
             else:
-                dsn = normalize_postgres_dsn(settings.database_url)
-                own_engine = create_engine(dsn, poolclass=pool.NullPool, future=True)
-                conn_or_session = own_engine.connect()
-                conn_or_session.execute(text("SELECT 1"))
+                pooled_conn = get_engine(settings.database_url).connect()
+                pooled_conn.execute(text("SELECT 1"))
+                conn_or_session = pooled_conn
             db_ms = round((time.perf_counter() - db_t0) * 1000.0, 2)
             db_ok = True
             checks.append(
@@ -317,9 +316,10 @@ def evaluate_dependency_readiness(
             )
 
             sc_t0 = time.perf_counter()
-            insp_target = conn_or_session.connection() if isinstance(conn_or_session, Session) else conn_or_session
-            insp = inspect(insp_target)
-            has_alembic = insp.has_table("alembic_version")
+            has_alembic = (
+                conn_or_session.execute(text("SELECT to_regclass('alembic_version')")).scalar()
+                is not None
+            )
             if has_alembic:
                 rev = conn_or_session.execute(text("SELECT version_num FROM alembic_version LIMIT 1")).scalar()
                 if str(rev or "") == EXPECTED_ALEMBIC_HEAD:
@@ -353,8 +353,6 @@ def evaluate_dependency_readiness(
                         detail_vi="Chưa ghi nhận bảng quản lý nâng cấp lược đồ.",
                     )
                 )
-            if own_engine is not None and conn_or_session is not session:
-                conn_or_session.close()
         except Exception:  # noqa: BLE001
             db_ms = round((time.perf_counter() - db_t0) * 1000.0, 2)
             checks.append(
@@ -376,8 +374,8 @@ def evaluate_dependency_readiness(
                 )
             )
         finally:
-            if own_engine is not None:
-                own_engine.dispose()
+            if pooled_conn is not None:
+                pooled_conn.close()
 
     # Probe 3: Analytics store (Gold manifest or fallback CSV readable)
     an_t0 = time.perf_counter()

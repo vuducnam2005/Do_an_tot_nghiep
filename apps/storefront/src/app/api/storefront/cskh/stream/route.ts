@@ -9,21 +9,30 @@ export async function GET(request: NextRequest): Promise<Response> {
       { status: 401, headers: { "Cache-Control": "no-store" } },
     );
   }
+  const requestId = crypto.randomUUID();
   try {
     const res = await fetch(
       `${getInternalApiBaseUrl()}/api/v1/storefront/cskh/stream${request.nextUrl.search}`,
       {
-        headers: { Accept: "text/event-stream", Authorization: `Bearer ${token}` },
+        headers: { Accept: "text/event-stream", Authorization: `Bearer ${token}`, "X-Request-ID": requestId },
         cache: "no-store",
         signal: request.signal,
       },
     );
     if (!res.ok || !res.body) {
+      // Do not read the upstream body: only forward the status so the client can stop on 401
+      // or back off on 5xx.
+      const status = res.status === 401 || res.status === 403 ? 401 : res.status >= 500 ? 503 : res.status || 502;
       return NextResponse.json(
-        { error_code: "STREAM_UNAVAILABLE", message: "Luồng hỗ trợ tạm thời không khả dụng.", details: null },
-        { status: res.status || 502, headers: { "Cache-Control": "no-store" } },
+        {
+          error_code: status === 401 ? "AUTH_REQUIRED" : "STREAM_UNAVAILABLE",
+          message: status === 401 ? "Phiên đăng nhập đã hết hạn." : "Luồng hỗ trợ tạm thời không khả dụng.",
+          details: null,
+        },
+        { status, headers: { "Cache-Control": "no-store", "Retry-After": "10", "X-Request-ID": requestId } },
       );
     }
+    // Pass the upstream ReadableStream through unchanged (no buffering into JSON).
     return new Response(res.body, {
       status: 200,
       headers: {
@@ -31,12 +40,16 @@ export async function GET(request: NextRequest): Promise<Response> {
         "Cache-Control": "private, no-store, no-transform",
         Connection: "keep-alive",
         "X-Accel-Buffering": "no",
+        "X-Request-ID": requestId,
       },
     });
   } catch {
+    if (request.signal.aborted) {
+      return new Response(null, { status: 499, headers: { "Cache-Control": "no-store" } });
+    }
     return NextResponse.json(
       { error_code: "BACKEND_UNREACHABLE", message: "Không thể kết nối luồng hỗ trợ.", details: null },
-      { status: 503, headers: { "Cache-Control": "no-store" } },
+      { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "10", "X-Request-ID": requestId } },
     );
   }
 }

@@ -38,6 +38,15 @@ SALES_TIER_LABELS_VI: dict[SalesTierCode, str] = {
 }
 
 
+def decimal_vi(value: float, digits: int = 1) -> str:
+    """1783.2 as Vietnamese readers write it: 1.783,2."""
+    return f"{value:,.{digits}f}".translate(str.maketrans(",.", ".,"))
+
+
+def _fmt_qty(value: int, unit_suffix: str) -> str:
+    return f"{value:,}".replace(",", ".") + unit_suffix
+
+
 def _fmt_vnd(val: int | None) -> str:
     if val is None:
         return "Chưa rõ"
@@ -48,7 +57,7 @@ def _fmt_pct(val: float | None, *, signed: bool = False) -> str:
     if val is None:
         return "Chưa rõ"
     prefix = "+" if signed and val > 0 else ""
-    return f"{prefix}{val:.1f}%"
+    return f"{prefix}{decimal_vi(val)}%"
 
 
 @dataclass(frozen=True)
@@ -159,7 +168,7 @@ def evaluate_item_recommendation(inp: AdvisorRuleInput) -> AdvisorActionItem:
         evidence.append(
             AdvisorEvidenceChip(
                 label_vi="Ước lượng đủ bán",
-                value_vi=f"{inp.days_of_cover:.1f} ngày",
+                value_vi=f"{decimal_vi(inp.days_of_cover)} ngày",
                 tone="danger" if inp.days_of_cover < 5 else "warning" if inp.days_of_cover < 10 else "neutral",
             )
         )
@@ -200,7 +209,7 @@ def evaluate_item_recommendation(inp: AdvisorRuleInput) -> AdvisorActionItem:
             missing_inputs.append("Chưa có giá vốn hợp lệ để đánh giá biên lãi gộp.")
         if inp.cost_coverage_pct is not None and inp.cost_coverage_pct < 99.9 and inp.revenue_vnd > 0:
             missing_inputs.append(
-                f"Độ phủ giá vốn mới đạt {inp.cost_coverage_pct:.1f}% doanh thu kỳ này."
+                f"Độ phủ giá vốn mới đạt {decimal_vi(inp.cost_coverage_pct)}% doanh thu kỳ này."
             )
 
     if not inp.has_supplier_terms:
@@ -363,14 +372,14 @@ def evaluate_item_recommendation(inp: AdvisorRuleInput) -> AdvisorActionItem:
                 "Mặt hàng bán đều nhưng biên lãi gộp mỏng (<15%): cân nhắc đàm phán lại giá nhập khi đặt bổ sung."
             )
         qty_note = (
-            f" Lượng gợi ý tham khảo: {inp.suggested_order_qty:,}{unit_suffix}.".replace(",", ".")
+            f" Gợi ý nhập {_fmt_qty(inp.suggested_order_qty, unit_suffix)}."
             if inp.suggested_order_qty is not None
-            else " Chưa đủ dữ liệu thời gian giao hàng và lượng đặt tối thiểu để tính tự động số lượng đặt."
+            else " Chưa đủ thông tin nhà cung cấp để tính số lượng nhập."
         )
         reason_vi = (
-            f"Sức bán ổn định ({inp.units_sold:,}{unit_suffix} trong {inp.window_days} ngày) trong khi tồn khả dụng "
-            f"còn {inp.sellable_quantity:,}{unit_suffix}.{qty_note}"
-        ).replace(",", ".")
+            f"Đã bán {_fmt_qty(inp.units_sold, unit_suffix)} trong {inp.window_days} ngày, "
+            f"chỉ còn {_fmt_qty(inp.sellable_quantity, unit_suffix)}.{qty_note}"
+        )
         next_step_vi = "Kiểm tra hàng đang về và tạo đề xuất bổ sung tồn kho chờ quản lý duyệt."
 
     # RULE 8: REVIEW DISCONTINUE — STRICT MULTI-PERIOD EVIDENCE REQUIRED!
@@ -401,14 +410,13 @@ def evaluate_item_recommendation(inp: AdvisorRuleInput) -> AdvisorActionItem:
         priority_score = 78.0 if heavy_near_expiry else 66.0
         proposal_type = "ASSORTMENT_FOCUS"
         reason_vi = (
-            f"Tồn kho hiện tại ({inp.sellable_quantity:,}{unit_suffix}) cao so với tốc độ tiêu thụ thực tế"
+            f"Còn {_fmt_qty(inp.sellable_quantity, unit_suffix)}, nhiều so với mức bán."
             + (
-                f", kèm {near_30d_total:,}{unit_suffix} cận hạn trong 30 ngày."
+                f" {_fmt_qty(near_30d_total, unit_suffix)} sẽ hết hạn trong 30 ngày."
                 if heavy_near_expiry
-                else "."
+                else ""
             )
-            + " Nên tạm giãn nhập để tránh ứ đọng vốn (vẫn tiếp tục bán phần tồn hợp lệ)."
-        ).replace(",", ".")
+        )
         next_step_vi = "Tạm giảm ưu tiên nhập hàng và xem xét trưng bày/khuyến mãi hợp lệ để giải phóng tồn."
 
     # RULE 10: ADJUST SELLING OR PRICE (SLOW MOVING OR THIN MARGIN WITH ENOUGH SAMPLES)
@@ -433,11 +441,12 @@ def evaluate_item_recommendation(inp: AdvisorRuleInput) -> AdvisorActionItem:
             )
         else:
             reason_vi = (
-                f"Mặt hàng bán chậm ({inp.units_sold:,}{unit_suffix} / {inp.distinct_orders} đơn trong kỳ) "
-                f"trong khi tồn hiện tại còn {inp.on_hand_quantity:,}{unit_suffix}. "
-                "Lưu ý chỉ có mốc tồn hiện tại, chưa khẳng định cả kỳ luôn đủ hàng trên kệ."
-            ).replace(",", ".")
-        next_step_vi = "Kiểm tra vị trí trưng bày, mức giá cạnh tranh và tạo đề xuất điều chỉnh nếu cần."
+                f"Bán chậm: {_fmt_qty(inp.units_sold, unit_suffix)} trong {inp.window_days} ngày, "
+                f"còn {_fmt_qty(inp.on_hand_quantity, unit_suffix)}."
+            )
+        next_step_vi = (
+            "Kiểm tra trên kệ có đủ hàng suốt kỳ không, rồi xem lại vị trí trưng bày và giá bán."
+        )
 
     # RULE 11: CONTINUE SELL / MONITOR
     elif inp.sales_tier in ("BEST_SELLER", "STEADY"):

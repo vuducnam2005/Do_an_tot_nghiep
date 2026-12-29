@@ -24,6 +24,8 @@ from app.modules.auth.schemas import AuthUserPublic
 
 _require_sales_view = require_permission("sales:view")
 _require_sales_operate = require_permission("sales:operate")
+# Managers and admins, as for backdating a sale: whoever takes the cash does not cancel its receipt alone.
+_require_receipt_reversal = require_permission("sales:import")
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.modules.organization.access import (
@@ -34,6 +36,7 @@ from app.modules.organization.models import OrgLocation
 from app.modules.sales.ai_mapping import suggest_sales_column_mapping
 from app.modules.sales.operational_schemas import (
     CancelOperationalSaleRequest,
+    CollectSalePaymentRequest,
     ConfirmOperationalSaleRequest,
     CreateOperationalSaleRequest,
     OperationalSaleOrderDetail,
@@ -43,6 +46,7 @@ from app.modules.sales.operational_schemas import (
     OperationalSalesWorkspaceResponse,
     PublishOperationalSaleRequest,
     QuoteOperationalSaleRequest,
+    ReverseSaleCollectionRequest,
     UpdateOperationalSaleRequest,
 )
 from app.modules.sales.operational_service import (
@@ -71,6 +75,7 @@ from app.modules.sales.repository import (
     list_mapping_profiles,
     list_orders,
 )
+from app.modules.sales.sale_collections import collect_sale_payment, reverse_sale_collection
 from app.modules.sales.schemas import (
     BatchCommitRequest,
     BatchCommitResponse,
@@ -311,29 +316,16 @@ def get_sales_imports(
             current_user=current_user,
             source_namespace=profile.source_namespace,
         )
-        res = list_imports(
+        created_by_filter = (
+            current_user.id if (scope.enforced and not scope.has_all_access) else None
+        )
+        return list_imports(
             session,
             source_namespace=profile.source_namespace,
+            created_by_user_id=created_by_filter,
             page=page,
             page_size=page_size,
         )
-        if scope.enforced and not scope.has_all_access:
-            # Restrict scoped callers to import batches they created themselves.
-            from app.modules.sales.models import SalesImportBatch
-
-            own_pub_ids = set(
-                session.scalars(
-                    select(SalesImportBatch.public_id).where(
-                        SalesImportBatch.source_namespace == profile.source_namespace,
-                        SalesImportBatch.created_by_user_id == current_user.id,
-                    )
-                )
-            )
-            filtered = [item for item in res.items if item.import_id in own_pub_ids]
-            res.items = filtered
-            res.total_items = len(filtered)
-            res.total_pages = max(1, (len(filtered) + page_size - 1) // page_size)
-        return res
 
 
 @sales_router.post(
@@ -751,6 +743,7 @@ def list_operational_sales_endpoint(
     status_filter: Annotated[str | None, Query(alias="status", max_length=24)] = None,
     location_id: Annotated[str | None, Query(max_length=36)] = None,
     payment_status: Annotated[str | None, Query(max_length=24)] = None,
+    owed_only: bool = False,
     q: Annotated[str | None, Query(max_length=100)] = None,
     date_from: date | None = None,
     date_to: date | None = None,
@@ -775,6 +768,7 @@ def list_operational_sales_endpoint(
             status_filter=status_filter,
             location_id=location_id,
             payment_status=payment_status,
+            owed_only=owed_only,
             q=q,
             date_from=date_from,
             date_to=date_to,
@@ -902,6 +896,54 @@ async def cancel_operational_sale_endpoint(
             settings=settings,
             current_user=current_user,
             sale_id=sale_id,
+            payload=payload,
+        )
+
+
+@sales_router.post(
+    "/operational-orders/{sale_id}/collections",
+    response_model=OperationalSaleOrderDetail,
+    summary="Ghi phiếu thu cho đơn đã bán nhưng chưa thu đủ tiền",
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+)
+async def collect_sale_payment_endpoint(
+    sale_id: Annotated[str, FastApiPath(pattern=_OP_SALE_ID_PATTERN)],
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(_require_sales_operate)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OperationalSaleOrderDetail:
+    payload = await read_bounded_json_model(
+        request, max_bytes=MAX_JSON_COMMAND_BODY_BYTES, model_cls=CollectSalePaymentRequest
+    )
+    with session_scope(settings) as session:
+        return collect_sale_payment(
+            session, settings=settings, current_user=current_user, sale_id=sale_id, payload=payload
+        )
+
+
+@sales_router.post(
+    "/operational-orders/{sale_id}/collections/{collection_id}/reverse",
+    response_model=OperationalSaleOrderDetail,
+    summary="Đảo một phiếu thu ghi nhầm bằng phiếu mới",
+    responses={404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}, 422: {"model": ErrorResponse}},
+)
+async def reverse_sale_collection_endpoint(
+    sale_id: Annotated[str, FastApiPath(pattern=_OP_SALE_ID_PATTERN)],
+    collection_id: Annotated[str, FastApiPath(pattern=r"^opsc_[0-9a-f]{16}$")],
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(_require_receipt_reversal)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> OperationalSaleOrderDetail:
+    payload = await read_bounded_json_model(
+        request, max_bytes=MAX_JSON_COMMAND_BODY_BYTES, model_cls=ReverseSaleCollectionRequest
+    )
+    with session_scope(settings) as session:
+        return reverse_sale_collection(
+            session,
+            settings=settings,
+            current_user=current_user,
+            sale_id=sale_id,
+            collection_id=collection_id,
             payload=payload,
         )
 

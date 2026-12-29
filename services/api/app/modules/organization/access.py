@@ -97,28 +97,24 @@ def resolve_user_location_scope_from_session(
         )
     )
 
-    try:
-        from app.modules.tenant.context import (
-            DEFAULT_TENANT_CODE,
-            get_current_tenant_execution_context,
-        )
-        from app.modules.tenant.models import TenantResourceBinding
+    from app.modules.tenant.context import (
+        DEFAULT_TENANT_CODE,
+        get_current_tenant_execution_context,
+    )
+    from app.modules.tenant.models import TenantResourceBinding
 
-        tenant_ctx = get_current_tenant_execution_context()
-        if tenant_ctx is not None and tenant_ctx.tenant_code != DEFAULT_TENANT_CODE:
-            bound_refs = set(
-                session.scalars(
-                    select(TenantResourceBinding.resource_ref_id).where(
-                        TenantResourceBinding.tenant_id == tenant_ctx.tenant_db_id,
-                        TenantResourceBinding.resource_type == "LOCATION",
-                    )
+    # An error here must reach the caller: without this filter the branches of every company would be visible.
+    tenant_ctx = get_current_tenant_execution_context()
+    if tenant_ctx is not None and tenant_ctx.tenant_code != DEFAULT_TENANT_CODE:
+        bound_refs = set(
+            session.scalars(
+                select(TenantResourceBinding.resource_ref_id).where(
+                    TenantResourceBinding.tenant_id == tenant_ctx.tenant_db_id,
+                    TenantResourceBinding.resource_type == "LOCATION",
                 )
             )
-            all_locations = [
-                loc for loc in all_locations if loc.public_id in bound_refs
-            ]
-    except Exception:
-        pass
+        )
+        all_locations = [loc for loc in all_locations if loc.public_id in bound_refs]
 
     db_user = session.scalar(select(AuthUser).where(AuthUser.id == current_user.id))
     effective_mode = (

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import sqlalchemy as sa
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -62,6 +63,13 @@ class MsgConversation(Base):
             "id",
         ),
         Index("ix_msg_conversations_ns_loc", "source_namespace", "location_id"),
+        Index(
+            "uq_msg_conversations_ns_channel",
+            "source_namespace",
+            "channel_key",
+            unique=True,
+            postgresql_where=sa.text("channel_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -78,6 +86,8 @@ class MsgConversation(Base):
     work_entity_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
     work_entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     direct_pair_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Set only on the channels that carry policy directives: "policy:all" or "policy:<store id>"
+    channel_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_by_user_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("auth_users.id", ondelete="SET NULL"),
@@ -516,3 +526,66 @@ class MsgUserPresence(Base):
         nullable=True,
     )
     typing_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class MsgPolicyDirective(Base):
+    """One instruction from head office. Written once and never edited; `source_key` stops a second copy."""
+
+    __tablename__ = "msg_policy_directives"
+    __table_args__ = (
+        UniqueConstraint("source_namespace", "source_key", name="uq_msg_policy_directives_source"),
+        UniqueConstraint("source_namespace", "directive_code", name="uq_msg_policy_directives_code"),
+        CheckConstraint("category IN ('STOCK', 'PRICE_PROMO', 'REVENUE_OPS')", name="ck_msg_policy_directives_category"),
+        CheckConstraint("priority IN ('URGENT', 'IMPORTANT', 'ROUTINE')", name="ck_msg_policy_directives_priority"),
+        CheckConstraint(
+            "source_type IN ('MANUAL', 'DECISION', 'REPLENISHMENT_PLAN', 'BRANCH_REQUEST')",
+            name="ck_msg_policy_directives_source_type",
+        ),
+        CheckConstraint("effective_to IS NULL OR effective_to >= effective_from", name="ck_msg_policy_directives_period"),
+        Index("ix_msg_policy_directives_ns_issued", "source_namespace", "issued_at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
+    directive_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    category: Mapped[str] = mapped_column(String(16), nullable=False)
+    priority: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(180), nullable=False)
+    body_text: Mapped[str] = mapped_column(Text, nullable=False)
+    key_metric: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    is_chain_wide: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    effective_from: Mapped[date] = mapped_column(Date, nullable=False)
+    effective_to: Mapped[date | None] = mapped_column(Date, nullable=True)
+    facts_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default=sa.text("'[]'"))
+    documents_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]", server_default=sa.text("'[]'"))
+    source_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    source_key: Mapped[str] = mapped_column(String(96), nullable=False)
+    issued_by_user_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True
+    )
+    issued_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now, server_default=sa.func.now()
+    )
+
+
+class MsgPolicyDirectiveTarget(Base):
+    """One store a directive is for, and who confirmed it there."""
+
+    __tablename__ = "msg_policy_directive_targets"
+    __table_args__ = (
+        UniqueConstraint("directive_id", "location_id", name="uq_msg_policy_directive_targets"),
+        Index("ix_msg_policy_directive_targets_location", "location_id", "acknowledged_at"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    directive_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("msg_policy_directives.id", ondelete="CASCADE"), nullable=False
+    )
+    location_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("org_locations.id", ondelete="CASCADE"), nullable=False
+    )
+    acknowledged_by_user_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True
+    )
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

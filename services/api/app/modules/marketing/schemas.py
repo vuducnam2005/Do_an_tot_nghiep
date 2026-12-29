@@ -41,6 +41,8 @@ ExposureChannel = Literal[
     "POS_CASHIER_PROMPT",
     "MEMBER_LOOKUP_MANUAL",
     "RESEARCH_OBSERVED",
+    "ONLINE_STOREFRONT",
+    "OMNICHANNEL",
 ]
 CouponStatus = Literal["ACTIVE", "DISABLED", "EXPIRED"]
 AttributionMode = Literal["OBSERVATIONAL_BEFORE_DURING_AFTER_ONLY"]

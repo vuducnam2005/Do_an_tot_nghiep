@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -110,6 +110,10 @@ def get_recommendations_overview(
         str | None,
         Query(max_length=36, description="Lọc tùy chọn theo mã chi nhánh (ORG-45)."),
     ] = None,
+    limit: Annotated[
+        int | None,
+        Query(ge=1, le=5000, description="Giới hạn tùy chọn số dòng cảnh báo mặt hàng trả về."),
+    ] = None,
     settings: Settings = Depends(get_settings),
 ) -> RecommendationsOverviewResponse:
     """Return rule-based decision-support findings grounded in Sales, Inventory, and Forecast."""
@@ -167,10 +171,18 @@ def get_recommendations_overview(
                     )
                 else:
                     inv_allowed_names = ()
+            period_start_hint: date | None = None
+            if as_of_date is not None:
+                period_start_hint = as_of_date - timedelta(days=window_days - 1)
             inventory_ctx = load_inventory_decision_context(
                 session,
                 source_namespace=profile.source_namespace,
                 allowed_inventory_location_names=inv_allowed_names,
+                location_scope=scope,
+                selected_location_id=norm_loc,
+                can_view_alerts="alerts:view" in current_user.permissions,
+                can_view_anomalies="anomalies:view" in current_user.permissions,
+                period_start_date=period_start_hint,
             )
 
     return build_recommendations_overview(
@@ -185,6 +197,8 @@ def get_recommendations_overview(
         location_id=norm_loc if has_direct_loc else None,
         allowed_channels=allowed_channels,
         allowed_location_ids=allowed_location_ids if has_direct_loc else None,
+        can_view_cost="finance:view_cost" in current_user.permissions,
+        limit=limit,
     )
 
 

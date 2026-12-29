@@ -8,6 +8,7 @@ import {
   FileSpreadsheet,
   FileText,
   Lock,
+  Megaphone,
   Package,
   ShieldAlert,
 } from "lucide-react";
@@ -25,6 +26,7 @@ const CARD_TYPE_META: Record<
   DAILY_CLOSING: { label: "Phiếu chốt sổ", icon: ClipboardCheck },
   REPORT_EXPORT: { label: "Báo cáo phân tích", icon: FileSpreadsheet },
   ALERT_TASK: { label: "Công việc / Cảnh báo", icon: ShieldAlert },
+  POLICY_DIRECTIVE: { label: "Kế hoạch & Chính sách", icon: Megaphone },
 };
 
 function badgeVariantForTone(
@@ -44,78 +46,56 @@ function badgeVariantForTone(
   }
 }
 
-export function BusinessCardBubble({
-  card,
-  isMine,
-}: {
-  card: BusinessCardSummary;
-  isMine: boolean;
-}) {
+/** A product, document or policy inside a message, as this reader is allowed to see it. */
+export function BusinessCardBubble({ card }: { card: BusinessCardSummary }) {
   const meta = CARD_TYPE_META[card.card_type] ?? CARD_TYPE_META.PRODUCT;
-  const Icon = card.access_status === "PERMISSION_DENIED" ? Lock : meta.icon;
+  const denied = card.access_status === "PERMISSION_DENIED";
+  const Icon = denied ? Lock : meta.icon;
 
   return (
     <div
       data-testid={`business-card-${card.card_type}`}
       className={cn(
-        "mt-1.5 w-full max-w-[340px] rounded-xl border p-3 text-left text-xs shadow-2xs",
-        card.access_status === "PERMISSION_DENIED"
-          ? "border-warning-border bg-warning-bg/60 text-on-surface"
-          : isMine
-            ? "border-white/25 bg-white text-on-surface"
-            : "border-border bg-surface text-on-surface",
+        "mt-1 w-72 max-w-full rounded-xl border p-3 text-left",
+        denied ? "border-warning-border bg-warning-bg" : "border-border bg-surface",
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-primary">
-          <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <div className="flex items-center justify-between gap-2">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-primary">
+          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="truncate">{meta.label}</span>
-        </div>
+        </span>
         {card.status_label_vi ? (
-          <Badge variant={badgeVariantForTone(card.status_tone)}>
-            {card.status_label_vi}
-          </Badge>
+          <Badge variant={badgeVariantForTone(card.status_tone)}>{card.status_label_vi}</Badge>
         ) : null}
       </div>
-
-      <p className="mt-1.5 text-[13px] font-semibold leading-snug text-on-surface">
-        {card.title}
-      </p>
-      {card.location_name ? (
-        <p className="mt-0.5 text-[11px] text-text-muted">{card.location_name}</p>
-      ) : null}
-      {card.subtitle ? (
-        <p className="mt-1 line-clamp-2 text-[11px] text-text-secondary">
-          {card.subtitle}
+      <p className="mt-1.5 text-sm leading-5 font-semibold text-on-surface">{card.title}</p>
+      {card.location_name || card.subtitle ? (
+        <p className="mt-0.5 line-clamp-2 text-xs text-text-secondary">
+          {[card.location_name, card.subtitle].filter(Boolean).join(" · ")}
         </p>
       ) : null}
-
       {card.metrics_preview.length > 0 ? (
-        <div className="mt-2 grid grid-cols-2 gap-1.5 rounded-lg bg-neutral/70 p-2">
-          {card.metrics_preview.map((m) => (
-            <div key={m.label} className="min-w-0">
-              <p className="truncate text-[10px] text-text-muted">{m.label}</p>
-              <p className="truncate text-[11.5px] font-semibold tabular-nums text-on-surface">
-                {m.value}
-              </p>
+        <dl className="mt-2 grid grid-cols-2 gap-2 rounded-lg bg-surface-subtle p-2">
+          {card.metrics_preview.map((metric) => (
+            <div
+              key={metric.label}
+              className={card.metrics_preview.length === 1 ? "col-span-2" : "min-w-0"}
+            >
+              <dt className="truncate text-xs text-text-secondary">{metric.label}</dt>
+              <dd className="text-sm font-semibold text-on-surface tabular-nums">{metric.value}</dd>
             </div>
           ))}
-        </div>
+        </dl>
       ) : null}
-
       {card.access_status === "ACCESSIBLE" && card.target_href ? (
-        <div className="mt-2.5 flex items-center justify-between border-t border-border/70 pt-2">
-          <span className="font-mono text-[10px] text-text-muted">
-            {card.entity_id}
-          </span>
-          <Link
-            href={card.target_href}
-            className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <span>Mở chi tiết</span>
-            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </div>
+        <Link
+          href={card.target_href}
+          className="mt-2 inline-flex items-center gap-1 rounded text-sm font-semibold text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          Mở chi tiết
+          <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
       ) : null}
     </div>
   );

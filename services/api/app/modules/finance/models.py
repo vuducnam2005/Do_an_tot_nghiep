@@ -28,13 +28,24 @@ def _utc_now() -> datetime:
 
 
 class SaleLineCostSnapshot(Base):
-    """1:1 immutable cost-at-issue snapshot and cumulative return ledger per operational sale line."""
+    """Cost at issue and cumulative returns of one sold line: a counter sale line or an online order line."""
 
     __tablename__ = "sale_line_cost_snapshots"
     __table_args__ = (
         UniqueConstraint(
             "operational_sale_line_id",
             name="uq_sale_line_cost_snapshots_line_id",
+        ),
+        UniqueConstraint(
+            "commerce_order_item_id",
+            name="uq_sale_line_cost_snapshots_order_item",
+        ),
+        CheckConstraint(
+            "(operational_sale_id IS NOT NULL AND operational_sale_line_id IS NOT NULL "
+            "AND commerce_order_id IS NULL AND commerce_order_item_id IS NULL) "
+            "OR (operational_sale_id IS NULL AND operational_sale_line_id IS NULL "
+            "AND commerce_order_id IS NOT NULL AND commerce_order_item_id IS NOT NULL)",
+            name="ck_slcs_one_source_document",
         ),
         CheckConstraint(
             "valuation_method IN ('WEIGHTED_AVERAGE_AT_ISSUE')",
@@ -96,21 +107,33 @@ class SaleLineCostSnapshot(Base):
         ),
         Index("ix_slcs_ns_sale_id", "source_namespace", "operational_sale_id"),
         Index("ix_slcs_ns_loc_prod", "source_namespace", "location_id", "product_id"),
+        Index("ix_slcs_commerce_order", "commerce_order_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     public_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
     source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
-    operational_sale_id: Mapped[int] = mapped_column(
+    operational_sale_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("operational_sale_orders.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
     )
-    operational_sale_line_id: Mapped[int] = mapped_column(
+    operational_sale_line_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("operational_sale_lines.id", ondelete="CASCADE"),
-        nullable=False,
+        nullable=True,
     )
+    commerce_order_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("commerce_orders.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    commerce_order_item_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("commerce_order_items.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    issue_ledger_entry_public_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     location_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey("org_locations.id", ondelete="RESTRICT"),
@@ -198,7 +221,7 @@ class SaleLineCostSnapshot(Base):
 
 
 class SalesCustomerReturn(Base):
-    """Posted customer return document linked to a CONFIRMED OperationalSaleOrder with manual refund record."""
+    """Posted customer return of a counter sale or an online order; the money of online returns stays on the order."""
 
     __tablename__ = "sales_customer_returns"
     __table_args__ = (
@@ -221,10 +244,18 @@ class SalesCustomerReturn(Base):
         CheckConstraint("total_returned_base_qty >= 1", name="ck_cust_returns_base_qty_pos"),
         CheckConstraint("total_restocked_base_qty >= 0", name="ck_cust_returns_restock_nonneg"),
         CheckConstraint("total_damaged_base_qty >= 0", name="ck_cust_returns_damaged_nonneg"),
+        CheckConstraint("total_not_returned_base_qty >= 0", name="ck_cust_returns_not_returned_nonneg"),
         CheckConstraint(
-            "total_returned_base_qty = total_restocked_base_qty + total_damaged_base_qty",
+            "total_returned_base_qty = "
+            "total_restocked_base_qty + total_damaged_base_qty + total_not_returned_base_qty",
             name="ck_cust_returns_split_math",
         ),
+        CheckConstraint(
+            "(operational_sale_id IS NOT NULL AND commerce_order_id IS NULL AND commerce_return_request_id IS NULL) "
+            "OR (operational_sale_id IS NULL AND commerce_order_id IS NOT NULL AND commerce_return_request_id IS NOT NULL)",
+            name="ck_cust_returns_one_source",
+        ),
+        UniqueConstraint("commerce_return_request_id", name="uq_cust_returns_online_request"),
         CheckConstraint("reversed_net_revenue_amount >= 0", name="ck_cust_returns_rev_net_nonneg"),
         CheckConstraint("reversed_tax_amount >= 0", name="ck_cust_returns_rev_tax_nonneg"),
         CheckConstraint(
@@ -236,11 +267,11 @@ class SalesCustomerReturn(Base):
             name="ck_cust_returns_no_over_refund",
         ),
         CheckConstraint(
-            "refund_method IN ('CASH_MANUAL', 'BANK_TRANSFER_MANUAL', 'CARD_POS_MANUAL', 'EWALLET_MANUAL', 'STORE_CREDIT_MANUAL', 'NONE_UNPAID_ORDER')",
+            "refund_method IN ('CASH_MANUAL', 'BANK_TRANSFER_MANUAL', 'CARD_POS_MANUAL', 'EWALLET_MANUAL', 'STORE_CREDIT_MANUAL', 'NONE_UNPAID_ORDER', 'ONLINE_ORDER_REFUND')",
             name="ck_cust_returns_refund_method",
         ),
         CheckConstraint(
-            "refund_status IN ('PENDING_MANUAL', 'REFUNDED_MANUAL', 'NO_REFUND_UNPAID_ORDER')",
+            "refund_status IN ('PENDING_MANUAL', 'REFUNDED_MANUAL', 'NO_REFUND_UNPAID_ORDER', 'FOLLOW_ONLINE_ORDER')",
             name="ck_cust_returns_refund_status",
         ),
         CheckConstraint(
@@ -254,16 +285,32 @@ class SalesCustomerReturn(Base):
         Index("ix_cust_returns_ns_date_id", "source_namespace", "return_date", "id"),
         Index("ix_cust_returns_ns_loc_date", "source_namespace", "location_id", "return_date"),
         Index("ix_cust_returns_sale_id", "operational_sale_id"),
+        Index("ix_cust_returns_commerce_order", "commerce_order_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     public_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
     source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
     return_code: Mapped[str] = mapped_column(String(40), nullable=False)
-    operational_sale_id: Mapped[int] = mapped_column(
+    operational_sale_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("operational_sale_orders.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
+    )
+    commerce_order_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("commerce_orders.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    commerce_return_request_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("commerce_return_requests.id", ondelete="RESTRICT"),
+        nullable=True,
+    )
+    publication_batch_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("sales_import_batches.id", ondelete="SET NULL"),
+        nullable=True,
     )
     location_id: Mapped[int] = mapped_column(
         BigInteger,
@@ -291,6 +338,9 @@ class SalesCustomerReturn(Base):
     total_returned_base_qty: Mapped[int] = mapped_column(Integer, nullable=False)
     total_restocked_base_qty: Mapped[int] = mapped_column(Integer, nullable=False)
     total_damaged_base_qty: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_not_returned_base_qty: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=sa.text("0")
+    )
 
     reversed_net_revenue_amount: Mapped[Decimal] = mapped_column(Numeric(18, 0), nullable=False)
     reversed_tax_amount: Mapped[Decimal] = mapped_column(Numeric(18, 0), nullable=False)
@@ -370,8 +420,18 @@ class SalesCustomerReturnLine(Base):
             "item_condition",
             name="uq_cust_return_lines_ret_saleline_cond",
         ),
+        UniqueConstraint(
+            "customer_return_id",
+            "commerce_order_item_id",
+            "item_condition",
+            name="uq_cust_return_lines_ret_item_cond",
+        ),
         CheckConstraint(
-            "item_condition IN ('RESTOCKABLE', 'DAMAGED')",
+            "(operational_sale_line_id IS NULL) <> (commerce_order_item_id IS NULL)",
+            name="ck_cust_return_lines_one_source",
+        ),
+        CheckConstraint(
+            "item_condition IN ('RESTOCKABLE', 'DAMAGED', 'NOT_RETURNED')",
             name="ck_cust_return_lines_condition",
         ),
         CheckConstraint("unit_conversion_factor_snapshot >= 1", name="ck_cust_return_lines_conv_pos"),
@@ -406,6 +466,7 @@ class SalesCustomerReturnLine(Base):
         Index("ix_cust_return_lines_ret_id", "customer_return_id"),
         Index("ix_cust_return_lines_sale_line_id", "operational_sale_line_id"),
         Index("ix_cust_return_lines_prod_id", "product_id"),
+        Index("ix_cust_return_lines_order_item", "commerce_order_item_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -416,10 +477,15 @@ class SalesCustomerReturnLine(Base):
         nullable=False,
     )
     source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
-    operational_sale_line_id: Mapped[int] = mapped_column(
+    operational_sale_line_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("operational_sale_lines.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
+    )
+    commerce_order_item_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("commerce_order_items.id", ondelete="RESTRICT"),
+        nullable=True,
     )
     product_id: Mapped[int] = mapped_column(
         BigInteger,
@@ -452,3 +518,42 @@ class SalesCustomerReturnLine(Base):
     line_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
     customer_return: Mapped[SalesCustomerReturn] = relationship(back_populates="lines")
+
+
+class StockCostDeclaration(Base):
+    """Unit cost someone declared, with evidence, for goods that had none. Quantities per location are in the ledger."""
+
+    __tablename__ = "stock_cost_declarations"
+    __table_args__ = (
+        UniqueConstraint("source_namespace", "idempotency_key", name="uq_stock_cost_declarations_idemp"),
+        CheckConstraint("unit_cost > 0", name="ck_stock_cost_declarations_cost_pos"),
+        CheckConstraint(
+            "(status = 'POSTED' AND voided_at IS NULL) OR (status = 'VOIDED' AND voided_at IS NOT NULL)",
+            name="ck_stock_cost_declarations_status",
+        ),
+        Index("ix_stock_cost_declarations_product", "source_namespace", "product_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
+    declaration_code: Mapped[str] = mapped_column(String(48), nullable=False)
+    source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
+    product_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("products.id", ondelete="CASCADE"), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    evidence_reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    evidence_date: Mapped[date] = mapped_column(Date, nullable=False)
+    reason: Mapped[str] = mapped_column(String(300), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_by_user_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utc_now, server_default=sa.func.now()
+    )
+    voided_by_user_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("auth_users.id", ondelete="SET NULL"), nullable=True
+    )
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    void_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)

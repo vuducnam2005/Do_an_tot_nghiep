@@ -50,11 +50,11 @@ def build_merged_child_env(
         and base_env_path.is_file()
         and base_env_path.resolve() != env_path.resolve()
     ):
-        for k, v in dotenv_values(base_env_path).items():
+        for k, v in dotenv_values(base_env_path, encoding="utf-8").items():
             if v is not None:
                 merged_dotenv[k] = v
 
-    for k, v in dotenv_values(env_path).items():
+    for k, v in dotenv_values(env_path, encoding="utf-8").items():
         if v is not None:
             merged_dotenv[k] = v
 

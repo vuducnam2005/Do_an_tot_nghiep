@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.modules.inventory.lot_schemas import DocumentLotItem, ReceivedLotLine, ReturnedLotLine
+
 SupplierStatus = Literal["ACTIVE", "INACTIVE"]
 PurchaseOrderStatus = Literal[
     "DRAFT",
@@ -26,7 +28,16 @@ PurchaseOrderEventType = Literal[
     "REMAINING_CLOSED",
     "CANCELLED",
 ]
-PaymentSettlementStatus = Literal["UNTRACKED_NO_AP_SCOPE"]
+PaymentSettlementStatus = Literal[
+    "UNPAID",
+    "PARTIALLY_PAID",
+    "PAID",
+    "UNTRACKED_NO_AP_SCOPE",
+]
+SettlementMode = Literal["PAY_FULL", "PAY_PARTIAL", "CREDIT_PAY_LATER"]
+DisbursementEntryType = Literal["DISBURSEMENT", "VENDOR_REFUND"]
+DisbursementPaymentMethod = Literal["BANK_TRANSFER", "CASH"]
+CashflowPeriodPreset = Literal["today", "7d", "30d", "mtd", "all", "custom"]
 OverReceiptPolicy = Literal["STRICT_NO_OVER_RECEIPT"]
 CostSnapshotEventType = Literal["RECEIPT_COSTED", "VENDOR_RETURN_COST_REVERSAL"]
 
@@ -80,12 +91,18 @@ class PurchasingProductOption(BaseModel):
 
     product_id: str
     external_product_id: str
+    product_code: str | None = None
     product_name: str
     category: str
     base_unit: str
     default_purchase_unit: str | None = None
     default_conversion_factor: int = 1
+    selling_price: str | None = None
     reference_cost_price: str | None = None
+    preferred_supplier_id: str | None = None
+    preferred_supplier_name: str | None = None
+    preferred_contract_unit_cost: str | None = None
+    expiry_required: bool = False
     reorder_point: int | None = None
 
 
@@ -282,14 +299,15 @@ class SupplierProductTermItem(BaseModel):
     supplier_name: str
     product_id: str
     external_product_id: str
+    product_code: str | None = None
     product_name: str
     category: str
     supplier_product_code: str | None = None
     purchase_unit: str
     base_stock_unit: str
     unit_conversion_factor: int
-    contract_unit_price: str
-    contract_base_unit_cost: str
+    contract_unit_price: str | None = None
+    contract_base_unit_cost: str | None = None
     lead_time_days: int
     moq_purchase_units: int
     moq_base_units: int
@@ -375,15 +393,16 @@ class PurchaseOrderLineItem(BaseModel):
 
     product_id: str
     external_product_id: str
+    product_code: str | None = None
     product_name: str
     purchase_unit: str
     base_stock_unit: str
     unit_conversion_factor: int
     ordered_purchase_qty: int
     ordered_base_qty: int
-    po_unit_price_purchase: str
-    po_unit_cost_base: str
-    line_ordered_amount: str
+    po_unit_price_purchase: str | None = None
+    po_unit_cost_base: str | None = None
+    line_ordered_amount: str | None = None
     lead_time_days_snapshot: int
     moq_purchase_units_snapshot: int
     received_accepted_base_qty: int
@@ -392,6 +411,7 @@ class PurchaseOrderLineItem(BaseModel):
     closed_unfulfilled_base_qty: int
     remaining_base_qty: int
     returned_to_vendor_base_qty: int
+    expiry_required: bool = False
     line_note: str | None = None
 
 
@@ -419,6 +439,8 @@ class GoodsReceiptLineInput(BaseModel):
     actual_unit_price_purchase: Decimal | int | float | str | None = None
     landed_extra_cost_amount: Decimal | int | float | str = Decimal("0.00")
     discrepancy_note: str | None = Field(default=None, max_length=300)
+    # Units of `accepted_base_qty` by lot. Units not listed are received without a known lot.
+    lots: list[ReceivedLotLine] = Field(default_factory=list, max_length=50)
 
     @field_validator("actual_unit_price_purchase")
     @classmethod
@@ -439,6 +461,10 @@ class GoodsReceiptLineInput(BaseModel):
 
     @model_validator(mode="after")
     def _v_line_math(self) -> GoodsReceiptLineInput:
+        if sum(lot.quantity for lot in self.lots) > self.accepted_base_qty:
+            raise ValueError("Tổng số lượng các lô không được vượt quá số lượng nhận tốt.")
+        if len({lot.lot_code.lower() for lot in self.lots}) != len(self.lots):
+            raise ValueError("Một mã lô chỉ được nhập một lần cho mỗi sản phẩm.")
         disc_total = self.damaged_base_qty + self.shortage_base_qty
         if self.accepted_base_qty + disc_total <= 0:
             raise ValueError("Mỗi dòng phiếu nhận phải có số lượng nhận tốt, hỏng hoặc thiếu lớn hơn 0.")
@@ -457,12 +483,29 @@ class PostGoodsReceiptRequest(BaseModel):
     supplier_delivery_ref: str | None = Field(default=None, max_length=80)
     note: str | None = Field(default=None, max_length=500)
     idempotency_key: str | None = Field(default=None, pattern=_IDEMPOTENCY_RE)
+    settlement_mode: SettlementMode | None = None
+    payment_method: DisbursementPaymentMethod = "BANK_TRANSFER"
+    upfront_paid_vnd: Decimal | int | float | str | None = None
+    payment_due_date: date | None = None
+    payment_note: str | None = Field(default=None, max_length=300)
     lines: list[GoodsReceiptLineInput] = Field(min_length=1, max_length=200)
 
     @field_validator("supplier_delivery_ref", "note")
     @classmethod
     def _v_opt(cls, value: str | None) -> str | None:
         return _clean_optional_text(value, field_label="Thông tin phiếu nhận hàng", max_len=500)
+
+    @field_validator("payment_note")
+    @classmethod
+    def _v_pnote(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Ghi chú thanh toán", max_len=300)
+
+    @field_validator("upfront_paid_vnd")
+    @classmethod
+    def _v_upfront(cls, value: Decimal | int | float | str | None) -> Decimal | None:
+        if value is None:
+            return None
+        return _parse_nonneg_decimal(value, field_label="Số tiền trả trước")
 
     @model_validator(mode="after")
     def _v_unique(self) -> PostGoodsReceiptRequest:
@@ -472,6 +515,10 @@ class PostGoodsReceiptRequest(BaseModel):
             if key in seen:
                 raise ValueError(f"Sản phẩm '{key}' bị lặp lại trong cùng phiếu nhận hàng.")
             seen.add(key)
+        if self.settlement_mode == "PAY_PARTIAL" and (
+            self.upfront_paid_vnd is None or self.upfront_paid_vnd <= Decimal("0")
+        ):
+            raise ValueError("Khi chọn trả trước một phần, vui lòng nhập số tiền trả trước lớn hơn 0 ₫.")
         return self
 
 
@@ -480,6 +527,7 @@ class GoodsReceiptLineItem(BaseModel):
 
     product_id: str
     external_product_id: str
+    product_code: str | None = None
     product_name: str
     purchase_unit: str
     base_stock_unit: str
@@ -490,13 +538,14 @@ class GoodsReceiptLineItem(BaseModel):
     close_discrepancy_qty: int
     returned_base_qty: int
     returnable_remaining_base_qty: int
-    po_unit_cost_base_snapshot: str
-    actual_unit_price_purchase: str
-    landed_extra_cost_amount: str
-    actual_unit_cost_base: str
-    actual_line_total_cost: str
+    po_unit_cost_base_snapshot: str | None = None
+    actual_unit_price_purchase: str | None = None
+    landed_extra_cost_amount: str | None = None
+    actual_unit_cost_base: str | None = None
+    actual_line_total_cost: str | None = None
     discrepancy_note: str | None = None
     ledger_entry_public_id: str | None = None
+    lots: list[DocumentLotItem] = Field(default_factory=list)
 
 
 class GoodsReceiptItem(BaseModel):
@@ -515,7 +564,11 @@ class GoodsReceiptItem(BaseModel):
     total_accepted_base_qty: int
     total_damaged_base_qty: int
     total_shortage_base_qty: int
-    total_actual_cost_amount: str
+    total_actual_cost_amount: str | None = None
+    paid_amount_vnd: str | None = None
+    returned_credit_amount_vnd: str | None = None
+    remaining_payable_vnd: str | None = None
+    payment_due_date: date | None = None
     payment_settlement_status: PaymentSettlementStatus = "UNTRACKED_NO_AP_SCOPE"
     note: str | None = None
     received_by_display_name: str
@@ -537,6 +590,8 @@ class VendorReturnLineInput(BaseModel):
     product_id: str = Field(min_length=1, max_length=128)
     return_base_qty: int = Field(ge=1, le=10_000_000)
     line_reason: str | None = Field(default=None, max_length=300)
+    # Needed only when the receipt brought several lots and just a part of them goes back.
+    lots: list[ReturnedLotLine] | None = Field(default=None, max_length=50)
 
     @field_validator("line_reason")
     @classmethod
@@ -572,12 +627,16 @@ class VendorReturnLineItem(BaseModel):
 
     product_id: str
     external_product_id: str
+    product_code: str | None = None
     product_name: str
     return_base_qty: int
-    unit_cost_base: str
-    reversed_cost_amount: str
+    unit_cost_base: str | None = None
+    reversed_cost_amount: str | None = None  # what the supplier credits, at the receipt price
+    inventory_value_amount: str | None = None  # stock value that left, at the average cost
+    cost_difference_amount: str | None = None  # stock value minus supplier credit
     line_reason: str | None = None
     ledger_entry_public_id: str
+    lots: list[DocumentLotItem] = Field(default_factory=list)
 
 
 class VendorReturnItem(BaseModel):
@@ -596,7 +655,9 @@ class VendorReturnItem(BaseModel):
     status: Literal["POSTED"] = "POSTED"
     reason: str
     total_returned_base_qty: int
-    total_reversed_cost_amount: str
+    total_reversed_cost_amount: str | None = None
+    total_inventory_value_amount: str | None = None
+    total_cost_difference_amount: str | None = None
     payment_settlement_status: PaymentSettlementStatus = "UNTRACKED_NO_AP_SCOPE"
     created_by_display_name: str
     returned_at: datetime
@@ -631,8 +692,8 @@ class PurchaseOrderItem(BaseModel):
     over_receipt_policy: OverReceiptPolicy = "STRICT_NO_OVER_RECEIPT"
     payment_settlement_status: PaymentSettlementStatus = "UNTRACKED_NO_AP_SCOPE"
     payment_terms_days_snapshot: int
-    total_ordered_amount: str
-    total_received_actual_amount: str
+    total_ordered_amount: str | None = None
+    total_received_actual_amount: str | None = None
     total_ordered_base_units: int
     total_received_base_units: int
     total_remaining_base_units: int
@@ -671,6 +732,7 @@ class PurchaseCostSnapshotItem(BaseModel):
     location_name: str
     product_id: str
     external_product_id: str
+    product_code: str | None = None
     product_name: str
     supplier_id: str
     supplier_name: str
@@ -681,11 +743,11 @@ class PurchaseCostSnapshotItem(BaseModel):
     event_type: CostSnapshotEventType
     source_doc_code: str
     quantity_delta_base: int
-    unit_cost_base: str
-    line_total_cost_delta: str
+    unit_cost_base: str | None = None
+    line_total_cost_delta: str | None = None
     weighted_avg_verified_cost_after: str | None = None
     verified_costed_qty_after: int
-    verified_cost_pool_after: str
+    verified_cost_pool_after: str | None = None
     cost_basis_status: Literal["VERIFIED_RECEIPT_COST"] = "VERIFIED_RECEIPT_COST"
     occurred_at: datetime
 
@@ -695,3 +757,216 @@ class PurchaseCostSnapshotListResponse(BaseModel):
 
     items: list[PurchaseCostSnapshotItem] = Field(default_factory=list)
     total: int = Field(ge=0)
+
+
+class QuickReceiptLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str = Field(min_length=1, max_length=128)
+    quantity: int = Field(ge=1, le=10_000_000)
+    unit_cost_vnd: Decimal | int | float | str
+    landed_extra_cost_amount: Decimal | int | float | str = Decimal("0.00")
+    new_selling_price_vnd: Decimal | int | float | str | None = None
+    confirm_cost_above_selling_price: bool = False
+    line_note: str | None = Field(default=None, max_length=300)
+    lots: list[ReceivedLotLine] = Field(default_factory=list, max_length=50)
+
+    @field_validator("unit_cost_vnd")
+    @classmethod
+    def _v_unit_cost(cls, value: Decimal | int | float | str) -> Decimal:
+        dec = _parse_nonneg_decimal(value, field_label="Đơn giá nhập")
+        if dec <= Decimal("0"):
+            raise ValueError("Đơn giá nhập phải lớn hơn 0 ₫.")
+        return dec
+
+    @field_validator("landed_extra_cost_amount")
+    @classmethod
+    def _v_landed(cls, value: Decimal | int | float | str) -> Decimal:
+        return _parse_nonneg_decimal(value, field_label="Chi phí vận chuyển / bốc xếp bổ sung")
+
+    @field_validator("new_selling_price_vnd")
+    @classmethod
+    def _v_new_sell(cls, value: Decimal | int | float | str | None) -> Decimal | None:
+        if value is None:
+            return None
+        dec = _parse_nonneg_decimal(value, field_label="Giá bán mới")
+        if dec <= Decimal("0"):
+            raise ValueError("Giá bán mới phải lớn hơn 0 ₫.")
+        return dec
+
+    @field_validator("line_note")
+    @classmethod
+    def _v_note(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Ghi chú dòng nhập hàng", max_len=300)
+
+    @model_validator(mode="after")
+    def _v_lots(self) -> QuickReceiptLineInput:
+        if sum(lot.quantity for lot in self.lots) > self.quantity:
+            raise ValueError("Tổng số lượng các lô không được vượt quá số lượng nhập kho.")
+        if len({lot.lot_code.lower() for lot in self.lots}) != len(self.lots):
+            raise ValueError("Một mã lô chỉ được nhập một lần cho mỗi sản phẩm.")
+        return self
+
+
+class CreateQuickReceiptRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    destination_location_id: str = Field(min_length=5, max_length=36)
+    supplier_id: str | None = Field(default=None, max_length=36)
+    settlement_mode: SettlementMode = "PAY_FULL"
+    payment_method: DisbursementPaymentMethod = "BANK_TRANSFER"
+    upfront_paid_vnd: Decimal | int | float | str | None = None
+    payment_due_date: date | None = None
+    supplier_delivery_ref: str | None = Field(default=None, max_length=80)
+    note: str | None = Field(default=None, max_length=500)
+    idempotency_key: str | None = Field(default=None, pattern=_IDEMPOTENCY_RE)
+    lines: list[QuickReceiptLineInput] = Field(min_length=1, max_length=200)
+
+    @field_validator("supplier_id")
+    @classmethod
+    def _v_sup(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return value.strip()
+
+    @field_validator("supplier_delivery_ref", "note")
+    @classmethod
+    def _v_opt(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Thông tin phiếu nhập nhanh", max_len=500)
+
+    @field_validator("upfront_paid_vnd")
+    @classmethod
+    def _v_upfront(cls, value: Decimal | int | float | str | None) -> Decimal | None:
+        if value is None:
+            return None
+        return _parse_nonneg_decimal(value, field_label="Số tiền trả trước")
+
+    @model_validator(mode="after")
+    def _v_all(self) -> CreateQuickReceiptRequest:
+        seen: set[str] = set()
+        for line in self.lines:
+            key = line.product_id.strip()
+            if key in seen:
+                raise ValueError(f"Sản phẩm '{key}' bị lặp lại trong cùng phiếu nhập nhanh.")
+            seen.add(key)
+        if self.settlement_mode == "PAY_PARTIAL" and (
+            self.upfront_paid_vnd is None or self.upfront_paid_vnd <= Decimal("0")
+        ):
+            raise ValueError("Khi chọn trả trước một phần, vui lòng nhập số tiền trả trước lớn hơn 0 ₫.")
+        if self.settlement_mode == "CREDIT_PAY_LATER" and (
+            self.upfront_paid_vnd is not None and self.upfront_paid_vnd > Decimal("0")
+        ):
+            raise ValueError("Phiếu ghi nợ trả sau không nhận số tiền trả trước; hãy chọn 'Trả trước một phần'.")
+        return self
+
+
+class SupplierDisbursementItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    disbursement_id: str
+    disbursement_code: str
+    supplier_id: str
+    supplier_name: str
+    goods_receipt_id: str | None = None
+    receipt_code: str | None = None
+    purchase_order_id: str | None = None
+    po_code: str | None = None
+    location_id: str
+    location_code: str
+    location_name: str
+    entry_type: DisbursementEntryType
+    payment_method: DisbursementPaymentMethod
+    amount_vnd: str
+    reference_note: str | None = None
+    paid_at: datetime
+    recorded_by_display_name: str
+    created_at: datetime
+
+
+class SupplierDisbursementListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[SupplierDisbursementItem] = Field(default_factory=list)
+    total: int = Field(ge=0)
+    total_disbursed_vnd: str = "0"
+    total_refunded_vnd: str = "0"
+    net_disbursed_vnd: str = "0"
+
+
+class QuickReceiptResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    purchase_order_id: str
+    po_code: str
+    receipt: GoodsReceiptItem
+    disbursement: SupplierDisbursementItem | None = None
+    idempotent_replay: bool = False
+
+
+class CreateReceiptPaymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount_vnd: Decimal | int | float | str
+    payment_method: DisbursementPaymentMethod = "BANK_TRANSFER"
+    reference_note: str | None = Field(default=None, max_length=300)
+    paid_at: datetime | None = None
+    idempotency_key: str | None = Field(default=None, pattern=_IDEMPOTENCY_RE)
+
+    @field_validator("amount_vnd")
+    @classmethod
+    def _v_amt(cls, value: Decimal | int | float | str) -> Decimal:
+        dec = _parse_nonneg_decimal(value, field_label="Số tiền chi trả nợ")
+        if dec <= Decimal("0"):
+            raise ValueError("Số tiền chi trả phải lớn hơn 0 ₫.")
+        return dec
+
+    @field_validator("reference_note")
+    @classmethod
+    def _v_note(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Ghi chú phiếu chi", max_len=300)
+
+
+class ReceiptPaymentResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    disbursement: SupplierDisbursementItem
+    receipt: GoodsReceiptItem
+    idempotent_replay: bool = False
+
+
+class LocationCashflowBreakdown(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str
+    location_code: str
+    location_name: str
+    location_type: str
+    sales_cash_in_vnd: str
+    purchase_cash_out_vnd: str
+    net_operating_cashflow_vnd: str
+    purchase_goods_value_vnd: str
+    outstanding_payable_vnd: str
+    inventory_capital_value_vnd: str
+
+
+class PurchasingCashflowSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_namespace: str
+    currency: str = "VND"
+    start_date: date
+    end_date: date
+    preset: CashflowPeriodPreset
+    location_id: str | None = None
+    location_name: str
+    can_view_all_locations: bool
+    sales_cash_in_vnd: str
+    purchase_cash_out_vnd: str
+    net_operating_cashflow_vnd: str
+    purchase_goods_value_vnd: str
+    outstanding_payable_vnd: str
+    unpaid_receipts_count: int = Field(ge=0)
+    disbursements_count: int = Field(ge=0)
+    inventory_capital_value_vnd: str
+    by_location: list[LocationCashflowBreakdown] = Field(default_factory=list)
+    recent_disbursements: list[SupplierDisbursementItem] = Field(default_factory=list)

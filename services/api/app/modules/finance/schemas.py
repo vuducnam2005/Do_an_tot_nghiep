@@ -8,6 +8,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ReturnItemCondition = Literal["RESTOCKABLE", "DAMAGED"]
+# An online order can be refunded without the goods coming back.
+RecordedReturnCondition = Literal["RESTOCKABLE", "DAMAGED", "NOT_RETURNED"]
 ReturnReasonCategory = Literal[
     "DEFECTIVE_PRODUCT",
     "WRONG_ITEM",
@@ -29,6 +31,9 @@ CustomerRefundStatus = Literal[
     "REFUNDED_MANUAL",
     "NO_REFUND_UNPAID_ORDER",
 ]
+# Returns of online orders are refunded on the order itself, so nobody can choose these for a counter return.
+RecordedRefundMethod = CustomerRefundMethod | Literal["ONLINE_ORDER_REFUND"]
+RecordedRefundStatus = CustomerRefundStatus | Literal["FOLLOW_ONLINE_ORDER"]
 RefundExecutionMode = Literal["MANUAL_RECORD_ONLY_NO_LIVE_BANK"]
 OriginalCostBasisStatus = Literal[
     "VERIFIED_WEIGHTED_AVG",
@@ -140,6 +145,7 @@ class ReturnableSaleOrderItem(BaseModel):
     grand_total_amount: str
     already_refunded_amount: str
     remaining_order_refundable_amount: str
+    outstanding_amount: str
     returns_count: int = Field(ge=0)
     has_remaining_returnable_qty: bool
     lines: list[ReturnableSaleLineItem] = Field(default_factory=list)
@@ -320,6 +326,8 @@ class CustomerReturnQuoteResponse(BaseModel):
     effective_refund_amount: str
     effective_refund_method: CustomerRefundMethod
     effective_refund_status: CustomerRefundStatus
+    debt_reduction_amount: str  # part of the goods' price taken off what the customer still owes
+    outstanding_after_amount: str
     refund_execution_mode: RefundExecutionMode = "MANUAL_RECORD_ONLY_NO_LIVE_BANK"
     has_unverified_cost_lines: bool
     verified_restocked_cogs_reversed_amount: str | None = None
@@ -331,7 +339,7 @@ class CustomerReturnLineView(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     return_line_id: str
-    sale_line_id: str
+    sale_line_id: str | None = None
     product_id: str
     external_product_id_snapshot: str
     product_name_snapshot: str
@@ -339,7 +347,7 @@ class CustomerReturnLineView(BaseModel):
     selling_unit_snapshot: str
     base_stock_unit_snapshot: str
     unit_conversion_factor_snapshot: int = Field(ge=1)
-    item_condition: ReturnItemCondition
+    item_condition: RecordedReturnCondition
     return_quantity_sold: int = Field(ge=1)
     return_base_qty: int = Field(ge=1)
     reversed_net_revenue_amount: str
@@ -361,7 +369,10 @@ class CustomerReturnSummaryItem(BaseModel):
     return_id: str
     return_code: str
     status: Literal["POSTED"] = "POSTED"
-    sale_id: str
+    sale_origin: Literal["COUNTER", "ONLINE"] = "COUNTER"
+    # Counter sale id, empty for a return of an online order; then online_order_id opens the order.
+    sale_id: str | None = None
+    online_order_id: str | None = None
     sale_code: str
     sale_date: date
     return_date: date
@@ -377,12 +388,13 @@ class CustomerReturnSummaryItem(BaseModel):
     total_returned_base_qty: int = Field(ge=1)
     total_restocked_base_qty: int = Field(ge=0)
     total_damaged_base_qty: int = Field(ge=0)
+    total_not_returned_base_qty: int = Field(default=0, ge=0)
     reversed_net_revenue_amount: str
     reversed_tax_amount: str
     max_refundable_amount: str
     refund_amount: str
-    refund_method: CustomerRefundMethod
-    refund_status: CustomerRefundStatus
+    refund_method: RecordedRefundMethod
+    refund_status: RecordedRefundStatus
     refund_execution_mode: RefundExecutionMode = "MANUAL_RECORD_ONLY_NO_LIVE_BANK"
     manual_refund_ref: str | None = None
     has_unverified_cost_lines: bool
@@ -415,6 +427,7 @@ class ProductProfitabilityRow(BaseModel):
 
     product_id: str
     external_product_id: str
+    product_code: str | None = None
     product_name: str
     category: str
     sold_base_units: int = Field(ge=0)
@@ -525,6 +538,7 @@ class ProfitabilityReportResponse(BaseModel):
 
     gross_sales_revenue_vnd: str
     operational_gross_sales_revenue_vnd: str
+    online_gross_sales_revenue_vnd: str = "0"
     historical_import_revenue_vnd: str
     customer_returns_revenue_vnd: str
     net_revenue_after_returns_vnd: str
@@ -565,6 +579,7 @@ class StockValuationCoverageRow(BaseModel):
     location_name: str
     product_id: str
     external_product_id: str
+    product_code: str | None = None
     product_name: str
     category: str
     base_unit: str
@@ -579,7 +594,7 @@ class StockValuationCoverageRow(BaseModel):
         "ZERO_ON_HAND",
     ]
     weighted_avg_verified_unit_cost: str | None = None
-    verified_pool_value_vnd: str
+    verified_pool_value_vnd: str | None = None
     total_inventory_value_vnd: str | None = None
     reference_catalog_cost: str | None = None
 
@@ -600,6 +615,178 @@ class InventoryValuationCoverageResponse(BaseModel):
     verified_costed_units: int = Field(ge=0)
     unverified_opening_units: int = Field(ge=0)
     unit_cost_coverage_pct: float | None = None
-    verified_inventory_value_vnd: str
+    verified_inventory_value_vnd: str | None = None
     total_inventory_value_vnd: str | None = None
     items: list[StockValuationCoverageRow] = Field(default_factory=list)
+
+
+class CostDeclarationLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str = Field(min_length=1, max_length=36)
+    quantity: int = Field(ge=1, strict=True, description="Units covered by the document, in the base stock unit.")
+
+
+class CreateCostDeclarationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str = Field(min_length=1, max_length=128)
+    unit_cost: Decimal = Field(gt=0, le=Decimal("1000000000"), max_digits=12, decimal_places=2)
+    evidence_reference: str
+    evidence_date: date
+    reason: str
+    lines: list[CostDeclarationLineInput] = Field(min_length=1, max_length=200)
+    idempotency_key: str
+
+    @field_validator("evidence_reference")
+    @classmethod
+    def _v_evidence(cls, v: str) -> str:
+        return _clean_text(v, field_label="Số chứng từ", min_len=3, max_len=120)
+
+    @field_validator("reason")
+    @classmethod
+    def _v_reason(cls, v: str) -> str:
+        return _clean_text(v, field_label="Lý do", min_len=5, max_len=300)
+
+    @field_validator("idempotency_key")
+    @classmethod
+    def _v_idem(cls, v: str) -> str:
+        if not _IDEMPOTENCY_RE.fullmatch(v):
+            raise ValueError("Khóa chống gửi lặp không hợp lệ.")
+        return v
+
+    @model_validator(mode="after")
+    def _v_locations(self) -> "CreateCostDeclarationRequest":
+        if len({line.location_id for line in self.lines}) != len(self.lines):
+            raise ValueError("Mỗi cửa hàng hoặc kho chỉ được khai một dòng.")
+        return self
+
+
+class VoidCostDeclarationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str
+
+    @field_validator("reason")
+    @classmethod
+    def _v_reason(cls, v: str) -> str:
+        return _clean_text(v, field_label="Lý do hủy", min_len=5, max_len=300)
+
+
+class UncostedStockLocation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str
+    location_name: str
+    on_hand_quantity: int = Field(ge=0)
+    uncosted_quantity: int = Field(ge=1)
+
+
+class CostDeclarationLineItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    location_name: str
+    quantity: int = Field(ge=1)
+
+
+class CostDeclarationItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    declaration_id: str
+    declaration_code: str
+    status: Literal["POSTED", "VOIDED"]
+    unit_cost: str
+    evidence_reference: str
+    evidence_date: date
+    reason: str
+    created_by: str | None = None
+    created_at: datetime
+    voided_by: str | None = None
+    voided_at: datetime | None = None
+    void_reason: str | None = None
+    lines: list[CostDeclarationLineItem] = Field(default_factory=list)
+    covers_other_locations: bool = Field(
+        default=False, description="True when the reader may not see every location of this declaration."
+    )
+    idempotent_replay: bool = False
+
+
+class ProductCostDeclarationsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str
+    product_name: str
+    base_unit: str
+    locations: list[UncostedStockLocation] = Field(default_factory=list)
+    declarations: list[CostDeclarationItem] = Field(default_factory=list)
+
+
+class CostDeclarationFilePreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str = Field(min_length=1, max_length=255)
+    file_content_base64: str = Field(min_length=1)
+    reason: str
+
+    @field_validator("reason")
+    @classmethod
+    def _v_reason(cls, v: str) -> str:
+        return _clean_text(v, field_label="Lý do", min_len=5, max_len=200)
+
+
+class CostDeclarationFileRow(BaseModel):
+    """One row of the file worth showing: a mistake, a price above the selling price, or a sample."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    row_number: int = Field(ge=1)
+    product_code: str = ""
+    product_name: str = ""
+    units: int | None = None
+    unit_cost: str | None = None
+    message: str = ""
+
+
+class CostDeclarationFilePreviewResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total_rows: int = Field(ge=0)
+    unpriced_rows: int = Field(ge=0, description="Rows left without a price; they are skipped.")
+    already_costed_rows: int = Field(ge=0, description="Priced rows whose goods all have a cost by now; also skipped.")
+    error_rows: int = Field(ge=0)
+    above_selling_price_rows: int = Field(ge=0)
+    products_count: int = Field(ge=0)
+    total_units: int = Field(ge=0)
+    total_value: str
+    errors: list[CostDeclarationFileRow] = Field(default_factory=list, description="At most 100.")
+    above_selling_price: list[CostDeclarationFileRow] = Field(default_factory=list, description="At most 100.")
+    sample: list[CostDeclarationFileRow] = Field(default_factory=list, description="First rows as the server read them.")
+    entries: list[CreateCostDeclarationRequest] = Field(
+        default_factory=list, description="What to send to /cost-declarations/batch, in parts. Empty while rows are wrong."
+    )
+
+
+class CreateCostDeclarationsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[CreateCostDeclarationRequest] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def _v_keys(self) -> "CreateCostDeclarationsRequest":
+        if len({item.idempotency_key for item in self.items}) != len(self.items):
+            raise ValueError("Mỗi phiếu khai cần một khóa chống gửi lặp riêng.")
+        return self
+
+
+class CostDeclarationBatchResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    idempotency_key: str
+    declaration_code: str | None = Field(default=None, description="Empty when this one was refused.")
+    message: str = ""
+
+
+class CostDeclarationBatchResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    results: list[CostDeclarationBatchResult]

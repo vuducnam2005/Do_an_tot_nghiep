@@ -31,6 +31,32 @@ ImpactReadinessStatus = Literal[
     "STALE_SNAPSHOT",
     "BLOCKED_GATE_OR_CONTRACT",
 ]
+QualityIssueCategory = Literal[
+    "ACTIVE_DATA_ERROR",
+    "BLOCKED_IMPORT",
+    "OUTLIER_REVIEW",
+    "MISSING_DATA",
+    "FRESHNESS_DELAY",
+]
+QualityIssueSeverity = Literal["CRITICAL", "WARNING", "INFO"]
+QualityReadinessVerdict = Literal["READY", "ATTENTION", "BLOCKED", "INSUFFICIENT_DATA"]
+
+
+class QualityIssueItem(BaseModel):
+    issue_id: str
+    category: QualityIssueCategory
+    severity: QualityIssueSeverity
+    title: str
+    summary: str
+    source_label: str
+    affected_count: int = Field(ge=0)
+    affected_unit: str
+    detected_at: datetime | None = None
+    impacted_features: list[str] = Field(default_factory=list)
+    next_step: str
+    action_label: str
+    action_href: str
+    active_data_preserved: bool = True
 
 
 class QualityDimensionScore(BaseModel):
@@ -127,6 +153,7 @@ class ColumnProfileItem(BaseModel):
     median_display: str | None = None
     p95_display: str | None = None
     outlier_count: int = Field(default=0, ge=0)
+    outlier_bounds_label: str | None = None
     outliers_preserved: bool = True
     buckets: list[DistributionBucketItem] = Field(default_factory=list)
 
@@ -270,3 +297,10 @@ class QualityOverviewResponse(BaseModel):
     contract_history: list[DataContractVersionItem]
     impact_dependencies: list[ImpactDependencyItem]
     suggestions: list[QualitySuggestionItem]
+    evaluation_scope_label: str = "Toàn hệ thống (dữ liệu phân tích tổng hợp)"
+    readiness_verdict: QualityReadinessVerdict = "READY"
+    readiness_title: str = ""
+    readiness_detail: str = ""
+    blocked_imports_count: int = Field(default=0, ge=0)
+    operational_gaps_count: int = Field(default=0, ge=0)
+    issues: list[QualityIssueItem] = Field(default_factory=list)

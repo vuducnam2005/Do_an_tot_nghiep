@@ -1810,7 +1810,9 @@ def _resolve_series_from_catalog(
         return seg_key, seg_label, None, None
 
     try:
-        catalog = extract_snapshot_series_catalog(snapshot, settings=settings, session=session)
+        catalog = extract_snapshot_series_catalog(
+            snapshot, settings=settings, session=session, allow_empty=True
+        )
     except Exception:
         return seg_key, seg_label, None, None
 

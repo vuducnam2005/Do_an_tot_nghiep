@@ -11,7 +11,7 @@ export function LoginIllustration() {
           <span className="h-2 w-2 rounded-full bg-white/15" />
           <span className="h-2 w-2 rounded-full bg-white/15" />
           <span className="ml-1.5 text-[11px] font-medium tracking-tight text-slate-300/90">
-            Luồng tín hiệu phân tích bán lẻ
+            Doanh thu và dự báo
           </span>
         </div>
 
@@ -26,7 +26,7 @@ export function LoginIllustration() {
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-[#FBBF24]" />
-            <span>Tín hiệu</span>
+            <span>Cần quyết định</span>
           </span>
         </div>
       </div>

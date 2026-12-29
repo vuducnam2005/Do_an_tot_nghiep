@@ -14,7 +14,7 @@ import {
   fetchConversations,
   postPresenceHeartbeat,
 } from "@/lib/api/messaging-client";
-import { AUTH_REDIRECT_EVENT, TENANT_CONTEXT_CHANGED_EVENT } from "@/lib/api/client";
+import { AUTH_REDIRECT_EVENT } from "@/lib/api/client";
 import type { AuthUserPublic } from "@/types/auth";
 
 export type MessagingConnectionState =
@@ -70,6 +70,8 @@ const SSE_EVENT_TYPES = [
   "CONVERSATION_UPDATED",
   "PARTICIPANT_UPDATED",
   "TYPING",
+  "POLICY_ISSUED",
+  "POLICY_CONFIRMED",
 ] as const;
 
 export function useMessagingRealtime(): MessagingRealtimeContextValue {
@@ -94,12 +96,15 @@ export function MessagingRealtimeProvider({
 
   const listenersRef = useRef<Set<RealtimeListener>>(new Set());
   const cursorRef = useRef(0);
+  const seenEventIdsRef = useRef<Set<number>>(new Set());
   const userIdRef = useRef(user.id);
   const browserNotifRef = useRef(false);
   const refreshTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     userIdRef.current = user.id;
+    cursorRef.current = 0;
+    seenEventIdsRef.current.clear();
     let cancelled = false;
     Promise.resolve().then(() => {
       if (cancelled) {
@@ -266,9 +271,22 @@ export function MessagingRealtimeProvider({
           return;
         }
         const parsedId = Number(raw.lastEventId || "0");
-        if (Number.isFinite(parsedId) && parsedId > cursorRef.current) {
-          cursorRef.current = parsedId;
-          setLatestEventId(parsedId);
+        if (Number.isFinite(parsedId) && parsedId > 0) {
+          // Deduplicate replayed SSE events so repeated deliveries never double-notify or double-count
+          if (seenEventIdsRef.current.has(parsedId)) {
+            return;
+          }
+          seenEventIdsRef.current.add(parsedId);
+          if (seenEventIdsRef.current.size > 300) {
+            const first = seenEventIdsRef.current.values().next().value;
+            if (typeof first === "number") {
+              seenEventIdsRef.current.delete(first);
+            }
+          }
+          if (parsedId > cursorRef.current) {
+            cursorRef.current = parsedId;
+            setLatestEventId(parsedId);
+          }
         }
         let payload: Record<string, unknown> = {};
         try {
@@ -350,21 +368,31 @@ export function MessagingRealtimeProvider({
         }
       });
 
-    // Real presence heartbeat every 35s while visible (server online timeout = 60s)
+    // Real presence heartbeat: 35s on /messages, 55s on other views while visible (server online timeout = 60s)
     const sendHeartbeat = () => {
       if (!disposed && document.visibilityState === "visible") {
         void postPresenceHeartbeat().catch(() => {});
       }
     };
     sendHeartbeat();
-    const hbInterval = window.setInterval(sendHeartbeat, 35_000);
+    const hbDelay =
+      typeof window !== "undefined" &&
+      window.location.pathname.startsWith("/messages")
+        ? 35_000
+        : 55_000;
+    const hbInterval = window.setInterval(sendHeartbeat, hbDelay);
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
         sendHeartbeat();
         void refreshCounts();
       }
     };
+    const onPageHide = () => {
+      disposed = true;
+      closeStream();
+    };
     document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
 
     const onSessionEnd = () => {
       closeStream();
@@ -374,7 +402,6 @@ export function MessagingRealtimeProvider({
       setUnackedAnnouncementsCount(0);
     };
     window.addEventListener(AUTH_REDIRECT_EVENT, onSessionEnd);
-    window.addEventListener(TENANT_CONTEXT_CHANGED_EVENT, onSessionEnd);
 
     return () => {
       disposed = true;
@@ -384,8 +411,8 @@ export function MessagingRealtimeProvider({
         window.clearTimeout(refreshTimerRef.current);
       }
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener(AUTH_REDIRECT_EVENT, onSessionEnd);
-      window.removeEventListener(TENANT_CONTEXT_CHANGED_EVENT, onSessionEnd);
     };
   }, [canUseMessaging, refreshCounts, scheduleCountRefresh, user.id]);
 

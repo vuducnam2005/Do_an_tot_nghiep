@@ -459,7 +459,7 @@ def _create_and_confirm_pos_sale(
     draft_res = client.post("/api/v1/sales/operational-orders", json=body)
     assert draft_res.status_code == 201, draft_res.text
     sale_id = draft_res.json()["sale_id"]
-    conf_res = client.post(f"/api/v1/sales/operational-orders/{sale_id}/confirm", json={})
+    conf_res = client.post(f"/api/v1/sales/operational-orders/{sale_id}/confirm", json={"backdate_reason": "Nhập bù đơn cũ"})
     assert conf_res.status_code == 200, conf_res.text
     return conf_res.json()
 
@@ -754,7 +754,7 @@ def test_pos_redemption_immutability_before_during_after_returns_margin_cohort_a
             assert d2.status_code == 201
             c2_fail = client.post(
                 f"/api/v1/sales/operational-orders/{d2.json()['sale_id']}/confirm",
-                json={},
+                json={"backdate_reason": "Nhập bù đơn cũ"},
             )
             assert c2_fail.status_code == 409
             assert c2_fail.json()["error_code"] == "COUPON_USAGE_LIMIT_EXCEEDED"

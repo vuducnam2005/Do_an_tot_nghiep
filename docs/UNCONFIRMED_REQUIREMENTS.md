@@ -43,7 +43,7 @@ Các công thức dưới đây đang dùng cho `data/demo_sales.csv` và **chư
 ## 2. Câu Hỏi Nghiệp Vụ Cần Xác Nhận (Open Questions)
 
 ### 2.1. Dữ liệu & Định nghĩa KPI Bán Lẻ
-1. **Doanh thu gộp vs. Doanh thu thuần:** Doanh thu hiển thị trên Dashboard chính thức có trừ chiết khấu, mã giảm giá, đơn hủy và hàng trả lại không? Có tính trước hay sau thuế VAT?
+1. **Doanh thu gộp vs. Doanh thu thuần:** Doanh thu hiển thị trên Dashboard chính thức có trừ chiết khấu, mã giảm giá, đơn hủy và hàng trả lại không? Có tính trước hay sau thuế VAT? **Trả lời một phần 2026-12-24:** số chính là doanh thu thuần, đã trừ hàng trả lại. Câu hỏi về thuế vẫn mở.
 2. **Tiêu chí "Top sản phẩm bán chạy":** Doanh nghiệp ưu tiên xếp hạng theo **Doanh thu**, **Số lượng bán**, hay **Lợi nhuận gộp**?
 3. **Đơn vị quản lý cửa hàng / kênh bán:** Hệ thống mục tiêu phục vụ một cửa hàng độc lập hay chuỗi nhiều chi nhánh + kênh trực tuyến? Có cần phân quyền xem dữ liệu theo chi nhánh không?
 4. **Thông tin giá vốn & tồn kho:** Dữ liệu thực tế sắp tới có cung cấp giá vốn (`cost_price`), tồn kho đầu kỳ/cuối kỳ và thời gian giao hàng của nhà cung cấp (`lead_time`) không?
@@ -399,3 +399,105 @@ Các mục trên là UNCONFIRMED/PROPOSED, không sửa định nghĩa doanh ngh
       - Gắn tên miền công khai (DNS + Cloudflare tunnel ingress) cho `apps/storefront` (ví dụ `shop.reatail.vn` hoặc subdomain được chốt — hiện chạy nội bộ `http://127.0.0.1:13200`).
       - Dịch vụ SMTP / SMS OTP, trình quét antivirus tệp đính kèm ngoài, nhà cung cấp hóa đơn điện tử VAT.
       - Kiểm thử `apps/mobile` trên thiết bị Android/iOS vật lý và rà soát nâng cấp Expo SDK major khi xử lý 26 cảnh báo CLI/build-time.
+
+34. **Quy hoạch 5 Cơ Sở Hà Nội, Tích Hợp VietMap v4 & Mở Rộng Danh Mục 300 SKU (`2026-12-16`):**
+    - **Hai cơ sở bổ sung (`HN04 Cơ sở Cầu Giấy — Số 100 Cầu Giấy, Hà Nội` và `HN05 Cơ sở Minh Khai — Số 458 Minh Khai, Hà Nội`) (`UNCONFIRMED_PROJECT_PROPOSAL`):** Được đánh dấu tường minh trong DB (`is_project_configured_proposal = true`) và hồ sơ kỹ thuật là lựa chọn cấu hình cho quy mô đồ án để đủ 5 cơ sở tại Hà Nội, **không** khẳng định là điểm bán đã được doanh nghiệp thực tế xác nhận.
+    - **Khóa VietMap chính thức & tọa độ 5 cơ sở (`PENDING_USER_ACTION`):** Môi trường `server-pc` hiện chưa có `DEPLOY_VIETMAP_SERVICES_API_KEY` và `DEPLOY_VIETMAP_TILEMAP_API_KEY`. Cả 5 cơ sở (`HN01..HN05`) được giữ trung thực ở trạng thái `PENDING_VIETMAP_VERIFICATION` với `latitude = NULL`, `longitude = NULL`, `normalized_address = NULL` cho tới khi người dùng nạp khóa vào `C:\Deploy\retail-decision-ai\.env.deploy.local` và chạy bước xác minh VietMap (tuyệt đối không tự tạo tọa độ giả hay fallback phí giao `0 ₫`).
+    - **Dữ liệu mở rộng 186 SKU mới & tồn mở bán (`DEMO_SYNTHETIC_DATA`):** 186 mã sản phẩm bổ sung, giá bán/giá vốn tham chiếu, 220 ảnh packshot studio không thương hiệu (`AI_GENERATED_STUDIO`, `GENERIC_UNBRANDED_SKU_EXACT_PACK`) và `12` phiếu `StockAdjustmentDoc` nạp định mức tồn kho ban đầu tại 5 cơ sở + Kho trung tâm đều được phân loại `DEMO_SYNTHETIC_DATA` (cấu hình đồ án), tạo qua chứng từ hợp lệ có kiểm soát và không được trình bày là giao dịch mua hàng hay doanh thu doanh nghiệp thật.
+    - **Bán kính giao hàng tối đa & thời hạn báo giá (`25 km`, `15 phút`):** `max_delivery_distance_m = 25000` và `quote_ttl_seconds = 900` trong chính sách `v1` là tham số mặc định có thể điều chỉnh qua phiên bản chính sách trong `/website-admin` (không ảnh hưởng đơn đã xác nhận). Giờ mở cửa (`07:30–21:30`, chốt đơn `19:30`) kế thừa từ cấu hình chi nhánh sẵn có; không tự tạo số điện thoại hay ảnh cửa hàng thật.
+
+35. **Quy tắc giá theo quy cách (ODOO-W1-02, `2026-12-22`):**
+    - Lốc, thùng không có giá riêng thì không bán được, hệ thống không tự nhân giá đơn vị gốc. Nếu doanh nghiệp muốn tự nhân thì cần xác nhận quy tắc đó.
+    - Chưa có quy định thứ tự ưu tiên cho giá riêng chi nhánh từ đề xuất đã duyệt (`branch_price_overrides`). Giá này được lưu nhưng chưa kênh nào dùng.
+
+36. **Quy tắc giá vốn (ODOO-W1-03, `2026-12-22`):**
+    - Chênh lệch giữa giá trị hàng rời kho và số tiền nhà cung cấp hoàn đang được ghi nhận riêng. Doanh nghiệp chưa xác nhận khoản này tính vào giá vốn, chi phí hay để riêng trong báo cáo.
+    - **Đã xác nhận 2026-12-24 (ODOO-W3-03):** mặt hàng được xem là đủ giá khi toàn bộ hàng đang tồn có giá. Hàng mở sổ được khai giá theo chứng từ.
+    - Hàng khách trả bị hỏng không vào tồn bán được, giá vốn của nó giữ là khoản lỗ. Chưa có quy định thu hồi hoặc thanh lý.
+
+37. **Doanh thu gộp, hàng trả và doanh thu thuần (ODOO-W1-04, `2026-12-22`):** các quy tắc dưới đây đang được áp dụng nhưng doanh nghiệp chưa xác nhận.
+    - **Đã xác nhận 2026-12-24 (ODOO-W3-03):** thẻ chính hiển thị doanh thu thuần, kèm tổng doanh thu và hàng trả lại ngay bên dưới.
+    - Hàng trả được tính vào ngày cửa hàng chấp nhận trả, không tính ngược về ngày bán. Kỳ xem kết thúc trước ngày đó thì chưa thấy khoản trả.
+    - Hoàn tiền không kèm yêu cầu trả hàng không làm giảm doanh thu thuần.
+    - Đơn đã hoàn tất vẫn được tính vào tổng doanh thu dù sau đó đang hoàn tiền hoặc thừa tiền cần kiểm tra.
+    - Dự báo và tăng trưởng dùng tổng doanh thu; lãi gộp dùng doanh thu thuần của hàng có giá vốn.
+    - Nút cập nhật báo cáo cần quyền `sales:import`.
+
+38. **Lô, hạn dùng và hàng cách ly (ODOO-W1-05, `2026-12-22`):** các quy tắc dưới đây đang được áp dụng nhưng doanh nghiệp chưa xác nhận.
+    - "Bắt buộc hạn dùng" mặc định tắt cho mọi sản phẩm. Chưa có danh sách ngành hàng phải bật.
+    - Giá trị tồn vẫn gồm hàng cách ly cho tới khi có chứng từ hủy.
+    - Hàng còn từ 30 ngày trở xuống được xem là cận hạn.
+    - Chỉ chi nhánh gửi được hủy phiếu chuyển hoặc nhận lại hàng đang trên đường.
+    - 791 dòng phiếu chuyển cũ không có lô: chưa xác định người và thời hạn kiểm đếm.
+
+39. **Hoàn tiền chưa rõ kết quả (ODOO-W1-06, `2026-12-22`):** các quy tắc dưới đây đang được áp dụng nhưng doanh nghiệp chưa xác nhận.
+    - Chỉ người có quyền duyệt hoàn mới ghi nhận kết quả đối chiếu. Người duyệt lệnh cũng được phép tự đối chiếu.
+    - Ghi nhận kết quả mở sau khi gửi 60 giây. Lệnh VNPAY đang xử lý quá 3 ngày được đưa vào danh sách cần kiểm tra.
+    - Hạn mức của lệnh chưa rõ được giữ tới khi có người đối chiếu, không tự hết hạn.
+    - Chưa có người chịu trách nhiệm và thời hạn xử lý lệnh chưa rõ kết quả.
+
+40. **Ghi lùi ngày bán tại quầy (ODOO-W1-07, `2026-12-22`):** các điểm dưới đây doanh nghiệp chưa xác nhận.
+    - Được ghi lùi tối đa bao nhiêu ngày? Hiện không giới hạn.
+    - Có được ghi lùi vào ngày chi nhánh đã chốt sổ không? Hiện vẫn được, và số đã chốt không tự đổi theo.
+    - Quyền ghi lùi đang thuộc quản trị, quản lý và quản lý chi nhánh. Chưa có bước người thứ hai duyệt.
+
+41. **Chốt kiểm kê khi tồn đã đổi (ODOO-W1-08, `2026-12-23`):** các điểm dưới đây doanh nghiệp chưa xác nhận.
+    - Chênh lệch bao nhiêu thì cần người thứ hai duyệt, tính theo số lượng, phần trăm hay giá trị? Hiện chưa có bước duyệt.
+    - Màn hình chọn sẵn "Giữ chênh lệch lúc đếm".
+    - Người đếm được tự chốt phiếu của mình.
+
+42. **Hàng trong ngày hết hạn (ODOO-W1-10, `2026-12-23`):** người dùng đã xác nhận ngày `2026-12-23`: **cho bán trong ngày hết hạn**.
+    - Hàng còn bán và chuyển kho được tới hết ngày ghi trên hạn dùng, theo giờ Việt Nam. **Đã xác nhận**, áp dụng chung cho mọi ngành hàng.
+    - Bán online có thể đặt số ngày hạn dùng tối thiểu cho từng sản phẩm; hiện mọi sản phẩm đều đặt 0.
+
+43. **Nhận hàng qua điều chuyển và đặt trước (ODOO-W2-01, `2026-12-23`):** các quy tắc dưới đây đang được áp dụng nhưng doanh nghiệp chưa xác nhận.
+    - Khách có 48 giờ để trả lời lịch hẹn, không muộn hơn giờ hẹn.
+    - Khách phải đồng ý lịch trước khi trả tiền, và trả đủ một lần. Chưa có đặt cọc.
+    - Giá giữ theo lúc khách gửi yêu cầu, dù hàng về sau có giá khác.
+    - Hàng của đơn đã trả tiền được giữ tới ngày hẹn cộng số giờ giữ tại quầy của cửa hàng, rồi chuyển "quá hạn nhận". Hệ thống không tự hủy hay tự hoàn tiền.
+    - Hàng nhập về được giữ cho đơn đặt trước theo thứ tự đơn.
+    - Đơn đã trả tiền mà khách không đồng ý đổi lịch thì giữ lịch đã chốt.
+    - Chưa định mức bồi hoàn hoặc quyền hủy của khách khi cửa hàng trễ hẹn.
+
+44. **Tiền chuyển thiếu, thừa, muộn (ODOO-W2-02, `2026-12-23`):** các quy tắc dưới đây đang được áp dụng nhưng doanh nghiệp chưa xác nhận.
+    - Không bỏ qua khoản thiếu nào, dù nhỏ. Đơn thiếu 1.000 ₫ cũng chưa được giao.
+    - Khoản chuyển thiếu đầu tiên tự giữ hàng thêm 120 phút (`COMMERCE_SHORT_PAYMENT_HOLD_MINUTES`). Muốn giữ tiếp thì nhân viên phải quyết định.
+    - Người có quyền đối soát thanh toán được nhận đơn, gia hạn hoặc hủy đơn. Hoàn tiền vẫn cần quyền duyệt hoàn và nhập lại mật khẩu.
+    - Khoản thừa luôn trả lại khách, không để làm số dư cho đơn sau.
+    - Đơn đủ tiền nhưng sai nội dung chuyển khoản được giữ hàng tới khi cửa hàng quyết định. Chưa có thời hạn hoặc người chịu trách nhiệm cụ thể.
+
+45. **Thu tiền sau cho đơn tại quầy (ODOO-W2-03, `2026-12-24`):** trừ quy tắc ghi là đã chốt, các quy tắc dưới đây đang được áp dụng nhưng doanh nghiệp chưa xác nhận.
+    - Ai được bán hàng ở chi nhánh thì được ghi phiếu thu. Chỉ quản lý và quản trị được đảo phiếu.
+    - Ngày thu luôn là hôm nay theo giờ Việt Nam. Chưa cho ghi lùi ngày thu.
+    - Hàng khách trả lại trừ vào khoản nợ trước, phần dư mới hoàn tiền.
+    - Bán chưa thu tiền chưa bắt buộc có hạn trả hoặc hạn mức nợ.
+    - **Người dùng đã chốt (`2026-12-24`):** bán chưa thu tiền bắt buộc có tên khách.
+    - Không đảo được phiếu thu khi đang chờ hoàn tiền, hoặc khi tiền của phiếu đã được hoàn cho khách.
+46. **Đổi giá theo ngày (`ODOO-W2-05`, 2026-12-24)** — Các điểm hệ thống đang chọn, chờ cửa hàng xác nhận:
+    - Đổi giá được áp dụng ngay trong ngày. Đơn quầy đã lập, kể cả đơn nháp, giữ giá lúc lập; đơn lập sau dùng giá mới.
+    - Quản lý được thêm, thay và ngừng giá mà không cần người thứ hai duyệt.
+    - Giá mới có ngày kết thúc thì hết ngày đó không tự quay về giá trước.
+    - Thêm một mức giá mới vẫn cho chọn ngày bắt đầu đã qua, như trước. Cần chốt có khóa lại hay không.
+47. **Đổi đơn vị gốc (`ODOO-W2-06`, 2026-12-24)** — Các điểm hệ thống đang chọn, chờ cửa hàng xác nhận:
+    - Người được sửa danh mục toàn chuỗi thì được đổi tên đơn vị, không cần người thứ hai duyệt.
+    - Đơn vị nhập mua của sản phẩm và của nhà cung cấp không tự đổi theo.
+    - Sản phẩm chỉ mới có bảng giá, chưa có tồn và giao dịch, thì đổi đơn vị không cần xác nhận.
+48. **Đối soát kho hằng ngày (`ODOO-W3-01`, 2026-12-24)** — Các điểm hệ thống đang chọn, chờ cửa hàng xác nhận:
+    - Giờ chạy là sau 2 giờ sáng.
+    - Kết quả chỉ dành cho người xem được toàn chuỗi. Quản lý cửa hàng không thấy phần lệch của cửa hàng mình.
+    - Hàng bắt buộc hạn dùng mà chưa ghi đủ hạn được tính là một chỗ lệch.
+49. **Nhập tệp chốt tồn (`ODOO-W3-02`, 2026-12-24)** — Các điểm hệ thống đang chọn, chờ cửa hàng xác nhận:
+    - Hàng đã di chuyển trong ngày chốt thì bắt buộc cho biết giờ đếm.
+    - Đã kiểm kê hoặc điều chỉnh tay sau giờ đếm thì phải đếm lại, không nhận tệp cũ.
+    - Chức năng này hiện chỉ gọi được qua API. Chưa rõ cửa hàng còn cần nhập tồn bằng tệp trên giao diện hay chỉ dùng phiếu kiểm kê.
+50. **Khai giá vốn và giới hạn giảm giá (`ODOO-W3-03`, 2026-12-24)** — Các điểm hệ thống đang chọn, chờ cửa hàng xác nhận:
+    - Người có quyền xem giá vốn và điều chỉnh kho thì tự khai được, không cần người thứ hai duyệt.
+    - Chứng từ chỉ ghi số và ngày, chưa bắt buộc đính kèm ảnh.
+    - Giá khai có thể tới 2 chữ số thập phân. Khai bằng tệp thì có cảnh báo khi giá khai cao hơn giá bán nhưng vẫn cho ghi; khai từng mặt hàng thì chưa cảnh báo.
+    - Khai bằng tệp: để trống số lượng nghĩa là toàn bộ số chưa có giá vốn ở những nơi người khai được xem. Còn một dòng sai thì cả tệp chưa được ghi.
+    - Mức 10% của nhân viên áp dụng cho mọi mặt hàng và mọi cửa hàng.
+51. **Bảng quyết định nhập – xuất – điều phối (`UI-DECISION-CORE`, 2026-12-25)** — Các ngưỡng hệ thống đang chọn, chờ cửa hàng xác nhận:
+    - Sắp hết hàng: đủ bán không quá 3 ngày. Nhu cầu tăng vọt: tăng từ 50%, ít nhất 5 đơn vị trong 3 đơn.
+    - Tồn cao: đủ bán từ 60 ngày, hoặc không bán được mà tồn gấp ba mức tối thiểu. Biên mỏng: dưới 15%. Cận hạn: còn 30 ngày. Gấp: còn 7 ngày.
+    - Việc sinh ra khi duyệt có hạn làm là 3 ngày.
+    - Quét tự động ba giờ một lần, chỉ cho hai loại sắp hết hàng và nhu cầu tăng vọt.

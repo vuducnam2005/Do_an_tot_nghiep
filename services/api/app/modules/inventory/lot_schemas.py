@@ -25,8 +25,72 @@ LotSourceType = Literal[
     "CSV_IMPORT",
     "PURCHASE_RECEIPT",
     "OPENING_ASSIGNMENT",
+    "TRANSFER_RECEIPT",
+    "CUSTOMER_RETURN",
 ]
 LotStatusAction = Literal["QUARANTINE", "RELEASE", "INSPECT"]
+
+
+def clean_lot_code(value: str) -> str:
+    cleaned = value.strip()
+    if not _LOT_CODE_RE.fullmatch(cleaned):
+        raise ValueError("Mã lô chỉ được chứa chữ cái, chữ số và ký tự . _ / - (tối đa 64 ký tự).")
+    return cleaned
+
+
+class LotLabel(BaseModel):
+    """What the label on the goods says, plus how close the expiry is today."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lot_id: str
+    lot_code: str
+    manufactured_date: date | None = None
+    expiry_date: date | None = None
+    expiry_date_type: ExpiryDateType
+    expiry_bucket: ExpiryBucketCode
+    days_until_expiry: int | None = None
+
+
+class DocumentLotItem(LotLabel):
+    """Units of a lot on one document line, and how many of that lot are left in the branch today."""
+
+    quantity: int = Field(ge=1)
+    remaining_quantity: int = Field(ge=0)
+
+
+class ReceivedLotLine(BaseModel):
+    """A lot as printed on the goods being received."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    lot_code: str = Field(min_length=1, max_length=64)
+    quantity: int = Field(ge=1, le=10_000_000)
+    manufactured_date: date | None = None
+    expiry_date: date | None = None
+    expiry_date_type: ExpiryDateType = "EXPIRY"
+
+    @field_validator("lot_code")
+    @classmethod
+    def _v_code(cls, value: str) -> str:
+        return clean_lot_code(value)
+
+    @model_validator(mode="after")
+    def _v_dates(self) -> ReceivedLotLine:
+        if self.manufactured_date and self.expiry_date and self.manufactured_date > self.expiry_date:
+            raise ValueError(f"Lô {self.lot_code}: ngày sản xuất không được sau hạn dùng.")
+        if self.expiry_date is None:
+            self.expiry_date_type = "NONE"
+        elif self.expiry_date_type == "NONE":
+            raise ValueError(f"Lô {self.lot_code}: vui lòng chọn loại hạn dùng.")
+        return self
+
+
+class ReturnedLotLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lot_id: str | None = Field(default=None, max_length=32)
+    quantity: int = Field(ge=1, le=10_000_000)
 
 
 class CreateOrAssignLotRequest(BaseModel):
@@ -50,12 +114,7 @@ class CreateOrAssignLotRequest(BaseModel):
     @field_validator("lot_code")
     @classmethod
     def _validate_lot_code(cls, value: str) -> str:
-        cleaned = value.strip()
-        if not _LOT_CODE_RE.fullmatch(cleaned):
-            raise ValueError(
-                "Mã lô chỉ được chứa chữ cái, chữ số và ký tự . _ / - (tối đa 64 ký tự)."
-            )
-        return cleaned
+        return clean_lot_code(value)
 
     @field_validator("note")
     @classmethod
@@ -117,6 +176,7 @@ class InventoryLotItem(BaseModel):
     location_id: str
     location_name: str
     product_id: str
+    product_code: str | None = None
     product_name: str
     category: str
     unit: str | None = None

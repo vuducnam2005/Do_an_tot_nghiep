@@ -901,6 +901,8 @@ class SimulationWorkspaceResponse(BaseModel):
     share_recipients: list[ScenarioShareRecipientOption]
     studies: list[SimulationStudySummaryItem]
     saved_comparisons: list[SimulationComparisonResponse]
+    # Plans shared with this person but left out because their results are profit figures
+    cost_restricted_studies_count: int = 0
 
 
 class SimulationOverviewSummaryResponse(BaseModel):

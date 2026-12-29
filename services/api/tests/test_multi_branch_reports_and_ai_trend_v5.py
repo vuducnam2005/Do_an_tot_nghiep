@@ -619,9 +619,9 @@ def test_multi_branch_reports_xlsx_and_embedded_ai_trend_v5(
                     if elem.tag.endswith("}sheet")
                 ]
                 assert sheet_names == [
-                    "Tong_Hop_Chuoi",
-                    "Chi_Tiet_Chi_Nhanh",
-                    "Xu_Huong_Theo_Ky",
+                    "Tổng hợp chuỗi",
+                    "Chi tiết chi nhánh",
+                    "Xu hướng theo kỳ",
                 ]
 
             r_xlsx_409 = client.get(

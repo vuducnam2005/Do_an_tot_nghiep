@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict, defaultdict
+from collections.abc import Hashable
 import csv
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -13,24 +14,30 @@ import math
 import threading
 import time
 from typing import Any, Literal
+from urllib.parse import quote
 
 import duckdb
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import (
     AnalyticsValidationError,
+    GoldDatasetNotReadyError,
     LocationAccessDeniedError,
     RolePermissionDeniedError,
     StockNotFoundError,
 )
+from app.data_pipeline.duckdb_rows import insert_rows
 from app.db.session import session_scope
 from app.ml.repository import ForecastRepository
+from app.ml.source import pin_active_snapshot
 from app.modules.advisor.rules import (
     ACTION_LABELS_VI,
     SALES_TIER_LABELS_VI,
     AdvisorRuleInput,
+    decimal_vi,
     evaluate_item_recommendation,
 )
 from app.modules.advisor.schemas import (
@@ -44,8 +51,11 @@ from app.modules.advisor.schemas import (
     AdvisorCategoryProfitItem,
     AdvisorChannelBranchMixItem,
     AdvisorCompactHealthSummary,
+    AdvisorExistingProposalSummary,
+    AdvisorExpiryWindowItem,
     AdvisorInventoryExpiryResponse,
     AdvisorItemDetailResponse,
+    AdvisorMixItem,
     AdvisorOverviewResponse,
     AdvisorPriorityLevel,
     AdvisorProfitFilter,
@@ -65,17 +75,25 @@ from app.modules.advisor.schemas import (
     SalesTierCode,
     UnitCompatibilityCode,
 )
+from app.modules.advisor.stock_cover import count_cover, short_product_pks, stores_in_view
 from app.modules.analytics.dashboard_schemas import DashboardBranchOptionItem
+from app.modules.analytics.live_overlay import (
+    compute_overlay_cutoff,
+    load_live_returns_overlay_rows,
+    load_live_sales_overlay_rows,
+)
 from app.modules.analytics.repository import (
     _sql_literal,
     repository_has_direct_location_ids,
     resolve_analytics_repository,
 )
+from app.modules.analytics.returns import ReturnedGoods, query_returns
 from app.modules.analytics.schemas import DateRange
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.finance.models import SalesCustomerReturn, SalesCustomerReturnLine
 from app.modules.health.service import get_business_health_overview
 from app.modules.inventory.lot_models import InventoryLot
+from app.modules.inventory.lot_flow import lot_stock_map, sellable_units
 from app.modules.inventory.lot_service import (
     business_today_vn,
     classify_expiry_bucket,
@@ -89,7 +107,7 @@ from app.modules.organization.access import (
     assert_location_id_permitted,
     resolve_user_location_scope_from_session,
 )
-from app.modules.organization.models import OrgLocation
+from app.modules.organization.models import OrgChannelLocationMapping, OrgLocation
 from app.modules.products.models import (
     InventoryItem,
     InventoryLocationStock,
@@ -130,8 +148,8 @@ _COST_BASIS_LABELS_VI: dict[str, str] = {
 _STOCK_RISK_LABELS_VI: dict[str, str] = {
     "OUT_OF_STOCK": "Hết hàng",
     "LOW_STOCK": "Sắp thiếu hàng",
-    "OVERSTOCK": "Tồn cao kéo dài",
-    "HEALTHY": "Tồn an toàn",
+    "OVERSTOCK": "Tồn nhiều kéo dài",
+    "HEALTHY": "Bình thường",
     "NO_REORDER_POINT": "Chưa đặt ngưỡng tồn",
 }
 
@@ -204,6 +222,7 @@ def _round_vnd_int(val: Decimal) -> int:
 @dataclass
 class _ProductSalesStats:
     revenue: int = 0
+    returned_revenue: int = 0
     units_sold: int = 0
     distinct_orders: int = 0
     active_days: int = 0
@@ -215,10 +234,15 @@ class _ProductSalesStats:
     daily_orders: dict[date, int] = field(default_factory=dict)
     daily_units: dict[date, int] = field(default_factory=dict)
 
+    @property
+    def net_revenue(self) -> int:
+        return self.revenue - self.returned_revenue
+
 
 @dataclass
 class _SalesSlice:
     total_revenue: int = 0
+    returned_revenue: int = 0
     total_units: int = 0
     total_distinct_orders: int = 0
     observed_dates: set[date] = field(default_factory=set)
@@ -270,10 +294,15 @@ class _AdvisorContext:
     selected_loc_id: int | None = None
     selected_loc_pub: str | None = None
     location_names_by_pub: dict[str, str] = field(default_factory=dict)
+    expiry_windows: list[AdvisorExpiryWindowItem] = field(default_factory=list)
+    live_sales_rows: list[tuple[Any, ...]] = field(default_factory=list)
+    # The first tab, kept with the figures it was made from; proposals are attached at each request
+    overview: AdvisorOverviewResponse | None = None
 
 
 _ADVISOR_CACHE_LOCK = threading.Lock()
-_ADVISOR_CACHE_TTL_SEC = 45.0
+# The keys follow the published sales file and every write to stock, products, groups, lots, returns, terms and places
+_ADVISOR_CACHE_TTL_SEC = 1800.0
 _ADVISOR_CACHE_MAX_ENTRIES = 48
 _ADVISOR_CTX_CACHE: OrderedDict[tuple[Any, ...], tuple[float, _AdvisorContext, list[dict[str, Any]]]] = OrderedDict()
 _ADVISOR_HEALTH_CACHE: OrderedDict[tuple[Any, ...], tuple[float, AdvisorCompactHealthSummary]] = OrderedDict()
@@ -284,8 +313,16 @@ def _dsn_fingerprint(settings: Settings) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
+def _published_sales_fingerprint(settings: Settings) -> str | None:
+    """Changes when a new sales file is published."""
+    try:
+        return pin_active_snapshot(settings).manifest.data_fingerprint
+    except (GoldDatasetNotReadyError, ValueError):
+        return None
+
+
 def _compute_advisor_db_watermark(session: Session, *, source_namespace: str) -> str:
-    """Fast single-roundtrip-equivalent DB watermark detecting any write to sales/products/stock/lots/returns/terms."""
+    """Fast single-roundtrip-equivalent DB watermark detecting any write to sales/products/stock/lots/returns/terms/places."""
     ord_agg = session.execute(
         select(func.count(SalesOrder.id), func.max(SalesOrder.id)).where(
             SalesOrder.source_namespace == source_namespace
@@ -334,6 +371,17 @@ def _compute_advisor_db_watermark(session: Session, *, source_namespace: str) ->
         f"r={ret_agg[0]}:{ret_agg[1]}",
         f"t={term_agg[0]}:{term_agg[1]}",
     ]
+    for place_model in (OrgLocation, OrgChannelLocationMapping):
+        count, latest = session.execute(
+            select(func.count(place_model.id), func.max(place_model.updated_at)).where(
+                place_model.source_namespace == source_namespace
+            )
+        ).one()
+        parts.append(f"{place_model.__tablename__}={count}:{latest}")
+    group_names = func.string_agg(ProductCategory.name, aggregate_order_by(literal("|"), ProductCategory.id))
+    parts.append(
+        f"g={session.scalar(select(func.md5(group_names)).where(ProductCategory.source_namespace == source_namespace))}"
+    )
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:20]
 
 
@@ -378,7 +426,7 @@ def _get_or_build_advisor_context_and_records(
         if (not scope.enforced or scope.has_all_access)
         else tuple(sorted(int(x) for x in scope.allowed_location_ids))
     )
-    watermark = _compute_advisor_db_watermark(session, source_namespace=ns)
+    watermark = (_compute_advisor_db_watermark(session, source_namespace=ns), _published_sales_fingerprint(settings))
     clean_cat = category.strip() if category and category.strip() else None
     clean_channel = channel.strip() if channel and channel.strip() else None
     clean_product_id = product_id.strip() if product_id and product_id.strip() else None
@@ -509,7 +557,7 @@ def _get_cached_health_summary(
         health_summary = AdvisorCompactHealthSummary(available=False)
 
     with _ADVISOR_CACHE_LOCK:
-        _ADVISOR_HEALTH_CACHE[h_key] = (now_mono + 60.0, health_summary)
+        _ADVISOR_HEALTH_CACHE[h_key] = (now_mono + _ADVISOR_CACHE_TTL_SEC, health_summary)
         _ADVISOR_HEALTH_CACHE.move_to_end(h_key)
         while len(_ADVISOR_HEALTH_CACHE) > _ADVISOR_CACHE_MAX_ENTRIES:
             _ADVISOR_HEALTH_CACHE.popitem(last=False)
@@ -526,8 +574,14 @@ def _query_sales_slice_silver(
     allowed_location_pubs: tuple[str, ...] | None,
     product_id: str | None = None,
     channel: str | None = None,
+    live_sales_rows: list[tuple[Any, ...]] | None = None,
 ) -> _SalesSlice:
     assert source.silver_parquet is not None
+    has_live = bool(live_sales_rows)
+    has_cost = source.has_cost_columns or bool(
+        live_sales_rows and any(r[8] is not None for r in live_sales_rows)
+    )
+    has_chan = source.has_channel_column or has_live
     conds = ["1 = 1"]
     params: list[object] = []
     if start_date is not None:
@@ -542,7 +596,7 @@ def _query_sales_slice_silver(
     if product_id is not None:
         conds.append("product_id = ?")
         params.append(product_id)
-    if channel is not None and source.has_channel_column:
+    if channel is not None and has_chan:
         conds.append("TRIM(CAST(channel AS VARCHAR)) = ?")
         params.append(channel)
     if location_id is not None:
@@ -559,40 +613,86 @@ def _query_sales_slice_silver(
     s_lit = f"{_sql_literal(source.silver_parquet.as_posix())}, hive_partitioning=false"
     cogs_expr = (
         "CASE WHEN COUNT(line_cogs) > 0 THEN CAST(SUM(line_cogs) AS BIGINT) ELSE NULL END"
-        if source.has_cost_columns
+        if has_cost
         else "CAST(NULL AS BIGINT)"
     )
     gp_expr = (
         "CASE WHEN COUNT(line_gross_profit) > 0 THEN CAST(SUM(line_gross_profit) AS BIGINT) ELSE NULL END"
-        if source.has_cost_columns
+        if has_cost
         else "CAST(NULL AS BIGINT)"
     )
     cov_expr = (
         "CAST(COALESCE(SUM(CASE WHEN line_cogs IS NOT NULL THEN line_revenue ELSE 0 END), 0) AS BIGINT)"
-        if source.has_cost_columns
+        if has_cost
         else "CAST(0 AS BIGINT)"
     )
     basis_expr = (
         "COALESCE(MAX(NULLIF(TRIM(CAST(cost_basis_source AS VARCHAR)), '')), 'UNVERIFIED_MISSING_COST')"
-        if source.has_cost_columns
+        if has_cost
         else "'UNVERIFIED_MISSING_COST'"
     )
     ch_expr = (
         "COALESCE(NULLIF(TRIM(CAST(channel AS VARCHAR)), ''), 'Không rõ kênh')"
-        if source.has_channel_column
+        if has_chan
         else "'Không rõ kênh'"
     )
 
     sl = _SalesSlice()
     conn = duckdb.connect(":memory:")
     try:
-        # Single-pass materialization from Parquet into in-memory temp table (1 scan instead of 6!)
+        # Single-pass materialization from Parquet (+ live PostgreSQL overlay) into in-memory temp table
         cost_cols_select = (
-            "line_cogs, line_gross_profit, cost_basis_source"
+            "CAST(line_cogs AS DOUBLE) AS line_cogs, CAST(line_gross_profit AS DOUBLE) AS line_gross_profit, CAST(cost_basis_source AS VARCHAR) AS cost_basis_source"
             if source.has_cost_columns
             else "CAST(NULL AS DOUBLE) AS line_cogs, CAST(NULL AS DOUBLE) AS line_gross_profit, CAST(NULL AS VARCHAR) AS cost_basis_source"
         )
-        ch_col_select = "channel" if source.has_channel_column else "CAST(NULL AS VARCHAR) AS channel"
+        ch_col_select = "CAST(channel AS VARCHAR) AS channel" if source.has_channel_column else "CAST(NULL AS VARCHAR) AS channel"
+        if live_sales_rows:
+            conn.execute(
+                "CREATE TEMP TABLE _pg_live_adv ("
+                "order_date DATE, order_id VARCHAR, product_id VARCHAR, product_name VARCHAR, "
+                "category VARCHAR, quantity BIGINT, line_revenue BIGINT, channel VARCHAR, "
+                "line_cogs BIGINT, location_id VARCHAR)"
+            )
+            insert_rows(conn, "_pg_live_adv", live_sales_rows)
+            conn.execute(
+                f"""
+                CREATE TEMP VIEW _adv_raw AS
+                SELECT
+                    TRIM(CAST(order_id AS VARCHAR)) AS order_id,
+                    CAST(order_date AS DATE) AS order_date,
+                    TRIM(CAST(product_id AS VARCHAR)) AS product_id,
+                    CAST(category AS VARCHAR) AS category,
+                    CAST(location_id AS VARCHAR) AS location_id,
+                    CAST(quantity AS BIGINT) AS quantity,
+                    CAST(line_revenue AS BIGINT) AS line_revenue,
+                    {cost_cols_select},
+                    {ch_col_select}
+                FROM read_parquet({s_lit})
+                UNION ALL
+                SELECT
+                    TRIM(p.order_id) AS order_id,
+                    p.order_date,
+                    TRIM(p.product_id) AS product_id,
+                    p.category,
+                    p.location_id,
+                    p.quantity,
+                    p.line_revenue,
+                    CAST(p.line_cogs AS DOUBLE) AS line_cogs,
+                    CASE WHEN p.line_cogs IS NOT NULL THEN CAST(p.line_revenue - p.line_cogs AS DOUBLE) ELSE NULL END AS line_gross_profit,
+                    CASE WHEN p.line_cogs IS NOT NULL THEN 'VERIFIED_LEDGER_WAC' ELSE NULL END AS cost_basis_source,
+                    p.channel
+                FROM _pg_live_adv p
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM read_parquet({s_lit}) b
+                    WHERE TRIM(CAST(b.order_id AS VARCHAR)) = TRIM(p.order_id)
+                )
+                """
+            )
+            from_src = "_adv_raw"
+        else:
+            from_src = f"read_parquet({s_lit})"
+
         conn.execute(
             f"""
             CREATE TEMP TABLE _adv_s AS
@@ -604,9 +704,9 @@ def _query_sales_slice_silver(
                 location_id,
                 quantity,
                 line_revenue,
-                {cost_cols_select},
-                {ch_col_select}
-            FROM read_parquet({s_lit})
+                {"line_cogs, line_gross_profit, cost_basis_source" if live_sales_rows else cost_cols_select},
+                {"channel" if live_sales_rows else ch_col_select}
+            FROM {from_src}
             WHERE {where_sql}
             """,
             params,
@@ -984,6 +1084,7 @@ def _query_single_product_daily_series(
             location_id=ctx.selected_loc.public_id if ctx.selected_loc else None,
             allowed_location_pubs=allowed_pubs_tuple,
             product_id=product_id,
+            live_sales_rows=ctx.live_sales_rows,
         )
         return s_sl.daily_revenue, s_sl.daily_orders, s_sl.daily_units
 
@@ -1030,8 +1131,19 @@ def _apply_customer_returns_to_slice(
     end_date: date | None,
     location_pk: int | None,
     allowed_location_pks: list[int] | None,
+    published: dict[Hashable, ReturnedGoods] | None = None,
 ) -> None:
-    """Deduct completed customer returns cleanly from net revenue and COGS if returns exist."""
+    """Keep gross revenue as sold; put returned value beside it and take returns off cost and profit.
+
+    `published` holds the returns of the same snapshot the sales came from. Without it (no snapshot, or one from
+    before returns were included) the posted returns are read from the database.
+    """
+    if published is not None:
+        for pid, goods in published.items():
+            _take_off_return(
+                sl, str(pid), goods.revenue, goods.quantity, goods.cost_covered_revenue, goods.known_restocked_cogs
+            )
+        return
     stmt = (
         select(
             Product.external_product_id,
@@ -1063,15 +1175,23 @@ def _apply_customer_returns_to_slice(
     rows = session.execute(stmt).all()
     for pid, ret_amt, cogs_rev, ret_qty in rows:
         amt_i = int(_round_vnd_int(Decimal(ret_amt)))
-        sl.total_revenue -= amt_i
-        st = sl.by_product.setdefault(str(pid), _ProductSalesStats())
-        st.revenue -= amt_i
-        st.units_sold = max(0, st.units_sold - int(ret_qty))
-        if cogs_rev is not None and st.cogs is not None and st.gross_profit is not None:
-            c_i = int(_round_vnd_int(Decimal(cogs_rev)))
-            st.cogs -= c_i
-            st.cost_covered_revenue -= amt_i
-            st.gross_profit = st.cost_covered_revenue - st.cogs
+        known = cogs_rev is not None
+        _take_off_return(
+            sl, str(pid), amt_i, int(ret_qty), amt_i if known else 0, int(_round_vnd_int(Decimal(cogs_rev or 0)))
+        )
+
+
+def _take_off_return(
+    sl: _SalesSlice, pid: str, revenue: int, quantity: int, cost_covered_revenue: int, restocked_cogs: int
+) -> None:
+    sl.returned_revenue += revenue
+    st = sl.by_product.setdefault(pid, _ProductSalesStats())
+    st.returned_revenue += revenue
+    st.units_sold = max(0, st.units_sold - quantity)
+    if st.cogs is not None and st.gross_profit is not None:
+        st.cogs -= restocked_cogs
+        st.cost_covered_revenue -= cost_covered_revenue
+        st.gross_profit = st.cost_covered_revenue - st.cogs
 
 
 def _resolve_available_date_range(
@@ -1181,7 +1301,7 @@ def _build_advisor_context(
         has_direct_loc = repository_has_direct_location_ids(repo)
         if source.silver_parquet is not None and source.silver_parquet.is_file() and has_direct_loc:
             use_silver = True
-            snapshot_id = repo.gold_snapshot_id or f"silver_{source.silver_parquet.parent.name}"
+            snapshot_id = source.snapshot_id or f"silver_{source.silver_parquet.parent.name}"
     except Exception:
         use_silver = False
 
@@ -1207,6 +1327,35 @@ def _build_advisor_context(
     )
 
     today_vn = eval_date or business_today_vn()
+    live_sales_rows: list[tuple[Any, ...]] = []
+    live_return_rows: list[tuple[Any, ...]] = []
+    if use_silver and source is not None:
+        overlay_cutoff = compute_overlay_cutoff(avail_range.end_date if avail_range else None)
+        live_sales_rows, live_min, live_max = load_live_sales_overlay_rows(
+            session,
+            settings=settings,
+            min_date=overlay_cutoff,
+        )
+        live_return_rows = load_live_returns_overlay_rows(
+            session,
+            settings=settings,
+            min_date=overlay_cutoff,
+        )
+        if live_min is not None and live_max is not None:
+            if avail_range is None:
+                avail_range = DateRange(start_date=live_min, end_date=live_max)
+            else:
+                avail_range = DateRange(
+                    start_date=min(avail_range.start_date, live_min),
+                    end_date=max(avail_range.end_date, live_max),
+                )
+        if (
+            avail_range is not None
+            and avail_range.end_date < today_vn
+            and (today_vn - avail_range.end_date).days <= 7
+        ):
+            avail_range = DateRange(start_date=avail_range.start_date, end_date=today_vn)
+
     if start_date is not None and end_date is not None and start_date > end_date:
         raise AnalyticsValidationError("Ngày bắt đầu không được lớn hơn ngày kết thúc.")
 
@@ -1296,6 +1445,7 @@ def _build_advisor_context(
             allowed_location_pubs=allowed_pubs_tuple,
             product_id=product_id,
             channel=clean_channel,
+            live_sales_rows=live_sales_rows,
         )
         if compare_mode != "none" and prev_start and prev_end and comparison_status != "NO_COMPARISON_DATA":
             prev_slice = _query_sales_slice_silver(
@@ -1307,6 +1457,7 @@ def _build_advisor_context(
                 allowed_location_pubs=allowed_pubs_tuple,
                 product_id=product_id,
                 channel=clean_channel,
+                live_sales_rows=live_sales_rows,
             )
         else:
             prev_slice = _SalesSlice()
@@ -1333,6 +1484,80 @@ def _build_advisor_context(
             channel=clean_channel,
         )
 
+    def published_returns(start: date | None, end: date | None) -> dict[Hashable, ReturnedGoods] | None:
+        base = query_returns(
+            source.returns_parquet if use_silver and source is not None else None,
+            group_by="product",
+            start_date=start,
+            end_date=end,
+            category=clean_cat,
+            product_id=product_id,
+            channel=clean_channel,
+            location_id=selected_loc.public_id if selected_loc else None,
+            allowed_location_ids=allowed_pubs_tuple,
+        )
+        if base is None or not live_return_rows or not (use_silver and source and source.returns_parquet):
+            return base
+        # Deduplicate live PostgreSQL returns against returns_parquet by return_id
+        ret_lit = _sql_literal(source.returns_parquet.as_posix())
+        with duckdb.connect(":memory:") as rconn:
+            published_ids = {
+                str(r[0])
+                for r in rconn.execute(
+                    f"SELECT DISTINCT TRIM(CAST(return_id AS VARCHAR)) FROM read_parquet({ret_lit})"
+                ).fetchall()
+            }
+        merged: dict[Hashable, ReturnedGoods] = dict(base)
+        target_loc_pub = selected_loc.public_id if selected_loc else None
+        allowed_set = set(allowed_pubs_tuple) if allowed_pubs_tuple is not None else None
+        for (
+            ret_id,
+            ret_date,
+            _ord_id,
+            r_pid,
+            r_pname,
+            r_cat,
+            r_qty,
+            r_rev,
+            r_cost,
+            r_chan,
+            r_loc_pub,
+        ) in live_return_rows:
+            if ret_id in published_ids:
+                continue
+            if start is not None and ret_date < start:
+                continue
+            if end is not None and ret_date > end:
+                continue
+            if clean_cat is not None and r_cat != clean_cat:
+                continue
+            if product_id is not None and r_pid != product_id:
+                continue
+            if clean_channel is not None and r_chan != clean_channel:
+                continue
+            if target_loc_pub is not None and r_loc_pub != target_loc_pub:
+                continue
+            if allowed_set is not None and r_loc_pub not in allowed_set:
+                continue
+            prev_rg = merged.get(r_pid, ReturnedGoods(product_name=r_pname, category=r_cat))
+            next_known_cogs = prev_rg.known_restocked_cogs + (int(r_cost) if r_cost is not None else 0)
+            next_cov_rev = prev_rg.cost_covered_revenue + (int(r_rev) if r_cost is not None else 0)
+            next_restocked = (
+                (prev_rg.restocked_cogs or 0) + int(r_cost)
+                if (prev_rg.restocked_cogs is not None and r_cost is not None)
+                else None
+            )
+            merged[r_pid] = ReturnedGoods(
+                revenue=prev_rg.revenue + int(r_rev),
+                quantity=prev_rg.quantity + int(r_qty),
+                restocked_cogs=next_restocked,
+                cost_covered_revenue=next_cov_rev,
+                known_restocked_cogs=next_known_cogs,
+                product_name=prev_rg.product_name or r_pname,
+                category=prev_rg.category or r_cat,
+            )
+        return merged
+
     # Apply completed customer returns (FINANCE-31)
     _apply_customer_returns_to_slice(
         session,
@@ -1342,6 +1567,7 @@ def _build_advisor_context(
         end_date=eff_end,
         location_pk=selected_loc.id if selected_loc else None,
         allowed_location_pks=allowed_pks_query,
+        published=published_returns(eff_start, eff_end),
     )
     if compare_mode != "none" and prev_start and prev_end and comparison_status != "NO_COMPARISON_DATA":
         _apply_customer_returns_to_slice(
@@ -1352,6 +1578,7 @@ def _build_advisor_context(
             end_date=prev_end,
             location_pk=selected_loc.id if selected_loc else None,
             allowed_location_pks=allowed_pks_query,
+            published=published_returns(prev_start, prev_end),
         )
 
     # Check partial period from observed calendar days if requested comparison is comparable
@@ -1383,7 +1610,12 @@ def _build_advisor_context(
 
     prod_stmt = select(Product).where(Product.source_namespace == ns)
     if product_id is not None:
-        prod_stmt = prod_stmt.where(Product.external_product_id == product_id)
+        prod_stmt = prod_stmt.where(
+            or_(
+                Product.external_product_id == product_id,
+                func.upper(Product.product_code) == product_id.strip().upper(),
+            )
+        )
     all_products = list(session.scalars(prod_stmt).all())
     products_filtered: list[Product] = []
     for p in all_products:
@@ -1392,21 +1624,39 @@ def _build_advisor_context(
             continue
         if clean_search:
             needle = clean_search.lower()
-            if needle not in p.product_name.lower() and needle not in p.external_product_id.lower() and needle not in cname.lower():
+            if (
+                needle not in p.product_name.lower()
+                and needle not in (p.product_code or "").lower()
+                and needle not in p.external_product_id.lower()
+                and needle not in cname.lower()
+            ):
                 continue
         products_filtered.append(p)
 
     # Load StockBalances across permitted_loc_ids
-    bal_rows = list(
-        session.scalars(
-            select(StockBalance).where(
-                StockBalance.source_namespace == ns,
-                StockBalance.location_id.in_(permitted_loc_ids) if permitted_loc_ids else StockBalance.id == -1,
-            )
-        ).all()
-    )
+    bal_rows = session.execute(
+        select(
+            StockBalance.location_id,
+            StockBalance.product_id,
+            StockBalance.on_hand_quantity,
+            StockBalance.reserved_quantity,
+            StockBalance.reorder_level,
+            StockBalance.inbound_in_transit_quantity,
+            StockBalance.pending_po_inbound_quantity,
+            StockBalance.latest_verified_unit_cost,
+            StockBalance.verified_costed_quantity,
+            StockBalance.updated_at,
+        )
+        .where(
+            StockBalance.source_namespace == ns,
+            StockBalance.location_id.in_(permitted_loc_ids) if permitted_loc_ids else StockBalance.id == -1,
+        )
+        .order_by(StockBalance.id)
+    ).all()
     stock_by_prod: dict[int, dict[str, Any]] = {}
-    max_stock_ts = ""
+    blocked_lots = lot_stock_map(session, source_namespace=ns, location_ids=list(permitted_loc_ids))
+    latest_stock_write = max((b.updated_at for b in bal_rows if b.updated_at), default=None)
+    max_stock_ts = latest_stock_write.isoformat() if latest_stock_write else ""
     for b in bal_rows:
         st = stock_by_prod.setdefault(
             b.product_id,
@@ -1414,6 +1664,7 @@ def _build_advisor_context(
                 "has_record": True,
                 "on_hand": 0,
                 "reserved": 0,
+                "sellable": 0,
                 "inbound_in_transit": 0,
                 "pending_po": 0,
                 "reorder_level": 0,
@@ -1423,6 +1674,7 @@ def _build_advisor_context(
             },
         )
         st["on_hand"] += int(b.on_hand_quantity)
+        st["sellable"] += sellable_units(b, blocked_lots)
         st["reserved"] += int(b.reserved_quantity)
         st["inbound_in_transit"] += int(b.inbound_in_transit_quantity)
         st["pending_po"] += int(b.pending_po_inbound_quantity)
@@ -1432,8 +1684,6 @@ def _build_advisor_context(
         if b.latest_verified_unit_cost is not None and int(b.verified_costed_quantity) > 0:
             st["verified_unit_cost"] = b.latest_verified_unit_cost
             st["verified_qty"] += int(b.verified_costed_quantity)
-        if b.updated_at and b.updated_at.isoformat() > max_stock_ts:
-            max_stock_ts = b.updated_at.isoformat()
 
     # Fallback to InventoryLocationStock / InventoryItem for products without StockBalance
     if not bal_rows and products_filtered:
@@ -1448,6 +1698,7 @@ def _build_advisor_context(
                 {
                     "has_record": True,
                     "on_hand": int(ii.on_hand_quantity),
+                    "sellable": int(ii.on_hand_quantity),
                     "reserved": 0,
                     "inbound_in_transit": 0,
                     "pending_po": 0,
@@ -1458,7 +1709,7 @@ def _build_advisor_context(
                 },
             )
 
-    # Load SupplierProductTerm (real lead_time_days & min_order_qty)
+    # Load SupplierProductTerm (real lead_time_days, MOQ & order multiple in base units)
     term_rows = list(
         session.scalars(
             select(SupplierProductTerm).where(
@@ -1490,10 +1741,38 @@ def _build_advisor_context(
     lots_by_prod: dict[int, dict[str, Any]] = {}
     max_lot_ts = ""
     total_lot_units = 0
+    scoped_prod_ids = {p.id for p in products_filtered}
+    win_spec: list[tuple[Literal["EXPIRED", "DAYS_0_7", "DAYS_8_14", "DAYS_15_30", "DAYS_GT_30", "NO_EXPIRY"], str]] = [
+        ("EXPIRED", "Đã hết hạn"),
+        ("DAYS_0_7", "Còn 0–7 ngày"),
+        ("DAYS_8_14", "Còn 8–14 ngày"),
+        ("DAYS_15_30", "Còn 15–30 ngày"),
+        ("DAYS_GT_30", "Còn trên 30 ngày"),
+        ("NO_EXPIRY", "Chưa có hạn dùng"),
+    ]
+    win_lots: dict[str, int] = {k: 0 for k, _ in win_spec}
+    win_units: dict[str, int] = {k: 0 for k, _ in win_spec}
+    win_prods: dict[str, set[int]] = {k: set() for k, _ in win_spec}
     for lt in lot_rows:
         bk, days_left = classify_expiry_bucket(lt.expiry_date, today_vn)
         rem = int(lt.remaining_quantity)
         total_lot_units += rem
+        if lt.product_id in scoped_prod_ids:
+            if days_left is None:
+                wk = "NO_EXPIRY"
+            elif days_left < 0:
+                wk = "EXPIRED"
+            elif days_left <= 7:
+                wk = "DAYS_0_7"
+            elif days_left <= 14:
+                wk = "DAYS_8_14"
+            elif days_left <= 30:
+                wk = "DAYS_15_30"
+            else:
+                wk = "DAYS_GT_30"
+            win_lots[wk] += 1
+            win_units[wk] += rem
+            win_prods[wk].add(lt.product_id)
         agg = lots_by_prod.setdefault(
             lt.product_id,
             {
@@ -1524,6 +1803,17 @@ def _build_advisor_context(
         if lt.updated_at and lt.updated_at.isoformat() > max_lot_ts:
             max_lot_ts = lt.updated_at.isoformat()
 
+    expiry_windows = [
+        AdvisorExpiryWindowItem(
+            window_key=wk,
+            label_vi=wlbl,
+            lots_count=win_lots[wk],
+            products_count=len(win_prods[wk]),
+            units_count=win_units[wk],
+        )
+        for wk, wlbl in win_spec
+    ]
+
     total_oh_fp = sum(int(v["on_hand"]) for v in stock_by_prod.values())
     lot_fp_raw = f"oh={total_oh_fp}|st={max_stock_ts}|lots={len(lot_rows)}|lqty={total_lot_units}|lt={max_lot_ts}"
     lot_state_fingerprint = hashlib.sha256(lot_fp_raw.encode("utf-8")).hexdigest()[:24]
@@ -1536,7 +1826,7 @@ def _build_advisor_context(
             location_type=loc.location_type,  # type: ignore[arg-type]
         )
         for loc in permitted_locs
-        if not loc.is_system_unknown
+        if not loc.is_system_unknown and loc.status == "ACTIVE"
     ]
 
     scope_echo = AdvisorScopeEcho(
@@ -1603,6 +1893,8 @@ def _build_advisor_context(
         selected_loc_id=selected_loc.id if selected_loc else None,
         selected_loc_pub=selected_loc.public_id if selected_loc else None,
         location_names_by_pub={k: v.location_name for k, v in loc_by_pub.items()},
+        expiry_windows=expiry_windows,
+        live_sales_rows=live_sales_rows,
     )
 
 
@@ -1646,6 +1938,7 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
         prev_st = ctx.prev_slice.by_product.get(pid)
 
         rev = cur_st.revenue if cur_st else 0
+        net_rev = rev - cur_st.returned_revenue if cur_st else 0
         units = cur_st.units_sold if cur_st else 0
         orders = cur_st.distinct_orders if cur_st else 0
         active_days = cur_st.active_days if cur_st else 0
@@ -1665,7 +1958,7 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
         has_stock_record = stk is not None
         on_hand = int(stk["on_hand"]) if stk else 0
         reserved = int(stk["reserved"]) if stk else 0
-        sellable = max(0, on_hand - reserved)
+        sellable = int(stk["sellable"]) if stk else 0
         in_transit = int(stk["inbound_in_transit"]) if stk else 0
         pending_po = int(stk["pending_po"]) if stk else 0
         reorder_level: int | None = (
@@ -1693,6 +1986,10 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
             if created_d <= ref_end_date:
                 age_days = (ref_end_date - created_d).days
 
+        # A product that already sold in the period before is not new, whenever its record was created
+        sold_before = prev_st is not None and prev_st.units_sold > 0
+        is_new = age_days is not None and age_days < 14 and not sold_before
+
         # Classify sales tier honestly
         if prod.status == "INACTIVE":
             tier: SalesTierCode = "DISCONTINUED"
@@ -1701,7 +1998,7 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
             if has_stock_record and on_hand == 0:
                 tier = "OUT_OF_STOCK_NO_SALES"
                 tier_basis = "0 đơn trong kỳ và tồn hiện tại bằng 0 (không gán là bán chậm vì có thể đứt hàng)."
-            elif age_days is not None and age_days < 14:
+            elif is_new:
                 tier = "NEW_PRODUCT_OBSERVING"
                 tier_basis = f"Hàng mới tạo ({age_days} ngày), chưa đủ 14 ngày quan sát."
             else:
@@ -1710,7 +2007,7 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
                     "Không có đơn bán trong kỳ trong khi tồn hiện tại > 0 "
                     "(lưu ý chỉ có mốc tồn hiện tại, không suy cả kỳ đều có hàng)."
                 )
-        elif age_days is not None and age_days < 14 and orders < 3:
+        elif is_new and orders < 3:
             tier = "NEW_PRODUCT_OBSERVING"
             tier_basis = f"Hàng mới tạo ({age_days} ngày), cần theo dõi thêm."
         elif rev >= p80_rev and orders >= 3 and rev > 0:
@@ -1736,7 +2033,7 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
             doc_basis_vi = "Chưa có nhịp bán dương trong kỳ — không chia cho 0."
         else:
             doc_basis_vi = (
-                f"Ước lượng theo nhịp bán lịch sử ({daily_vel:.2f}/ngày trong {ctx.period_days} ngày, không phải dự báo AI)."
+                f"Ước lượng theo nhịp bán lịch sử ({decimal_vi(daily_vel, 2)}/ngày trong {ctx.period_days} ngày, không phải dự báo AI)."
             )
 
         term = ctx.supplier_terms_by_prod.get(prod.id)
@@ -1751,8 +2048,11 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
             target_units = math.ceil(daily_vel * horizon_days)
             net_need = max(0, target_units - (sellable + in_transit + pending_po))
             if net_need > 0 and (expired_u + exp_today_u + near_7d_u) == 0:
-                moq = max(1, int(term.min_order_qty))
-                suggested_qty = max(moq, net_need)
+                conv = max(1, int(term.unit_conversion_factor))
+                moq_base = max(1, int(term.moq_purchase_units) * conv)
+                multiple_base = max(1, int(term.order_multiple_purchase_units) * conv)
+                raw_qty = max(moq_base, net_need)
+                suggested_qty = math.ceil(raw_qty / multiple_base) * multiple_base
 
         if not has_stock_record or (reorder_level is None and sellable > 0):
             stock_risk: Literal[
@@ -1803,41 +2103,43 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
                 float(ref_prof.gross_margin_pct) if ref_prof.gross_margin_pct is not None else None
             )
 
-            if cur_st is not None and cur_st.cogs is not None and cur_st.cost_covered_revenue != 0:
+            if cur_st is not None and cur_st.cogs is not None and (
+                cur_st.cost_covered_revenue != 0 or cur_st.returned_revenue > 0
+            ):
                 period_cogs = cur_st.cogs
                 period_gp = cur_st.gross_profit
                 cost_cov_rev = cur_st.cost_covered_revenue
-                uncov_rev = max(0, rev - cost_cov_rev)
+                uncov_rev = max(0, net_rev - cost_cov_rev)
                 if len(cur_st.basis_sources) > 1:
                     cost_basis_source = "MIXED"
                 elif cur_st.basis_sources:
                     cost_basis_source = next(iter(cur_st.basis_sources))
                 else:
                     cost_basis_source = "CATALOG_REFERENCE_COST"
-            elif rev > 0 and units > 0 and prod.cost_price is not None:
+            elif net_rev > 0 and units > 0 and prod.cost_price is not None:
                 # Fallback to catalog reference cost ONLY if Silver/PG had no precomputed line_cogs, explicitly labeled!
                 period_cogs = _round_vnd_int(Decimal(prod.cost_price) * Decimal(units))
-                period_gp = rev - period_cogs
-                cost_cov_rev = rev
+                period_gp = net_rev - period_cogs
+                cost_cov_rev = net_rev
                 uncov_rev = 0
                 cost_basis_source = "CATALOG_REFERENCE_COST"
             else:
                 cost_cov_rev = 0
-                uncov_rev = max(0, rev)
+                uncov_rev = max(0, net_rev)
                 cost_basis_source = "UNVERIFIED_MISSING_COST"
 
             if cost_cov_rev > 0 and period_gp is not None:
                 period_margin_pct = _dec_pct(period_gp, cost_cov_rev)
-            if rev > 0:
-                cost_cov_pct = _dec_pct(cost_cov_rev, rev)
+            if net_rev > 0:
+                cost_cov_pct = _dec_pct(cost_cov_rev, net_rev)
 
             # Previous period margin for percentage-point delta
             if prev_st is not None and prev_st.cogs is not None and prev_st.cost_covered_revenue > 0:
                 prev_gp = prev_st.gross_profit if prev_st.gross_profit is not None else (prev_st.cost_covered_revenue - prev_st.cogs)
                 prev_margin_pct = _dec_pct(prev_gp, prev_st.cost_covered_revenue)
-            elif prev_st is not None and prev_st.revenue > 0 and prev_st.units_sold > 0 and prod.cost_price is not None:
+            elif prev_st is not None and prev_st.net_revenue > 0 and prev_st.units_sold > 0 and prod.cost_price is not None:
                 p_cogs = _round_vnd_int(Decimal(prod.cost_price) * Decimal(prev_st.units_sold))
-                prev_margin_pct = _dec_pct(prev_st.revenue - p_cogs, prev_st.revenue)
+                prev_margin_pct = _dec_pct(prev_st.net_revenue - p_cogs, prev_st.net_revenue)
 
             if period_margin_pct is not None and prev_margin_pct is not None:
                 margin_delta_pp = float(
@@ -1855,6 +2157,8 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
                     margin_band = "HEALTHY_MARGIN"
                 else:
                     margin_band = "HIGH_MARGIN"
+            elif period_gp is not None and period_gp < 0:
+                margin_band = "LOSS"
             elif rev == 0 and ref_prof.margin_band != "MISSING_COST":
                 margin_band = ref_prof.margin_band
             else:
@@ -1906,10 +2210,12 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
                 can_propose_decisions=can_propose,
             )
         )
+        action = action.model_copy(update={"product_code": prod.product_code})
 
         records.append(
             {
                 "product": prod,
+                "product_code": prod.product_code,
                 "product_id": pid,
                 "product_name": prod.product_name,
                 "category": cat_name,
@@ -1918,6 +2224,7 @@ def _compute_full_product_records(ctx: _AdvisorContext) -> list[dict[str, Any]]:
                 "sales_tier": tier,
                 "tier_basis_vi": tier_basis,
                 "revenue_vnd": rev,
+                "net_revenue_vnd": net_rev,
                 "units_sold": units,
                 "distinct_orders": orders,
                 "active_sales_days": active_days,
@@ -2132,6 +2439,7 @@ def _paginate[T](rows: list[T], page: int, page_size: int) -> tuple[list[T], int
 def _to_sales_product_item(rec: dict[str, Any], *, rank: int, can_view_cost: bool) -> AdvisorSalesProductItem:
     return AdvisorSalesProductItem(
         rank=rank,
+        product_code=rec.get("product_code"),
         product_id=rec["product_id"],
         product_name=rec["product_name"],
         category=rec["category"],
@@ -2158,6 +2466,7 @@ def _to_sales_product_item(rec: dict[str, Any], *, rank: int, can_view_cost: boo
 
 def _to_stock_risk_item(rec: dict[str, Any], *, location_id: str | None, location_name: str) -> AdvisorStockRiskItem:
     return AdvisorStockRiskItem(
+        product_code=rec.get("product_code"),
         product_id=rec["product_id"],
         product_name=rec["product_name"],
         category=rec["category"],
@@ -2190,6 +2499,7 @@ def _to_stock_risk_item(rec: dict[str, Any], *, location_id: str | None, locatio
 def _to_profit_product_item(rec: dict[str, Any], *, rank: int) -> AdvisorProfitProductItem:
     return AdvisorProfitProductItem(
         rank=rank,
+        product_code=rec.get("product_code"),
         product_id=rec["product_id"],
         product_name=rec["product_name"],
         category=rec["category"],
@@ -2199,7 +2509,7 @@ def _to_profit_product_item(rec: dict[str, Any], *, rank: int) -> AdvisorProfitP
         catalog_cost_price_vnd=rec["cat_cost_int"],
         reference_unit_profit_vnd=rec["ref_unit_profit"],
         reference_margin_pct=rec["ref_margin_pct"],
-        period_net_revenue_vnd=rec["revenue_vnd"],
+        period_net_revenue_vnd=rec["net_revenue_vnd"],
         period_cost_covered_revenue_vnd=rec["cost_cov_rev"],
         period_uncovered_revenue_vnd=rec["uncov_rev"],
         period_cogs_vnd=rec["period_cogs"],
@@ -2212,6 +2522,158 @@ def _to_profit_product_item(rec: dict[str, Any], *, rank: int) -> AdvisorProfitP
         cost_basis_source=rec["cost_basis_source"],
         cost_basis_label_vi=_COST_BASIS_LABELS_VI.get(rec["cost_basis_source"], "Theo giá gốc tham chiếu"),
     )
+
+
+def _attach_existing_proposals(
+    session: Session,
+    *,
+    ctx: _AdvisorContext,
+    actions: list[AdvisorActionItem],
+) -> list[AdvisorActionItem]:
+    """Attach server-persisted active DecisionProposals to matching Advisor actions (survives refresh)."""
+    if not actions:
+        return actions
+    stmt = (
+        select(DecisionProposal)
+        .where(
+            DecisionProposal.source_namespace == ctx.source_namespace,
+            DecisionProposal.status.notin_(["CANCELLED", "REJECTED", "SUPERSEDED"]),
+            DecisionProposal.source_alert_target_key.is_not(None),
+            DecisionProposal.source_alert_target_key.like("advisor:%"),
+        )
+        .order_by(DecisionProposal.updated_at.desc())
+    )
+    if ctx.scope.enforced and not ctx.scope.has_all_access:
+        if not ctx.permitted_loc_pubs:
+            return actions
+        stmt = stmt.where(DecisionProposal.location_public_id.in_(ctx.permitted_loc_pubs))
+
+    proposals = list(session.scalars(stmt).all())
+    if not proposals:
+        return actions
+
+    by_action_key: dict[str, AdvisorExistingProposalSummary] = {}
+    for prop in proposals:
+        tkey = prop.source_alert_target_key or ""
+        if not tkey.startswith("advisor:"):
+            continue
+        raw = tkey[len("advisor:") :]
+        # Format from UI handoff: "{action.action_key}:{snapshot_prefix}" (action_key itself has colons)
+        # Match both exact action_key and prefix "{action_key}:..."
+        summary = AdvisorExistingProposalSummary(
+            proposal_id=prop.public_id,
+            proposal_code=prop.proposal_code,
+            proposal_status=prop.status,
+            title=prop.title,
+            decisions_href=f"/decisions?tab=proposals&proposal_id={prop.public_id}",
+        )
+        by_action_key.setdefault(raw, summary)
+        for act in actions:
+            if act.action_key not in by_action_key and (
+                raw == act.action_key or raw.startswith(f"{act.action_key}:")
+            ):
+                by_action_key[act.action_key] = summary
+
+    enriched: list[AdvisorActionItem] = []
+    for act in actions:
+        found = by_action_key.get(act.action_key)
+        enriched.append(
+            act.model_copy(update={"existing_proposal": found}) if found is not None else act
+        )
+    return enriched
+
+
+def _format_compact_vnd_vi(amount: int) -> str:
+    abs_val = abs(amount)
+    sign = "-" if amount < 0 else ""
+    if abs_val >= 1_000_000_000:
+        return f"{sign}{abs_val / 1_000_000_000:.2f} tỷ ₫".replace(".", ",")
+    if abs_val >= 1_000_000:
+        return f"{sign}{abs_val / 1_000_000:.1f} triệu ₫".replace(".", ",")
+    return f"{amount:,} ₫".replace(",", ".")
+
+
+def _build_executive_summary_vi(
+    *,
+    ctx: _AdvisorContext,
+    cur_rev: int,
+    rev_growth: float | None,
+    rev_growth_status: GrowthStatusCode,
+    cur_ord: int,
+    group_margin: float | None,
+    oos_count: int,
+    low_stock_count: int,
+    exp_near7: int,
+    loss_count: int | None,
+) -> str:
+    if cur_rev <= 0 and cur_ord <= 0:
+        return (
+            f"Chưa ghi nhận giao dịch bán hàng trong phạm vi {ctx.scope_echo.location_name} "
+            f"({ctx.scope_echo.period_label_vi}). Bạn có thể mở rộng khoảng ngày hoặc kiểm tra tồn kho hiện tại."
+        )
+    parts: list[str] = []
+    rev_str = _format_compact_vnd_vi(cur_rev)
+    if rev_growth_status == "COMPARABLE" and rev_growth is not None:
+        dir_vi = "tăng" if rev_growth >= 0 else "giảm"
+        parts.append(
+            f"Tổng doanh thu đạt {rev_str} ({decimal_vi(cur_ord, 0)} đơn), {dir_vi} {decimal_vi(abs(rev_growth))}% so với kỳ đối chiếu."
+        )
+    elif rev_growth_status == "PARTIAL_PERIOD" and rev_growth is not None:
+        dir_vi = "tăng" if rev_growth >= 0 else "giảm"
+        parts.append(
+            f"Tổng doanh thu đạt {rev_str} ({decimal_vi(cur_ord, 0)} đơn), tạm {dir_vi} {decimal_vi(abs(rev_growth))}% trên kỳ đối chiếu chưa trọn vẹn."
+        )
+    else:
+        parts.append(f"Tổng doanh thu đạt {rev_str} qua {cur_ord:,} đơn trong kỳ đang xem.")
+
+    if ctx.can_view_cost and group_margin is not None:
+        parts.append(f"Biên lãi gộp đạt {decimal_vi(group_margin)}% trên phần doanh thu có giá vốn.")
+
+    alerts: list[str] = []
+    if exp_near7 > 0:
+        alerts.append(f"{exp_near7} lô hết hạn/cận hạn ≤ 7 ngày")
+    if oos_count + low_stock_count > 0:
+        alerts.append(f"{oos_count + low_stock_count} mặt hàng hết hoặc sắp thiếu")
+    if ctx.can_view_cost and loss_count and loss_count > 0:
+        alerts.append(f"{loss_count} mặt hàng đang lỗ gộp")
+    if alerts:
+        parts.append("Cần ưu tiên xử lý: " + ", ".join(alerts) + ".")
+    return " ".join(parts)
+
+
+def _by_revenue_change(recs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Largest loss of revenue first, largest gain last. In money: a doubled trifle is no news."""
+    comparable = [
+        r
+        for r in recs
+        if r["previous_revenue_vnd"] is not None and r["revenue_vnd"] != r["previous_revenue_vnd"]
+    ]
+    return sorted(
+        comparable, key=lambda r: (r["revenue_vnd"] - r["previous_revenue_vnd"], r["product_name"].lower())
+    )
+
+
+def _operating_mix(recs: list[dict[str, Any]], *, short: set[int]) -> list[AdvisorMixItem]:
+    """Products that sold in this period or the one before, or whose stock needs work; the rest never sold."""
+    counts = {"BEST_SELLER": 0, "STEADY": 0, "SLOW": 0, "STOCK_ACTION": 0}
+    for r in recs:
+        if r["status"] != "ACTIVE":
+            continue
+        if r["product"].id in short or (r["expired_u"] + r["exp_today_u"] + r["near_7d_u"] + r["near_30d_u"]) > 0:
+            counts["STOCK_ACTION"] += 1
+        elif r["sales_tier"] == "BEST_SELLER":
+            counts["BEST_SELLER"] += 1
+        elif r["sales_tier"] == "SLOW_MOVING" or (r["units_sold"] == 0 and (r["previous_revenue_vnd"] or 0) > 0):
+            counts["SLOW"] += 1
+        elif r["units_sold"] > 0:
+            counts["STEADY"] += 1
+    labels = {
+        "BEST_SELLER": "Bán tốt",
+        "STEADY": "Ổn định",
+        "SLOW": "Bán chậm",
+        "STOCK_ACTION": "Cần xử lý tồn",
+    }
+    return [AdvisorMixItem(key=key, label_vi=labels[key], products_count=count) for key, count in counts.items()]
 
 
 def get_advisor_overview(
@@ -2247,7 +2709,26 @@ def get_advisor_overview(
             product_id=product_id,
             search=search,
         )
+    ready = ctx.overview
+    if ready is None:
+        ready = ctx.overview = _build_overview(
+            session, settings=settings, current_user=current_user, ctx=ctx, recs=recs
+        )
+    return ready.model_copy(
+        update={"priority_actions": _attach_existing_proposals(session, ctx=ctx, actions=ready.priority_actions)}
+    )
+
+
+def _build_overview(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    ctx: _AdvisorContext,
+    recs: list[dict[str, Any]],
+) -> AdvisorOverviewResponse:
     cur_rev = ctx.cur_slice.total_revenue
+    net_rev = cur_rev - ctx.cur_slice.returned_revenue
     prev_rev = (
         ctx.prev_slice.total_revenue
         if ctx.compare_mode != "none" and ctx.comparison_status != "NO_COMPARISON_DATA"
@@ -2305,7 +2786,7 @@ def get_advisor_overview(
         if cov_rev > 0:
             total_gp = sum_gp
             group_margin = _dec_pct(sum_gp, cov_rev)
-            cost_cov_pct = _dec_pct(cov_rev, cur_rev) if cur_rev > 0 else None
+            cost_cov_pct = _dec_pct(cov_rev, net_rev) if net_rev > 0 else None
             bases = {r["cost_basis_source"] for r in recs if r["period_gp"] is not None}
             if len(bases) > 1:
                 cost_basis_vi = _COST_BASIS_LABELS_VI["MIXED"]
@@ -2390,14 +2871,25 @@ def get_advisor_overview(
         a for a in all_actions if a.action_code not in ("CONTINUE_SELL", "INSUFFICIENT_EVIDENCE")
     ]
     actionable.sort(key=lambda a: (-a.priority_score, a.product_name.lower()))
-    priority_actions = actionable[:5]
+    executive_summary_vi = _build_executive_summary_vi(
+        ctx=ctx,
+        cur_rev=cur_rev,
+        rev_growth=rev_growth,
+        rev_growth_status=rev_growth_status,
+        cur_ord=cur_ord,
+        group_margin=group_margin if ctx.can_view_cost else None,
+        oos_count=oos_count,
+        low_stock_count=low_stock_count,
+        exp_near7=exp_near7,
+        loss_count=loss_count if ctx.can_view_cost else None,
+    )
 
     opportunities: list[str] = []
     top_sold = sorted([r for r in recs if r["revenue_vnd"] > 0], key=lambda r: -r["revenue_vnd"])
     if top_sold:
         t0 = top_sold[0]
         opportunities.append(
-            f"Mặt hàng dẫn đầu: {t0['product_name']} đóng góp {t0['revenue_share_pct'] or 0:.1f}% doanh thu kỳ."
+            f"Mặt hàng dẫn đầu: {t0['product_name']} đóng góp {decimal_vi(t0['revenue_share_pct'] or 0)}% doanh thu kỳ."
         )
     rising = sorted(
         [r for r in recs if r["revenue_growth_pct"] is not None and r["revenue_growth_pct"] > 10 and r["revenue_vnd"] > 0],
@@ -2406,11 +2898,11 @@ def get_advisor_overview(
     if rising:
         r0 = rising[0]
         opportunities.append(
-            f"Tăng trưởng nổi bật: {r0['product_name']} tăng +{r0['revenue_growth_pct']:.1f}% so với kỳ đối chiếu."
+            f"Tăng trưởng nổi bật: {r0['product_name']} tăng +{decimal_vi(r0['revenue_growth_pct'])}% so với kỳ đối chiếu."
         )
     if ctx.can_view_cost and group_margin is not None and group_margin >= 25.0:
         opportunities.append(
-            f"Biên lãi gộp tổng phạm vi đạt {group_margin:.1f}% ({cost_basis_vi or 'theo nguồn hiện hành'})."
+            f"Biên lãi gộp tổng phạm vi đạt {decimal_vi(group_margin)}% ({cost_basis_vi or 'theo nguồn hiện hành'})."
         )
 
     risks: list[str] = []
@@ -2453,26 +2945,25 @@ def get_advisor_overview(
         )
     ]
 
-    declining_candidates = sorted(
-        [
-            r
-            for r in recs
-            if (
-                (r["revenue_growth_pct"] is not None and r["revenue_growth_pct"] <= -10.0 and r["previous_revenue_vnd"] and r["previous_revenue_vnd"] > 0)
-                or r["sales_tier"] in ("SLOW_MOVING", "NO_SALES_IN_PERIOD")
-            )
-        ],
-        key=lambda r: (
-            0 if (r["revenue_growth_pct"] is not None and r["revenue_growth_pct"] <= -10.0) else 1,
-            r["revenue_growth_pct"] if r["revenue_growth_pct"] is not None else 0.0,
-            r["revenue_vnd"],
-            r["product_name"].lower(),
-        ),
+    changed = _by_revenue_change(recs)
+    falling = [r for r in changed if r["revenue_vnd"] < r["previous_revenue_vnd"]]
+    seen = {r["product_id"] for r in falling}
+    slow = sorted(
+        (r for r in recs if r["sales_tier"] in ("SLOW_MOVING", "NO_SALES_IN_PERIOD") and r["product_id"] not in seen),
+        key=lambda r: (r["revenue_vnd"], r["product_name"].lower()),
     )
+    declining_candidates = [*falling, *slow]
+    best_gain = changed[-1] if changed and changed[-1]["revenue_vnd"] > changed[-1]["previous_revenue_vnd"] else None
+    branch_stock, places = stores_in_view(
+        session, source_namespace=ctx.source_namespace, scope=ctx.scope, location_pk=ctx.selected_loc_id
+    )
+    short = short_product_pks(branch_stock, places, [r["product"] for r in recs])
 
     return AdvisorOverviewResponse(
         scope=ctx.scope_echo,
         total_revenue_vnd=cur_rev,
+        returned_revenue_vnd=ctx.cur_slice.returned_revenue,
+        net_revenue_vnd=net_rev,
         previous_revenue_vnd=prev_rev,
         revenue_growth_pct=rev_growth,
         revenue_growth_status=rev_growth_status,
@@ -2510,9 +3001,15 @@ def get_advisor_overview(
             _to_sales_product_item(r, rank=idx + 1, can_view_cost=ctx.can_view_cost)
             for idx, r in enumerate(declining_candidates[:10])
         ],
+        largest_gain=(
+            _to_sales_product_item(best_gain, rank=1, can_view_cost=ctx.can_view_cost) if best_gain else None
+        ),
+        operating_mix=_operating_mix(recs, short=short),
+        short_products_count=len(short),
         top_opportunities_vi=opportunities[:4],
         top_risks_vi=risks[:4],
-        priority_actions=priority_actions,
+        priority_actions=actionable[:5],
+        executive_summary_vi=executive_summary_vi,
         data_honesty_notes_vi=honesty_notes,
     )
 
@@ -2571,6 +3068,29 @@ def get_advisor_sales_trend(
     tier_counts: dict[SalesTierCode, int] = {k: 0 for k in SALES_TIER_LABELS_VI}
     for r in recs:
         tier_counts[r["sales_tier"]] += 1
+
+    view_mode_counts: dict[AdvisorSalesViewMode, int] = {
+        "all": len(recs),
+        "best_sellers": sum(1 for r in recs if r["sales_tier"] == "BEST_SELLER"),
+        "slow_movers": sum(
+            1 for r in recs if r["sales_tier"] in ("SLOW_MOVING", "NO_SALES_IN_PERIOD")
+        ),
+        "no_sales": sum(
+            1
+            for r in recs
+            if r["sales_tier"] in ("NO_SALES_IN_PERIOD", "OUT_OF_STOCK_NO_SALES")
+        ),
+        "rising": sum(
+            1
+            for r in recs
+            if r["revenue_growth_pct"] is not None and r["revenue_growth_pct"] > 0
+        ),
+        "declining": sum(
+            1
+            for r in recs
+            if r["revenue_growth_pct"] is not None and r["revenue_growth_pct"] < 0
+        ),
+    }
 
     # Filter full scope by view_mode BEFORE sorting & pagination!
     filtered = list(recs)
@@ -2752,6 +3272,7 @@ def get_advisor_sales_trend(
             "Vì một đơn có thể mua nhiều mặt hàng, tổng tỷ lệ các dòng có thể vượt 100%."
         ),
         tier_counts=tier_counts,
+        view_mode_counts=view_mode_counts,
         trend_series=trend_series,
         forecast_series_note_vi=forecast_note,
         category_mix=category_mix,
@@ -2759,6 +3280,11 @@ def get_advisor_sales_trend(
         branch_mix=branch_mix,
         channel_mix=channel_mix,
         top_chart_items=chart_items,
+        largest_drops=[
+            _to_sales_product_item(r, rank=idx + 1, can_view_cost=ctx.can_view_cost)
+            for idx, r in enumerate(_by_revenue_change(recs)[:8])
+            if r["revenue_vnd"] < r["previous_revenue_vnd"]
+        ],
         total_items=len(filtered),
         page=page,
         page_size=page_size,
@@ -2817,6 +3343,16 @@ def get_advisor_inventory_expiry(
     oos_c = sum(1 for r in recs if r["stock_risk"] == "OUT_OF_STOCK")
     low_c = sum(1 for r in recs if r["stock_risk"] == "LOW_STOCK")
     over_c = sum(1 for r in recs if r["stock_risk"] == "OVERSTOCK")
+    healthy_c = sum(1 for r in recs if r["stock_risk"] == "HEALTHY")
+    no_rp_c = sum(1 for r in recs if r["stock_risk"] == "NO_REORDER_POINT")
+    exp_risk_prod_c = sum(
+        1
+        for r in recs
+        if (r["expired_u"] + r["exp_today_u"] + r["near_7d_u"] + r["near_30d_u"]) > 0
+    )
+    untracked_prod_c = sum(
+        1 for r in recs if r["on_hand"] > 0 and r["untracked_units"] > 0
+    )
 
     filtered = list(recs)
     if stock_filter == "out_of_stock":
@@ -2825,6 +3361,8 @@ def get_advisor_inventory_expiry(
         filtered = [r for r in filtered if r["stock_risk"] == "LOW_STOCK"]
     elif stock_filter == "overstock":
         filtered = [r for r in filtered if r["stock_risk"] == "OVERSTOCK"]
+    elif stock_filter == "healthy":
+        filtered = [r for r in filtered if r["stock_risk"] == "HEALTHY"]
     elif stock_filter == "expiry_risk":
         filtered = [
             r
@@ -2872,6 +3410,18 @@ def get_advisor_inventory_expiry(
         if lt.days_until_expiry is not None and 0 <= lt.days_until_expiry <= 14
     )
 
+    branch_stock, places = stores_in_view(
+        session, source_namespace=ctx.source_namespace, scope=ctx.scope, location_pk=ctx.selected_loc_id
+    )
+    cover_buckets, unsold_store_products = count_cover(
+        session,
+        settings=settings,
+        current_user=current_user,
+        stock=branch_stock,
+        places=places,
+        products=[r["product"] for r in recs],
+    )
+
     note_vi = (
         f"Số liệu tồn kho và hạn sử dụng được đánh giá tại ngày nghiệp vụ hiện tại "
         f"({_format_date_vi(ctx.eval_date)}, múi giờ Việt Nam), tách biệt với kỳ bán hàng "
@@ -2888,6 +3438,11 @@ def get_advisor_inventory_expiry(
         out_of_stock_count=oos_c,
         low_stock_count=low_c,
         overstock_count=over_c,
+        healthy_stock_count=healthy_c,
+        no_reorder_point_count=no_rp_c,
+        expiry_risk_products_count=exp_risk_prod_c,
+        untracked_expiry_products_count=untracked_prod_c,
+        total_catalog_stock_items=len(recs),
         supplier_terms_configured_count=len(ctx.supplier_terms_by_prod),
         has_lot_data=lots_resp.has_any_lot_data,
         total_tracked_lot_units=lots_resp.total_tracked_lot_units,
@@ -2895,8 +3450,11 @@ def get_advisor_inventory_expiry(
         untracked_products_count=lots_resp.untracked_products_count,
         lot_coverage_pct=lots_resp.lot_coverage_pct,
         expiry_buckets=lots_resp.bucket_summary,
+        expiry_windows=ctx.expiry_windows,
         near_14d_lots_count=near_14d_lots_cnt,
         near_14d_units=near_14d_units_sum,
+        cover_buckets=cover_buckets,
+        unsold_store_products_count=unsold_store_products,
         stock_filter=stock_filter,
         total_stock_items=len(filtered),
         page=page,
@@ -2945,7 +3503,7 @@ def get_advisor_profitability(
             search=search,
         )
 
-    total_net_rev = sum(r["revenue_vnd"] for r in recs)
+    total_net_rev = sum(r["net_revenue_vnd"] for r in recs)
     cov_rev = sum(r["cost_cov_rev"] for r in recs if r["period_gp"] is not None)
     uncov_rev = max(0, total_net_rev - cov_rev)
     has_any_gp = any(r["period_gp"] is not None for r in recs)
@@ -2962,9 +3520,9 @@ def get_advisor_profitability(
         if pst and pst.cogs is not None and pst.cost_covered_revenue > 0:
             p_cov += pst.cost_covered_revenue
             p_gp += pst.gross_profit if pst.gross_profit is not None else (pst.cost_covered_revenue - pst.cogs)
-        elif pst and pst.revenue > 0 and pst.units_sold > 0 and r.get("product_cost_price") is not None:
-            p_cov += pst.revenue
-            p_gp += pst.revenue - _round_vnd_int(Decimal(r["product_cost_price"]) * Decimal(pst.units_sold))
+        elif pst and pst.net_revenue > 0 and pst.units_sold > 0 and r.get("product_cost_price") is not None:
+            p_cov += pst.net_revenue
+            p_gp += pst.net_revenue - _round_vnd_int(Decimal(r["product_cost_price"]) * Decimal(pst.units_sold))
     prev_group_margin = _dec_pct(p_gp, p_cov) if p_cov > 0 else None
     margin_delta_pp: float | None = None
     if group_margin is not None and prev_group_margin is not None:
@@ -2989,7 +3547,7 @@ def get_advisor_profitability(
 
     cat_items: list[AdvisorCategoryProfitItem] = []
     for cname, cr_list in by_cat.items():
-        c_rev = sum(x["revenue_vnd"] for x in cr_list)
+        c_rev = sum(x["net_revenue_vnd"] for x in cr_list)
         c_cov = sum(x["cost_cov_rev"] for x in cr_list if x["period_gp"] is not None)
         c_uncov = max(0, c_rev - c_cov)
         c_has = any(x["period_gp"] is not None for x in cr_list)
@@ -3022,6 +3580,7 @@ def get_advisor_profitability(
 
     loss_cnt = sum(1 for r in recs if r["margin_band"] == "LOSS" and r["revenue_vnd"] > 0)
     low_cnt = sum(1 for r in recs if r["margin_band"] == "LOW_MARGIN" and r["revenue_vnd"] > 0)
+    healthy_cnt = sum(1 for r in recs if r["margin_band"] in ("HEALTHY_MARGIN", "HIGH_MARGIN"))
     miss_cnt = sum(1 for r in recs if r["margin_band"] == "MISSING_COST")
 
     filtered = list(recs)
@@ -3082,7 +3641,9 @@ def get_advisor_profitability(
         cost_basis_label_vi=basis_vi,
         loss_products_count=loss_cnt,
         low_margin_products_count=low_cnt,
+        healthy_products_count=healthy_cnt,
         missing_cost_products_count=miss_cnt,
+        total_profit_products_count=len(recs),
         can_use_profit_share_pie=can_pie,
         category_profitability=cat_items,
         top_signed_products=top_signed,
@@ -3144,6 +3705,7 @@ def get_advisor_actions(
     prio_ord = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
     filtered.sort(key=lambda a: (prio_ord[a.priority_level], -a.priority_score, a.product_name.lower()))
     paged, total_pages = _paginate(filtered, page, page_size)
+    paged = _attach_existing_proposals(session, ctx=ctx, actions=paged)
 
     return AdvisorActionsResponse(
         scope=ctx.scope_echo,
@@ -3245,18 +3807,39 @@ def get_advisor_item_detail(
         eval_date=ctx.eval_date,
     )
 
-    loc_q = f"&location_id={ctx.selected_loc_pub}" if ctx.selected_loc_pub else ""
+    enriched_rec_list = _attach_existing_proposals(
+        session, ctx=ctx, actions=[rec["action"]]
+    )
+    enriched_rec_action = enriched_rec_list[0] if enriched_rec_list else rec["action"]
+
+    pid_q = quote(rec["product_id"], safe="")
+    loc_q = f"&location_id={quote(ctx.selected_loc_pub, safe='')}" if ctx.selected_loc_pub else ""
     date_q = (
         f"&start_date={ctx.cur_start.isoformat()}&end_date={ctx.cur_end.isoformat()}"
         if ctx.cur_start and ctx.cur_end
         else ""
     )
+    forecast_qs = (
+        f"scope_type=product&product_id={pid_q}&target_metric=quantity&horizon=7"
+        + (
+            f"&advisor_location_id={quote(ctx.selected_loc_pub, safe='')}"
+            f"&advisor_location_name={quote(ctx.scope_echo.location_name, safe='')}"
+            if ctx.selected_loc_pub
+            else ""
+        )
+    )
+    decisions_href = (
+        enriched_rec_action.existing_proposal.decisions_href
+        if enriched_rec_action.existing_proposal is not None
+        else f"/decisions?external_product_id={pid_q}{loc_q}"
+    )
     cross_links = {
-        "products": f"/products?q={rec['product_id']}",
-        "inventory": f"/inventory?q={rec['product_id']}{loc_q}",
-        "decisions": f"/decisions",
-        "reports": f"/reports?product_id={rec['product_id']}{loc_q}{date_q}",
-        "assistant": f"/assistant",
+        "products": f"/products?q={pid_q}",
+        "inventory": f"/inventory?q={pid_q}{loc_q}",
+        "forecasting": f"/forecasting?{forecast_qs}",
+        "decisions": decisions_href,
+        "reports": f"/reports?product_id={pid_q}{loc_q}{date_q}",
+        "assistant": "/assistant",
     }
 
     return AdvisorItemDetailResponse(
@@ -3274,7 +3857,7 @@ def get_advisor_item_detail(
         ),
         lots=lots_resp.items,
         profitability=_to_profit_product_item(rec, rank=1) if ctx.can_view_cost else None,
-        recommendation=rec["action"],
+        recommendation=enriched_rec_action,
         cross_links=cross_links,
     )
 
@@ -3309,7 +3892,7 @@ def handoff_advisor_action_to_proposal(
             proposal_code=existing.proposal_code,
             proposal_status=existing.status,
             title=existing.title,
-            decisions_href=f"/decisions?proposal_id={existing.public_id}",
+            decisions_href=f"/decisions?tab=proposals&proposal_id={existing.public_id}",
             note_vi="Đề xuất tương ứng đã được tạo trước đó (chống gửi trùng lặp).",
         )
 
@@ -3368,7 +3951,7 @@ def handoff_advisor_action_to_proposal(
         proposal_code=created.proposal.proposal_code,
         proposal_status=created.proposal.status,
         title=created.proposal.title,
-        decisions_href=f"/decisions?proposal_id={created.proposal.proposal_id}",
+        decisions_href=f"/decisions?tab=proposals&proposal_id={created.proposal.proposal_id}",
         note_vi="Đã tạo bản nháp đề xuất chờ rà soát và phê duyệt trong mục Hỗ trợ quyết định.",
     )
 
@@ -3432,7 +4015,7 @@ def export_advisor_csv(
         for it in data.items:
             row = [
                 it.rank,
-                it.product_id,
+                it.product_code or it.product_id,
                 it.product_name,
                 it.category,
                 it.unit or "",
@@ -3496,7 +4079,7 @@ def export_advisor_csv(
                 [
                     _safe_csv_cell(x)
                     for x in [
-                        it.product_id,
+                        it.product_code or it.product_id,
                         it.product_name,
                         it.category,
                         it.unit or "",
@@ -3557,7 +4140,7 @@ def export_advisor_csv(
                     _safe_csv_cell(x)
                     for x in [
                         it.rank,
-                        it.product_id,
+                        it.product_code or it.product_id,
                         it.product_name,
                         it.category,
                         it.period_net_revenue_vnd,
@@ -3612,7 +4195,7 @@ def export_advisor_csv(
                         it.priority_level,
                         it.priority_score,
                         it.action_label_vi,
-                        it.product_id,
+                        it.product_code or it.product_id,
                         it.product_name,
                         it.category,
                         it.location_name,
@@ -3626,3 +4209,302 @@ def export_advisor_csv(
         filename = f"co_van_viec_nen_lam_{data.scope.inventory_as_of_date.isoformat()}.csv"
 
     return filename, ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+
+def export_advisor_xlsx(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+    tab: Literal["sales", "inventory", "profit", "actions"],
+    start_date: date | None = None,
+    end_date: date | None = None,
+    period_days: int = 30,
+    compare_mode: MetricCompareMode = "previous_period",
+    location_id: str | None = None,
+    category: str | None = None,
+    search: str | None = None,
+) -> tuple[str, bytes]:
+    """Export active Advisor tab as a styled XlsxWriter workbook with SP0001... codes and product images."""
+    from app.modules.analytics.report_xlsx_builder import render_advisor_tab_xlsx_bytes
+    from app.modules.analytics.xlsx_media import prepare_excel_media_context
+
+    if tab == "profit" and not user_can_view_cost(current_user):
+        raise RolePermissionDeniedError(
+            "Không có quyền xuất tệp lợi nhuận gộp khi thiếu quyền xem giá vốn."
+        )
+
+    profile = resolve_sales_source_profile(settings)
+    prio_labels = {"HIGH": "Ưu tiên cao", "MEDIUM": "Cần xem xét", "LOW": "Theo dõi"}
+
+    if tab == "sales":
+        data = get_advisor_sales_trend(
+            session,
+            settings=settings,
+            current_user=current_user,
+            start_date=start_date,
+            end_date=end_date,
+            period_days=period_days,
+            compare_mode=compare_mode,
+            location_id=location_id,
+            category=category,
+            search=search,
+            page=1,
+            page_size=5000,
+        )
+        headers = [
+            "Hạng",
+            "Mã sản phẩm",
+            "Tên sản phẩm",
+            "Danh mục",
+            "Đơn vị",
+            "Nhóm sức bán",
+            "Doanh thu (VND)",
+            "Sản lượng",
+            "Số đơn có hàng",
+            "Tỷ trọng DT (%)",
+            "Tỷ lệ đơn có hàng (%)",
+            "Tăng trưởng (%)",
+            "Tồn hiện tại",
+        ]
+        if data.scope.cost_visibility == "VISIBLE":
+            headers.extend(["Lãi gộp kỳ (VND)", "Biên lãi gộp (%)"])
+        rows_data: list[list[Any]] = []
+        ext_ids: list[str | None] = []
+        pcodes: list[str | None] = []
+        for it in data.items:
+            pcode = it.product_code or it.product_id
+            ext_ids.append(it.product_id)
+            pcodes.append(pcode)
+            row: list[Any] = [
+                it.rank,
+                pcode,
+                it.product_name,
+                it.category,
+                it.unit or "",
+                it.sales_tier_label_vi,
+                it.revenue_vnd,
+                it.units_sold,
+                it.distinct_orders,
+                it.revenue_share_pct,
+                it.order_penetration_pct,
+                it.revenue_growth_pct,
+                it.on_hand_quantity,
+            ]
+            if data.scope.cost_visibility == "VISIBLE":
+                row.extend([it.period_gross_profit_vnd, it.period_gross_margin_pct])
+            rows_data.append(row)
+        title = "Cố vấn kinh doanh — Sức bán & Xu hướng sản phẩm"
+        sheet_name = "Sức bán sản phẩm"
+        filename = f"co-van-suc-ban-{data.scope.inventory_as_of_date.isoformat()}.xlsx"
+        scope_obj = data.scope
+
+    elif tab == "inventory":
+        data = get_advisor_inventory_expiry(
+            session,
+            settings=settings,
+            current_user=current_user,
+            start_date=start_date,
+            end_date=end_date,
+            period_days=period_days,
+            location_id=location_id,
+            category=category,
+            search=search,
+            page=1,
+            page_size=5000,
+        )
+        headers = [
+            "Mã sản phẩm",
+            "Tên sản phẩm",
+            "Danh mục",
+            "Đơn vị",
+            "Chi nhánh / Phạm vi",
+            "Tồn tổng",
+            "Giữ chỗ",
+            "Khả dụng",
+            "Đang về",
+            "Ngưỡng bổ sung hàng",
+            "Nhịp bán/ngày",
+            "Ước lượng đủ bán (ngày)",
+            "Trạng thái tồn",
+            "Đã gắn lô",
+            "Chưa gắn lô",
+            "Quá hạn",
+            "Cận hạn ≤7 ngày",
+            "Cận hạn 8–30 ngày",
+        ]
+        rows_data = []
+        ext_ids = []
+        pcodes = []
+        for it in data.stock_items:
+            pcode = it.product_code or it.product_id
+            ext_ids.append(it.product_id)
+            pcodes.append(pcode)
+            rows_data.append(
+                [
+                    pcode,
+                    it.product_name,
+                    it.category,
+                    it.unit or "",
+                    it.location_name,
+                    it.on_hand_quantity,
+                    it.reserved_quantity,
+                    it.sellable_quantity,
+                    it.inbound_in_transit_quantity + it.pending_po_inbound_quantity,
+                    it.reorder_level,
+                    it.historical_daily_velocity,
+                    it.estimated_days_of_cover,
+                    it.stock_risk_label_vi,
+                    it.tracked_lot_units,
+                    it.untracked_stock_units,
+                    it.expired_units,
+                    it.near_expiry_7d_units,
+                    it.near_expiry_30d_units,
+                ]
+            )
+        title = "Cố vấn kinh doanh — Tồn kho & Hạn sử dụng"
+        sheet_name = "Tồn kho & hạn dùng"
+        filename = f"co-van-ton-kho-han-dung-{data.scope.inventory_as_of_date.isoformat()}.xlsx"
+        scope_obj = data.scope
+
+    elif tab == "profit":
+        data = get_advisor_profitability(
+            session,
+            settings=settings,
+            current_user=current_user,
+            start_date=start_date,
+            end_date=end_date,
+            period_days=period_days,
+            compare_mode=compare_mode,
+            location_id=location_id,
+            category=category,
+            search=search,
+            page=1,
+            page_size=5000,
+        )
+        headers = [
+            "Hạng",
+            "Mã sản phẩm",
+            "Tên sản phẩm",
+            "Danh mục",
+            "Doanh thu thuần (VND)",
+            "Doanh thu có giá vốn (VND)",
+            "Giá vốn (VND)",
+            "Lãi gộp kỳ (VND)",
+            "Biên lãi gộp (%)",
+            "Biến động biên (điểm %)",
+            "Biên tham chiếu danh mục (%)",
+            "Phân nhóm biên",
+            "Nguồn giá vốn",
+        ]
+        rows_data = []
+        ext_ids = []
+        pcodes = []
+        for it in data.items:
+            pcode = it.product_code or it.product_id
+            ext_ids.append(it.product_id)
+            pcodes.append(pcode)
+            rows_data.append(
+                [
+                    it.rank,
+                    pcode,
+                    it.product_name,
+                    it.category,
+                    it.period_net_revenue_vnd,
+                    it.period_cost_covered_revenue_vnd,
+                    it.period_cogs_vnd,
+                    it.period_gross_profit_vnd,
+                    it.period_gross_margin_pct,
+                    it.margin_delta_pp,
+                    it.reference_margin_pct,
+                    it.margin_band_label_vi,
+                    it.cost_basis_label_vi,
+                ]
+            )
+        title = "Cố vấn kinh doanh — Lãi gộp & Biên lợi nhuận"
+        sheet_name = "Lãi gộp sản phẩm"
+        filename = f"co-van-lai-gop-{data.scope.inventory_as_of_date.isoformat()}.xlsx"
+        scope_obj = data.scope
+
+    else:
+        data = get_advisor_actions(
+            session,
+            settings=settings,
+            current_user=current_user,
+            start_date=start_date,
+            end_date=end_date,
+            period_days=period_days,
+            compare_mode=compare_mode,
+            location_id=location_id,
+            category=category,
+            search=search,
+            page=1,
+            page_size=5000,
+        )
+        headers = [
+            "Mức ưu tiên",
+            "Điểm ưu tiên",
+            "Hành động gợi ý",
+            "Mã sản phẩm",
+            "Tên sản phẩm",
+            "Danh mục",
+            "Chi nhánh / Phạm vi",
+            "Lý do ngắn",
+            "Xung đột cần lưu ý",
+            "Dữ liệu còn thiếu",
+            "Bước tiếp theo",
+        ]
+        rows_data = []
+        ext_ids = []
+        pcodes = []
+        for it in data.items:
+            pcode = it.product_code or it.product_id
+            ext_ids.append(it.product_id)
+            pcodes.append(pcode)
+            rows_data.append(
+                [
+                    prio_labels.get(it.priority_level, it.priority_level),
+                    it.priority_score,
+                    it.action_label_vi,
+                    pcode,
+                    it.product_name,
+                    it.category,
+                    it.location_name,
+                    it.summary_reason_vi,
+                    " | ".join(it.conflict_notes_vi),
+                    " | ".join(it.missing_inputs_vi),
+                    it.next_step_vi,
+                ]
+            )
+        title = "Cố vấn kinh doanh — Việc nên làm ưu tiên"
+        sheet_name = "Việc ưu tiên"
+        filename = f"co-van-viec-nen-lam-{data.scope.inventory_as_of_date.isoformat()}.xlsx"
+        scope_obj = data.scope
+
+    media_ctx = prepare_excel_media_context(
+        session,
+        settings=settings,
+        source_namespace=profile.source_namespace,
+        external_product_ids=[e for e in ext_ids if e],
+    )
+    scope_subtitle = f"Phạm vi: {scope_obj.location_name}  |  Kỳ: {scope_obj.period_label_vi}"
+    filter_notes = [
+        ("Chi nhánh / Phạm vi", scope_obj.location_name),
+        ("Kỳ dữ liệu bán hàng", scope_obj.period_label_vi),
+        ("Mốc tồn kho & hạn dùng", scope_obj.inventory_as_of_date.strftime("%d/%m/%Y")),
+        ("Danh mục lọc", scope_obj.category or "Tất cả danh mục"),
+        ("Từ khóa lọc", scope_obj.search or "Không lọc"),
+        ("Quyền xem giá vốn", "Được phép xem" if scope_obj.cost_visibility == "VISIBLE" else "Ẩn theo phân quyền"),
+    ]
+    xlsx_bytes = render_advisor_tab_xlsx_bytes(
+        title=title,
+        sheet_name=sheet_name,
+        scope_subtitle=scope_subtitle,
+        headers=headers,
+        rows=rows_data,
+        product_ext_ids=ext_ids,
+        product_codes=pcodes,
+        media_ctx=media_ctx,
+        filter_notes=filter_notes,
+    )
+    return filename, xlsx_bytes

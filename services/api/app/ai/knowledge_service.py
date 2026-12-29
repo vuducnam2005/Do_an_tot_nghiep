@@ -272,7 +272,7 @@ SEEDED_SYSTEM_DOCUMENTS: tuple[_SeedDocSpec, ...] = (
         acl_mode="ROLES",
         allowed_roles=("admin", "manager", "analyst"),
         linked_metric_ids=(),
-        linked_route_href="/data-quality",
+        linked_route_href="/sales",
         content_text=(
             "=== Trang 1 ===\n"
             "## Mục 1.1: Nguyên tắc không xóa âm thầm dòng lỗi và mẫu số cùng lô\n"

@@ -1,8 +1,4 @@
 import type {
-  AssistantCitationItem,
-  AssistantVerificationStatus,
-} from "@/types/ai";
-import type {
   DashboardBranchOptionItem,
   DataMode,
   DateRange,
@@ -111,33 +107,4 @@ export interface BusinessHealthOverviewResponse {
   history: HealthHistoryPoint[];
   snapshot_id: string;
   computed_at: string;
-}
-
-export interface BusinessHealthAiDiagnosisRequest {
-  window_days: HealthWindowDays;
-  start_date?: string | null;
-  end_date?: string | null;
-  location_id?: string | null;
-  focus_question?: string | null;
-}
-
-export interface BusinessHealthAiDiagnosisResponse {
-  status: "OK" | "NO_DATA" | "ABSTAINED" | "PROVIDER_UNAVAILABLE";
-  analysis_surface: "BUSINESS_HEALTH_AI";
-  scope_label_vi: string;
-  overall_score: number;
-  health_grade: HealthGrade;
-  health_grade_label_vi: string;
-  executive_diagnosis_vi: string;
-  root_causes: string[];
-  branch_comparison_notes: string[];
-  action_plan_7d: string[];
-  action_plan_30d: string[];
-  verification_status: AssistantVerificationStatus;
-  verification_summary_vi: string;
-  citations: AssistantCitationItem[];
-  disclaimer: string;
-  snapshot_id: string;
-  cached: boolean;
-  generated_at: string;
 }

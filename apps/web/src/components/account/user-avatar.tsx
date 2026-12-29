@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { getUserInitials } from "@/components/dashboard/dashboard-helpers";
+import { getUserInitials } from "@/lib/user-initials";
 import { cn } from "@/lib/utils";
 
 export interface UserAvatarProps {

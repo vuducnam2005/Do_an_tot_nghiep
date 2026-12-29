@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getCustomerNameProblem,
+  getReceiptAmountProblem,
+  getSaleCollectionMeta,
+  getSaleDateProblem,
+  getSaleDateState,
+  getTypedCustomerName,
+  readCustomerNameProblem,
+  readSaleDateProblem,
   formatDecimalVnd,
   getCostBasisAtIssueLabel,
   getImportStatusMeta,
@@ -13,11 +21,11 @@ import {
   getOrderOriginMeta,
   getPriceSourceLabel,
   getPublishStatusMeta,
+  getSalesChannelLabel,
   isImportBatchTerminal,
   isOperationalSalePublishTerminal,
   MAX_CSV_UPLOAD_BYTES,
   MAX_XLSX_UPLOAD_BYTES,
-  validateCsvFileCandidate,
   validateSalesFileCandidate,
 } from "../../src/components/sales/sales-helpers.ts";
 import { formatFileSizeVi } from "../../src/lib/formatters/retail.ts";
@@ -36,22 +44,6 @@ test("formatFileSizeVi formats bytes, kilobytes, and megabytes cleanly", () => {
   assert.equal(formatFileSizeVi(512), "512 B");
   assert.equal(formatFileSizeVi(2048), "2,0 KB");
   assert.equal(formatFileSizeVi(MAX_CSV_UPLOAD_BYTES), "2,00 MB");
-});
-
-test("validateCsvFileCandidate enforces extension, non-empty, and 2 MiB limits", () => {
-  assert.equal(validateCsvFileCandidate({ name: "sales_nov.csv", size: 256 }), null);
-  assert.match(
-    validateCsvFileCandidate({ name: "sales_nov.xlsx", size: 256 }) ?? "",
-    /\.csv/i,
-  );
-  assert.match(
-    validateCsvFileCandidate({ name: "empty.csv", size: 0 }) ?? "",
-    /trống/i,
-  );
-  assert.match(
-    validateCsvFileCandidate({ name: "huge.csv", size: MAX_CSV_UPLOAD_BYTES + 1 }) ?? "",
-    /2 MiB/,
-  );
 });
 
 test("status and action badges provide clean Vietnamese copy without banned terms", () => {
@@ -152,7 +144,7 @@ test("validateSalesFileCandidate supports CSV and XLSX while blocking macros and
   );
   assert.match(
     validateSalesFileCandidate({ name: "big.xlsx", size: MAX_XLSX_UPLOAD_BYTES + 1 }) ?? "",
-    /1,5 MiB/,
+    /1,5 MB/,
   );
 });
 
@@ -206,4 +198,69 @@ test("SALES-30 operational sales helpers map statuses, manual payment, price sou
     getOrderOriginMeta("HISTORICAL_IMPORT").label,
     "Tệp nhập lịch sử",
   );
+});
+
+test("online channel codes read as words, store names stay", () => {
+  assert.equal(getSalesChannelLabel("ONLINE_STOREFRONT"), "Cửa hàng trực tuyến");
+  assert.equal(getSalesChannelLabel("ONLINE_SANDBOX_TEST"), "Đơn thử trực tuyến");
+  assert.equal(getSalesChannelLabel("Cơ sở Phố Xốm"), "Cơ sở Phố Xốm");
+});
+
+test("sale date: today, future, and the past with and without the right", () => {
+  const today = "2026-12-23";
+  assert.equal(getSaleDateState(today, today, false), "today");
+  assert.equal(getSaleDateState("2026-12-24", today, true), "future");
+  assert.equal(getSaleDateState("2099-01-01", today, true), "future");
+  assert.equal(getSaleDateState("2026-12-22", today, true), "allowed");
+  assert.equal(getSaleDateState("2026-12-22", today, false), "denied");
+
+  assert.equal(getSaleDateProblem("today", ""), null);
+  assert.equal(getSaleDateProblem("future", "lý do").field, "date");
+  assert.equal(getSaleDateProblem("denied", "lý do").field, "date");
+  assert.deepEqual(getSaleDateProblem("allowed", "  "), {
+    field: "reason",
+    message: "Vui lòng nhập lý do ghi lùi ngày.",
+  });
+  assert.equal(getSaleDateProblem("allowed", "Mất mạng"), null);
+});
+
+test("server refusal of a sale date goes next to the right field, other errors do not", () => {
+  const read = (errorCode) => readSaleDateProblem({ errorCode, message: "m" });
+  assert.deepEqual(read("SALE_DATE_IN_FUTURE"), { field: "date", message: "m" });
+  assert.deepEqual(read("BACKDATE_NOT_ALLOWED"), { field: "date", message: "m" });
+  assert.deepEqual(read("BACKDATE_REASON_REQUIRED"), { field: "reason", message: "m" });
+  assert.equal(read("INSUFFICIENT_STOCK"), null);
+  assert.equal(readSaleDateProblem(undefined), null);
+});
+
+test("W2-03 a receipt is a whole amount no larger than what the customer still owes", () => {
+  for (const typed of ["", " ", "0", "000", "-1", "1.5", "1e3", "abc"]) {
+    assert.match(getReceiptAmountProblem(typed, "70000"), /số nguyên lớn hơn 0/);
+  }
+  assert.match(getReceiptAmountProblem("70001", "70000"), /70\.000 ₫/);
+  assert.equal(getReceiptAmountProblem("70000", "70000"), null);
+  assert.equal(getReceiptAmountProblem(" 1 ", "70000"), null);
+});
+
+test("an unpaid sale needs the customer's own name, not the wording the system fills in", () => {
+  for (const label of ["", "  ", "Khách lẻ", "KHÁCH LẺ TẠI QUẦY", "Khách lẻ tại quầy".normalize("NFD"), "Khách mã KH-01", "---", "0901234567"]) {
+    assert.equal(getTypedCustomerName(label), "");
+    assert.match(getCustomerNameProblem("UNPAID_MANUAL", label), /tên khách hàng/);
+    assert.equal(getCustomerNameProblem("PAID_MANUAL", label), null);
+  }
+  assert.equal(getTypedCustomerName(" Chị Lan "), "Chị Lan");
+  assert.equal(getCustomerNameProblem("UNPAID_MANUAL", "Khách lẻ chị Lan"), null);
+  assert.equal(readCustomerNameProblem({ errorCode: "CUSTOMER_NAME_REQUIRED", message: "m" }), "m");
+  assert.equal(readCustomerNameProblem({ errorCode: "INSUFFICIENT_STOCK", message: "m" }), null);
+  assert.equal(readCustomerNameProblem(undefined), null);
+});
+
+test("W2-03 the payment badge follows the receipts of a confirmed sale", () => {
+  const sale = { status: "CONFIRMED", payment_status: "UNPAID_MANUAL" };
+  const label = (collection_status, more = {}) => getSaleCollectionMeta({ ...sale, collection_status, ...more }).label;
+  assert.equal(label("PARTIAL"), "Mới thu một phần");
+  assert.equal(label("NOTHING_DUE"), "Không còn phải thu");
+  assert.equal(label("UNPAID"), getManualPaymentStatusMeta("UNPAID_MANUAL").label);
+  assert.equal(label("PAID", { payment_status: "PAID_MANUAL" }), getManualPaymentStatusMeta("PAID_MANUAL").label);
+  assert.equal(label("NOTHING_DUE", { status: "DRAFT" }), getManualPaymentStatusMeta("UNPAID_MANUAL").label);
 });

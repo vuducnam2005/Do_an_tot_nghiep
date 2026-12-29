@@ -1,11 +1,13 @@
 import type {
   BalanceStockStatus,
+  LotLabel,
   StockAdjustmentDocStatus,
   StockAdjustmentDocType,
-  StockCutoverMappingStatus,
   StockCutoverReconcileStatus,
   StockCutoverStatus,
   StockLedgerMovementType,
+  StocktakeConflictLine,
+  StocktakeConflictResolution,
   StocktakeStatus,
   StockTransferStatus,
   TransferDiscrepancyResolution,
@@ -18,21 +20,6 @@ export type InventoryBadgeVariant =
   | "warning"
   | "danger"
   | "neutral";
-
-export function verifyBalanceEquation(
-  openingQuantity: number,
-  postedMovementsNet: number,
-  onHandQuantity: number,
-): boolean {
-  return openingQuantity + postedMovementsNet === onHandQuantity;
-}
-
-export function computeTotalOwnedUnits(
-  onHandUnits: number,
-  inTransitUnits: number,
-): number {
-  return onHandUnits + inTransitUnits;
-}
 
 export function formatSignedDeltaVi(delta: number): string {
   const formatted = Math.abs(delta).toLocaleString("vi-VN");
@@ -114,6 +101,8 @@ export function getMovementTypeMeta(type: StockLedgerMovementType): {
       return { label: "Điều chỉnh danh mục", variant: "neutral" };
     case "SNAPSHOT_RECONCILE":
       return { label: "Đối soát tệp chụp tồn", variant: "neutral" };
+    case "COST_DECLARATION":
+      return { label: "Khai giá vốn", variant: "teal" };
   }
 }
 
@@ -129,10 +118,31 @@ export function getTransferStatusMeta(status: StockTransferStatus): {
     case "PARTIALLY_RECEIVED":
       return { label: "Đã nhận một phần", variant: "default" };
     case "RECEIVED":
-      return { label: "Đã nhận đủ", variant: "success" };
+      return { label: "Đã nhận", variant: "success" };
     case "CANCELLED":
       return { label: "Đã hủy", variant: "danger" };
   }
+}
+
+/** Expiry in words, so the colour is never the only signal. */
+export function getLotExpiryMeta(
+  lot: Pick<LotLabel, "expiry_date" | "expiry_date_type" | "days_until_expiry">,
+): { label: string; variant: InventoryBadgeVariant } {
+  if (!lot.expiry_date) {
+    return { label: "Chưa có hạn dùng", variant: "neutral" };
+  }
+  const days = lot.days_until_expiry ?? 0;
+  const label = `${lot.expiry_date_type === "BEST_BEFORE" ? "Dùng tốt nhất trước" : "HSD"} ${lot.expiry_date.split("-").reverse().join("/")}`;
+  if (days < 0) {
+    return { label: `${label} · đã hết hạn`, variant: "danger" };
+  }
+  if (days === 0) {
+    return { label: `${label} · hết hạn hôm nay`, variant: "danger" };
+  }
+  if (days <= 30) {
+    return { label: `${label} · còn ${days} ngày`, variant: "warning" };
+  }
+  return { label, variant: "success" };
 }
 
 export function getDiscrepancyResolutionLabel(
@@ -146,6 +156,17 @@ export function getDiscrepancyResolutionLabel(
     default:
       return "Không chênh lệch";
   }
+}
+
+/** Stock on the shelf after posting with this choice; null while nothing is chosen. */
+export function stocktakeQuantityAfter(
+  line: Pick<StocktakeConflictLine, "quantity_if_keep_difference" | "quantity_if_keep_count">,
+  choice: StocktakeConflictResolution | null,
+): number | null {
+  if (choice === null) return null;
+  return choice === "KEEP_DIFFERENCE"
+    ? line.quantity_if_keep_difference
+    : line.quantity_if_keep_count;
 }
 
 export function getStocktakeStatusMeta(status: StocktakeStatus): {
@@ -214,42 +235,6 @@ export function getCutoverReconcileMeta(
   return { label: "Chênh lệch — bị chặn mở sổ", variant: "danger" };
 }
 
-export function getCutoverMappingLabel(
-  status: StockCutoverMappingStatus,
-): string {
-  switch (status) {
-    case "VERIFIED_LOCATION":
-      return "Địa điểm đã xác nhận";
-    case "UNMAPPED_TO_UNKNOWN":
-      return "Gán vào nhóm chưa xác định đơn vị";
-    case "RESIDUAL_TO_UNKNOWN":
-      return "Phần dư chuyển vào nhóm chưa xác định";
-  }
-}
-
-export function buildInventoryDeepLink(params?: {
-  tab?: "balances" | "movements" | "transfers" | "operations";
-  locationId?: string;
-  category?: string;
-  stockLevel?: string;
-}): string {
-  const sp = new URLSearchParams();
-  if (params?.tab) {
-    sp.set("tab", params.tab);
-  }
-  if (params?.locationId?.trim()) {
-    sp.set("location_id", params.locationId.trim());
-  }
-  if (params?.category?.trim()) {
-    sp.set("category", params.category.trim());
-  }
-  if (params?.stockLevel?.trim()) {
-    sp.set("stock_level", params.stockLevel.trim());
-  }
-  const qs = sp.toString();
-  return qs ? `/inventory?${qs}` : "/inventory";
-}
-
 export function getCostCoverageMeta(status: string | null | undefined): {
   label: string;
   variant: InventoryBadgeVariant;
@@ -259,6 +244,7 @@ export function getCostCoverageMeta(status: string | null | undefined): {
       return { label: "Đủ giá nhập xác thực", variant: "success" };
     case "PARTIAL_OPENING_UNVERIFIED":
       return { label: "Một phần mở sổ chưa giá", variant: "warning" };
+    case "ZERO_ON_HAND":
     case "ZERO_STOCK":
       return { label: "Tồn bằng 0", variant: "default" };
     default:

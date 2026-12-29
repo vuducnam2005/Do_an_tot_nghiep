@@ -152,12 +152,135 @@ class AlertInboxSummaryResponse(BaseModel):
     source_namespace: str
     data_classification: str
     unread_count: int = Field(ge=0)
+    unread_critical_count: int = Field(default=0, ge=0)
+    unread_warning_count: int = Field(default=0, ge=0)
+    unread_info_count: int = Field(default=0, ge=0)
     active_open_count: int = Field(ge=0)
     acknowledged_count: int = Field(ge=0)
+    unresolved_count: int = Field(default=0, ge=0)
+    read_but_unresolved_count: int = Field(default=0, ge=0)
     snoozed_count: int = Field(ge=0)
     assigned_open_tasks_count: int = Field(ge=0)
     overdue_tasks_count: int = Field(ge=0)
+    highest_unread_severity: AlertSeverity | None = None
+    latest_unread_alert_id: str | None = None
+    latest_unread_alert_at: datetime | None = None
     items: list[AlertInboxItem]
+    generated_at: datetime
+
+
+class NavigationAlertsCounts(BaseModel):
+    """Strictly separated alert unread, unresolved, and severity pulse counters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    can_view: bool = False
+    unread_count: int = Field(default=0, ge=0)
+    unread_critical_count: int = Field(default=0, ge=0)
+    unread_warning_count: int = Field(default=0, ge=0)
+    unread_info_count: int = Field(default=0, ge=0)
+    active_open_count: int = Field(default=0, ge=0)
+    acknowledged_count: int = Field(default=0, ge=0)
+    unresolved_count: int = Field(default=0, ge=0)
+    read_but_unresolved_count: int = Field(default=0, ge=0)
+    assigned_open_tasks_count: int = Field(default=0, ge=0)
+    overdue_tasks_count: int = Field(default=0, ge=0)
+    highest_unread_severity: AlertSeverity | None = None
+    latest_unread_alert_id: str | None = None
+    latest_unread_alert_at: datetime | None = None
+    stockout_open_count: int = Field(default=0, ge=0)
+    surge_open_count: int = Field(default=0, ge=0)
+
+
+class NavigationPolicyItem(BaseModel):
+    """A directive this account still has to confirm."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    directive_id: str
+    title: str
+    priority: Literal["URGENT", "IMPORTANT", "ROUTINE"]
+    issued_at: datetime
+
+
+class NavigationPoliciesCounts(BaseModel):
+    """Directives from head office that wait for this account's confirmation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    can_view: bool = False
+    unconfirmed_count: int = Field(default=0, ge=0)
+    newest: list[NavigationPolicyItem] = Field(default_factory=list)
+
+
+class NavigationMessagesCounts(BaseModel):
+    """Per-user unread internal messaging counts (own sent messages never counted)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    can_use: bool = False
+    unread_messages_count: int = Field(default=0, ge=0)
+    unread_conversations_count: int = Field(default=0, ge=0)
+    unacked_announcements_count: int = Field(default=0, ge=0)
+    latest_event_id: int = Field(default=0, ge=0)
+
+
+class NavigationDecisionsCounts(BaseModel):
+    """Pending decision governance approvals separated from inbox alerts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    can_view: bool = False
+    can_approve: bool = False
+    pending_proposals_count: int = Field(default=0, ge=0)
+    pending_plans_count: int = Field(default=0, ge=0)
+
+
+class NavigationBranchOpsCounts(BaseModel):
+    """Pending branch operational reviews and approvals scoped to user permissions & locations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    can_view: bool = False
+    can_review_closings: bool = False
+    can_approve_requests: bool = False
+    pending_closings_count: int = Field(default=0, ge=0)
+    discrepancy_closings_count: int = Field(default=0, ge=0)
+    pending_requests_count: int = Field(default=0, ge=0)
+    total_pending_count: int = Field(default=0, ge=0)
+
+
+class NavigationWebsiteAdminCounts(BaseModel):
+    """Actionable website admin, CSKH, payment reconciliation, and order queues (branch-scoped)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    can_view: bool = False
+    can_cskh: bool = False
+    can_reconcile: bool = False
+    can_fulfill: bool = False
+    cskh_unread_messages_count: int = Field(default=0, ge=0)
+    cskh_unread_tickets_count: int = Field(default=0, ge=0)
+    pending_bank_transfers_count: int = Field(default=0, ge=0)
+    pending_orders_count: int = Field(default=0, ge=0)
+    missing_image_published_count: int = Field(default=0, ge=0)
+    total_actionable_count: int = Field(default=0, ge=0)
+    latest_cskh_event_id: int = Field(default=0, ge=0)
+
+
+class NavigationNotificationSummaryResponse(BaseModel):
+    """Single aggregated per-user navigation summary eliminating N+1 sidebar polling."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: int
+    source_namespace: str
+    alerts: NavigationAlertsCounts
+    messages: NavigationMessagesCounts
+    policies: NavigationPoliciesCounts = Field(default_factory=NavigationPoliciesCounts)
+    decisions: NavigationDecisionsCounts
+    branch_ops: NavigationBranchOpsCounts
+    website_admin: NavigationWebsiteAdminCounts
     generated_at: datetime
 
 

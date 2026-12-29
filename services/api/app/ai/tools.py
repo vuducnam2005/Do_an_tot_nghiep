@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 import json
 import re
 from typing import Any, Literal
@@ -28,7 +29,21 @@ from app.ai.knowledge_service import (
     build_safe_untrusted_excerpt_for_llm,
     search_accessible_knowledge_in_tx,
 )
-from app.ai.verifier import EvidenceLedger
+from app.ai.live_ops_tools import (
+    run_live_inventory_and_product_lookup,
+    run_live_sales_and_products_snapshot,
+    run_online_orders_reviews_and_cskh,
+    run_purchasing_and_cashflow_overview,
+)
+from app.ai.question_scope import (
+    DEFAULT_PERIOD_DAYS,
+    QuestionPlace,
+    asks_about_every_store,
+    fold,
+    period_named_in,
+    stores_named_in,
+)
+from app.ai.verifier import EvidenceLedger, numbers_in_text
 from app.core.config import Settings
 from app.core.errors import AppServiceError, LocationAccessDeniedError
 from app.data_pipeline.schemas import DataClassification
@@ -36,18 +51,15 @@ from app.db.session import session_scope
 from app.ml.registry_service import get_forecast_monitoring
 from app.ml.scoped import ScopedForecastRepository
 from app.modules.alerts.service import get_inbox_summary
-from app.modules.analytics.branch_overview_service import get_dashboard_branch_overview
-from app.modules.analytics.branch_reports_builder import build_branch_profitability_report
 from app.modules.analytics.deep_service import query_deep_analytics
-from app.modules.analytics.reports_schemas import ReportFilterState, ReportType
+from app.modules.analytics.profit_overview import get_profit_overview
+from app.modules.analytics.profit_schemas import ProfitFigures
+from app.modules.analytics.reports_schemas import ReportType
 from app.modules.analytics.reports_service import (
     build_report_preview,
     ensure_user_can_access_report,
 )
-from app.modules.analytics.repository import (
-    repository_has_direct_location_ids,
-    resolve_analytics_repository,
-)
+from app.modules.analytics.repository import resolve_analytics_repository
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.health.service import get_business_health_overview
 from app.modules.metrics.schemas import (
@@ -68,13 +80,15 @@ from app.modules.organization.access import (
 from app.modules.organization.models import OrgChannelLocationMapping
 from app.modules.organization.service import compute_branch_performance
 from app.modules.quality.service import get_quality_overview
+from app.modules.recommendations.policy_board import get_policy_board
+from app.modules.recommendations.policy_schemas import PolicyLane
 from app.modules.recommendations.service import build_forecast_context_summary
 from app.modules.sales.models import SalesImportMappingProfile
 from app.modules.sales.profiles import resolve_sales_source_profile
 
-MAX_TOOL_CALLS_PER_TURN = 3
+MAX_TOOL_CALLS_PER_TURN = 5
 MAX_LLM_ROUNDS_PER_TURN = 2
-MAX_TOOL_FACTS_JSON_CHARS = 10_000
+MAX_TOOL_FACTS_JSON_CHARS = 28_000
 
 
 def _fmt_vnd(amount: int | float | None, currency: str = "VND") -> str:
@@ -236,6 +250,63 @@ class BusinessHealthToolArgs(BaseModel):
     location_id: str | None = Field(default=None, max_length=40)
 
 
+class OpenDecisionsToolArgs(BaseModel):
+    """Arguments for `query_open_decisions`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str | None = Field(default=None, max_length=40)
+
+
+class LiveSalesProductsToolArgs(BaseModel):
+    """Arguments for `query_live_sales_and_products_snapshot`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_date: date | None = None
+    end_date: date | None = None
+    location_id: str | None = Field(default=None, max_length=40)
+    category: str | None = Field(default=None, max_length=120)
+
+
+class LiveInventoryLookupToolArgs(BaseModel):
+    """Arguments for `query_live_inventory_and_product_lookup`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: str | None = Field(default=None, max_length=40)
+    search_query: str | None = Field(default=None, max_length=240)
+
+
+class PurchasingCashflowToolArgs(BaseModel):
+    """Arguments for `query_purchasing_and_cashflow_overview`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_date: date | None = None
+    end_date: date | None = None
+    location_id: str | None = Field(default=None, max_length=40)
+
+
+class OnlineOrdersReviewsCskhToolArgs(BaseModel):
+    """Arguments for `query_online_orders_reviews_and_cskh`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_date: date | None = None
+    end_date: date | None = None
+    location_id: str | None = Field(default=None, max_length=40)
+
+
+# What each lane of the decision board is called when the assistant talks about it
+_DECISION_LANE_LABELS_VI: dict[PolicyLane, str] = {
+    "RESTOCK": "Cần nhập hoặc bổ sung gấp",
+    "TRANSFER": "Điều chuyển từ kho tổng",
+    "CLEAR_STOCK": "Xả tồn và hàng sắp hết hạn",
+    "REVIEW_PRICE": "Rà soát giá bán và biên lãi",
+}
+
+
 @dataclass(frozen=True)
 class _ToolSpec:
     tool_id: AssistantToolId
@@ -376,6 +447,56 @@ ALLOWLISTED_TOOL_SPECS: dict[AssistantToolId, _ToolSpec] = {
         required_permissions=("analytics:view",),
         requires_all_locations_scope=False,
         args_model=BusinessHealthToolArgs,
+    ),
+    "query_open_decisions": _ToolSpec(
+        tool_id="query_open_decisions",
+        display_name_vi="Tra cứu quyết định đang chờ xử lý",
+        description_vi=(
+            "Đọc số quyết định đang chờ và các đề xuất gấp nhất: nhập hàng, điều chuyển, xả tồn, rà soát giá bán trong phạm vi được phân quyền."
+        ),
+        required_permissions=("decisions:view", "inventory:view"),
+        requires_all_locations_scope=False,
+        args_model=OpenDecisionsToolArgs,
+    ),
+    "query_live_sales_and_products_snapshot": _ToolSpec(
+        tool_id="query_live_sales_and_products_snapshot",
+        display_name_vi="Tra cứu bán hàng & xếp hạng mặt hàng trực tiếp",
+        description_vi=(
+            "Đọc trực tiếp số liệu bán hàng thực tế hôm nay hoặc theo kỳ chọn: tổng doanh thu thuần, số đơn, sản lượng, top 10 mặt hàng bán chạy nhất theo doanh thu và theo số lượng, mặt hàng bán chậm, cơ cấu danh mục, chi nhánh, kênh tại quầy/trực tuyến và so sánh hôm qua."
+        ),
+        required_permissions=("analytics:view",),
+        requires_all_locations_scope=False,
+        args_model=LiveSalesProductsToolArgs,
+    ),
+    "query_live_inventory_and_product_lookup": _ToolSpec(
+        tool_id="query_live_inventory_and_product_lookup",
+        display_name_vi="Tra cứu tồn kho thực tế, sản phẩm & lô hàng sắp hết hạn",
+        description_vi=(
+            "Tìm kiếm tồn kho và giá bán của mặt hàng cụ thể theo tên/danh mục trên từng cơ sở, thống kê mặt hàng hết hàng/sắp hết hàng, giá trị tồn kho (khi có quyền giá vốn) và các lô hàng sắp hết hạn trong 30 ngày."
+        ),
+        required_permissions=("inventory:view",),
+        requires_all_locations_scope=False,
+        args_model=LiveInventoryLookupToolArgs,
+    ),
+    "query_purchasing_and_cashflow_overview": _ToolSpec(
+        tool_id="query_purchasing_and_cashflow_overview",
+        display_name_vi="Tra cứu dòng tiền thu chi, nhập hàng & công nợ nhà cung cấp",
+        description_vi=(
+            "Đọc dòng tiền vận hành thực tế (tiền thu bán hàng tại quầy/trực tuyến, tiền chi nhập hàng, dòng tiền thuần) theo từng cơ sở, tình hình đơn mua hàng, phiếu nhập kho và công nợ còn phải trả theo từng nhà cung cấp."
+        ),
+        required_permissions=("analytics:view", "finance:view_cost"),
+        requires_all_locations_scope=False,
+        args_model=PurchasingCashflowToolArgs,
+    ),
+    "query_online_orders_reviews_and_cskh": _ToolSpec(
+        tool_id="query_online_orders_reviews_and_cskh",
+        display_name_vi="Tra cứu đơn trực tuyến, giao hàng, đánh giá & CSKH",
+        description_vi=(
+            "Đọc tổng hợp đơn hàng Website trực tuyến (chờ thanh toán, chờ đóng gói, đang giao, hoàn tất, hủy), yêu cầu hoàn trả/hoàn tiền, điểm sao đánh giá dịch vụ và sản phẩm, số phiếu hỗ trợ CSKH đang mở và chương trình ưu đãi đang chạy (0 thông tin cá nhân)."
+        ),
+        required_permissions=("analytics:view",),
+        requires_all_locations_scope=False,
+        args_model=OnlineOrdersReviewsCskhToolArgs,
     ),
 }
 
@@ -633,6 +754,62 @@ class AllowlistedToolExecutor:
                     call_idx=call_idx,
                     args=validated_args,
                 )
+            elif isinstance(validated_args, OpenDecisionsToolArgs):
+                audit = self._run_open_decisions(bundle, call_idx=call_idx, args=validated_args)
+            elif isinstance(validated_args, LiveSalesProductsToolArgs):
+                eff_loc = self._resolve_effective_location_id(validated_args.location_id)
+                audit = run_live_sales_and_products_snapshot(
+                    bundle,
+                    settings=self._settings,
+                    current_user=self._user,
+                    scope=self._scope,
+                    source_namespace=self._profile.source_namespace,
+                    data_classification=self._profile.data_classification,
+                    currency=self._profile.currency,
+                    call_idx=call_idx,
+                    start_date=validated_args.start_date,
+                    end_date=validated_args.end_date,
+                    eff_loc_public_id=eff_loc,
+                    category=validated_args.category,
+                )
+            elif isinstance(validated_args, LiveInventoryLookupToolArgs):
+                eff_loc = self._resolve_effective_location_id(validated_args.location_id)
+                audit = run_live_inventory_and_product_lookup(
+                    bundle,
+                    settings=self._settings,
+                    current_user=self._user,
+                    scope=self._scope,
+                    source_namespace=self._profile.source_namespace,
+                    call_idx=call_idx,
+                    eff_loc_public_id=eff_loc,
+                    search_query=validated_args.search_query,
+                )
+            elif isinstance(validated_args, PurchasingCashflowToolArgs):
+                eff_loc = self._resolve_effective_location_id(validated_args.location_id)
+                audit = run_purchasing_and_cashflow_overview(
+                    bundle,
+                    settings=self._settings,
+                    current_user=self._user,
+                    scope=self._scope,
+                    source_namespace=self._profile.source_namespace,
+                    call_idx=call_idx,
+                    start_date=validated_args.start_date,
+                    end_date=validated_args.end_date,
+                    eff_loc_public_id=eff_loc,
+                )
+            elif isinstance(validated_args, OnlineOrdersReviewsCskhToolArgs):
+                eff_loc = self._resolve_effective_location_id(validated_args.location_id)
+                audit = run_online_orders_reviews_and_cskh(
+                    bundle,
+                    settings=self._settings,
+                    current_user=self._user,
+                    scope=self._scope,
+                    source_namespace=self._profile.source_namespace,
+                    call_idx=call_idx,
+                    start_date=validated_args.start_date,
+                    end_date=validated_args.end_date,
+                    eff_loc_public_id=eff_loc,
+                )
             else:
                 assert isinstance(validated_args, DataQualityTrustToolArgs)
                 audit = self._run_data_quality_trust(
@@ -698,8 +875,8 @@ class AllowlistedToolExecutor:
             else None
         )
         can_view_cost = bool(
-            self._current_user.is_admin
-            or "finance:view_cost" in self._current_user.permissions
+            self._user.is_admin
+            or "finance:view_cost" in self._user.permissions
         )
         cost_metric_ids = frozenset(
             {"total_cogs", "gross_profit", "gross_margin_pct", "cost_coverage_pct"}
@@ -1078,7 +1255,7 @@ class AllowlistedToolExecutor:
 
         before_facts = len(bundle.ledger.facts)
         top_products_out: list[dict[str, Any]] = []
-        for item in deep.pareto_abc_xyz.items[:5]:
+        for item in deep.pareto_abc_xyz.items[:10]:
             cite_id = bundle.next_cite_id()
             p_name = sanitize_context_label(item.product_name)
             cite = AssistantCitationItem(
@@ -1138,7 +1315,7 @@ class AllowlistedToolExecutor:
             )
 
         categories_out: list[dict[str, Any]] = []
-        for cat in deep.category_breakdown[:5]:
+        for cat in deep.category_breakdown[:8]:
             cite_id = bundle.next_cite_id()
             c_name = sanitize_context_label(cat.display_name)
             cite = AssistantCitationItem(
@@ -1376,6 +1553,97 @@ class AllowlistedToolExecutor:
             kind="percent",
             source_tool="query_deep_analytics_breakdown",
         )
+        top_by_units_out: list[dict[str, Any]] = []
+        slow_moving_out: list[dict[str, Any]] = []
+        all_pareto_items = list(deep.pareto_abc_xyz.items)
+        if all_pareto_items:
+            for u_item in sorted(
+                all_pareto_items, key=lambda x: (-x.units_sold, -x.revenue, x.product_id)
+            )[:8]:
+                cite_id = bundle.next_cite_id()
+                p_name = sanitize_context_label(u_item.product_name)
+                bundle.ledger.add_fact(
+                    fact_id=f"product_units:{u_item.product_id}",
+                    cite=AssistantCitationItem(
+                        cite_id=cite_id,
+                        fact_id=f"product_units:{u_item.product_id}",
+                        source_tool="query_deep_analytics_breakdown",
+                        source_tool_label_vi="Sản phẩm bán nhiều nhất theo sản lượng",
+                        label_vi=f"Sản lượng bán {p_name}",
+                        formatted_value=f"{_fmt_int(u_item.units_sold, 'đơn vị')} ({_fmt_vnd(u_item.revenue, deep.currency)})",
+                        raw_value=u_item.units_sold,
+                        unit="UNITS",
+                        period_label=period_label,
+                        scope_label_vi=scope_label,
+                        snapshot_id=deep.snapshot_id,
+                        deep_link_href="/analytics?tab=pareto",
+                    ),
+                    value=float(u_item.units_sold),
+                    kind="count",
+                )
+                bundle.ledger.add_supporting_value(
+                    fact_id=f"product_units:{u_item.product_id}:rev",
+                    cite_id=cite_id,
+                    label_vi=f"Doanh thu {p_name}",
+                    value=u_item.revenue,
+                    kind="currency",
+                    source_tool="query_deep_analytics_breakdown",
+                )
+                bundle.ledger.add_entity_label(p_name)
+                top_by_units_out.append(
+                    {
+                        "cite_id": cite_id,
+                        "product_id": sanitize_context_label(u_item.product_id),
+                        "product_name": p_name,
+                        "category": sanitize_context_label(u_item.category),
+                        "units_sold": u_item.units_sold,
+                        "revenue_vnd": u_item.revenue,
+                    }
+                )
+            for s_item in sorted(
+                all_pareto_items, key=lambda x: (x.units_sold, x.revenue, x.product_id)
+            )[:3]:
+                cite_id = bundle.next_cite_id()
+                p_name = sanitize_context_label(s_item.product_name)
+                bundle.ledger.add_fact(
+                    fact_id=f"product_slow:{s_item.product_id}",
+                    cite=AssistantCitationItem(
+                        cite_id=cite_id,
+                        fact_id=f"product_slow:{s_item.product_id}",
+                        source_tool="query_deep_analytics_breakdown",
+                        source_tool_label_vi="Sản phẩm bán chậm",
+                        label_vi=f"Bán chậm: {p_name}",
+                        formatted_value=f"{_fmt_int(s_item.units_sold, 'đơn vị')} ({_fmt_vnd(s_item.revenue, deep.currency)})",
+                        raw_value=s_item.units_sold,
+                        unit="UNITS",
+                        period_label=period_label,
+                        scope_label_vi=scope_label,
+                        snapshot_id=deep.snapshot_id,
+                        deep_link_href="/analytics?tab=pareto",
+                    ),
+                    value=float(s_item.units_sold),
+                    kind="count",
+                )
+                bundle.ledger.add_supporting_value(
+                    fact_id=f"product_slow:{s_item.product_id}:rev",
+                    cite_id=cite_id,
+                    label_vi=f"Doanh thu bán chậm {p_name}",
+                    value=s_item.revenue,
+                    kind="currency",
+                    source_tool="query_deep_analytics_breakdown",
+                )
+                bundle.ledger.add_entity_label(p_name)
+                slow_moving_out.append(
+                    {
+                        "cite_id": cite_id,
+                        "product_id": sanitize_context_label(s_item.product_id),
+                        "product_name": p_name,
+                        "category": sanitize_context_label(s_item.category),
+                        "units_sold": s_item.units_sold,
+                        "revenue_vnd": s_item.revenue,
+                    }
+                )
+
         bundle.facts_payloads.append(
             {
                 "tool": "query_deep_analytics_breakdown",
@@ -1383,6 +1651,8 @@ class AllowlistedToolExecutor:
                 "period": period_label,
                 "pareto_class_a_share_pct": round(deep.pareto_abc_xyz.class_a_revenue_share_pct, 2),
                 "top_products": top_products_out,
+                "top_products_by_units": top_by_units_out,
+                "slow_moving_products": slow_moving_out,
                 "top_categories": categories_out,
                 "branches": branches_out,
                 "variance_bridge": variance_out,
@@ -1440,7 +1710,7 @@ class AllowlistedToolExecutor:
             rep_chan = None
             rep_prod = None
             rep_loc = None
-        elif args.report_type in ("data_quality_governance", "revenue_forecast_7d"):
+        elif args.report_type == "revenue_forecast_7d":
             rep_start = None
             rep_end = None
             rep_cat = None
@@ -1833,7 +2103,8 @@ class AllowlistedToolExecutor:
             kind="currency" if is_curr else "count",
         )
 
-        wape_val = fc.cv_mean_wape if fc.cv_mean_wape is not None else fc.holdout_wape
+        # The same figure the forecast screen shows: how far off it was on the days kept aside
+        wape_val = fc.holdout_wape if fc.holdout_wape is not None else fc.cv_mean_wape
         wape_pct = round(wape_val * 100.0, 2) if wape_val is not None else None
         if wape_pct is not None:
             err_cite_id = bundle.next_cite_id()
@@ -2007,7 +2278,7 @@ class AllowlistedToolExecutor:
                     period_label=_fmt_period(qo.active_period_start, qo.active_period_end),
                     scope_label_vi="Trên cùng phiên chụp đang hoạt động",
                     snapshot_id=qo.active_snapshot_id,
-                    deep_link_href="/data-quality",
+                    deep_link_href="/sales",
                 ),
                 value=round(overall_score, 2),
                 kind="percent",
@@ -2034,7 +2305,7 @@ class AllowlistedToolExecutor:
                         period_label=_fmt_period(qo.active_period_start, qo.active_period_end),
                         scope_label_vi="Cùng đợt nạp đã xuất bản",
                         snapshot_id=qo.active_snapshot_id,
-                        deep_link_href="/data-quality",
+                        deep_link_href="/sales",
                     ),
                     value=round(float(val), 2) if kind == "percent" else int(val),
                     kind=kind,  # type: ignore[arg-type]
@@ -2385,7 +2656,11 @@ class AllowlistedToolExecutor:
         call_idx: int,
         args: CustomerSegmentsToolArgs,
     ) -> AssistantToolCallAudit:
-        from app.modules.customers.service import get_customer_overview_summary
+        from app.modules.customers.service import (
+            SEGMENT_META_VI,
+            _run_customer_analytics_engine,
+            get_customer_overview_summary,
+        )
 
         eff_loc = self._resolve_effective_location_id(args.location_id)
         if not self._settings.database_url.strip():
@@ -2399,6 +2674,8 @@ class AllowlistedToolExecutor:
             )
 
         before_facts = len(bundle.ledger.facts)
+        top_spend_anon: list[dict[str, Any]] = []
+        top_orders_anon: list[dict[str, Any]] = []
         with session_scope(self._settings) as session:
             ov = get_customer_overview_summary(
                 session,
@@ -2408,6 +2685,46 @@ class AllowlistedToolExecutor:
                 as_of_date=args.as_of_date,
                 location_id=eff_loc,
             )
+            if ov.coverage.identified_orders_in_window > 0:
+                eng = _run_customer_analytics_engine(
+                    session,
+                    settings=self._settings,
+                    current_user=self._user,
+                    window_days=args.window_days,
+                    as_of_date=args.as_of_date,
+                    location_id=eff_loc,
+                )
+                eligible_cms = [
+                    cm
+                    for cm in eng.metrics_by_customer_id.values()
+                    if cm.profile.privacy_status == "ACTIVE" and cm.effective_orders_count > 0
+                ]
+                for cm in sorted(
+                    eligible_cms,
+                    key=lambda c: (-c.realized_net_spend_vnd, -c.effective_orders_count, c.profile.customer_code),
+                )[:3]:
+                    seg_lbl = SEGMENT_META_VI.get(cm.segment_code, (cm.segment_code, ""))[0]
+                    top_spend_anon.append(
+                        {
+                            "customer_code": cm.profile.customer_code,
+                            "net_spend_vnd": int(cm.realized_net_spend_vnd),
+                            "orders_count": int(cm.effective_orders_count),
+                            "segment_label_vi": seg_lbl,
+                        }
+                    )
+                for cm in sorted(
+                    eligible_cms,
+                    key=lambda c: (-c.effective_orders_count, -c.realized_net_spend_vnd, c.profile.customer_code),
+                )[:3]:
+                    seg_lbl = SEGMENT_META_VI.get(cm.segment_code, (cm.segment_code, ""))[0]
+                    top_orders_anon.append(
+                        {
+                            "customer_code": cm.profile.customer_code,
+                            "orders_count": int(cm.effective_orders_count),
+                            "net_spend_vnd": int(cm.realized_net_spend_vnd),
+                            "segment_label_vi": seg_lbl,
+                        }
+                    )
 
         cov = ov.coverage
         if cov.total_orders_in_window == 0:
@@ -2573,6 +2890,71 @@ class AllowlistedToolExecutor:
                 }
             )
 
+        for rank_i, row in enumerate(top_spend_anon, start=1):
+            c_sp = bundle.next_cite_id()
+            code = sanitize_context_label(str(row["customer_code"]))
+            bundle.ledger.add_fact(
+                fact_id=f"customers:top_spender_{rank_i}",
+                cite=AssistantCitationItem(
+                    cite_id=c_sp,
+                    fact_id=f"customers:top_spender_{rank_i}",
+                    source_tool="query_customer_segments_overview",
+                    source_tool_label_vi="Khách hàng chi tiêu cao nhất (ẩn danh)",
+                    label_vi=f"Top chi tiêu #{rank_i}: Mã {code}",
+                    formatted_value=f"{_fmt_vnd(row['net_spend_vnd'])} ({_fmt_int(row['orders_count'], 'đơn')})",
+                    raw_value=row["net_spend_vnd"],
+                    unit="VND",
+                    currency="VND",
+                    period_label=period_lbl,
+                    scope_label_vi=scope_lbl,
+                    deep_link_href="/customers",
+                ),
+                value=row["net_spend_vnd"],
+                kind="currency",
+            )
+            bundle.ledger.add_entity_label(code)
+            bundle.ledger.add_supporting_value(
+                fact_id=f"customers:top_spender_{rank_i}_orders",
+                cite_id=c_sp,
+                label_vi=f"Số đơn mã {code}",
+                value=row["orders_count"],
+                kind="count",
+                source_tool="query_customer_segments_overview",
+            )
+            row["cite_id"] = c_sp
+
+        for rank_i, row in enumerate(top_orders_anon, start=1):
+            c_fo = bundle.next_cite_id()
+            code = sanitize_context_label(str(row["customer_code"]))
+            bundle.ledger.add_fact(
+                fact_id=f"customers:top_orders_{rank_i}",
+                cite=AssistantCitationItem(
+                    cite_id=c_fo,
+                    fact_id=f"customers:top_orders_{rank_i}",
+                    source_tool="query_customer_segments_overview",
+                    source_tool_label_vi="Khách hàng nhiều đơn nhất (ẩn danh)",
+                    label_vi=f"Top số đơn #{rank_i}: Mã {code}",
+                    formatted_value=f"{_fmt_int(row['orders_count'], 'đơn')} ({_fmt_vnd(row['net_spend_vnd'])})",
+                    raw_value=row["orders_count"],
+                    unit="ORDERS",
+                    period_label=period_lbl,
+                    scope_label_vi=scope_lbl,
+                    deep_link_href="/customers",
+                ),
+                value=row["orders_count"],
+                kind="count",
+            )
+            bundle.ledger.add_entity_label(code)
+            bundle.ledger.add_supporting_value(
+                fact_id=f"customers:top_orders_{rank_i}_spend",
+                cite_id=c_fo,
+                label_vi=f"Chi tiêu thuần mã {code}",
+                value=row["net_spend_vnd"],
+                kind="currency",
+                source_tool="query_customer_segments_overview",
+            )
+            row["cite_id"] = c_fo
+
         bundle.ledger.structural_numbers.add(float(cov.window_days))
         bundle.ledger.add_supporting_value(
             fact_id="customers:active_identified_customers",
@@ -2586,6 +2968,7 @@ class AllowlistedToolExecutor:
             {
                 "tool": "query_customer_segments_overview",
                 "pii_included": False,
+                "data_classification": cov.data_classification,
                 "coverage_status": cov.coverage_status,
                 "coverage_note_vi": cov.coverage_note_vi,
                 "window_days": cov.window_days,
@@ -2596,6 +2979,8 @@ class AllowlistedToolExecutor:
                 "active_identified_customers": cov.active_identified_customers_in_window,
                 "returning_customer_rate_pct": cov.returning_customer_rate_pct,
                 "segments": seg_summaries,
+                "top_customers_by_spend_anonymized": top_spend_anon,
+                "top_customers_by_orders_anonymized": top_orders_anon,
             }
         )
         emitted = len(bundle.ledger.facts) - before_facts
@@ -3046,32 +3431,23 @@ class AllowlistedToolExecutor:
     ) -> AssistantToolCallAudit:
         eff_loc = self._resolve_effective_location_id(args.location_id)
         before_facts = len(bundle.ledger.facts)
-
+        asked: dict[str, Any] = {
+            "settings": self._settings,
+            "current_user": self._user,
+            "start_date": args.start_date,
+            "end_date": args.end_date,
+            "location_id": eff_loc,
+            "category": args.category,
+        }
+        # The same calculation as every screen: after customer returns, on sales whose cost is known
         if self._settings.database_url.strip():
             with session_scope(self._settings) as session:
-                overview = get_dashboard_branch_overview(
-                    session,
-                    settings=self._settings,
-                    current_user=self._user,
-                    start_date=args.start_date,
-                    end_date=args.end_date,
-                    location_id=eff_loc,
-                    category=args.category,
-                    compare_mode="previous_period",
-                )
+                overview = get_profit_overview(session, **asked)
         else:
-            overview = get_dashboard_branch_overview(
-                None,
-                settings=self._settings,
-                current_user=self._user,
-                start_date=args.start_date,
-                end_date=args.end_date,
-                location_id=eff_loc,
-                category=args.category,
-                compare_mode="previous_period",
-            )
+            overview = get_profit_overview(None, **asked)
 
-        if overview.summary.revenue == 0 and not overview.branches:
+        s = overview.totals
+        if s.revenue == 0:
             return AssistantToolCallAudit(
                 call_index=call_idx,
                 tool_id="query_profitability_overview",
@@ -3080,23 +3456,19 @@ class AllowlistedToolExecutor:
                 arguments_summary_vi="Không có doanh thu hoặc dữ liệu lợi nhuận trong phạm vi lọc.",
             )
 
-        snap_id = overview.gold_snapshot_id or "profit_overview"
+        snap_id = overview.snapshot_id or "profit_overview"
         if bundle.pinned_snapshot_id is None:
             bundle.pinned_snapshot_id = snap_id
         bundle.data_classification = overview.data_classification
         bundle.is_demo = overview.data_classification != "REAL_DATA"
 
         period_str = (
-            _fmt_period(overview.effective_period.start_date, overview.effective_period.end_date)
-            if overview.effective_period
+            _fmt_period(overview.period.start_date, overview.period.end_date)
+            if overview.period
             else _fmt_period(args.start_date, args.end_date)
         )
-        scope_label = (
-            f"Chi nhánh: {overview.selected_location_name}"
-            if overview.selected_location_name
-            else "Toàn bộ chuỗi chi nhánh"
-        )
-        s = overview.summary
+        place_name = overview.selected.location_name if overview.selected else None
+        scope_label = f"Chi nhánh: {place_name}" if place_name else "Toàn bộ chuỗi chi nhánh"
 
         def _add_p_fact(
             fid: str,
@@ -3130,161 +3502,113 @@ class AllowlistedToolExecutor:
             )
             return cid
 
-        c_rev = _add_p_fact("profit:revenue", "Tổng doanh thu", s.revenue, "currency", _fmt_vnd(s.revenue))
+        c_rev = _add_p_fact("profit:revenue", "Doanh thu thuần", s.net_revenue, "currency", _fmt_vnd(s.net_revenue))
         c_cogs = _add_p_fact("profit:cogs", "Tổng giá vốn hàng bán", s.cogs, "currency", _fmt_vnd(s.cogs))
         c_gp = _add_p_fact("profit:gross_profit", "Tổng lợi nhuận gộp", s.gross_profit, "currency", _fmt_vnd(s.gross_profit))
         c_gm = _add_p_fact("profit:gross_margin_pct", "Biên lợi nhuận gộp", s.gross_margin_pct, "percent", _fmt_pct(s.gross_margin_pct))
         c_cov = _add_p_fact("profit:cost_coverage_pct", "Độ phủ dữ liệu giá vốn", s.cost_coverage_pct, "percent", _fmt_pct(s.cost_coverage_pct))
 
-        branch_rows_payload: list[dict[str, Any]] = []
-        for idx, b in enumerate(overview.branches[:12], start=1):
+        before = overview.previous
+        if before is not None:
+            _add_p_fact("profit:revenue_growth_pct", "Doanh thu thuần so với kỳ trước", before.net_revenue_growth_pct, "percent", _fmt_pct(before.net_revenue_growth_pct))
+            _add_p_fact("profit:gross_profit_growth_pct", "Lãi gộp so với kỳ trước", before.gross_profit_growth_pct, "percent", _fmt_pct(before.gross_profit_growth_pct))
+
+        def _add_row(
+            fid: str,
+            row: ProfitFigures,
+            *,
+            label: str,
+            source_label: str,
+            href: str,
+            growth_pct: float | None,
+            share_pct: float | None,
+        ) -> dict[str, Any]:
+            """One store or product: its profit is the cited figure, everything else in the line supports it."""
             cid = bundle.next_cite_id()
-            bundle.ledger.add_entity_label(b.location_name)
-            bundle.ledger.add_entity_label(b.location_code)
-            disp = (
-                f"Doanh thu {_fmt_vnd(b.revenue)} · Lợi nhuận gộp {_fmt_vnd(b.gross_profit)} "
-                f"· Biên lãi {_fmt_pct(b.gross_margin_pct)}"
-            )
+            value = row.gross_profit if row.gross_profit is not None else row.net_revenue
             bundle.ledger.add_fact(
-                fact_id=f"profit:branch:{idx}",
+                fact_id=fid,
                 cite=AssistantCitationItem(
                     cite_id=cid,
-                    fact_id=f"profit:branch:{idx}",
+                    fact_id=fid,
                     source_tool="query_profitability_overview",
-                    source_tool_label_vi="Lợi nhuận theo chi nhánh",
-                    label_vi=f"Lợi nhuận {b.location_name}",
-                    formatted_value=disp,
-                    raw_value=float(b.gross_profit if b.gross_profit is not None else b.revenue),
+                    source_tool_label_vi=source_label,
+                    label_vi=label,
+                    formatted_value=(
+                        f"Doanh thu {_fmt_vnd(row.net_revenue)} · Lãi gộp {_fmt_vnd(row.gross_profit)} "
+                        f"· Biên {_fmt_pct(row.gross_margin_pct)}"
+                    ),
+                    raw_value=float(value),
                     unit="VND",
                     currency="VND",
                     period_label=period_str,
-                    scope_label_vi=b.location_name,
+                    scope_label_vi=place_name or "Toàn bộ chuỗi chi nhánh",
                     snapshot_id=snap_id,
-                    deep_link_href=f"/reports?report_type=branch_profitability&location_id={b.location_id}",
+                    deep_link_href=href,
                 ),
-                value=b.gross_profit if b.gross_profit is not None else b.revenue,
+                value=value,
                 kind="currency",
             )
-            for fk, fv, fkind in (
-                ("rev", b.revenue, "currency"),
-                ("cogs", b.cogs, "currency"),
-                ("gm", b.gross_margin_pct, "percent"),
-                ("share", b.revenue_share_pct, "percent"),
-                ("growth", b.growth_pct, "percent"),
-            ):
+            supporting: tuple[tuple[str, int | float | None, Literal["currency", "percent", "count"]], ...] = (
+                ("rev", row.net_revenue, "currency"),
+                ("cogs", row.cogs, "currency"),
+                ("gm", row.gross_margin_pct, "percent"),
+                ("share", share_pct, "percent"),
+                ("growth", growth_pct, "percent"),
+                ("orders", row.orders_count, "count"),
+                ("qty", row.units_sold, "count"),
+            )
+            for key, amount, kind in supporting:
                 bundle.ledger.add_supporting_value(
-                    fact_id=f"profit:branch:{idx}:{fk}",
+                    fact_id=f"{fid}:{key}",
                     cite_id=cid,
-                    label_vi=f"{b.location_name} {fk}",
-                    value=fv,
-                    kind=fkind,  # type: ignore[arg-type]
+                    label_vi=f"{label} {key}",
+                    value=amount,
+                    kind=kind,
                     source_tool="query_profitability_overview",
                 )
+            return {
+                "cite_id": cid,
+                "revenue": _fmt_vnd(row.net_revenue),
+                "revenue_change_vs_previous_pct": _fmt_pct(growth_pct),
+                "cogs": _fmt_vnd(row.cogs),
+                "gross_profit": _fmt_vnd(row.gross_profit),
+                "gross_margin_pct": _fmt_pct(row.gross_margin_pct),
+            }
+
+        branch_rows_payload: list[dict[str, Any]] = []
+        for idx, b in enumerate((b for b in overview.branches if b.location_id), start=1):
+            bundle.ledger.add_entity_label(b.location_name)
+            bundle.ledger.add_entity_label(b.location_code)
+            row_payload = _add_row(
+                f"profit:branch:{idx}",
+                b,
+                label=f"Lợi nhuận {b.location_name}",
+                source_label="Lợi nhuận theo chi nhánh",
+                href=f"/analytics?tab=branches&location_id={b.location_id}",
+                growth_pct=b.previous.net_revenue_growth_pct if b.previous else None,
+                share_pct=b.revenue_share_pct,
+            )
             branch_rows_payload.append(
-                {
-                    "cite_id": cid,
-                    "location_name": b.location_name,
-                    "revenue": _fmt_vnd(b.revenue),
-                    "cogs": _fmt_vnd(b.cogs),
-                    "gross_profit": _fmt_vnd(b.gross_profit),
-                    "gross_margin_pct": _fmt_pct(b.gross_margin_pct),
-                    "revenue_share_pct": _fmt_pct(b.revenue_share_pct),
-                }
+                {"location_name": b.location_name, "revenue_share_pct": _fmt_pct(b.revenue_share_pct), **row_payload}
             )
 
-        # Enrich with top high-profit & thin/loss-margin products
-        top_profit_prods: list[dict[str, Any]] = []
-        thin_loss_prods: list[dict[str, Any]] = []
-        try:
-            repo = resolve_analytics_repository(self._settings)
-            has_dir_loc = repository_has_direct_location_ids(repo)
-            allowed_loc_ids = (
-                self._scope.allowed_location_public_ids if self._is_scoped else None
-            )
-            prof_rows, _ = build_branch_profitability_report(
-                repository=repo,
-                settings=self._settings,
-                current_user=self._user,
-                filters=ReportFilterState(
-                    start_date=args.start_date,
-                    end_date=args.end_date,
-                    location_id=eff_loc,
-                    category=args.category,
-                ),
-                allowed_location_ids=allowed_loc_ids if has_dir_loc else None,
-                allowed_channels=None,
-                limit=80,
-            )
-            sorted_high = sorted(
-                (r for r in prof_rows if r.gross_profit is not None),
-                key=lambda r: -(r.gross_profit or 0),
-            )[:5]
-            sorted_low = sorted(
-                (r for r in prof_rows if r.margin_band in ("LOSS", "LOW_MARGIN")),
-                key=lambda r: (
-                    0 if r.margin_band == "LOSS" else 1,
-                    r.gross_margin_pct if r.gross_margin_pct is not None else 999.0,
-                ),
-            )[:5]
-            for tag, items, dest in (
-                ("top", sorted_high, top_profit_prods),
-                ("risk", sorted_low, thin_loss_prods),
-            ):
-                for p_idx, pr in enumerate(items, start=1):
-                    cid = bundle.next_cite_id()
-                    bundle.ledger.add_entity_label(pr.product_name)
-                    bundle.ledger.add_entity_label(pr.location_name)
-                    bundle.ledger.add_entity_label(pr.category)
-                    p_val = pr.gross_profit if pr.gross_profit is not None else pr.revenue
-                    bundle.ledger.add_fact(
-                        fact_id=f"profit:{tag}_prod:{p_idx}",
-                        cite=AssistantCitationItem(
-                            cite_id=cid,
-                            fact_id=f"profit:{tag}_prod:{p_idx}",
-                            source_tool="query_profitability_overview",
-                            source_tool_label_vi="Lợi nhuận theo mặt hàng",
-                            label_vi=f"{pr.product_name} ({pr.location_name})",
-                            formatted_value=(
-                                f"Lãi gộp {_fmt_vnd(pr.gross_profit)} · Biên {_fmt_pct(pr.gross_margin_pct)} · Doanh thu {_fmt_vnd(pr.revenue)}"
-                            ),
-                            raw_value=float(p_val),
-                            unit="VND",
-                            currency="VND",
-                            period_label=period_str,
-                            scope_label_vi=pr.location_name,
-                            snapshot_id=snap_id,
-                            deep_link_href="/products",
-                        ),
-                        value=p_val,
-                        kind="currency",
-                    )
-                    for fk, fv, fkind in (
-                        ("rev", pr.revenue, "currency"),
-                        ("cogs", pr.cogs, "currency"),
-                        ("gm", pr.gross_margin_pct, "percent"),
-                        ("qty", pr.quantity_sold, "count"),
-                    ):
-                        bundle.ledger.add_supporting_value(
-                            fact_id=f"profit:{tag}_prod:{p_idx}:{fk}",
-                            cite_id=cid,
-                            label_vi=f"{pr.product_name} {fk}",
-                            value=fv,
-                            kind=fkind,  # type: ignore[arg-type]
-                            source_tool="query_profitability_overview",
-                        )
-                    dest.append(
-                        {
-                            "cite_id": cid,
-                            "product_name": pr.product_name,
-                            "location_name": pr.location_name,
-                            "revenue": _fmt_vnd(pr.revenue),
-                            "gross_profit": _fmt_vnd(pr.gross_profit),
-                            "gross_margin_pct": _fmt_pct(pr.gross_margin_pct),
-                            "margin_band": pr.margin_band,
-                        }
-                    )
-        except Exception:
-            pass
+        product_payloads: dict[str, list[dict[str, Any]]] = {}
+        for tag, products in (("top", overview.top_profit), ("risk", overview.needs_attention)):
+            product_payloads[tag] = []
+            for p_idx, product in enumerate(products[:5], start=1):
+                bundle.ledger.add_entity_label(product.product_name)
+                bundle.ledger.add_entity_label(product.category)
+                row_payload = _add_row(
+                    f"profit:{tag}_prod:{p_idx}",
+                    product,
+                    label=product.product_name,
+                    source_label="Lợi nhuận theo mặt hàng",
+                    href="/analytics?tab=products",
+                    growth_pct=product.growth_pct,
+                    share_pct=product.revenue_share_pct,
+                )
+                product_payloads[tag].append({"product_name": product.product_name, **row_payload})
 
         bundle.facts_payloads.append(
             {
@@ -3292,8 +3616,8 @@ class AllowlistedToolExecutor:
                 "scope_label": scope_label,
                 "period_label": period_str,
                 "summary": {
-                    "total_revenue": _fmt_vnd(s.revenue),
-                    "total_revenue_cite": c_rev,
+                    "net_revenue": _fmt_vnd(s.net_revenue),
+                    "net_revenue_cite": c_rev,
                     "total_cogs": _fmt_vnd(s.cogs),
                     "total_cogs_cite": c_cogs,
                     "total_gross_profit": _fmt_vnd(s.gross_profit),
@@ -3304,8 +3628,8 @@ class AllowlistedToolExecutor:
                     "cost_coverage_pct_cite": c_cov,
                 },
                 "branches": branch_rows_payload,
-                "top_profitable_products": top_profit_prods,
-                "thin_or_loss_products": thin_loss_prods,
+                "top_profitable_products": product_payloads["top"],
+                "thin_or_loss_products": product_payloads["risk"],
             }
         )
         emitted = len(bundle.ledger.facts) - before_facts
@@ -3533,6 +3857,154 @@ class AllowlistedToolExecutor:
         )
 
 
+    def _run_open_decisions(
+        self,
+        bundle: ToolExecutionBundle,
+        *,
+        call_idx: int,
+        args: OpenDecisionsToolArgs,
+    ) -> AssistantToolCallAudit:
+        eff_loc = self._resolve_effective_location_id(args.location_id)
+        label = ALLOWLISTED_TOOL_SPECS["query_open_decisions"].display_name_vi
+        with session_scope(self._settings) as session:
+            board = get_policy_board(
+                session,
+                settings=self._settings,
+                current_user=self._user,
+                location_id=eff_loc,
+                page_size=100,
+            )
+        place = next((p.location_name for p in board.locations if p.location_id == eff_loc), None)
+        scope_label = place or ("Các cơ sở được phân quyền" if self._is_scoped else "Toàn chuỗi")
+        period = f"Số bán đến {board.as_of_sales_date:%d/%m/%Y}" if board.as_of_sales_date else "Hiện tại"
+        before_facts = len(bundle.ledger.facts)
+        bundle.data_classification = board.data_classification
+        bundle.is_demo = board.data_classification != "REAL_DATA"
+        if bundle.pinned_snapshot_id is None:
+            bundle.pinned_snapshot_id = f"decisions_{board.as_of_sales_date or 'none'}"
+        link = "/decisions" + (f"?location_id={eff_loc}" if eff_loc else "")
+
+        def cite(fact_id: str, label_vi: str, value: float, display: str, *, kind: str = "count") -> str:
+            cite_id = bundle.next_cite_id()
+            bundle.ledger.add_fact(
+                fact_id=fact_id,
+                cite=AssistantCitationItem(
+                    cite_id=cite_id,
+                    fact_id=fact_id,
+                    source_tool="query_open_decisions",
+                    source_tool_label_vi=label,
+                    label_vi=label_vi,
+                    formatted_value=display,
+                    raw_value=float(value),
+                    unit="VND" if kind == "currency" else ("%" if kind == "percent" else "đơn vị"),
+                    currency="VND" if kind == "currency" else None,
+                    period_label=period,
+                    scope_label_vi=scope_label,
+                    snapshot_id=bundle.pinned_snapshot_id,
+                    deep_link_href=link,
+                ),
+                value=value,
+                kind=kind,  # type: ignore[arg-type]
+            )
+            return cite_id
+
+        cite("decisions:open", "Quyết định đang chờ xử lý", board.undecided_count, _fmt_int(board.undecided_count))
+        waiting = [card for card in board.cards if card.state != "DOCUMENT_OPEN"]
+        # The most urgent ones of every lane, so an answer about prices is not crowded out by restocking
+        chosen = [card for lane in _DECISION_LANE_LABELS_VI for card in [c for c in waiting if c.lane == lane][:4]]
+        rows: list[dict[str, Any]] = []
+        for index, card in enumerate(chosen, start=1):
+            bundle.ledger.add_entity_label(card.product_name)
+            bundle.ledger.add_entity_label(card.location_name)
+            cite_id = cite(
+                f"decisions:card:{index}",
+                f"{card.product_name} ({card.location_name})",
+                card.sellable_units,
+                card.proposal_vi,
+            )
+            numbers: tuple[tuple[str, float | int | None, str], ...] = (
+                ("central", card.central_units, "count"),
+                ("daily", card.daily_units, "count"),
+                ("cover", card.days_of_cover, "count"),
+                ("demand", card.demand_in_horizon_units, "count"),
+                ("expiry", card.near_expiry_units, "count"),
+                ("excess", card.excess_units, "count"),
+                ("minimum", card.minimum_stock_units, "count"),
+                ("growth", card.growth_pct, "percent"),
+                ("margin", card.gross_margin_pct, "percent"),
+                ("discount", card.suggested_discount_pct, "percent"),
+                ("price", card.average_price_vnd, "currency"),
+                ("list_price", card.list_price_vnd, "currency"),
+                ("new_price", card.suggested_price_vnd, "currency"),
+            )
+            for key, value, kind in numbers:
+                bundle.ledger.add_supporting_value(
+                    fact_id=f"decisions:card:{index}:{key}",
+                    cite_id=cite_id,
+                    label_vi=f"{card.product_name} {key}",
+                    value=value,
+                    kind=kind,  # type: ignore[arg-type]
+                    source_tool="query_open_decisions",
+                )
+            for number_index, number in enumerate(numbers_in_text(card.proposal_vi + " " + card.headline_vi)):
+                bundle.ledger.add_supporting_value(
+                    fact_id=f"decisions:card:{index}:text:{number_index}",
+                    cite_id=cite_id,
+                    label_vi=card.product_name,
+                    value=number[0],
+                    kind=number[1],
+                    source_tool="query_open_decisions",
+                )
+            rows.append(
+                {
+                    "nhom": _DECISION_LANE_LABELS_VI[card.lane],
+                    "mat_hang": card.product_name,
+                    "co_so": card.location_name,
+                    "muc_do": {"CRITICAL": "rất gấp", "WARNING": "gấp"}.get(card.severity, "theo dõi"),
+                    "ton_tai_co_so": f"{_fmt_int(card.sellable_units)} {card.unit}",
+                    **({"ton_kho_tong": f"{_fmt_int(card.central_units)} {card.unit}"} if card.central_units is not None else {}),
+                    **({"du_ban_ngay": f"{card.days_of_cover:.1f}".replace(".", ",")} if card.days_of_cover is not None else {}),
+                    "ly_do": card.headline_vi,
+                    "de_xuat": card.proposal_vi,
+                }
+            )
+        bundle.facts_payloads.append(
+            {
+                "tool": "query_open_decisions",
+                "pham_vi": scope_label,
+                "tinh_den": period,
+                "tong_quyet_dinh_dang_cho": board.undecided_count,
+                "so_luong_theo_nhom": {
+                    _DECISION_LANE_LABELS_VI[lane]: count for lane, count in board.lane_counts.items()
+                },
+                "theo_co_so": [
+                    {"co_so": p.location_name, "dang_cho": p.undecided_count, "rat_gap": p.urgent_count}
+                    for p in board.locations
+                    if p.is_store and (eff_loc is None or p.location_id == eff_loc)
+                ],
+                "viec_can_lam_truoc": rows,
+            }
+        )
+        for number in {*board.lane_counts.values(), *(p.undecided_count for p in board.locations)}:
+            bundle.ledger.add_supporting_value(
+                fact_id=f"decisions:count:{number}",
+                cite_id=bundle.ledger.citations[-1].cite_id,
+                label_vi="Số quyết định đang chờ",
+                value=number,
+                kind="count",
+                source_tool="query_open_decisions",
+            )
+        return AssistantToolCallAudit(
+            call_index=call_idx,
+            tool_id="query_open_decisions",
+            tool_label_vi=label,
+            status="SUCCEEDED",
+            arguments_summary_vi=f"Phạm vi: {scope_label} · {period}",
+            snapshot_id=bundle.pinned_snapshot_id,
+            facts_emitted_count=len(bundle.ledger.facts) - before_facts,
+        )
+
+
 @dataclass(frozen=True)
 class PlannedToolInvocation:
     tool_name: str
@@ -3544,8 +4016,15 @@ class PlannedToolInvocation:
 def infer_scope_adjustments_from_question(
     question: str,
     base_scope: AssistantScopeState,
+    *,
+    places: Sequence[QuestionPlace] = (),
+    last_sales_day: date | None = None,
 ) -> AssistantScopeState:
-    """Upgrade grain, compare_mode, or horizon naturally when explicitly requested in Vietnamese."""
+    """Upgrade grain, compare_mode, or horizon naturally when explicitly requested in Vietnamese.
+
+    With ``places`` and ``last_sales_day`` the store and the period named in the question are used too, and a
+    question that names no period is about the last 30 days of sales.
+    """
     q_low = question.lower()
     next_grain = base_scope.grain
     next_compare = base_scope.compare_mode
@@ -3571,8 +4050,28 @@ def infer_scope_adjustments_from_question(
     elif re.search(r"\b7\s*ngày\b|\b1\s*tuần\b", q_low):
         next_horizon = 7
 
+    named = stores_named_in(question, places)
+    next_location = base_scope.location_id
+    if len(named) == 1:
+        next_location = named[0].location_id
+    elif len(named) > 1 or (places and asks_about_every_store(question)):
+        next_location = None
+
+    next_start, next_end = base_scope.start_date, base_scope.end_date
+    if last_sales_day is not None:
+        period = period_named_in(question, last_sales_day)
+        if period is not None:
+            next_start, next_end = period
+        elif next_start is None and next_end is None:
+            next_start, next_end = last_sales_day - timedelta(days=DEFAULT_PERIOD_DAYS - 1), last_sales_day
+        if next_start is not None and next_compare == "none":
+            next_compare = "previous_period"
+
     return base_scope.model_copy(
         update={
+            "location_id": next_location,
+            "start_date": next_start,
+            "end_date": next_end,
             "grain": next_grain,
             "compare_mode": next_compare,
             "forecast_horizon": next_horizon,
@@ -3589,80 +4088,184 @@ def plan_initial_tool_calls(
     requested_chart_draft: bool = False,
     requested_report_draft: bool = False,
 ) -> list[PlannedToolInvocation]:
-    """Select up to MAX_TOOL_CALLS_PER_TURN allowlisted read tools matching question & origin context."""
+    """Select up to MAX_TOOL_CALLS_PER_TURN allowlisted read tools matching natural Vietnamese questions."""
     q_low = question.lower()
+    q_fold = fold(question)
     wants_chart = requested_chart_draft or bool(
-        re.search(r"\b(biểu\s+đồ|đồ\s+thị|vẽ|trực\s+quan\s+hóa)\b", q_low)
+        re.search(r"\b(bieu do|do thi|ve|truc quan hoa)\b", q_fold)
     )
     wants_report = requested_report_draft or origin_surface == "reports" or bool(
-        re.search(r"\b(tạo\s+báo\s+cáo|lập\s+báo\s+cáo|bản\s+nháp\s+báo\s+cáo|xuất\s+báo\s+cáo|bảng\s+báo\s+cáo)\b", q_low)
+        re.search(r"\b(tao bao cao|lap bao cao|ban nhap bao cao|xuat bao cao|bang bao cao)\b", q_fold)
     )
     asks_forecast = origin_surface == "forecasting" or bool(
-        re.search(r"\b(dự\s+báo|sắp\s+tới|ngày\s+tới|tương\s+lai|sai\s+số\s+dự\s+báo)\b", q_low)
+        re.search(r"\b(du bao|sap toi|ngay toi|tuong lai|sai so du bao)\b", q_fold)
     )
     asks_dq = origin_surface == "quality" or bool(
-        re.search(r"\b(chất\s+lượng\s+dữ\s+liệu|độ\s+mới|hợp\s+đồng\s+dữ\s+liệu|bản\s+ghi\s+lỗi|ánh\s+xạ\s+nguồn|ghép\s+cột|độ\s+tin\s+cậy\s+nguồn)\b", q_low)
+        re.search(r"\b(chat luong du lieu|do moi|hop dong du lieu|ban ghi loi|anh xa nguon|ghep cot|do tin cay nguon)\b", q_fold)
     )
     asks_monitoring = bool(
         re.search(
-            r"\b(giám\s+sát\s+dự\s+báo|trôi\s+lệch|sai\s+lệch\s+sau\s+ngày\s+chốt|cảnh\s+báo\s+mở|bất\s+thường\s+đang\s+mở|việc\s+cần\s+xử\s+lý)\b",
-            q_low,
+            r"\b(giam sat du bao|troi lech|sai lech sau ngay chot|canh bao mo|bat thuong dang mo|viec can xu ly)\b",
+            q_fold,
         )
     )
     asks_knowledge = origin_widget_id == "KnowledgeLibrary" or bool(
         re.search(
-            r"\b(công\s+thức|định\s+nghĩa|quy\s+tắc|quy\s+chuẩn|từ\s+điển|hướng\s+dẫn|ý\s+nghĩa|cách\s+tính|nguyên\s+tắc|tài\s+liệu|dải\s+dao\s+động|mẫu\s+số|phiên\s+chụp|kiểm\s+kê|mẫu\s+báo\s+cáo|ghi\s+chú)\b",
-            q_low,
+            r"\b(cong thuc|dinh nghia|quy tac|quy chuan|tu dien|huong dan|y nghia|cach tinh|nguyen tac|tai lieu|dai dao dong|mau so|phien chup|kiem ke|mau bao cao|ghi chu)\b",
+            q_fold,
         )
     )
-    asks_branch = bool(re.search(r"\b(chi\s+nhánh|cửa\s+hàng|điểm\s+bán)\b", q_low))
-    asks_variance = bool(re.search(r"\b(chênh\s+lệch|nguyên\s+nhân\s+tăng|nguyên\s+nhân\s+giảm|giá\s+và\s+lượng|đóng\s+góp\s+biến\s+động)\b", q_low))
+    asks_branch = bool(re.search(r"\b(chi nhanh|cua hang|diem ban)\b", q_fold))
+    asks_variance = bool(re.search(r"\b(chenh lech|nguyen nhan tang|nguyen nhan giam|gia va luong|dong gop bien dong)\b", q_fold))
     asks_products_or_cats = bool(
-        re.search(r"\b(sản\s+phẩm|mặt\s+hàng|bán\s+chạy|top|danh\s+mục|ngành\s+hàng|cơ\s+cấu|pareto)\b", q_low)
+        re.search(
+            r"\b(san pham|mat hang|ban chay|ban cham|ban nhieu|ban it|e nhat|dat hang|ban duoc|ban gi|ban nhung gi|cai gi|mon nao|hang nao|mua nhieu|top|xep hang|danh muc|nganh hang|co cau|pareto)\b",
+            q_fold,
+        )
     )
-    asks_inventory = bool(re.search(r"\b(tồn\s+kho|hết\s+hàng|sắp\s+hết)\b", q_low))
+    asks_inventory = bool(
+        re.search(
+            r"\b(ton kho|con bao nhieu|ton bao nhieu|het hang|sap het|thieu hang|kho tong|kho trung tam|lo hang|can date|sap het han|het han|han su dung|gia ban|bao nhieu tien|tim san pham|kiem kho|ton dong|ton nhieu)\b",
+            q_fold,
+        )
+    )
+    asks_cashflow_or_purchasing = bool(
+        re.search(
+            r"\b(dong tien|thu chi|tien thu|tien chi|thuc thu|thuc chi|phieu chi|chi nhap hang|phieu nhap|don mua|mua hang|nha cung cap|cong no|con no|phai tra|nhap kho|thanh toan nha cung cap)\b",
+            q_fold,
+        )
+    )
+    asks_online_or_service = bool(
+        re.search(
+            r"\b(don online|don truc tuyen|website|storefront|giao hang|dong goi|shipper|van chuyen|cho xac nhan|dang giao|hoan tra|tra hang|hoan tien|huy don|danh gia|nhan xet|may sao|sao dich vu|cskh|ho tro khach|khieu nai|phieu ho tro|tin nhan khach)\b",
+            q_fold,
+        )
+    )
     asks_customers = origin_surface == "customers" or bool(
         re.search(
-            r"\b(khách\s+hàng|phân\s+nhóm\s+khách|phân\s+khúc\s+khách|tỷ\s+lệ\s+quay\s+lại|mua\s+lặp\s+lại|khách\s+quay\s+lại|rfm|cohort)\b",
-            q_low,
+            r"\b(khach hang|phan nhom khach|phan khuc khach|ty le quay lai|mua lap lai|khach quay lai|rfm|cohort)\b",
+            q_fold,
         )
     )
     asks_marketing = bool(
         re.search(
-            r"\b(khuyến\s+mãi|chiến\s+dịch|mã\s+ưu\s+đãi|mã\s+giảm\s+giá|coupon|voucher|chiết\s+khấu\s+chiến\s+dịch)\b",
-            q_low,
+            r"\b(khuyen mai|chien dich|ma uu dai|ma giam gia|coupon|voucher|chiet khau chien dich)\b",
+            q_fold,
         )
     )
     asks_recommender = bool(
         re.search(
-            r"\b(mua\s+kèm|bán\s+chéo|gợi\s+ý\s+sản\s+phẩm|cặp\s+sản\s+phẩm|mua\s+chung|giỏ\s+hàng|nâng\s+cấp\s+sản\s+phẩm)\b",
-            q_low,
+            r"\b(mua kem|ban cheo|goi y san pham|cap san pham|mua chung|gio hang|nang cap san pham)\b",
+            q_fold,
         )
     )
     asks_causal = bool(
         re.search(
-            r"\b(thử\s+nghiệm|đối\s+chứng|tác\s+động\s+nhân\s+quả|a/b|chênh\s+lệch\s+kép|hiệu\s+quả\s+quyết\s+định|khoảng\s+ước\s+lượng\s+tác\s+động)\b",
-            q_low,
+            r"\b(thu nghiem|doi chung|tac dong nhan qua|a/b|chenh lech kep|hieu qua quyet dinh|khoang uoc luong tac dong)\b",
+            q_fold,
         )
     )
     asks_health = bool(
         re.search(
-            r"\b(sức\s+khỏe(?:\s+doanh\s+nghiệp|\s+chi\s+nhánh|\s+kinh\s+doanh)?|điểm\s+sức\s+khỏe|trụ\s+cột\s+sức\s+khỏe|chẩn\s+đoán\s+sức\s+khỏe|tình\s+trạng\s+kinh\s+doanh|chi\s+nhánh\s+nào\s+yếu|chi\s+nhánh\s+nào\s+khỏe)\b",
-            q_low,
+            r"\b(suc khoe(?: doanh nghiep| chi nhanh| kinh doanh)?|diem suc khoe|tru cot suc khoe|chan doan suc khoe|tinh trang kinh doanh|chi nhanh nao yeu|chi nhanh nao khoe)\b",
+            q_fold,
         )
     )
-    asks_profit = bool(
+    # "Cơ sở nào lãi nhất", "so sánh 5 cơ sở": the figures of every store are in the profit overview
+    compares_stores = scope.location_id is None and bool(
         re.search(
-            r"\b(giá\s+vốn|cogs|lợi\s+nhuận\s+gộp|biên\s+lợi\s+nhuận|biên\s+lãi|lãi\s+gộp|bán\s+lỗ|biên\s+mỏng|lợi\s+nhuận\s+(?:tốt\s+nhất|cao\s+nhất|thấp\s+nhất|chi\s+nhánh|sản\s+phẩm|các\s+chi\s+nhánh))\b",
-            q_low,
+            r"\b(?:(?:cac|tung|moi|giua|nam|\d+) (?:co so|chi nhanh|cua hang)"
+            r"|(?:co so|chi nhanh|cua hang) nao)\b",
+            q_fold,
+        )
+    )
+    names_profit = bool(
+        re.search(
+            r"\b(gia von|cogs|lai(?! suat)|loi lo|(?:ban|bi|dang|thua) lo|loi nhuan|bien mong)\b",
+            q_fold,
+        )
+    )
+
+    asks_profit = names_profit or compares_stores
+    # Accounts without cost access still get the revenue of each store
+    asks_branch = asks_branch or (compares_stores and not names_profit)
+
+    asks_decisions = bool(
+        re.search(
+            r"\b(quyet dinh|can nhap|nhap gap|nhap hang|nhap them|bo sung hang|sap het|het hang|thieu hang|dieu chuyen|xa ton|xa hang|ton (?:qua )?nhieu|ton dong|het han|han dung|bien mong|chinh gia|tang gia|giam gia ban|can lam gi|viec can|nen lam gi|uu tien)\b",
+            q_fold,
+        )
+    )
+    asks_live_today_or_summary = bool(
+        re.search(
+            r"\b(hom nay|hom qua|tinh hinh|tom tat|tong quan|co gi|ra sao|the nao|kenh ban|tai quay)\b",
+            q_fold,
         )
     )
 
     planned: list[PlannedToolInvocation] = []
 
-    if asks_health:
+    # Live real-time sales + top products (revenue & quantity) + branches + channels whenever user asks
+    # about today/yesterday, best/worst sellers, what sold, channel split, or general situation.
+    if (asks_products_or_cats or asks_live_today_or_summary) and not (compares_stores and names_profit):
+        planned.append(
+            PlannedToolInvocation(
+                tool_name="query_live_sales_and_products_snapshot",
+                arguments={
+                    "start_date": scope.start_date,
+                    "end_date": scope.end_date,
+                    "location_id": scope.location_id,
+                    "category": scope.category,
+                },
+            )
+        )
+
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_cashflow_or_purchasing:
+        planned.append(
+            PlannedToolInvocation(
+                tool_name="query_purchasing_and_cashflow_overview",
+                arguments={
+                    "start_date": scope.start_date,
+                    "end_date": scope.end_date,
+                    "location_id": scope.location_id,
+                },
+            )
+        )
+
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_online_or_service:
+        planned.append(
+            PlannedToolInvocation(
+                tool_name="query_online_orders_reviews_and_cskh",
+                arguments={
+                    "start_date": scope.start_date,
+                    "end_date": scope.end_date,
+                    "location_id": scope.location_id,
+                },
+            )
+        )
+
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_inventory:
+        planned.append(
+            PlannedToolInvocation(
+                tool_name="query_live_inventory_and_product_lookup",
+                arguments={
+                    "location_id": scope.location_id,
+                    "search_query": question[:240],
+                },
+            )
+        )
+
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_decisions:
+        planned.append(
+            PlannedToolInvocation(
+                tool_name="query_open_decisions",
+                arguments={"location_id": scope.location_id},
+            )
+        )
+
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_health:
         win_days: Literal[7, 30, 90] = (
-            7 if re.search(r"\b7\s*ngày\b", q_low) else (90 if re.search(r"\b90\s*ngày|quý\b", q_low) else 30)
+            7 if re.search(r"\b7\s*ngay\b", q_fold) else (90 if re.search(r"\b90\s*ngay|quy\b", q_fold) else 30)
         )
         planned.append(
             PlannedToolInvocation(
@@ -3731,7 +4334,7 @@ def plan_initial_tool_calls(
             )
         )
 
-    if asks_knowledge:
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_knowledge:
         planned.append(
             PlannedToolInvocation(
                 tool_name="search_governed_knowledge_docs",
@@ -3763,7 +4366,7 @@ def plan_initial_tool_calls(
             )
         )
 
-    if asks_forecast:
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_forecast:
         fc_scope_type: str = "overall"
         if scope.location_id:
             fc_scope_type = "location"
@@ -3772,9 +4375,9 @@ def plan_initial_tool_calls(
         elif scope.category:
             fc_scope_type = "category"
         target_m = "revenue"
-        if re.search(r"\bsản\s+lượng\s+dự\s+báo|nhu\s+cầu\s+số\s+lượng\b", q_low):
+        if re.search(r"\bsan luong du bao|nhu cau so luong\b", q_fold):
             target_m = "quantity"
-        elif re.search(r"\bsố\s+đơn\s+dự\s+báo|dự\s+báo\s+đơn\s+hàng\b", q_low):
+        elif re.search(r"\bso don du bao|du bao don hang\b", q_fold):
             target_m = "order_count"
         planned.append(
             PlannedToolInvocation(
@@ -3791,7 +4394,7 @@ def plan_initial_tool_calls(
             )
         )
 
-    if wants_report or asks_inventory:
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and wants_report:
         rep_type: ReportType = scope.report_type or "daily_revenue"
         if scope.report_type is None:
             if asks_inventory:
@@ -3829,7 +4432,7 @@ def plan_initial_tool_calls(
         not planned
         or scope.compare_mode != "none"
         or wants_chart
-        or bool(re.search(r"\b(doanh\s+thu|đơn\s+hàng|sản\s+lượng|giá\s+trị\s+đơn|xu\s+hướng|tổng\s+quan)\b", q_low))
+        or bool(re.search(r"\b(doanh thu|don hang|san luong|gia tri don|xu huong|tong quan)\b", q_fold))
     ):
         planned.append(
             PlannedToolInvocation(
@@ -3853,7 +4456,7 @@ def plan_initial_tool_calls(
         focus_dim = (
             "branches"
             if asks_branch
-            else ("variance_bridge" if asks_variance else ("categories" if "danh mục" in q_low or "cơ cấu" in q_low else "products"))
+            else ("variance_bridge" if asks_variance else ("categories" if "danh muc" in q_fold or "co cau" in q_fold else "products"))
         )
         planned.append(
             PlannedToolInvocation(
@@ -3872,5 +4475,26 @@ def plan_initial_tool_calls(
                 build_chart=wants_chart,
             )
         )
+
+    # When user asks a broad "hôm nay thế nào / tình hình hôm nay", also include open decisions & online pulse if slots remain
+    if len(planned) < MAX_TOOL_CALLS_PER_TURN and asks_live_today_or_summary and not asks_decisions and not asks_forecast:
+        if re.search(r"\b(hom nay|tinh hinh|tom tat|tong quan|co gi)\b", q_fold):
+            planned.append(
+                PlannedToolInvocation(
+                    tool_name="query_open_decisions",
+                    arguments={"location_id": scope.location_id},
+                )
+            )
+            if len(planned) < MAX_TOOL_CALLS_PER_TURN and not asks_online_or_service:
+                planned.append(
+                    PlannedToolInvocation(
+                        tool_name="query_online_orders_reviews_and_cskh",
+                        arguments={
+                            "start_date": scope.start_date,
+                            "end_date": scope.end_date,
+                            "location_id": scope.location_id,
+                        },
+                    )
+                )
 
     return planned[:MAX_TOOL_CALLS_PER_TURN]

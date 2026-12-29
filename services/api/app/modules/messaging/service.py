@@ -222,9 +222,9 @@ def _build_work_href(work_type: str | None, work_id: str | None) -> str | None:
     if not work_type or not work_id:
         return None
     if work_type == "BRANCH_REQUEST":
-        return f"/branch-ops?tab=requests&request_id={work_id}"
+        return f"/ops?tab=requests&request_id={work_id}"
     if work_type == "DAILY_CLOSING":
-        return f"/branch-ops?tab=closings&closing_id={work_id}"
+        return f"/ops?tab=closings&closing_id={work_id}"
     if work_type == "INVENTORY_ITEM":
         return f"/products?q={work_id}"
     if work_type == "REPORT":
@@ -816,6 +816,7 @@ def list_conversations(
             .where(
                 MsgConversation.source_namespace == ns,
                 MsgConversation.is_archived.is_(False),
+                MsgConversation.channel_key.is_(None),
                 MsgParticipant.user_id == current_user.id,
                 MsgParticipant.is_active.is_(True),
             )
@@ -1292,13 +1293,13 @@ def deactivate_user_branch_memberships_in_tx(
     allowed_location_ids: set[int],
     now: datetime,
 ) -> int:
-    """Deactivate MsgParticipant rows in branch-bound STORE_GROUP / WORK_THREAD conversations for removed branches."""
+    """Deactivate MsgParticipant rows in branch-bound groups, threads and policy channels for removed branches."""
     q = (
         select(MsgParticipant, MsgConversation)
         .join(MsgConversation, MsgConversation.id == MsgParticipant.conversation_id)
         .where(
             MsgConversation.source_namespace == source_namespace,
-            MsgConversation.conversation_type.in_(("STORE_GROUP", "WORK_THREAD")),
+            MsgConversation.conversation_type.in_(("STORE_GROUP", "WORK_THREAD", "ANNOUNCEMENT")),
             MsgConversation.location_id.is_not(None),
             MsgParticipant.user_id == user_id,
             MsgParticipant.is_active.is_(True),
@@ -1323,10 +1324,15 @@ def _assert_report_attachment_download_allowed(
 ) -> None:
     if not msg.business_card_json:
         return
+    forbidden = AppServiceError(
+        status_code=status.HTTP_403_FORBIDDEN,
+        error_code="REPORT_ATTACHMENT_FORBIDDEN",
+        message="Bạn không có quyền tải tệp báo cáo này do giới hạn vai trò hoặc phạm vi chi nhánh.",
+    )
     try:
         ref = json.loads(msg.business_card_json)
-    except Exception:
-        return
+    except ValueError:
+        raise forbidden from None  # it may be a report, and then nobody has checked who may read it
     if not isinstance(ref, dict) or ref.get("card_type") != "REPORT_EXPORT":
         return
     entity_id = str(ref.get("entity_id") or "").strip()
@@ -1346,11 +1352,7 @@ def _assert_report_attachment_download_allowed(
         entity_id=entity_id,
     )
     if card.access_status != "ACCESSIBLE":
-        raise AppServiceError(
-            status_code=status.HTTP_403_FORBIDDEN,
-            error_code="REPORT_ATTACHMENT_FORBIDDEN",
-            message="Bạn không có quyền tải tệp báo cáo này do giới hạn vai trò hoặc phạm vi chi nhánh.",
-        )
+        raise forbidden
 
 
 def open_or_create_work_thread(
@@ -1909,6 +1911,8 @@ def send_message(
         conversation_public_id=conversation_id,
         user_id=current_user.id,
     )
+    if conv.channel_key is not None:
+        raise RolePermissionDeniedError("Kênh này chỉ nhận chính sách ban hành từ mục Kế hoạch & Chính sách.")
     if conv.conversation_type == "ANNOUNCEMENT":
         if my_part.member_role not in ("OWNER", "ADMIN") or "messages:broadcast" not in current_user.permissions:
             raise RolePermissionDeniedError("Chỉ người có quyền Thông báo mới được đăng tin vào kênh này.")
@@ -3099,7 +3103,7 @@ def create_work_from_message(
             ),
         )
         created_id = created_req.request_id
-        target_href = f"/branch-ops?tab=requests&request_id={created_id}"
+        target_href = f"/ops?tab=requests&request_id={created_id}"
         card_type = "BRANCH_REQUEST"
         summary_vi = f"Đã tạo đề xuất chi nhánh: {created_req.title}"
 

@@ -23,6 +23,7 @@ import {
   ShoppingCart,
   Trash2,
   TrendingUp,
+  FileSpreadsheet,
 } from "lucide-react";
 import {
   Bar,
@@ -34,6 +35,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { CostDeclarationDrawer } from "@/components/finance/cost-declaration-drawer";
+import { CostDeclarationFileDrawer } from "@/components/finance/cost-declaration-file-drawer";
+import { CostHiddenNotice } from "@/components/finance/cost-hidden-notice";
 import { CustomerReturnDrawer } from "@/components/finance/customer-return-drawer";
 import {
   FINANCE_TABS,
@@ -45,6 +49,7 @@ import {
   getCustomerRefundStatusMeta,
   getProfitabilityCoverageMeta,
   getReturnReasonCategoryLabel,
+  hasNothingToRefund,
   normalizeFinanceTab,
   type FinanceTab,
 } from "@/components/finance/finance-helpers";
@@ -70,8 +75,10 @@ import {
   type CustomerReturnsQueryFilters,
   type ProfitabilityQueryFilters,
 } from "@/lib/api/client";
+import { recallAnswer, rememberAnswer } from "@/lib/api/runtime-cache";
 import { formatDateVi, formatNumberVi } from "@/lib/formatters/retail";
 import { formatUserFacingError } from "@/lib/plain-language";
+import { useRealtimeDomains } from "@/lib/realtime/system-pulse-client";
 import { cn, createClientActionKey } from "@/lib/utils";
 import type {
   CustomerRefundMethod,
@@ -90,6 +97,8 @@ import type { OrgLocationItem } from "@/types/organization";
 interface FinanceViewProps {
   canViewSales: boolean;
   canOperateSales: boolean;
+  canViewCost: boolean;
+  canDeclareCost: boolean;
 }
 
 interface DraftReturnLine {
@@ -108,10 +117,22 @@ function todayIsoLocal(): string {
   return `${y}-${m}-${d}`;
 }
 
+function CostButton({ needsCost, name, onClick }: { needsCost: boolean; name: string; onClick: () => void }) {
+  const label = needsCost ? "Khai giá" : "Xem phiếu";
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={onClick} aria-label={`${label}: ${name}`}>
+      {label}
+    </Button>
+  );
+}
+
 export function FinanceView({
   canViewSales,
   canOperateSales,
+  canViewCost,
+  canDeclareCost,
 }: FinanceViewProps) {
+  const unknownCost = canViewCost ? "Chưa đủ dữ liệu giá vốn" : "Không có quyền xem";
   const searchParams = useSearchParams();
   const urlTab = searchParams.get("tab");
   const urlSaleId = searchParams.get("sale_id") ?? "";
@@ -155,6 +176,8 @@ export function FinanceView({
   const [valData, setValData] =
     useState<InventoryValuationCoverageResponse | null>(null);
   const [valError, setValError] = useState("");
+  const [costTarget, setCostTarget] = useState<{ productId: string; locationId: string } | null>(null);
+  const [costFileOpen, setCostFileOpen] = useState(false);
 
   // Customer returns list & returnable sales state
   const [retLocId, setRetLocId] = useState(urlLocId);
@@ -222,7 +245,7 @@ export function FinanceView({
         return;
       }
       setSelectedSaleId(sale.sale_id);
-      if (sale.payment_status === "UNPAID_MANUAL") {
+      if (hasNothingToRefund(sale)) {
         setRefundMethod("NONE_UNPAID_ORDER");
         setRefundStatus("NO_REFUND_UNPAID_ORDER");
         setRefundAmountOverride("0");
@@ -296,17 +319,29 @@ export function FinanceView({
   }, []);
 
   const loadProfitability = useCallback(
-    async (filters: ProfitabilityQueryFilters, signal?: AbortSignal) => {
-      setProfStatus("loading");
-      setProfError("");
+    async (
+      filters: ProfitabilityQueryFilters,
+      signal?: AbortSignal,
+      options?: { silent?: boolean },
+    ) => {
+      const silent = Boolean(options?.silent);
+      const memory = `finance-profit|${JSON.stringify(filters)}`;
+      if (!silent) {
+        const last = recallAnswer<ProfitabilityReportResponse>(memory);
+        if (last) setProfData(last);
+        setProfStatus(last ? "success" : "loading");
+        setProfError("");
+      }
       try {
         const res = await fetchProfitabilityReport(filters, signal);
         if (!signal?.aborted) {
+          rememberAnswer(memory, res);
           setProfData(res);
           setProfStatus("success");
+          setProfError("");
         }
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
+        if (silent || (err instanceof DOMException && err.name === "AbortError")) {
           return;
         }
         if (!signal?.aborted) {
@@ -327,17 +362,26 @@ export function FinanceView({
     async (
       params: { locationId?: string; category?: string; q?: string },
       signal?: AbortSignal,
+      options?: { silent?: boolean },
     ) => {
-      setValStatus("loading");
-      setValError("");
+      const silent = Boolean(options?.silent);
+      const memory = `finance-stock-value|${JSON.stringify(params)}`;
+      if (!silent) {
+        const last = recallAnswer<InventoryValuationCoverageResponse>(memory);
+        if (last) setValData(last);
+        setValStatus(last ? "success" : "loading");
+        setValError("");
+      }
       try {
         const res = await fetchInventoryCostCoverage(params, signal);
         if (!signal?.aborted) {
+          rememberAnswer(memory, res);
           setValData(res);
           setValStatus("success");
+          setValError("");
         }
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
+        if (silent || (err instanceof DOMException && err.name === "AbortError")) {
           return;
         }
         if (!signal?.aborted) {
@@ -359,13 +403,17 @@ export function FinanceView({
       filters: CustomerReturnsQueryFilters,
       preferredSaleId?: string,
       signal?: AbortSignal,
+      options?: { silent?: boolean },
     ) => {
       if (!canViewSales) {
         return;
       }
-      setReturnsStatus("loading");
-      setReturnsError("");
-      setReturnableLoading(true);
+      const silent = Boolean(options?.silent);
+      if (!silent) {
+        setReturnsStatus("loading");
+        setReturnsError("");
+        setReturnableLoading(true);
+      }
       try {
         const [retRes, salesRes] = await Promise.all([
           fetchCustomerReturns(filters, signal),
@@ -378,7 +426,8 @@ export function FinanceView({
           setReturnsData(retRes);
           setReturnableSales(salesRes.items);
           setReturnsStatus("success");
-          if (canOperateSales && salesRes.items.length > 0) {
+          setReturnsError("");
+          if (!silent && canOperateSales && salesRes.items.length > 0) {
             const target =
               (preferredSaleId
                 ? salesRes.items.find((s) => s.sale_id === preferredSaleId)
@@ -390,7 +439,7 @@ export function FinanceView({
           }
         }
       } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") {
+        if (silent || (err instanceof DOMException && err.name === "AbortError")) {
           return;
         }
         if (!signal?.aborted) {
@@ -403,7 +452,7 @@ export function FinanceView({
           setReturnsStatus("error");
         }
       } finally {
-        if (!signal?.aborted) {
+        if (!silent && !signal?.aborted) {
           setReturnableLoading(false);
         }
       }
@@ -459,12 +508,34 @@ export function FinanceView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appliedRetFilters, canViewSales, loadReturnsAndSales, urlSaleId]);
 
+  useRealtimeDomains(
+    ["purchasing_finance", "sales", "commerce_orders", "inventory", "products_pricing"],
+    () => {
+      void loadProfitability(appliedProfFilters, undefined, { silent: true });
+      void loadValuation(
+        {
+          locationId: valLocId || undefined,
+          category: valCategory || undefined,
+          q: valQ || undefined,
+        },
+        undefined,
+        { silent: true },
+      );
+      if (canViewSales) {
+        void loadReturnsAndSales(appliedRetFilters, undefined, undefined, { silent: true });
+      }
+    },
+    { debounceMs: 350 },
+  );
+
   // Selected sale in composer
   const selectedSale = useMemo(
     () =>
       returnableSales.find((item) => item.sale_id === selectedSaleId) ?? null,
     [returnableSales, selectedSaleId],
   );
+
+  const selectedSaleUnpaid = selectedSale !== null && hasNothingToRefund(selectedSale);
 
   // Live quote effect whenever composer inputs change
   useEffect(() => {
@@ -699,11 +770,11 @@ export function FinanceView({
     <div className="@container min-w-0 space-y-4" data-testid="finance-workspace">
       {/* Unified Workflow Tab & Primary Action Toolbar */}
       <div className="space-y-2">
-        <div className="flex flex-col gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 shadow-xs xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface px-3 py-2 shadow-xs">
           <div
             role="tablist"
             aria-label="Các phân vùng trả hàng, giá vốn và lợi nhuận gộp"
-            className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5 xl:pb-0"
+            className="-mx-1 flex min-w-0 max-w-full items-center gap-1.5 overflow-x-auto px-1"
           >
             {visibleTabs.map((tab) => {
               const selected = activeTab === tab.id;
@@ -811,7 +882,7 @@ export function FinanceView({
               xuất bán (phiếu nhập mua mới không sửa ngược lợi nhuận quá khứ). Hàng
               khách trả nguyên vẹn nhập lại tồn khả dụng và đảo đúng giá vốn gốc lúc
               xuất; các giao dịch thiếu giá vốn nhập giữ nguyên{" "}
-              <strong className="text-on-surface">Chưa xác định giá vốn</strong> (tuyệt
+              <strong className="text-on-surface">Chưa đủ dữ liệu giá vốn</strong> (tuyệt
               đối không gán bằng 0 ₫), và chỉ số hiển thị là{" "}
               <strong className="text-on-surface">lợi nhuận gộp</strong> trước chi phí
               quản lý, bán hàng (không phải lợi nhuận ròng).
@@ -819,6 +890,8 @@ export function FinanceView({
           </div>
         ) : null}
       </div>
+
+      {canViewCost ? null : <CostHiddenNotice hidden="giá vốn, lợi nhuận và giá trị tồn" />}
 
       {/* TAB 1: PROFITABILITY & COST COVERAGE */}
       {activeTab === "profitability" ? (
@@ -912,6 +985,26 @@ export function FinanceView({
                   </select>
                 </div>
                 <div className="flex items-center gap-2 sm:col-span-2 lg:col-span-3">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-9 whitespace-nowrap border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100"
+                    data-testid="prof-today-btn"
+                    onClick={() => {
+                      const today = todayIsoLocal();
+                      setProfStartDate(today);
+                      setProfEndDate(today);
+                      setAppliedProfFilters({
+                        startDate: today,
+                        endDate: today,
+                        locationId: profLocId || undefined,
+                        category: profCategory || undefined,
+                      });
+                    }}
+                  >
+                    Hôm nay
+                  </Button>
                   <Button
                     type="submit"
                     size="sm"
@@ -1013,11 +1106,11 @@ export function FinanceView({
                       {profData.cost_coverage_status === "FULL_VERIFIED"
                         ? formatNullableVndOrUnknown(
                             profData.total_net_cogs_vnd,
-                            "Chưa xác định giá vốn",
+                            unknownCost,
                           )
                         : formatNullableVndOrUnknown(
                             profData.verified_net_cogs_vnd,
-                            "Chưa xác định giá vốn",
+                            unknownCost,
                           )}
                     </p>
                     <p className="mt-1 text-[11px] text-text-secondary tabular-nums">
@@ -1053,19 +1146,19 @@ export function FinanceView({
                       {profData.cost_coverage_status === "FULL_VERIFIED"
                         ? formatNullableVndOrUnknown(
                             profData.total_gross_profit_vnd,
-                            "Chưa xác định giá vốn",
+                            unknownCost,
                           )
                         : formatNullableVndOrUnknown(
                             profData.verified_gross_profit_vnd,
-                            "Chưa xác định giá vốn",
+                            unknownCost,
                           )}
                     </p>
                     <p className="mt-1 text-[11px] text-text-secondary tabular-nums">
                       Tỷ suất gộp:{" "}
                       <span className="whitespace-nowrap">
                         {profData.cost_coverage_status === "FULL_VERIFIED"
-                          ? formatMarginPctVi(profData.total_gross_margin_pct)
-                          : formatMarginPctVi(profData.verified_gross_margin_pct)}
+                          ? formatMarginPctVi(profData.total_gross_margin_pct, "—")
+                          : formatMarginPctVi(profData.verified_gross_margin_pct, "—")}
                       </span>{" "}
                       (trước chi phí vận hành)
                     </p>
@@ -1133,14 +1226,21 @@ export function FinanceView({
                             profData.verified_scope_net_revenue_vnd,
                           )}
                         </strong>
-                        ) ghi nhận lợi nhuận gộp{" "}
-                        <strong className="tabular-nums whitespace-nowrap">
-                          {formatNullableVndOrUnknown(
-                            profData.verified_gross_profit_vnd,
-                            "Chưa xác định",
-                          )}
-                        </strong>
-                        .
+                        ){" "}
+                        {canViewCost ? (
+                          <>
+                            ghi nhận lợi nhuận gộp{" "}
+                            <strong className="tabular-nums whitespace-nowrap">
+                              {formatNullableVndOrUnknown(
+                                profData.verified_gross_profit_vnd,
+                                "Chưa xác định",
+                              )}
+                            </strong>
+                            .
+                          </>
+                        ) : (
+                          "đã có lợi nhuận gộp nhưng tài khoản này không có quyền xem."
+                        )}
                       </p>
                     </div>
                   </div>
@@ -1255,14 +1355,14 @@ export function FinanceView({
                                 row.cost_coverage_status,
                               );
                               return (
-                                <tr key={row.external_product_id} className="hover:bg-neutral/50">
+                                <tr key={row.product_code || row.external_product_id} className="hover:bg-neutral/50">
                                   <td className="px-3 py-2.5">
                                     <p className="font-medium text-on-surface">
                                       {row.product_name}
                                     </p>
                                     <p className="text-[11px] text-text-muted">
                                       <span className="font-mono">
-                                        {row.external_product_id}
+                                        {row.product_code || row.external_product_id}
                                       </span>{" "}
                                       · {row.category}
                                     </p>
@@ -1288,22 +1388,22 @@ export function FinanceView({
                                     {row.cost_coverage_status === "FULL_VERIFIED"
                                       ? formatNullableVndOrUnknown(
                                           row.total_net_cogs_vnd,
-                                          "Chưa xác định giá vốn",
+                                          unknownCost,
                                         )
                                       : formatNullableVndOrUnknown(
                                           row.verified_net_cogs_vnd,
-                                          "Chưa xác định giá vốn",
+                                          unknownCost,
                                         )}
                                   </td>
                                   <td className="px-2.5 py-2.5 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">
                                     {row.cost_coverage_status === "FULL_VERIFIED"
                                       ? formatNullableVndOrUnknown(
                                           row.total_gross_profit_vnd,
-                                          "Chưa xác định giá vốn",
+                                          unknownCost,
                                         )
                                       : formatNullableVndOrUnknown(
                                           row.verified_gross_profit_vnd,
-                                          "Chưa xác định giá vốn",
+                                          unknownCost,
                                         )}
                                   </td>
                                   <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">
@@ -1325,7 +1425,7 @@ export function FinanceView({
                           );
                           return (
                             <div
-                              key={row.external_product_id}
+                              key={row.product_code || row.external_product_id}
                               className="rounded-xl border border-border bg-surface p-3 text-xs"
                             >
                               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1334,7 +1434,7 @@ export function FinanceView({
                                     {row.product_name}
                                   </p>
                                   <p className="font-mono text-[11px] text-text-muted">
-                                    {row.external_product_id} · {row.category}
+                                    {row.product_code || row.external_product_id} · {row.category}
                                   </p>
                                 </div>
                                 <Badge variant={rowCov.variant} className="whitespace-nowrap">
@@ -1355,7 +1455,7 @@ export function FinanceView({
                                       row.cost_coverage_status === "FULL_VERIFIED"
                                         ? row.total_gross_profit_vnd
                                         : row.verified_gross_profit_vnd,
-                                      "Chưa xác định giá vốn",
+                                      unknownCost,
                                     )}
                                   </p>
                                 </div>
@@ -1416,7 +1516,7 @@ export function FinanceView({
                                   loc.cost_coverage_status === "FULL_VERIFIED"
                                     ? loc.total_gross_profit_vnd
                                     : loc.verified_gross_profit_vnd,
-                                  "Chưa xác định giá vốn",
+                                  unknownCost,
                                 )}
                               </p>
                             </div>
@@ -1470,7 +1570,7 @@ export function FinanceView({
                                   cat.cost_coverage_status === "FULL_VERIFIED"
                                     ? cat.total_gross_profit_vnd
                                     : cat.verified_gross_profit_vnd,
-                                  "Chưa xác định giá vốn",
+                                  unknownCost,
                                 )}
                               </p>
                             </div>
@@ -1804,7 +1904,7 @@ export function FinanceView({
                             submitIdemRef.current = null;
                             setReasonText(e.target.value);
                           }}
-                          placeholder="VD: Khách trả 1 lốc nguyên seal đổi ý, 1 lốc móp hộp khi kiểm hàng..."
+                          placeholder="VD: Khách trả 1 lốc nguyên niêm phong đổi ý, 1 lốc móp hộp khi kiểm hàng..."
                           className="h-9 w-full min-w-0 rounded-lg border border-border-strong bg-surface px-3 text-xs text-on-surface"
                           data-testid="ret-reason-input"
                         />
@@ -1821,7 +1921,7 @@ export function FinanceView({
                           id="ret-refund-status"
                           value={refundStatus}
                           disabled={
-                            selectedSale?.payment_status === "UNPAID_MANUAL"
+                            selectedSaleUnpaid
                           }
                           onChange={(e) => {
                             submitIdemRef.current = null;
@@ -1832,7 +1932,7 @@ export function FinanceView({
                           className="h-9 w-full min-w-0 rounded-lg border border-border-strong bg-surface px-2.5 text-xs text-on-surface disabled:opacity-60"
                           data-testid="ret-refund-status"
                         >
-                          {selectedSale?.payment_status === "UNPAID_MANUAL" ? (
+                          {selectedSaleUnpaid ? (
                             <option value="NO_REFUND_UNPAID_ORDER">
                               Không hoàn tiền (đơn gốc chưa thu)
                             </option>
@@ -1860,7 +1960,7 @@ export function FinanceView({
                           id="ret-refund-method"
                           value={refundMethod}
                           disabled={
-                            selectedSale?.payment_status === "UNPAID_MANUAL"
+                            selectedSaleUnpaid
                           }
                           onChange={(e) => {
                             submitIdemRef.current = null;
@@ -1871,7 +1971,7 @@ export function FinanceView({
                           className="h-9 w-full min-w-0 rounded-lg border border-border-strong bg-surface px-2.5 text-xs text-on-surface disabled:opacity-60"
                           data-testid="ret-refund-method"
                         >
-                          {selectedSale?.payment_status === "UNPAID_MANUAL" ? (
+                          {selectedSaleUnpaid ? (
                             <option value="NONE_UNPAID_ORDER">
                               Không phát sinh hoàn tiền
                             </option>
@@ -1908,7 +2008,7 @@ export function FinanceView({
                           min={0}
                           step={1000}
                           disabled={
-                            selectedSale?.payment_status === "UNPAID_MANUAL"
+                            selectedSaleUnpaid
                           }
                           value={refundAmountOverride}
                           onChange={(e) => {
@@ -2039,6 +2139,13 @@ export function FinanceView({
                           </p>
                         </div>
                       </div>
+                    ) : null}
+
+                    {quoteData && !quoteError && quoteData.debt_reduction_amount !== "0" ? (
+                      <p className="text-xs text-text-secondary tabular-nums" data-testid="ret-quote-debt">
+                        Trừ {formatSignedVndString(quoteData.debt_reduction_amount)} vào khoản khách còn nợ. Sau khi trả hàng, khách
+                        còn nợ {formatSignedVndString(quoteData.outstanding_after_amount)}.
+                      </p>
                     ) : null}
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -2183,7 +2290,7 @@ export function FinanceView({
                           <th className="px-2.5 py-2.5">Hóa đơn gốc &amp; cửa hàng</th>
                           <th className="px-2.5 py-2.5 text-right">Nhập kho / Hủy</th>
                           <th className="px-2.5 py-2.5 text-right">Doanh thu đảo</th>
-                          <th className="px-2.5 py-2.5 text-right">Hoàn tiền thủ công</th>
+                          <th className="px-2.5 py-2.5 text-right">Hoàn tiền</th>
                           <th className="px-2.5 py-2.5">Trạng thái hoàn</th>
                           <th className="px-3 py-2.5 text-right">Thao tác</th>
                         </tr>
@@ -2211,6 +2318,7 @@ export function FinanceView({
                                   {ret.sale_code}
                                 </p>
                                 <p className="text-[11px] text-text-secondary">
+                                  {ret.sale_origin === "ONLINE" ? "Đơn trực tuyến · " : ""}
                                   {ret.location_name}
                                 </p>
                               </td>
@@ -2384,7 +2492,7 @@ export function FinanceView({
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <p>
                   {valData?.opening_valuation_note_vi ??
-                    "Số lượng tồn kho từ mốc mở sổ đầu kỳ chưa có chứng từ giá vốn nhập ban đầu nên giá trị tồn mở sổ được đánh dấu chưa xác định; hệ thống không tự dùng giá danh mục hiện hành làm giá vốn lịch sử."}
+                    "Hàng có từ trước khi mở sổ chưa có chứng từ giá vốn nên giá trị được ghi là chưa xác định. Hệ thống không tự lấy giá danh mục làm giá vốn."}
                 </p>
               </div>
             </CardContent>
@@ -2427,7 +2535,7 @@ export function FinanceView({
                       className="mt-1 text-xl font-bold tabular-nums whitespace-nowrap"
                       data-testid="val-verified-pool"
                     >
-                      {formatSignedVndString(valData.verified_inventory_value_vnd)}
+                      {formatNullableVndOrUnknown(valData.verified_inventory_value_vnd, unknownCost)}
                     </p>
                     <p className="mt-1 text-[11px] text-on-navy-muted tabular-nums">
                       {formatNumberVi(valData.verified_costed_units)} /{" "}
@@ -2445,7 +2553,7 @@ export function FinanceView({
                     >
                       {formatNullableVndOrUnknown(
                         valData.total_inventory_value_vnd,
-                        "Chưa xác định (còn tồn mở sổ)",
+                        canViewCost ? "Chưa xác định (còn tồn mở sổ)" : unknownCost,
                       )}
                     </p>
                     <p className="mt-1 text-[11px] text-text-secondary tabular-nums">
@@ -2491,14 +2599,28 @@ export function FinanceView({
                       Bảng đối soát giá vốn tồn kho theo địa điểm và mặt hàng (
                       {formatNumberVi(valData.items.length)})
                     </CardTitle>
-                    <Link
-                      href="/purchasing"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                    >
-                      <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Nhập mua hàng để bổ sung giá vốn xác thực</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Link
+                        href="/purchasing"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                      >
+                        <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Nhập mua hàng để bổ sung giá vốn xác thực</span>
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Link>
+                      {canDeclareCost && valData.unverified_opening_units > 0 ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCostFileOpen(true)}
+                          data-testid="cost-file-open"
+                        >
+                          <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                          <span>Khai giá bằng tệp</span>
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 </CardHeader>
                 <CardContent>
@@ -2522,6 +2644,7 @@ export function FinanceView({
                               <th className="px-2.5 py-2.5 text-right">Bình quân xác thực</th>
                               <th className="px-2.5 py-2.5 text-right">Quỹ giá vốn xác thực</th>
                               <th className="px-3 py-2.5 text-right">Tổng giá trị tồn</th>
+                              {canViewCost ? <th className="px-3 py-2.5 text-right">Giá vốn</th> : null}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-border">
@@ -2540,7 +2663,7 @@ export function FinanceView({
                                     </p>
                                     <p className="text-[11px] text-text-muted">
                                       <span className="font-mono">
-                                        {row.external_product_id}
+                                        {row.product_code || row.external_product_id}
                                       </span>{" "}
                                       · {row.location_name}
                                     </p>
@@ -2572,7 +2695,7 @@ export function FinanceView({
                                     )}
                                   </td>
                                   <td className="px-2.5 py-2.5 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">
-                                    {formatSignedVndString(row.verified_pool_value_vnd)}
+                                    {formatNullableVndOrUnknown(row.verified_pool_value_vnd, "—")}
                                   </td>
                                   <td className="px-3 py-2.5 text-right font-semibold text-on-surface tabular-nums whitespace-nowrap">
                                     {formatNullableVndOrUnknown(
@@ -2580,6 +2703,15 @@ export function FinanceView({
                                       "Chưa xác định",
                                     )}
                                   </td>
+                                  {canViewCost ? (
+                                    <td className="px-3 py-2.5 text-right">
+                                      <CostButton
+                                        needsCost={canDeclareCost && row.unverified_quantity > 0}
+                                        name={`${row.product_name}, ${row.location_name}`}
+                                        onClick={() => setCostTarget({ productId: row.product_id, locationId: row.location_id })}
+                                      />
+                                    </td>
+                                  ) : null}
                                 </tr>
                               );
                             })}
@@ -2615,7 +2747,7 @@ export function FinanceView({
                                 <span className="whitespace-nowrap">
                                   Quỹ xác thực:{" "}
                                   <strong>
-                                    {formatSignedVndString(row.verified_pool_value_vnd)}
+                                    {formatNullableVndOrUnknown(row.verified_pool_value_vnd, "—")}
                                   </strong>
                                 </span>
                                 <span className="whitespace-nowrap">
@@ -2627,6 +2759,13 @@ export function FinanceView({
                                     )}
                                   </strong>
                                 </span>
+                                {canViewCost ? (
+                                  <CostButton
+                                    needsCost={canDeclareCost && row.unverified_quantity > 0}
+                                    name={`${row.product_name}, ${row.location_name}`}
+                                    onClick={() => setCostTarget({ productId: row.product_id, locationId: row.location_id })}
+                                  />
+                                ) : null}
                               </div>
                             </div>
                           );
@@ -2639,6 +2778,37 @@ export function FinanceView({
             </>
           ) : null}
         </div>
+      ) : null}
+
+      {costTarget ? (
+        <CostDeclarationDrawer
+          key={`${costTarget.productId}-${costTarget.locationId}`}
+          productId={costTarget.productId}
+          locationId={costTarget.locationId}
+          canDeclare={canDeclareCost}
+          onClose={() => setCostTarget(null)}
+          onChanged={() =>
+            void loadValuation({
+              locationId: valLocId || undefined,
+              category: valCategory || undefined,
+              q: valQ || undefined,
+            })
+          }
+        />
+      ) : null}
+
+      {costFileOpen ? (
+        <CostDeclarationFileDrawer
+          locations={orgLocations}
+          onClose={() => setCostFileOpen(false)}
+          onChanged={() =>
+            void loadValuation({
+              locationId: valLocId || undefined,
+              category: valCategory || undefined,
+              q: valQ || undefined,
+            })
+          }
+        />
       ) : null}
 
       <CustomerReturnDrawer

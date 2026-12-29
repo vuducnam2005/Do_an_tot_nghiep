@@ -53,12 +53,14 @@ from app.ml.schemas import (
     ForecastStatusResponse,
 )
 from app.ml.scoped import ScopedForecastRepository
+from app.ml.scoped_choices import list_forecast_choices
 from app.ml.scoped_schemas import (
     ForecastHorizon,
     ForecastScopeType,
     ForecastTargetMetric,
     ScopedEvaluationResponse,
     ScopedForecastCapabilitiesResponse,
+    ScopedForecastChoicesResponse,
     ScopedForecastResponse,
     TriggerScopedForecastTrainRequest,
     TriggerScopedForecastTrainResponse,
@@ -257,6 +259,33 @@ def get_scoped_latest_forecast(
 
 
 @forecast_router.get(
+    "/scoped/choices",
+    response_model=ScopedForecastChoicesResponse,
+    summary="So sánh dự báo giữa các cơ sở và liệt kê nhóm hàng, mặt hàng đã có dự báo",
+)
+def get_forecast_choices(
+    scoped_repo: Annotated[ScopedForecastRepository, Depends(get_scoped_forecast_repository)],
+    scope: Annotated[UserLocationScope, Depends(resolve_forecast_user_scope)],
+    target_metric: Annotated[
+        ForecastTargetMetric,
+        Query(description="revenue | quantity | order_count"),
+    ] = "revenue",
+    horizon: Annotated[int, Query(description="7 | 14 | 30")] = 7,
+) -> ScopedForecastChoicesResponse:
+    """The stores this account may see with their forecast, plus every category and product that has one."""
+    if scope.enforced and not scope.has_all_access and not scope.allowed_location_public_ids:
+        raise LocationAccessDeniedError(
+            "Tài khoản chưa được gán đơn vị hoạt động nào để truy cập dữ liệu dự báo."
+        )
+    return list_forecast_choices(
+        scoped_repo,
+        scope,
+        target_metric=target_metric,
+        horizon=_validate_supported_horizon(horizon),
+    )
+
+
+@forecast_router.get(
     "/scoped/evaluation",
     response_model=ScopedEvaluationResponse,
     summary="Chi tiết kiểm chứng lùi nhiều cửa sổ (mở rộng & trượt), đối chứng baseline, tính sẵn có biến ngoại sinh và độ phủ",
@@ -382,6 +411,7 @@ def trigger_scoped_forecast_training(
                 "categories": clean_cats,
                 "product_ids": clean_prods,
                 "location_ids": clean_locs,
+                "products_limit": payload.products_limit,
                 "stage_as_candidate": payload.stage_as_candidate,
                 "require_review": payload.stage_as_candidate,
             },

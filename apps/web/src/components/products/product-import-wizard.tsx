@@ -446,7 +446,7 @@ export function ProductImportWizard({
                       <thead className="bg-[#f8fafc] text-[#475569]">
                         <tr>
                           <th className="px-3 py-2 font-medium">Dòng</th>
-                          <th className="px-3 py-2 font-medium">Mã SP</th>
+                          <th className="px-3 py-2 font-medium">Mã sản phẩm</th>
                           <th className="px-3 py-2 font-medium">Tên sản phẩm</th>
                           <th className="px-3 py-2 font-medium">Danh mục</th>
                           <th className="px-3 py-2 font-medium text-right">Giá bán</th>

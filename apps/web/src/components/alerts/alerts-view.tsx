@@ -33,8 +33,11 @@ import {
   mapTaskStatusBadgeVariant,
   SNOOZE_PRESETS_VI,
 } from "@/components/alerts/alert-helpers";
+import { useNotificationCenter } from "@/components/layout/notification-center-provider";
+import { useRealtimeDomains } from "@/lib/realtime/system-pulse-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CountBadge } from "@/components/ui/count-badge";
 import {
   Card,
   CardContent,
@@ -88,6 +91,8 @@ export interface AlertsViewProps {
   canViewOrg: boolean;
   isScopedUser: boolean;
   embedded?: boolean;
+  defaultSubtab?: "inbox" | "tasks" | "settings";
+  externalLocationId?: string;
 }
 
 type AlertsTabKey = "inbox" | "tasks" | "settings";
@@ -116,17 +121,26 @@ export function AlertsView({
   canViewOrg,
   isScopedUser,
   embedded = false,
+  defaultSubtab,
+  externalLocationId,
 }: AlertsViewProps) {
+  const {
+    summary: navSummary,
+    alertPulseLevel,
+    alertPulseKey,
+  } = useNotificationCenter();
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const initialTab = parseTabFromQuery(
-    searchParams.get("subtab") ?? (embedded ? null : searchParams.get("tab")),
-  );
+  const urlSubtab = searchParams.get("subtab");
+  const initialTab = urlSubtab
+    ? parseTabFromQuery(urlSubtab)
+    : defaultSubtab ?? parseTabFromQuery(embedded ? null : searchParams.get("tab"));
   const initialAlertId = searchParams.get("alert_id") ?? "";
   const initialTaskId = searchParams.get("task_id") ?? "";
   const initialDomain = searchParams.get("source_domain") ?? "ALL";
-  const initialLocation = searchParams.get("location_id") ?? "";
+  const initialLocation =
+    externalLocationId ?? searchParams.get("location_id") ?? "";
   const initialCreateOpen = searchParams.get("create") === "1";
   const initialCreateTitle = searchParams.get("title") ?? "";
   const initialCreateSourcePath = searchParams.get("source_path") ?? "";
@@ -242,7 +256,9 @@ export function AlertsView({
           signal,
         );
         setWorkspace(res);
-        syncDraftsFromWorkspace(res);
+        if (!silent || activeTab !== "settings") {
+          syncDraftsFromWorkspace(res);
+        }
         setErrorMessage("");
         setLoadStatus("ready");
       } catch (err) {
@@ -259,6 +275,7 @@ export function AlertsView({
       }
     },
     [
+      activeTab,
       assigneeFilter,
       canViewAlerts,
       domainFilter,
@@ -303,6 +320,14 @@ export function AlertsView({
       controller.abort();
     };
   }, [loadWorkspace]);
+
+  useRealtimeDomains(
+    ["decisions_alerts", "inventory", "sales", "commerce_orders", "org_ops"],
+    () => {
+      void loadWorkspace(undefined, true);
+    },
+    { enabled: canViewAlerts, debounceMs: 350 },
+  );
 
   const alertsList = useMemo(() => workspace?.alerts ?? [], [workspace]);
   const tasksList = useMemo(() => workspace?.tasks ?? [], [workspace]);
@@ -798,14 +823,15 @@ export function AlertsView({
 
   return (
     <div className="space-y-4" data-testid="alerts-workspace-root">
-      {/* Unified Single-Row Tab + Scope & Filter Toolbar */}
+      {/* Unified Tab + Scope & Filter Toolbar (wraps cleanly without clipping) */}
       <div className="space-y-2.5 rounded-xl border border-border bg-surface p-3.5">
-        <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
-          <div
-            role="tablist"
-            aria-label="Phân khu cảnh báo và giao việc"
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
-          >
+        <div className="flex flex-col gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div
+              role="tablist"
+              aria-label="Phân khu cảnh báo và giao việc"
+              className="flex flex-wrap items-center gap-1.5"
+            >
             <button
               type="button"
               role="tab"
@@ -822,16 +848,19 @@ export function AlertsView({
               <Bell className="h-4 w-4" aria-hidden="true" />
               <span>Hộp thư cảnh báo</span>
               {counts && counts.unread_count > 0 ? (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
-                    activeTab === "inbox"
-                      ? "bg-white/20 text-white"
-                      : "bg-danger-text text-white",
-                  )}
-                >
-                  {formatNumberVi(counts.unread_count)}
-                </span>
+                <CountBadge
+                  count={counts.unread_count}
+                  label="cảnh báo chưa đọc"
+                  tone={
+                    (navSummary?.alerts.unread_critical_count ?? 0) > 0
+                      ? "critical"
+                      : "danger"
+                  }
+                  size="xs"
+                  pulse={alertPulseLevel}
+                  pulseKey={alertPulseKey}
+                  testId="alerts-tab-inbox-unread-badge"
+                />
               ) : null}
             </button>
 
@@ -850,19 +879,23 @@ export function AlertsView({
             >
               <ListTodo className="h-4 w-4" aria-hidden="true" />
               <span>Giao việc &amp; theo dõi</span>
-              {counts ? (
-                <span
-                  className={cn(
-                    "rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums",
-                    activeTab === "tasks"
-                      ? "bg-white/20 text-white"
-                      : "bg-surface text-text-secondary",
-                  )}
-                >
-                  {formatNumberVi(
-                    counts.open_tasks_count + counts.in_progress_tasks_count,
-                  )}
-                </span>
+              {counts && counts.overdue_tasks_count > 0 ? (
+                <CountBadge
+                  count={counts.overdue_tasks_count}
+                  label="công việc quá hạn"
+                  tone="critical"
+                  size="xs"
+                  testId="alerts-tab-tasks-overdue-badge"
+                />
+              ) : counts &&
+                counts.open_tasks_count + counts.in_progress_tasks_count > 0 ? (
+                <CountBadge
+                  count={counts.open_tasks_count + counts.in_progress_tasks_count}
+                  label="công việc đang mở"
+                  tone="neutral"
+                  size="xs"
+                  testId="alerts-tab-tasks-open-badge"
+                />
               ) : null}
             </button>
 
@@ -883,8 +916,9 @@ export function AlertsView({
               <span>Quy tắc &amp; kênh nhận</span>
             </button>
           </div>
+          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">
             {canViewOrg && locations.length > 0 ? (
               <div className="flex items-center gap-1.5">
                 <label
@@ -1061,7 +1095,7 @@ export function AlertsView({
             "flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-medium",
             feedback.kind === "error"
               ? "border-danger-border bg-danger-bg/65 text-danger-text"
-              : "border-teal-200 bg-teal-50/80 text-teal-900",
+              : "border-success-border bg-success-bg text-success-text",
           )}
         >
           <span>{cleanAlertVisibleTextVi(feedback.text)}</span>
@@ -1231,19 +1265,36 @@ export function AlertsView({
               <div className="space-y-2.5 lg:col-span-6">
                 {alertsList.map((item) => {
                   const isSelected = selectedAlert?.alert_id === item.alert_id;
+                  const isNewlyPulsingAlert =
+                    !item.is_read &&
+                    item.lifecycle_status === "OPEN" &&
+                    alertPulseLevel !== "none" &&
+                    navSummary?.alerts.latest_unread_alert_id === item.alert_id;
+                  const isReadButUnresolved =
+                    item.is_read && item.lifecycle_status !== "RESOLVED";
                   return (
                     <button
                       key={item.alert_id}
                       type="button"
                       data-testid={`alert-list-item-${item.alert_id}`}
+                      data-alert-pulse={isNewlyPulsingAlert ? alertPulseLevel : "none"}
                       onClick={() => setSelectedAlertId(item.alert_id)}
                       className={cn(
                         "w-full cursor-pointer rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                         isSelected
                           ? "border-primary bg-primary-soft/45 shadow-xs"
-                          : item.is_read
-                            ? "border-border bg-surface hover:bg-surface-subtle"
-                            : "border-primary/30 bg-surface hover:bg-primary-soft/25",
+                          : !item.is_read &&
+                              item.lifecycle_status === "OPEN" &&
+                              item.severity === "CRITICAL"
+                            ? "border-danger-border bg-danger-bg/35 hover:bg-danger-bg/55"
+                            : item.is_read
+                              ? "border-border bg-surface hover:bg-surface-subtle"
+                              : "border-primary/30 bg-surface hover:bg-primary-soft/25",
+                        isNewlyPulsingAlert && alertPulseLevel === "critical"
+                          ? "rda-alert-surface-pulse-critical"
+                          : isNewlyPulsingAlert && alertPulseLevel === "warning"
+                            ? "rda-alert-surface-pulse-warning"
+                            : "",
                       )}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1251,7 +1302,7 @@ export function AlertsView({
                           {!item.is_read && item.lifecycle_status !== "RESOLVED" ? (
                             <span
                               aria-label="Chưa đọc"
-                              className="inline-block h-2 w-2 rounded-full bg-primary"
+                              className="inline-block h-2 w-2 rounded-full bg-[var(--badge-count-bg)]"
                             />
                           ) : null}
                           <Badge
@@ -1266,6 +1317,14 @@ export function AlertsView({
                           >
                             {item.lifecycle_label_vi}
                           </Badge>
+                          {isReadButUnresolved ? (
+                            <Badge
+                              variant="neutral"
+                              data-testid={`alert-read-unresolved-${item.alert_id}`}
+                            >
+                              Đã đọc · Chưa xử lý
+                            </Badge>
+                          ) : null}
                           {item.is_snoozed ? (
                             <Badge variant="neutral">Đang tạm ẩn</Badge>
                           ) : null}
@@ -1383,7 +1442,7 @@ export function AlertsView({
                     ) : null}
 
                     {selectedAlert.resolved_at ? (
-                      <div className="rounded-lg border border-teal-200 bg-teal-50/70 px-3 py-2 text-xs text-teal-900">
+                      <div className="rounded-lg border border-success-border bg-success-bg px-3 py-2 text-xs text-success-text">
                         <strong>Đã xử lý xong:</strong> @
                         {selectedAlert.resolved_by_username ?? "quản lý"} lúc{" "}
                         {formatDateTimeVi(selectedAlert.resolved_at)}

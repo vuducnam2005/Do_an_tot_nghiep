@@ -7,6 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.modules.commerce.pack_photos import PhotoStatus
+
 OperationalSaleStatus = Literal["DRAFT", "CONFIRMED", "CANCELLED"]
 CustomerMode = Literal["ANONYMOUS", "EXTERNAL_REF"]
 DiscountType = Literal["NONE", "PERCENT", "FIXED_AMOUNT"]
@@ -20,6 +22,8 @@ ManualPaymentMethod = Literal[
 ]
 ManualPaymentStatus = Literal["UNPAID_MANUAL", "PAID_MANUAL"]
 PaymentExecutionMode = Literal["MANUAL_RECORD_ONLY_NO_LIVE_BANK"]
+# NOTHING_DUE: not sold yet, or everything unpaid came back.
+SaleCollectionStatus = Literal["NOTHING_DUE", "UNPAID", "PARTIAL", "PAID"]
 OperationalPublishStatus = Literal[
     "NOT_APPLICABLE",
     "PENDING",
@@ -271,7 +275,12 @@ class QuoteOperationalSaleRequest(_OperationalSaleOrderPayloadBase):
     """Server-side dry-run calculation of price snapshots, discounts, tax, rounding, and stock check."""
 
 
-class CreateOperationalSaleRequest(_OperationalSaleOrderPayloadBase):
+class _SavedOperationalSalePayload(_OperationalSaleOrderPayloadBase):
+    # Total shown by the last quote; a different live total is refused instead of silently saved.
+    expected_grand_total_amount: Decimal | None = Field(default=None, ge=0)
+
+
+class CreateOperationalSaleRequest(_SavedOperationalSalePayload):
     """Create a DRAFT operational sale order without deducting stock."""
 
     idempotency_key: str | None = Field(default=None, max_length=64)
@@ -287,7 +296,7 @@ class CreateOperationalSaleRequest(_OperationalSaleOrderPayloadBase):
         return cleaned
 
 
-class UpdateOperationalSaleRequest(_OperationalSaleOrderPayloadBase):
+class UpdateOperationalSaleRequest(_SavedOperationalSalePayload):
     """Update a DRAFT operational sale order (blocked if CONFIRMED or CANCELLED)."""
 
 
@@ -302,6 +311,10 @@ class ConfirmOperationalSaleRequest(BaseModel):
     cash_received_amount: Decimal | None = None
     manual_payment_ref: str | None = Field(default=None, max_length=120)
     note: str | None = Field(default=None, max_length=500)
+    # Needed when the goods leave before the money arrives and the draft has no name yet.
+    customer_display_label: str | None = Field(default=None, max_length=120)
+    # Needed only when the sale date is before the current Vietnam day.
+    backdate_reason: str | None = Field(default=None, max_length=200)
 
     @field_validator("idempotency_key")
     @classmethod
@@ -329,6 +342,16 @@ class ConfirmOperationalSaleRequest(BaseModel):
     @classmethod
     def clean_note(cls, value: str | None) -> str | None:
         return _clean_optional_text(value, field_label="Ghi chú xác nhận", max_len=500)
+
+    @field_validator("customer_display_label")
+    @classmethod
+    def clean_customer_label(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Tên khách hàng", max_len=120)
+
+    @field_validator("backdate_reason")
+    @classmethod
+    def clean_backdate_reason(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Lý do ghi lùi ngày", max_len=200)
 
 
 class CancelOperationalSaleRequest(BaseModel):
@@ -365,22 +388,31 @@ class OperationalVariantOption(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     variant_id: str
+    product_code: str | None = None
     variant_sku: str
     variant_name: str
     selling_unit: str
     unit_conversion_factor: int = Field(ge=1)
     selling_price: str | None = None
+    price_by_location: dict[str, str] = Field(default_factory=dict)
 
 
 class OperationalCatalogProductOption(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     category_name: str
+    brand_name: str | None = None
+    barcode: str | None = None
+    pack_spec: str | None = None
+    thumbnail_url: str | None = None
+    photo_status: PhotoStatus = "MISSING"
     base_unit: str
     base_selling_price: str | None = None
+    price_by_location: dict[str, str] = Field(default_factory=dict)
     sellable_by_location: dict[str, int] = Field(default_factory=dict)
     variants: list[OperationalVariantOption] = Field(default_factory=list)
 
@@ -404,6 +436,8 @@ class OperationalSalesWorkspaceResponse(BaseModel):
     rounding_policy: RoundingPolicy = "VND_INTEGER_HALF_UP"
     payment_execution_mode: PaymentExecutionMode = "MANUAL_RECORD_ONLY_NO_LIVE_BANK"
     historical_import_stock_deduction: Literal[False] = False
+    can_override_price: bool = False
+    business_date: date  # current Vietnam day on the server
     policy_note_vi: str
 
 
@@ -413,9 +447,12 @@ class OperationalSaleLineView(BaseModel):
     line_id: str
     line_number: int = Field(ge=1)
     product_id: str
+    product_code: str | None = None
     external_product_id_snapshot: str
     product_name_snapshot: str
     category_name_snapshot: str
+    thumbnail_url: str | None = None
+    photo_status: PhotoStatus = "MISSING"
     variant_id: str | None = None
     variant_sku_snapshot: str | None = None
     selling_unit_snapshot: str
@@ -483,6 +520,73 @@ class OperationalSaleQuoteResponse(BaseModel):
     lines: list[OperationalSaleLineView]
 
 
+class CollectSalePaymentRequest(BaseModel):
+    """Record money received for a confirmed sale that was left unpaid."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount: Decimal
+    payment_method: ManualPaymentMethod = "CASH_MANUAL"
+    payment_ref: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+    idempotency_key: str = Field(max_length=64)
+
+    @field_validator("amount", mode="before")
+    @classmethod
+    def validate_amount(cls, value: Any) -> Decimal:
+        amount = _parse_nonneg_decimal(value, field_label="Số tiền thu", integer_only=True)
+        if amount == 0:
+            raise ValueError("Số tiền thu phải lớn hơn 0.")
+        return amount
+
+    @field_validator("payment_ref")
+    @classmethod
+    def validate_ref(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Mã tham chiếu", max_len=120)
+
+    @field_validator("note")
+    @classmethod
+    def validate_note(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Ghi chú", max_len=500)
+
+    @field_validator("idempotency_key")
+    @classmethod
+    def validate_idempotency(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not _IDEMPOTENCY_RE.fullmatch(cleaned):
+            raise ValueError("Khóa chống gửi lặp không đúng định dạng.")
+        return cleaned
+
+
+class ReverseSaleCollectionRequest(BaseModel):
+    """Undo a receipt recorded by mistake."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        return _clean_text(value, field_label="Lý do", min_len=3, max_len=200)
+
+
+class SaleCollectionView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    collection_id: str
+    collection_code: str
+    collected_on: date
+    amount: str  # negative when this receipt undoes another one
+    payment_method: ManualPaymentMethod
+    payment_ref: str | None = None
+    note: str | None = None
+    reverses_code: str | None = None
+    is_reversed: bool = False
+    collected_by_display_name: str
+    created_at: datetime
+
+
 class OperationalSaleOrderSummaryItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -511,6 +615,9 @@ class OperationalSaleOrderSummaryItem(BaseModel):
     grand_total_amount: str
     payment_method: ManualPaymentMethod
     payment_status: ManualPaymentStatus
+    collection_status: SaleCollectionStatus
+    collected_amount: str
+    outstanding_amount: str
     payment_execution_mode: PaymentExecutionMode = "MANUAL_RECORD_ONLY_NO_LIVE_BANK"
     publish_status: OperationalPublishStatus
     published_snapshot_id: str | None = None
@@ -536,8 +643,10 @@ class OperationalSaleOrderDetail(OperationalSaleOrderSummaryItem):
     manual_payment_ref: str | None = None
     note: str | None = None
     cancel_reason: str | None = None
+    business_date: date  # Vietnam day on the server when this answer was made
     is_immutable: bool
     idempotent_replay: bool = False
+    collections: list[SaleCollectionView] = Field(default_factory=list)
     lines: list[OperationalSaleLineView]
     events: list[OperationalSaleEventView]
 
@@ -546,6 +655,7 @@ class OperationalSaleOrderListResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     items: list[OperationalSaleOrderSummaryItem]
+    total_outstanding_amount: str  # over every order of this filter, not only this page
     total: int = Field(ge=0)
     page: int = Field(ge=1)
     page_size: int = Field(ge=1)
@@ -586,6 +696,9 @@ class OperationalSaleReceiptResponse(BaseModel):
     grand_total_amount: str
     payment_method: ManualPaymentMethod
     payment_status: ManualPaymentStatus
+    collection_status: SaleCollectionStatus
+    collected_amount: str
+    outstanding_amount: str
     payment_execution_mode: PaymentExecutionMode = "MANUAL_RECORD_ONLY_NO_LIVE_BANK"
     cash_received_amount: str | None = None
     change_due_amount: str | None = None

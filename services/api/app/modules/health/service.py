@@ -15,8 +15,10 @@ from typing import Any, Literal
 
 import duckdb
 from sqlalchemy import and_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.business_time import vietnam_date
 from app.ai.conversational_schemas import AssistantCitationItem
 from app.ai.llmops_service import (
     build_scope_security_hashes_in_tx,
@@ -46,12 +48,14 @@ from app.core.errors import (
     AppServiceError,
     LocationAccessDeniedError,
 )
+from app.data_pipeline.duckdb_rows import insert_rows
 from app.data_pipeline.schemas import DataClassification
 from app.db.session import session_scope
 from app.ml.repository import ForecastRepository
 from app.ml.scoped import ScopedForecastRepository
 from app.modules.alerts.models import AlertEvent
 from app.modules.analytics.dashboard_schemas import DashboardBranchOptionItem
+from app.modules.analytics.live_overlay import compute_overlay_cutoff, load_live_sales_overlay_rows
 from app.modules.analytics.models import BusinessTarget
 from app.modules.analytics.repository import (
     _normalize_filter_text,
@@ -218,6 +222,7 @@ def _collect_sales_aggregates(
     prev_start: date,
     prev_end: date,
     allowed_location_ids: tuple[str, ...] | None,
+    live_sales_rows: list[tuple[Any, ...]] | None = None,
 ) -> tuple[dict[str, _SalesBucketAgg], _SalesBucketAgg]:
     """Single-pass aggregation of current & prior sales windows by branch and combined scope."""
     by_loc: dict[str, _SalesBucketAgg] = defaultdict(_SalesBucketAgg)
@@ -259,9 +264,13 @@ def _collect_sales_aggregates(
 
     if source.silver_parquet is not None:
         s_lit = f"{_sql_literal(source.silver_parquet.as_posix())}, hive_partitioning=false"
+        has_live = bool(live_sales_rows)
+        has_cost = source.has_cost_columns or bool(
+            live_sales_rows and any(r[8] is not None for r in live_sales_rows)
+        )
         loc_expr = (
             "COALESCE(NULLIF(TRIM(CAST(location_id AS VARCHAR)), ''), 'UNMAPPED')"
-            if source.has_direct_location_ids
+            if (source.has_direct_location_ids or has_live)
             else (
                 "COALESCE(NULLIF(TRIM(CAST(channel AS VARCHAR)), ''), 'UNMAPPED')"
                 if source.has_channel_column
@@ -270,22 +279,80 @@ def _collect_sales_aggregates(
         )
         cogs_expr = (
             "CASE WHEN COUNT(line_cogs) > 0 THEN CAST(SUM(line_cogs) AS BIGINT) ELSE NULL END"
-            if source.has_cost_columns
+            if has_cost
             else "CAST(NULL AS BIGINT)"
         )
         gp_expr = (
             "CASE WHEN COUNT(line_gross_profit) > 0 THEN CAST(SUM(line_gross_profit) AS BIGINT) ELSE NULL END"
-            if source.has_cost_columns
+            if has_cost
             else "CAST(NULL AS BIGINT)"
         )
         cov_expr = (
             "CAST(COALESCE(SUM(CASE WHEN line_cogs IS NOT NULL THEN line_revenue ELSE 0 END), 0) AS BIGINT)"
-            if source.has_cost_columns
+            if has_cost
             else "CAST(0 AS BIGINT)"
         )
 
         conn = duckdb.connect(":memory:")
         try:
+            if live_sales_rows:
+                p_loc = (
+                    "CAST(location_id AS VARCHAR) AS location_id"
+                    if source.has_direct_location_ids
+                    else "CAST(NULL AS VARCHAR) AS location_id"
+                )
+                p_ch = (
+                    "CAST(channel AS VARCHAR) AS channel"
+                    if source.has_channel_column
+                    else "CAST(NULL AS VARCHAR) AS channel"
+                )
+                p_cost = (
+                    "CAST(line_cogs AS DOUBLE) AS line_cogs, CAST(line_gross_profit AS DOUBLE) AS line_gross_profit"
+                    if source.has_cost_columns
+                    else "CAST(NULL AS DOUBLE) AS line_cogs, CAST(NULL AS DOUBLE) AS line_gross_profit"
+                )
+                conn.execute(
+                    "CREATE TEMP TABLE _pg_live_hs ("
+                    "order_date DATE, order_id VARCHAR, product_id VARCHAR, product_name VARCHAR, "
+                    "category VARCHAR, quantity BIGINT, line_revenue BIGINT, channel VARCHAR, "
+                    "line_cogs BIGINT, location_id VARCHAR)"
+                )
+                insert_rows(conn, "_pg_live_hs", live_sales_rows)
+                conn.execute(
+                    f"""
+                    CREATE TEMP VIEW _hs_src AS
+                    SELECT
+                        CAST(order_date AS DATE) AS order_date,
+                        TRIM(CAST(order_id AS VARCHAR)) AS order_id,
+                        CAST(product_id AS VARCHAR) AS product_id,
+                        CAST(category AS VARCHAR) AS category,
+                        CAST(line_revenue AS BIGINT) AS line_revenue,
+                        {p_loc},
+                        {p_ch},
+                        {p_cost}
+                    FROM read_parquet({s_lit})
+                    UNION ALL
+                    SELECT
+                        p.order_date,
+                        TRIM(p.order_id) AS order_id,
+                        p.product_id,
+                        p.category,
+                        p.line_revenue,
+                        p.location_id,
+                        p.channel,
+                        CAST(p.line_cogs AS DOUBLE) AS line_cogs,
+                        CASE WHEN p.line_cogs IS NOT NULL THEN CAST(p.line_revenue - p.line_cogs AS DOUBLE) ELSE NULL END AS line_gross_profit
+                    FROM _pg_live_hs p
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM read_parquet({s_lit}) b
+                        WHERE TRIM(CAST(b.order_id AS VARCHAR)) = TRIM(p.order_id)
+                    )
+                    """
+                )
+                from_tbl = "_hs_src"
+            else:
+                from_tbl = f"read_parquet({s_lit})"
+
             # Query 1: current & previous window totals per loc
             period_rows = conn.execute(
                 f"""
@@ -296,7 +363,7 @@ def _collect_sales_aggregates(
                     {cogs_expr},
                     {gp_expr},
                     {cov_expr}
-                FROM read_parquet({s_lit})
+                FROM {from_tbl}
                 WHERE (order_date >= ? AND order_date <= ?)
                    OR (order_date >= ? AND order_date <= ?)
                 GROUP BY raw_loc, win
@@ -311,7 +378,7 @@ def _collect_sales_aggregates(
                     {loc_expr} AS raw_loc,
                     order_date,
                     CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT)
-                FROM read_parquet({s_lit})
+                FROM {from_tbl}
                 WHERE order_date >= ? AND order_date <= ?
                 GROUP BY raw_loc, order_date
                 """,
@@ -325,7 +392,7 @@ def _collect_sales_aggregates(
                     {loc_expr} AS raw_loc,
                     COALESCE(TRIM(CAST(product_id AS VARCHAR)), '') AS pid,
                     CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT)
-                FROM read_parquet({s_lit})
+                FROM {from_tbl}
                 WHERE order_date >= ? AND order_date <= ?
                 GROUP BY raw_loc, pid
                 """,
@@ -339,7 +406,7 @@ def _collect_sales_aggregates(
                     {loc_expr} AS raw_loc,
                     COALESCE(TRIM(CAST(category AS VARCHAR)), '') AS cat,
                     CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT)
-                FROM read_parquet({s_lit})
+                FROM {from_tbl}
                 WHERE order_date >= ? AND order_date <= ?
                 GROUP BY raw_loc, cat
                 """,
@@ -349,7 +416,7 @@ def _collect_sales_aggregates(
             conn.close()
 
         def _map_loc(raw_key: str) -> str:
-            if source.has_direct_location_ids:
+            if source.has_direct_location_ids or raw_key.startswith("loc_"):
                 return raw_key
             return channel_to_loc_pub.get(raw_key, "UNMAPPED")
 
@@ -400,7 +467,11 @@ def _collect_sales_aggregates(
                 agg = by_loc[loc_key]
                 agg.category_revenue[cat_s] = agg.category_revenue.get(cat_s, 0) + int(rev)
     else:
+        seen_order_ids: set[str] = set()
         for rec in source.csv_records or []:
+            oid = str(getattr(rec, "order_id", "") or "").strip()
+            if oid:
+                seen_order_ids.add(oid)
             ch = (rec.channel or "").strip()
             loc_key = channel_to_loc_pub.get(ch, "UNMAPPED")
             _accumulate_row(
@@ -411,6 +482,25 @@ def _collect_sales_aggregates(
                 rec.line_revenue,
                 None,
                 None,
+            )
+        for row in live_sales_rows or []:
+            o_dt, o_id, prod_id, _prod_name, cat, _qty, line_rev, ch, line_cogs, loc_pub = row
+            oid_s = str(o_id or "").strip()
+            if oid_s and oid_s in seen_order_ids:
+                continue
+            loc_s = str(loc_pub or "").strip()
+            loc_key = loc_s if loc_s else channel_to_loc_pub.get(str(ch or "").strip(), "UNMAPPED")
+            rev_i = int(line_rev or 0)
+            cogs_i = int(line_cogs) if line_cogs is not None else None
+            gp_i = (rev_i - cogs_i) if cogs_i is not None else None
+            _accumulate_row(
+                loc_key,
+                o_dt,
+                str(prod_id or ""),
+                str(cat or ""),
+                rev_i,
+                cogs_i,
+                gp_i,
             )
 
     # Combine all permitted locations into chain aggregate
@@ -582,23 +672,28 @@ def _upsert_health_snapshot(
         existing.snapshot_id = snapshot_id
         existing.computed_at = now
     else:
-        session.add(
-            BusinessHealthSnapshot(
-                public_id=f"bhs_{secrets.token_hex(10)}",
-                source_namespace=source_namespace,
-                location_id=location_pk,
-                scope_key=scope_key,
-                as_of_date=as_of_date,
-                window_days=window_days,
-                formula_version=FORMULA_VERSION,
-                overall_score=score_dec,
-                health_grade=health_grade,
-                pillars_json=pillars_str,
-                red_flags_count=red_flags_count,
-                snapshot_id=snapshot_id,
-                computed_at=now,
-            )
-        )
+        try:
+            with session.begin_nested():
+                session.add(
+                    BusinessHealthSnapshot(
+                        public_id=f"bhs_{secrets.token_hex(10)}",
+                        source_namespace=source_namespace,
+                        location_id=location_pk,
+                        scope_key=scope_key,
+                        as_of_date=as_of_date,
+                        window_days=window_days,
+                        formula_version=FORMULA_VERSION,
+                        overall_score=score_dec,
+                        health_grade=health_grade,
+                        pillars_json=pillars_str,
+                        red_flags_count=red_flags_count,
+                        snapshot_id=snapshot_id,
+                        computed_at=now,
+                    )
+                )
+        except IntegrityError:
+            # The advisor page asks for this score twice at once: the other request wrote the line first
+            pass
     session.flush()
 
     rows = list(
@@ -711,7 +806,29 @@ def get_business_health_overview(
     repository = resolve_analytics_repository(settings)
     source = _resolve_source(repository)
     avail_range = source.available_date_range
-    today = _utc_now().date()
+    today = vietnam_date(_utc_now())
+    live_sales_rows: list[tuple[Any, ...]] = []
+    if session is not None:
+        overlay_cutoff = compute_overlay_cutoff(avail_range.end_date if avail_range else None)
+        live_sales_rows, live_min, live_max = load_live_sales_overlay_rows(
+            session,
+            settings=settings,
+            min_date=overlay_cutoff,
+        )
+        if live_min is not None and live_max is not None:
+            if avail_range is None:
+                avail_range = DateRange(start_date=live_min, end_date=live_max)
+            else:
+                avail_range = DateRange(
+                    start_date=min(avail_range.start_date, live_min),
+                    end_date=max(avail_range.end_date, live_max),
+                )
+        if (
+            avail_range is not None
+            and avail_range.end_date < today
+            and (today - avail_range.end_date).days <= 7
+        ):
+            avail_range = DateRange(start_date=avail_range.start_date, end_date=today)
     if avail_range is not None:
         eff_end = end_date if end_date is not None else avail_range.end_date
         if start_date is not None:
@@ -741,6 +858,7 @@ def get_business_health_overview(
         prev_start=prev_start,
         prev_end=prev_end,
         allowed_location_ids=allowed_loc_pubs,
+        live_sales_rows=live_sales_rows,
     )
 
     # Collect operational PostgreSQL signals once
@@ -781,10 +899,13 @@ def get_business_health_overview(
                     low_margin_prods_count += 1
 
         # Prefer authoritative StockBalance per location; fallback to InventoryLocationStock / InventoryItem
-        balances = list(
-            session.scalars(
-                select(StockBalance).where(StockBalance.source_namespace == ns)
-            )
+        balances = session.execute(
+            select(
+                StockBalance.location_id,
+                StockBalance.product_id,
+                StockBalance.reorder_level,
+                StockBalance.on_hand_quantity,
+            ).where(StockBalance.source_namespace == ns)
         )
         for sb in balances:
             loc = locs_by_id.get(sb.location_id)
@@ -801,12 +922,13 @@ def get_business_health_overview(
             if loc.legacy_inventory_location:
                 inv_name_to_pub[loc.legacy_inventory_location.strip().lower()] = loc.public_id
 
-        loc_stocks = list(
-            session.scalars(
-                select(InventoryLocationStock).where(
-                    InventoryLocationStock.source_namespace == ns
-                )
-            )
+        loc_stocks = session.execute(
+            select(
+                InventoryLocationStock.location,
+                InventoryLocationStock.product_id,
+                InventoryLocationStock.reorder_level,
+                InventoryLocationStock.quantity_on_hand,
+            ).where(InventoryLocationStock.source_namespace == ns)
         )
         locs_with_sb = set(stock_by_loc_pub.keys())
         for ls in loc_stocks:

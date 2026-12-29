@@ -41,7 +41,21 @@ from app.modules.organization.access import (
 )
 from app.modules.organization.models import OrgChannelLocationMapping, OrgLocation
 from app.modules.organization.service import ensure_org_baseline_for_namespace
+from app.modules.products.profitability import user_can_view_cost
 from app.modules.sales.profiles import resolve_sales_source_profile
+
+
+# Everything a reader could work the purchase price out from
+_COST_FIELDS = {
+    "cogs",
+    "gross_profit",
+    "gross_margin_pct",
+    "cost_coverage_pct",
+    "profit_share_pct",
+    "previous_gross_profit",
+    "gross_profit_delta_vnd",
+    "gross_profit_growth_pct",
+}
 
 
 @dataclass
@@ -632,6 +646,11 @@ def get_dashboard_branch_overview(
         if loc.status == "ACTIVE"
         and (scope.has_all_access or loc.public_id in scope.allowed_location_public_ids)
     ]
+
+    if not user_can_view_cost(current_user):
+        for row in (summary, *branch_items, *([unknown_item] if unknown_item is not None else [])):
+            for name in _COST_FIELDS & set(type(row).model_fields):
+                setattr(row, name, None)
 
     return DashboardBranchOverviewResponse(
         source_namespace=profile.source_namespace,

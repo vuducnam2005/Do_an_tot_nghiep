@@ -116,6 +116,10 @@ def test_metric_definitions_and_auth_guards(gold_client: tuple[TestClient, Setti
         "gross_profit",
         "gross_margin_pct",
         "cost_coverage_pct",
+        "returned_revenue",
+        "net_revenue",
+        "cogs_after_returns",
+        "gross_profit_after_returns",
     }
     assert defs["gross_revenue"]["null_policy"] == "ZERO_WHEN_EMPTY"
     assert defs["average_order_value"]["null_policy"] == "NULL_WHEN_ZERO_DENOMINATOR"

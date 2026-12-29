@@ -24,6 +24,7 @@ AdvisorStockFilter = Literal[
     "out_of_stock",
     "low_stock",
     "overstock",
+    "healthy",
     "expiry_risk",
     "untracked_expiry",
 ]
@@ -106,6 +107,16 @@ class AdvisorEvidenceChip(BaseModel):
     tone: Literal["neutral", "positive", "warning", "danger"] = "neutral"
 
 
+class AdvisorExistingProposalSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    proposal_id: str
+    proposal_code: str
+    proposal_status: str
+    title: str
+    decisions_href: str
+
+
 class AdvisorActionItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -115,6 +126,7 @@ class AdvisorActionItem(BaseModel):
     priority_level: AdvisorPriorityLevel
     priority_score: float = Field(ge=0.0, le=100.0)
     is_probability_of_success: Literal[False] = False
+    product_code: str | None = None
     product_id: str
     product_name: str
     category: str
@@ -129,6 +141,7 @@ class AdvisorActionItem(BaseModel):
     next_step_vi: str
     handoff_proposal_type: DecisionProposalType
     can_handoff_proposal: bool
+    existing_proposal: AdvisorExistingProposalSummary | None = None
     rule_version: str = ADVISOR_RULE_VERSION
     as_of_sales_end: date | None = None
     as_of_inventory_date: date
@@ -147,11 +160,31 @@ class AdvisorCompactHealthSummary(BaseModel):
     detail_href: str = "/analytics?tab=health"
 
 
+class AdvisorMixItem(BaseModel):
+    """Products by how they are doing; every product is counted once."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    key: Literal["BEST_SELLER", "STEADY", "SLOW", "STOCK_ACTION"]
+    label_vi: str
+    products_count: int = Field(ge=0)
+
+
+class AdvisorCoverBucketItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    key: Literal["EMPTY", "UNDER_7", "DAYS_7_14", "DAYS_14_30", "DAYS_30_60", "OVER_60"]
+    label_vi: str
+    count: int = Field(ge=0)
+
+
 class AdvisorOverviewResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     scope: AdvisorScopeEcho
     total_revenue_vnd: int
+    returned_revenue_vnd: int = Field(default=0, ge=0)
+    net_revenue_vnd: int = 0
     previous_revenue_vnd: int | None = None
     revenue_growth_pct: float | None = None
     revenue_growth_status: GrowthStatusCode
@@ -184,9 +217,13 @@ class AdvisorOverviewResponse(BaseModel):
     channel_mix: list[AdvisorChannelBranchMixItem] = Field(default_factory=list)
     top_products: list[AdvisorSalesProductItem] = Field(default_factory=list)
     slow_or_declining_products: list[AdvisorSalesProductItem] = Field(default_factory=list)
+    largest_gain: AdvisorSalesProductItem | None = None
+    operating_mix: list[AdvisorMixItem] = Field(default_factory=list)
+    short_products_count: int = Field(ge=0, default=0)
     top_opportunities_vi: list[str]
     top_risks_vi: list[str]
     priority_actions: list[AdvisorActionItem]
+    executive_summary_vi: str = ""
     data_honesty_notes_vi: list[str]
 
 
@@ -235,6 +272,7 @@ class AdvisorSalesProductItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rank: int = Field(ge=1)
+    product_code: str | None = None
     product_id: str
     product_name: str
     category: str
@@ -275,6 +313,7 @@ class AdvisorSalesTrendResponse(BaseModel):
     unit_compatibility_note_vi: str
     order_penetration_note_vi: str
     tier_counts: dict[SalesTierCode, int]
+    view_mode_counts: dict[AdvisorSalesViewMode, int] = Field(default_factory=dict)
     trend_series: list[AdvisorTrendPoint]
     forecast_series_note_vi: str | None = None
     category_mix: list[AdvisorCategoryMixItem]
@@ -282,6 +321,7 @@ class AdvisorSalesTrendResponse(BaseModel):
     branch_mix: list[AdvisorChannelBranchMixItem]
     channel_mix: list[AdvisorChannelBranchMixItem]
     top_chart_items: list[AdvisorSalesProductItem]
+    largest_drops: list[AdvisorSalesProductItem] = Field(default_factory=list)
     total_items: int = Field(ge=0)
     page: int = Field(ge=1)
     page_size: int = Field(ge=1)
@@ -292,6 +332,7 @@ class AdvisorSalesTrendResponse(BaseModel):
 class AdvisorStockRiskItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    product_code: str | None = None
     product_id: str
     product_name: str
     category: str
@@ -326,6 +367,24 @@ class AdvisorStockRiskItem(BaseModel):
     earliest_expiry_date: date | None = None
 
 
+class AdvisorExpiryWindowItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    window_key: Literal[
+        "EXPIRED",
+        "DAYS_0_7",
+        "DAYS_8_14",
+        "DAYS_15_30",
+        "DAYS_GT_30",
+        "NO_EXPIRY",
+    ]
+    label_vi: str
+    lots_count: int = Field(ge=0)
+    products_count: int = Field(ge=0)
+    units_count: int = Field(ge=0)
+    is_cumulative: Literal[False] = False
+
+
 class AdvisorInventoryExpiryResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -338,6 +397,11 @@ class AdvisorInventoryExpiryResponse(BaseModel):
     out_of_stock_count: int = Field(ge=0)
     low_stock_count: int = Field(ge=0)
     overstock_count: int = Field(ge=0)
+    healthy_stock_count: int = Field(ge=0, default=0)
+    no_reorder_point_count: int = Field(ge=0, default=0)
+    expiry_risk_products_count: int = Field(ge=0, default=0)
+    untracked_expiry_products_count: int = Field(ge=0, default=0)
+    total_catalog_stock_items: int = Field(ge=0, default=0)
     supplier_terms_configured_count: int = Field(ge=0)
     has_lot_data: bool
     total_tracked_lot_units: int = Field(ge=0)
@@ -345,8 +409,14 @@ class AdvisorInventoryExpiryResponse(BaseModel):
     untracked_products_count: int = Field(ge=0)
     lot_coverage_pct: float | None = None
     expiry_buckets: list[ExpiryBucketSummaryItem]
+    expiry_windows: list[AdvisorExpiryWindowItem] = Field(default_factory=list)
+    expiry_window_basis_note_vi: str = (
+        "Các khoảng hạn sử dụng được tách không chồng lấn theo ngày đánh giá hiện tại."
+    )
     near_14d_lots_count: int = Field(ge=0, default=0)
     near_14d_units: int = Field(ge=0, default=0)
+    cover_buckets: list[AdvisorCoverBucketItem] = Field(default_factory=list)
+    unsold_store_products_count: int = Field(ge=0, default=0)
     stock_filter: AdvisorStockFilter
     total_stock_items: int = Field(ge=0)
     page: int = Field(ge=1)
@@ -375,6 +445,7 @@ class AdvisorProfitProductItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rank: int = Field(ge=1)
+    product_code: str | None = None
     product_id: str
     product_name: str
     category: str
@@ -416,7 +487,9 @@ class AdvisorProfitabilityResponse(BaseModel):
     cost_basis_label_vi: str
     loss_products_count: int = Field(ge=0)
     low_margin_products_count: int = Field(ge=0)
+    healthy_products_count: int = Field(ge=0, default=0)
     missing_cost_products_count: int = Field(ge=0)
+    total_profit_products_count: int = Field(ge=0, default=0)
     can_use_profit_share_pie: bool
     category_profitability: list[AdvisorCategoryProfitItem]
     top_signed_products: list[AdvisorProfitProductItem]

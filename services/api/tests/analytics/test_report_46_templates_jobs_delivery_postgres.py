@@ -335,12 +335,12 @@ def test_templates_versioning_queued_xlsx_job_and_scope_revocation(
             assert r_dl_revoked.json()["error_code"] == "LOCATION_ACCESS_DENIED"
 
             # 4) Permission revocation BEFORE queued worker runs:
-            # Analyst enqueues data_quality_governance job, then gets downgraded to viewer before worker executes
+            # Analyst enqueues branch_profitability job, then gets downgraded to viewer before worker executes
             active_user_ref[0] = users["analyst"]
             r_dq_enq = client.post(
                 "/api/v1/reports/exports",
                 json={
-                    "report_type": "data_quality_governance",
+                    "report_type": "branch_profitability",
                     "export_format": "xlsx",
                 },
             )

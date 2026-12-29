@@ -2496,7 +2496,9 @@ def build_forecast_research_workspace(
 
     try:
         snapshot = pin_active_snapshot(settings)
-        catalog = extract_snapshot_series_catalog(snapshot, settings=settings, session=session)
+        catalog = extract_snapshot_series_catalog(
+            snapshot, settings=settings, session=session, allow_empty=True
+        )
     except (GoldDatasetNotReadyError, ValueError) as exc:
         raise DataSourceUnavailableError(
             "Nguồn dữ liệu phân tích chưa sẵn sàng để thực hiện đối chiếu và nghiên cứu dự báo."
@@ -2556,6 +2558,8 @@ def build_forecast_research_workspace(
             "Đối chiếu khớp tổng toàn hệ thống → danh mục → cửa hàng → mặt hàng yêu cầu quyền truy cập toàn chuỗi "
             "để không lộ doanh số của các chi nhánh khác."
         )
+    elif catalog.store_observed_days == 0 or catalog.store_start is None or catalog.store_end is None:
+        rec_scope_note = "Chưa có giao dịch doanh thu để đối chiếu khớp tổng đa cấp."
     else:
         reconciliation = _compute_hierarchy_reconciliation(
             snapshot,

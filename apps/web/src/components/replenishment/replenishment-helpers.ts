@@ -56,20 +56,14 @@ export function buildReplenishmentUrl(params: {
 
 export function mapScopeModeLabelVi(mode: ReplenishmentScopeMode): string {
   return mode === "CHAIN_SKU"
-    ? "Bổ sung cấp chuỗi (về 1 kho đích)"
-    : "Theo cửa hàng / kho (ưu tiên chuyển)";
+    ? "Mua về một nơi nhận"
+    : "Bù cho từng chi nhánh";
 }
 
 export function mapServiceLevelShortVi(code: ServiceLevelCode): string {
-  if (code === "SL_80") return "Mức phục vụ 80% — Tiết kiệm vốn";
-  if (code === "SL_95") return "Mức phục vụ 95% — Ưu tiên đủ hàng";
-  return "Mức phục vụ 90% — Tiêu chuẩn";
-}
-
-export function getServiceLevelZHintVi(code: ServiceLevelCode): string {
-  if (code === "SL_80") return "z = 0,84";
-  if (code === "SL_95") return "z = 1,64";
-  return "z = 1,28";
+  if (code === "SL_80") return "Tiết kiệm 80%";
+  if (code === "SL_95") return "Cao điểm 95%";
+  return "Cân bằng 90%";
 }
 
 export function getPlanStatusMeta(status: ReplenishmentPlanStatus): {
@@ -80,9 +74,9 @@ export function getPlanStatusMeta(status: ReplenishmentPlanStatus): {
     case "DRAFT":
       return { label: "Bản nháp", variant: "neutral" };
     case "PENDING_APPROVAL":
-      return { label: "Chờ quản lý duyệt", variant: "warning" };
+      return { label: "Chờ duyệt", variant: "warning" };
     case "APPROVED":
-      return { label: "Đã phê duyệt", variant: "success" };
+      return { label: "Đã duyệt", variant: "success" };
     case "REJECTED":
       return { label: "Đã từ chối", variant: "danger" };
     case "SUPERSEDED":

@@ -98,19 +98,6 @@ export interface UpdateUserRequestPayload {
   location_ids?: string[];
 }
 
-export interface AuthSessionItem {
-  session_id: string;
-  created_at: string;
-  expires_at: string;
-  client_ip: string | null;
-  is_current: boolean;
-}
-
-export interface AuthSessionListResponse {
-  items: AuthSessionItem[];
-  total: number;
-}
-
 export interface RevokeSessionsResponsePayload {
   revoked_count: number;
   revoked_current: boolean;

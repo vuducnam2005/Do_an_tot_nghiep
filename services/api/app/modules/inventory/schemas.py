@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.modules.inventory.lot_schemas import LotLabel
+
 StockCutoverStatus = Literal["STAGED", "APPLIED", "CANCELLED"]
 StockCutoverReconcileStatus = Literal["RECONCILED_OK", "MISMATCH_BLOCKED"]
 StockCutoverMappingStatus = Literal[
@@ -32,6 +34,7 @@ StockLedgerMovementType = Literal[
     "CUSTOMER_RETURN_RESTOCK",
     "CUSTOMER_RETURN_DAMAGED_IN",
     "CUSTOMER_RETURN_DAMAGE_WRITEOFF",
+    "COST_DECLARATION",
 ]
 CostCoverageStatus = Literal[
     "FULL_VERIFIED",
@@ -40,6 +43,7 @@ CostCoverageStatus = Literal[
     "ZERO_ON_HAND",
 ]
 StocktakeStatus = Literal["DRAFT", "POSTED", "CANCELLED"]
+StocktakeConflictResolution = Literal["KEEP_DIFFERENCE", "KEEP_COUNT"]
 StockTransferStatus = Literal[
     "DRAFT",
     "IN_TRANSIT",
@@ -189,6 +193,7 @@ class StockBalanceRow(BaseModel):
     location_type: str
     is_system_unknown: bool = False
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     category: str
@@ -197,6 +202,11 @@ class StockBalanceRow(BaseModel):
     posted_movements_net: int
     on_hand_quantity: int = Field(ge=0)
     reserved_quantity: int = Field(ge=0)
+    non_sellable_quantity: int = Field(default=0, ge=0)
+    expired_quantity: int = Field(default=0, ge=0)
+    quarantined_quantity: int = Field(default=0, ge=0)
+    # Goods on the shelf whose lot and expiry nobody recorded.
+    unlotted_quantity: int = Field(default=0, ge=0)
     sellable_quantity: int = Field(ge=0)
     inbound_in_transit_quantity: int = Field(ge=0)
     outbound_in_transit_quantity: int = Field(ge=0)
@@ -204,6 +214,7 @@ class StockBalanceRow(BaseModel):
     owned_quantity_at_location: int = Field(ge=0)
     reorder_level: int | None = None
     stock_status: Literal["OUT_OF_STOCK", "LOW_STOCK", "IN_STOCK", "THRESHOLD_NOT_SET"]
+    product_status: str = "ACTIVE"
     opening_cost_status: Literal["UNVERIFIED_OPENING_COST"] = "UNVERIFIED_OPENING_COST"
     verified_costed_quantity: int = Field(default=0, ge=0)
     latest_verified_unit_cost: str | None = None
@@ -231,6 +242,7 @@ class StockLedgerMovementItem(BaseModel):
     location_id: str
     location_name: str
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     movement_type: StockLedgerMovementType
@@ -299,7 +311,7 @@ class StockBalancePurchaseReceiptLinkItem(BaseModel):
     accepted_base_qty: int = Field(ge=0)
     damaged_base_qty: int = Field(ge=0)
     shortage_base_qty: int = Field(ge=0)
-    actual_unit_cost_base: str
+    actual_unit_cost_base: str | None = None
     received_at: datetime
 
 
@@ -355,7 +367,9 @@ class CreateStocktakeRequest(BaseModel):
 class PostStocktakeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    refresh_book_if_changed: bool = False
+    # What to do when stock moved after the count. KEEP_COUNT also needs the token of the conflict the user looked at.
+    conflict_resolution: StocktakeConflictResolution | None = None
+    conflict_token: str | None = Field(default=None, pattern=r"^[0-9a-f]{16}$")
     idempotency_key: str | None = Field(default=None, pattern=_IDEMPOTENCY_RE)
 
 
@@ -363,6 +377,7 @@ class StocktakeLineItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     book_quantity: int = Field(ge=0)
@@ -370,6 +385,42 @@ class StocktakeLineItem(BaseModel):
     variance_quantity: int
     posted_delta: int | None = None
     line_note: str | None = None
+
+
+class StocktakeConflictMovement(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    movement_type: StockLedgerMovementType
+    quantity_delta: int
+    reference_code: str
+    occurred_at: datetime
+
+
+class StocktakeConflictLine(BaseModel):
+    """One product whose stock moved between the count and now."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str
+    product_code: str | None = None
+    product_name: str
+    counted_quantity: int = Field(ge=0)
+    book_quantity: int = Field(ge=0)
+    current_quantity: int = Field(ge=0)
+    quantity_if_keep_difference: int
+    quantity_if_keep_count: int = Field(ge=0)
+    movements: list[StocktakeConflictMovement] = Field(default_factory=list)
+    movements_total: int = Field(ge=0)
+    # Part of the change that the ledger rows since the count do not explain. Shown, never hidden.
+    unexplained_delta: int = 0
+
+
+class StocktakeConflict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str
+    can_keep_difference: bool
+    lines: list[StocktakeConflictLine] = Field(default_factory=list)
 
 
 class StocktakeSessionItem(BaseModel):
@@ -390,6 +441,8 @@ class StocktakeSessionItem(BaseModel):
     total_variance_units: int
     idempotent_replay: bool = False
     lines: list[StocktakeLineItem] = Field(default_factory=list)
+    # Only on the detail of a draft whose stock moved after the count.
+    conflict: StocktakeConflict | None = None
 
 
 class StocktakeListResponse(BaseModel):
@@ -438,10 +491,44 @@ class CreateTransferRequest(BaseModel):
         return self
 
 
+class TransferLotChoice(BaseModel):
+    """Units of one lot that really leave. Without `lot_id` they are goods nobody recorded a lot for."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str = Field(min_length=1, max_length=128)
+    lot_id: str | None = Field(default=None, max_length=32)
+    quantity: int = Field(ge=1, le=1_000_000)
+
+
 class DispatchTransferRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     idempotency_key: str | None = Field(default=None, pattern=_IDEMPOTENCY_RE)
+    # Products left out here take the lot that expires first.
+    lot_allocations: list[TransferLotChoice] = Field(default_factory=list, max_length=1000)
+
+
+class CancelTransferRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=3, max_length=200)
+
+    @field_validator("reason")
+    @classmethod
+    def _v_reason(cls, value: str) -> str:
+        cleaned = _clean_optional_text(value, field_label="Lý do hủy phiếu", max_len=200)
+        if cleaned is None or len(cleaned) < 3:
+            raise ValueError("Vui lòng nhập lý do hủy phiếu (ít nhất 3 ký tự).")
+        return cleaned
+
+
+class ReceivedLotInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lot_id: str | None = Field(default=None, max_length=32)
+    received_qty: int = Field(default=0, ge=0, le=1_000_000)
+    discrepancy_qty: int = Field(default=0, ge=0, le=1_000_000)
 
 
 class TransferReceiptLineInput(BaseModel):
@@ -452,6 +539,8 @@ class TransferReceiptLineInput(BaseModel):
     discrepancy_qty: int = Field(default=0, ge=0, le=1_000_000)
     discrepancy_resolution: TransferDiscrepancyResolution | None = None
     discrepancy_reason: str | None = Field(default=None, max_length=300)
+    # Needed only when several lots of the product are on the way and just a part of them arrived.
+    lots: list[ReceivedLotInput] | None = Field(default=None, max_length=200)
 
     @field_validator("discrepancy_reason")
     @classmethod
@@ -494,10 +583,44 @@ class ReceiveTransferRequest(BaseModel):
         return self
 
 
+class StockTransferLotItem(LotLabel):
+    dispatched_qty: int = Field(ge=1)
+    received_qty: int = Field(ge=0)
+    returned_to_source_qty: int = Field(ge=0)
+    transit_loss_qty: int = Field(ge=0)
+    remaining_in_transit_qty: int = Field(ge=0)
+
+
+class TransferLotOption(LotLabel):
+    available_qty: int = Field(ge=0)
+    suggested_qty: int = Field(ge=0)
+
+
+class TransferLotOptionsLine(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str
+    product_code: str | None = None
+    product_name: str
+    requested_qty: int
+    sellable_qty: int
+    lots: list[TransferLotOption] = Field(default_factory=list)
+    unlotted_available_qty: int = Field(ge=0)
+    unlotted_suggested_qty: int = Field(ge=0)
+
+
+class TransferLotOptionsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transfer_id: str
+    lines: list[TransferLotOptionsLine] = Field(default_factory=list)
+
+
 class StockTransferLineItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     requested_qty: int = Field(ge=1)
@@ -506,6 +629,9 @@ class StockTransferLineItem(BaseModel):
     returned_to_source_qty: int = Field(ge=0)
     transit_loss_qty: int = Field(ge=0)
     remaining_in_transit_qty: int = Field(ge=0)
+    lots: list[StockTransferLotItem] = Field(default_factory=list)
+    unlotted_dispatched_qty: int = Field(default=0, ge=0)
+    unlotted_in_transit_qty: int = Field(default=0, ge=0)
     line_note: str | None = None
 
 
@@ -513,6 +639,7 @@ class StockTransferReceiptLineItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     received_qty: int = Field(ge=0)
@@ -554,6 +681,7 @@ class StockTransferItem(BaseModel):
     total_received_units: int = Field(ge=0)
     total_in_transit_units: int = Field(ge=0)
     idempotent_replay: bool = False
+    line_count: int = Field(default=0, ge=0, description="Số mặt hàng trên phiếu, kể cả khi danh sách không kèm dòng hàng")
     lines: list[StockTransferLineItem] = Field(default_factory=list)
     receipts: list[StockTransferReceiptItem] = Field(default_factory=list)
 
@@ -563,6 +691,60 @@ class StockTransferListResponse(BaseModel):
 
     items: list[StockTransferItem] = Field(default_factory=list)
     total: int = Field(ge=0)
+
+
+QuickTransferMode = Literal["EXECUTE_IMMEDIATELY", "DISPATCH_IN_TRANSIT"]
+
+
+class QuickExecuteTransferLineInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    product_id: str = Field(min_length=1, max_length=128)
+    quantity: int = Field(ge=1, le=1_000_000)
+    line_note: str | None = Field(default=None, max_length=300)
+
+    @field_validator("line_note")
+    @classmethod
+    def _v_note(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Ghi chú dòng điều chuyển", max_len=300)
+
+
+class QuickExecuteTransferRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source_location_id: str = Field(min_length=3, max_length=36)
+    destination_location_id: str = Field(min_length=3, max_length=36)
+    mode: QuickTransferMode = "EXECUTE_IMMEDIATELY"
+    note: str | None = Field(default=None, max_length=500)
+    idempotency_key: str | None = Field(default=None, pattern=_IDEMPOTENCY_RE)
+    lines: list[QuickExecuteTransferLineInput] = Field(min_length=1, max_length=200)
+
+    @field_validator("note")
+    @classmethod
+    def _v_note(cls, value: str | None) -> str | None:
+        return _clean_optional_text(value, field_label="Ghi chú điều chuyển", max_len=500)
+
+    @model_validator(mode="after")
+    def _v_locations_and_lines(self) -> QuickExecuteTransferRequest:
+        if self.source_location_id.strip() == self.destination_location_id.strip():
+            raise ValueError("Kho xuất và cơ sở nhận phải là hai đơn vị khác nhau.")
+        seen: set[str] = set()
+        for line in self.lines:
+            key = line.product_id.strip()
+            if key in seen:
+                raise ValueError(f"Sản phẩm '{key}' bị lặp lại trong cùng phiếu điều chuyển.")
+            seen.add(key)
+        return self
+
+
+class QuickExecuteTransferResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    transfer: StockTransferItem
+    mode: QuickTransferMode
+    cash_outflow_vnd: str = "0"
+    summary_vi: str
+    idempotent_replay: bool = False
 
 
 class AdjustmentDocLineInput(BaseModel):
@@ -628,6 +810,7 @@ class StockAdjustmentDocLineItem(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     quantity_before: int = Field(ge=0)
@@ -671,6 +854,9 @@ class StockWorkspaceResponse(BaseModel):
     locations: list[StockLocationOption] = Field(default_factory=list)
     total_on_hand_units: int = Field(ge=0)
     total_reserved_units: int = Field(ge=0)
+    total_non_sellable_units: int = Field(default=0, ge=0)
+    total_expired_units: int = Field(default=0, ge=0)
+    total_quarantined_units: int = Field(default=0, ge=0)
     total_sellable_units: int = Field(ge=0)
     total_inbound_in_transit_units: int = Field(ge=0)
     total_outbound_in_transit_units: int = Field(ge=0)
@@ -713,10 +899,12 @@ class DashboardInventoryAlertItem(BaseModel):
     location_id: str
     location_name: str
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     category: str
     on_hand_quantity: int = Field(ge=0)
+    sellable_quantity: int = Field(ge=0)
     reorder_level: int | None = None
     inbound_in_transit_quantity: int = Field(ge=0)
     stock_status: Literal["OUT_OF_STOCK", "LOW_STOCK", "IN_STOCK", "THRESHOLD_NOT_SET"]

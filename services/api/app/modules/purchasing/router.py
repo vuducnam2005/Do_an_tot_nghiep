@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path as FastApiPath, Query, Request, status
@@ -11,8 +12,17 @@ from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.products.parser import MAX_PRODUCT_JSON_COMMAND_BYTES
 from app.modules.products.router import _read_bounded_json
+from app.modules.purchasing.cashflow_service import (
+    create_quick_receipt,
+    get_purchasing_cashflow_summary,
+    list_supplier_disbursements,
+    record_receipt_payment,
+)
 from app.modules.purchasing.schemas import (
+    CashflowPeriodPreset,
     CreatePurchaseOrderRequest,
+    CreateQuickReceiptRequest,
+    CreateReceiptPaymentRequest,
     CreateSupplierRequest,
     CreateSupplierTermRequest,
     GoodsReceiptItem,
@@ -23,7 +33,11 @@ from app.modules.purchasing.schemas import (
     PurchaseOrderActionRequest,
     PurchaseOrderItem,
     PurchaseOrderListResponse,
+    PurchasingCashflowSummaryResponse,
     PurchasingWorkspaceResponse,
+    QuickReceiptResponse,
+    ReceiptPaymentResponse,
+    SupplierDisbursementListResponse,
     SupplierItem,
     SupplierListResponse,
     SupplierProductTermItem,
@@ -64,6 +78,7 @@ _GRN_ID_PATTERN = r"^grn_[0-9a-f]{16,24}$"
 
 _require_view = require_permission("inventory:view")
 _require_write = require_permission("inventory:adjust")
+_require_view_cost = require_permission("finance:view_cost")
 
 purchasing_router = APIRouter(
     prefix="/api/v1/purchasing",
@@ -518,4 +533,114 @@ def list_cost_snapshots_endpoint(
             current_user=current_user,
             location_id=location_id,
             product_id=product_id,
+        )
+
+
+@purchasing_router.post(
+    "/quick-receipts",
+    response_model=QuickReceiptResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Nhập hàng & ghi phiếu chi nhanh 1 bước (cộng kho + WAC + trừ dòng tiền/công nợ NCC)",
+)
+async def create_quick_receipt_endpoint(
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(_require_write)],
+    _cost_guard: Annotated[AuthUserPublic, Depends(_require_view_cost)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> QuickReceiptResponse:
+    payload = await _read_bounded_json(
+        request,
+        max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
+        model_cls=CreateQuickReceiptRequest,
+    )
+    with session_scope(settings) as session:
+        return create_quick_receipt(
+            session,
+            settings=settings,
+            current_user=current_user,
+            payload=payload,
+        )
+
+
+@purchasing_router.post(
+    "/receipts/{receipt_id}/payments",
+    response_model=ReceiptPaymentResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Lập phiếu chi thanh toán tiếp công nợ nhà cung cấp cho phiếu nhập hàng",
+)
+async def record_receipt_payment_endpoint(
+    receipt_id: Annotated[str, FastApiPath(pattern=_GRN_ID_PATTERN)],
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(_require_write)],
+    _cost_guard: Annotated[AuthUserPublic, Depends(_require_view_cost)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> ReceiptPaymentResponse:
+    payload = await _read_bounded_json(
+        request,
+        max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
+        model_cls=CreateReceiptPaymentRequest,
+    )
+    with session_scope(settings) as session:
+        return record_receipt_payment(
+            session,
+            settings=settings,
+            current_user=current_user,
+            receipt_id=receipt_id,
+            payload=payload,
+        )
+
+
+@purchasing_router.get(
+    "/disbursements",
+    response_model=SupplierDisbursementListResponse,
+    summary="Sổ phiếu chi tiền nhập hàng & hoàn tiền từ nhà cung cấp",
+)
+def list_supplier_disbursements_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(_require_view)],
+    _cost_guard: Annotated[AuthUserPublic, Depends(_require_view_cost)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    location_id: str | None = Query(default=None, max_length=36),
+    supplier_id: str | None = Query(default=None, max_length=36),
+    payment_method: str | None = Query(default=None, max_length=24),
+    limit: int = Query(default=100, ge=1, le=300),
+) -> SupplierDisbursementListResponse:
+    with session_scope(settings) as session:
+        return list_supplier_disbursements(
+            session,
+            settings=settings,
+            current_user=current_user,
+            start_date=start_date,
+            end_date=end_date,
+            location_id=location_id,
+            supplier_id=supplier_id,
+            payment_method=payment_method,
+            limit=limit,
+        )
+
+
+@purchasing_router.get(
+    "/cashflow-summary",
+    response_model=PurchasingCashflowSummaryResponse,
+    summary="Tổng hợp dòng tiền thực tế Thu bán hàng – Chi nhập hàng, Công nợ NCC & Vốn tồn kho",
+)
+def get_purchasing_cashflow_summary_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(_require_view)],
+    _cost_guard: Annotated[AuthUserPublic, Depends(_require_view_cost)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    start_date: date | None = Query(default=None),
+    end_date: date | None = Query(default=None),
+    preset: CashflowPeriodPreset | None = Query(default=None),
+    location_id: str | None = Query(default=None, max_length=36),
+) -> PurchasingCashflowSummaryResponse:
+    with session_scope(settings) as session:
+        return get_purchasing_cashflow_summary(
+            session,
+            settings=settings,
+            current_user=current_user,
+            start_date=start_date,
+            end_date=end_date,
+            preset=preset,
+            location_id=location_id,
         )

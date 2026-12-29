@@ -224,6 +224,7 @@ def test_schedule_dispatch_concurrent_workers_crash_lease_reclaim_and_cancel(
             "REPORT_SNAPSHOT",
             "ML_FORECAST_RETRAIN",
             "ALERT_EVALUATION",
+            "STOCK_RECONCILIATION",
             "SALES_IMPORT_PUBLISH",
         }
 

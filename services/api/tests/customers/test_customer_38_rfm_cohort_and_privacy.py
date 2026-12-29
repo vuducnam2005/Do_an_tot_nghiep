@@ -502,7 +502,7 @@ def test_anonymous_sales_never_infer_identity_and_legacy_namespace_blocks_backfi
                 sale_id = c_res.json()["sale_id"]
                 cf_res = client.post(
                     f"/api/v1/sales/operational-orders/{sale_id}/confirm",
-                    json={},
+                    json={"backdate_reason": "Nhập bù đơn cũ"},
                 )
                 assert cf_res.status_code == 200, cf_res.text
 
@@ -867,7 +867,7 @@ def test_customer_38_end_to_end_returns_late_data_cohorts_privacy_rbac_and_ai_fi
             assert s1.status_code == 201, s1.text
             s1_id = s1.json()["sale_id"]
             s1_conf = client.post(
-                f"/api/v1/sales/operational-orders/{s1_id}/confirm", json={}
+                f"/api/v1/sales/operational-orders/{s1_id}/confirm", json={"backdate_reason": "Nhập bù đơn cũ"}
             ).json()
             s1_line_id = s1_conf["lines"][0]["line_id"]
 
@@ -906,7 +906,7 @@ def test_customer_38_end_to_end_returns_late_data_cohorts_privacy_rbac_and_ai_fi
                 },
             ).json()
             s2_conf = client.post(
-                f"/api/v1/sales/operational-orders/{s2['sale_id']}/confirm", json={}
+                f"/api/v1/sales/operational-orders/{s2['sale_id']}/confirm", json={"backdate_reason": "Nhập bù đơn cũ"}
             ).json()
             ret2 = client.post(
                 "/api/v1/finance/returns",

@@ -1,13 +1,11 @@
 import type {
-  AdjustmentType,
-  AttentionReason,
-  InventoryRowAction,
-  ManualAdjustmentType,
   MarginBand,
-  PriceAuditField,
+  PhotoStatus,
   PriceListScopeType,
   ProductRowAction,
   ProductStatus,
+  EndPriceListItemResponse,
+  PriceListItemEntry,
 } from "@/types/products";
 
 const vndFormatter = new Intl.NumberFormat("vi-VN", {
@@ -28,6 +26,48 @@ export function formatCatalogPriceVi(amount: string | null | undefined): string 
     return "Chưa khai báo";
   }
   return `${vndFormatter.format(numeric)} ₫`;
+}
+
+export function getPhotoStatusNote(status: PhotoStatus | undefined): string | null {
+  if (status === "WRONG_PACK") {
+    return "Chưa có ảnh đúng quy cách";
+  }
+  return status === "MISSING" ? "Chưa có ảnh" : null;
+}
+
+/** "1 thùng = 24 chai", or null when the pack is a single base unit. */
+export function formatPackContent(
+  packUnit: string | null | undefined,
+  factor: string | number | null | undefined,
+  baseUnit: string | null | undefined,
+): string | null {
+  const count = Number(factor ?? 1);
+  if (!Number.isFinite(count) || count <= 1) {
+    return null;
+  }
+  return `1 ${(packUnit?.trim() || "quy cách").toLowerCase()} = ${vndFormatter.format(count)} ${(baseUnit?.trim() || "đơn vị gốc").toLowerCase()}`;
+}
+
+/** Field-level messages for a pack: whole base units only, and a unit that is not the base unit. */
+export function getPackConfigErrors(input: {
+  packUnit: string;
+  baseUnit: string;
+  factor: string;
+}): { packUnit?: string; factor?: string } {
+  const raw = input.factor.trim() || "1";
+  if (!/^\d+$/.test(raw) || Number(raw) < 1 || Number(raw) > 1_000_000) {
+    return { factor: "Nhập số nguyên từ 1 trở lên, vì tồn kho tính theo từng đơn vị gốc." };
+  }
+  const normalize = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+  const packUnit = normalize(input.packUnit);
+  if (Number(raw) > 1 && packUnit === normalize(input.baseUnit)) {
+    return {
+      packUnit: packUnit
+        ? `Một ${packUnit} không thể bằng ${raw} ${packUnit}. Hãy đổi đơn vị hoặc để số lượng quy đổi là 1.`
+        : "Nhập đơn vị của quy cách này, ví dụ lốc hoặc thùng.",
+    };
+  }
+  return {};
 }
 
 export function formatSignedVndVi(
@@ -165,55 +205,6 @@ export function getProductStatusMeta(status: ProductStatus): {
   return { label: "Ngừng bán", variant: "neutral" };
 }
 
-export function getAttentionReasonMeta(reason: AttentionReason): {
-  label: string;
-  variant: "danger" | "warning" | "neutral";
-} {
-  switch (reason) {
-    case "OUT_OF_STOCK":
-      return { label: "Hết hàng", variant: "danger" };
-    case "LOW_STOCK":
-      return { label: "Sắp hết hàng", variant: "warning" };
-    case "MISSING_SELLING_PRICE":
-      return { label: "Chưa có giá bán", variant: "warning" };
-    case "MISSING_COST_PRICE":
-      return { label: "Chưa có giá vốn", variant: "neutral" };
-    case "SELLING_BELOW_COST":
-      return { label: "Bán dưới giá gốc", variant: "danger" };
-    case "LOW_MARGIN_ALERT":
-      return { label: "Biên lãi mỏng", variant: "warning" };
-  }
-}
-
-export function getAdjustmentTypeLabel(type: AdjustmentType): string {
-  switch (type) {
-    case "INITIAL_IMPORT":
-      return "Nhập tồn ban đầu";
-    case "RESTOCK":
-      return "Nhập thêm hàng";
-    case "CORRECTION":
-      return "Điều chỉnh số liệu";
-    case "DAMAGE_LOSS":
-      return "Hao hụt / hỏng";
-    case "STOCKTAKE":
-      return "Kiểm kê định kỳ";
-    case "IMPORT_SYNC":
-      return "Đồng bộ từ tệp";
-    case "SNAPSHOT_IMPORT":
-      return "Cập nhật từ tệp tồn kho";
-  }
-}
-
-export const MANUAL_ADJUSTMENT_OPTIONS: readonly {
-  value: ManualAdjustmentType;
-  label: string;
-}[] = [
-  { value: "RESTOCK", label: "Nhập thêm hàng" },
-  { value: "STOCKTAKE", label: "Kiểm kê định kỳ" },
-  { value: "DAMAGE_LOSS", label: "Hao hụt / hỏng" },
-  { value: "CORRECTION", label: "Điều chỉnh số liệu" },
-] as const;
-
 export function getProductRowActionMeta(action: ProductRowAction): {
   label: string;
   variant: "success" | "teal" | "neutral" | "danger";
@@ -227,22 +218,6 @@ export function getProductRowActionMeta(action: ProductRowAction): {
       return { label: "Trùng danh mục (bỏ qua)", variant: "neutral" };
     case "CONFLICT":
       return { label: "Xung đột thông tin", variant: "danger" };
-  }
-}
-
-export function getInventoryRowActionMeta(action: InventoryRowAction): {
-  label: string;
-  variant: "success" | "teal" | "neutral" | "danger";
-} {
-  switch (action) {
-    case "NEW_SNAPSHOT":
-      return { label: "Mốc tồn mới", variant: "success" };
-    case "UPDATE_SNAPSHOT":
-      return { label: "Cập nhật tồn kho", variant: "teal" };
-    case "DUPLICATE_SKIP":
-      return { label: "Trùng mốc (bỏ qua)", variant: "neutral" };
-    case "CONFLICT":
-      return { label: "Xung đột dữ liệu", variant: "danger" };
   }
 }
 
@@ -261,11 +236,8 @@ export function validateProductFormValues(input: {
 }): string | null {
   if (input.mode === "create") {
     const extId = input.externalProductId.trim();
-    if (!extId) {
-      return "Vui lòng nhập mã sản phẩm.";
-    }
-    if (!EXTERNAL_ID_PATTERN.test(extId)) {
-      return "Mã sản phẩm chỉ dùng chữ không dấu, số và các ký tự -, _, ., : (tối đa 128 ký tự).";
+    if (extId && !EXTERNAL_ID_PATTERN.test(extId)) {
+      return "Mã tham chiếu chỉ dùng chữ không dấu, số và các ký tự -, _, ., : (tối đa 128 ký tự).";
     }
   }
 
@@ -312,31 +284,16 @@ export function validateProductFormValues(input: {
 
   const convRaw = input.unitConversionFactor?.trim() ?? "";
   if (convRaw) {
-    if (!/^\d+(\.\d{1,4})?$/.test(convRaw)) {
-      return "Hệ số quy đổi đơn vị phải là số dương tối đa 4 chữ số thập phân.";
+    if (!/^\d+$/.test(convRaw)) {
+      return "Hệ số quy đổi đơn vị phải là số nguyên.";
     }
     const convNum = Number(convRaw);
-    if (!Number.isFinite(convNum) || convNum <= 0 || convNum > 1_000_000) {
+    if (convNum <= 0 || convNum > 1_000_000) {
       return "Hệ số quy đổi đơn vị phải lớn hơn 0.";
     }
   }
 
   return null;
-}
-
-export function getPriceAuditFieldLabel(field: PriceAuditField): string {
-  switch (field) {
-    case "BASE_SELLING_PRICE":
-      return "Giá bán niêm yết";
-    case "BASE_COST_PRICE":
-      return "Giá vốn danh mục";
-    case "VARIANT_SELLING_PRICE":
-      return "Giá bán biến thể";
-    case "VARIANT_COST_PRICE":
-      return "Giá vốn biến thể";
-    case "PRICE_LIST_UNIT_PRICE":
-      return "Đơn giá bảng giá";
-  }
 }
 
 export function getPriceListScopeLabel(
@@ -353,30 +310,70 @@ export function getPriceListScopeLabel(
   return locationName ? `Đơn vị: ${locationName}` : "Theo đơn vị";
 }
 
-export function validateStockAdjustmentValues(input: {
-  currentStock: number;
-  deltaRaw: string;
+export type PricePeriodState = "past" | "current" | "upcoming";
+
+type PricePeriod = Pick<PriceListItemEntry, "effective_from" | "effective_to">;
+
+/** ISO days compare as text. */
+export function getPricePeriodState(period: PricePeriod, today: string): PricePeriodState {
+  if (period.effective_to && period.effective_to < today) return "past";
+  return period.effective_from > today ? "upcoming" : "current";
+}
+
+export function shiftIsoDay(day: string, days: number): string {
+  const moved = new Date(`${day}T00:00:00Z`);
+  moved.setUTCDate(moved.getUTCDate() + days);
+  return moved.toISOString().slice(0, 10);
+}
+
+/** The day proposed for a change: tomorrow, or the start of a price that has not begun, never after its last day. */
+export function getDefaultPriceChangeDay(period: PricePeriod, today: string): string {
+  if (period.effective_from > today) return period.effective_from;
+  const tomorrow = shiftIsoDay(today, 1);
+  return period.effective_to && period.effective_to < tomorrow ? period.effective_to : tomorrow;
+}
+
+/** Why this change cannot be sent, or null. The server checks again on its own clock. */
+export function getPriceChangeProblem(input: {
+  period: PricePeriod;
+  today: string;
+  from: string;
   reason: string;
-}): string | null {
-  const deltaText = input.deltaRaw.trim();
-  if (!/^[+-]?\d+$/.test(deltaText)) {
-    return "Số lượng điều chỉnh phải là số nguyên (ví dụ +10 hoặc -2).";
+  /** Only for a new price. */
+  price?: string;
+  to?: string;
+}): { field: "price" | "from" | "to" | "reason"; message: string } | null {
+  const { period, today, from, reason, price, to } = input;
+  if (price !== undefined && !/^\d+$/.test(price.trim())) {
+    return { field: "price", message: "Vui lòng nhập giá mới là số nguyên không âm." };
   }
-  const delta = Number(deltaText);
-  if (!Number.isSafeInteger(delta) || delta === 0) {
-    return "Số lượng điều chỉnh phải khác 0.";
+  if (!from || from < today) {
+    return { field: "from", message: "Chọn ngày từ hôm nay trở đi; giá của các ngày đã qua được giữ nguyên." };
   }
-  if (Math.abs(delta) > 1_000_000) {
-    return "Số lượng điều chỉnh vượt quá giới hạn cho phép.";
+  if (period.effective_to && from > period.effective_to) {
+    return { field: "from", message: "Ngày này sau ngày cuối của mức giá. Hãy chọn ngày sớm hơn." };
   }
-  if (input.currentStock + delta < 0) {
-    return "Số lượng tồn kho sau điều chỉnh không thể nhỏ hơn 0.";
+  if (to && to < from) {
+    return { field: "to", message: "Ngày kết thúc phải từ ngày bắt đầu trở đi." };
   }
-  const cleanReason = input.reason.trim();
-  if (cleanReason.length < 3 || cleanReason.length > 500) {
-    return "Vui lòng nhập lý do điều chỉnh từ 3 đến 500 ký tự.";
+  return reason.trim().length < 2 ? { field: "reason", message: "Vui lòng nhập lý do (ít nhất 2 ký tự)." } : null;
+}
+
+export function getNextPriceSourceLabel(source: EndPriceListItemResponse["next_price_source"]): string {
+  switch (source) {
+    case "LOCATION_PRICE_LIST":
+      return "bảng giá cửa hàng";
+    case "CHANNEL_PRICE_LIST":
+      return "bảng giá kênh";
+    case "GLOBAL_PRICE_LIST":
+      return "bảng giá toàn hệ thống";
+    case "VARIANT_BASE":
+      return "giá của quy cách";
+    case "PRODUCT_BASE":
+      return "giá niêm yết";
+    case "UNSET":
+      return "chưa có giá";
   }
-  return null;
 }
 
 export function formatCatalogActionError(error: unknown, fallback: string): string {

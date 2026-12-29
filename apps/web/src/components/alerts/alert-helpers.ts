@@ -2,7 +2,6 @@ import type {
   AlertDeliveryStatus,
   AlertLifecycleStatus,
   AlertSeverity,
-  OperationalTaskItem,
   OperationalTaskPriority,
   OperationalTaskStatus,
 } from "@/types/alerts";
@@ -113,44 +112,6 @@ export function mapDeliveryStatusBadgeVariant(
     default:
       return "danger";
   }
-}
-
-export function buildCreateTaskHref(options: {
-  alertId?: string | null;
-  title?: string | null;
-  sourcePath?: string | null;
-  sourceModule?: string | null;
-  locationId?: string | null;
-}): string {
-  const params = new URLSearchParams();
-  params.set("tab", "inbox");
-  params.set("subtab", "tasks");
-  params.set("create", "1");
-  if (options.alertId?.trim()) {
-    params.set("alert_id", options.alertId.trim());
-  }
-  if (options.title?.trim()) {
-    params.set("title", options.title.trim().slice(0, 180));
-  }
-  if (options.sourcePath?.trim() && options.sourcePath.trim().startsWith("/")) {
-    params.set("source_path", options.sourcePath.trim());
-  }
-  if (options.sourceModule?.trim()) {
-    params.set("source_module", options.sourceModule.trim());
-  }
-  if (options.locationId?.trim()) {
-    params.set("location_id", options.locationId.trim());
-  }
-  return `/decisions?${params.toString()}`;
-}
-
-export function selectActiveDashboardTasks(
-  tasks: readonly OperationalTaskItem[],
-  maxItems = 3,
-): OperationalTaskItem[] {
-  return tasks
-    .filter((t) => t.status !== "RESOLVED")
-    .slice(0, Math.max(0, maxItems));
 }
 
 export function cleanAlertVisibleTextVi(

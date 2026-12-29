@@ -48,7 +48,6 @@ from app.modules.analytics.branch_reports_builder import build_branch_profitabil
 from app.modules.analytics.reports_schemas import (
     ReportBranchProfitabilityRow,
     ReportDailyRevenueRow,
-    ReportDataQualityRow,
     ReportFilterState,
     ReportForecastRow,
     ReportInventoryRow,
@@ -882,44 +881,6 @@ def _register_preview_into_ledger(
                     "upper_bound": _fmt_vnd(row.upper_bound),
                 }
             )
-        elif isinstance(row, ReportDataQualityRow):
-            fid = f"dq_{idx}"
-            ledger.add_fact(
-                fact_id=fid,
-                cite=_make_citation(
-                    cite_id=cid,
-                    fact_id=fid,
-                    label_vi=row.dataset_label,
-                    formatted_value=f"{row.row_count} dòng · {row.compliance_label}",
-                    raw_value=row.row_count,
-                    kind="count",
-                    scope_label_vi="Toàn hệ thống",
-                    snapshot_id=snapshot_id,
-                    report_type=preview.report_type,
-                    source_tool="query_data_quality_and_source_trust",
-                    source_tool_label_vi="Kiểm định chất lượng dữ liệu",
-                ),
-                value=row.row_count,
-                kind="count",
-            )
-            ledger.add_supporting_value(
-                fact_id=f"dq_{idx}_null",
-                cite_id=cid,
-                label_vi=row.dataset_label,
-                value=row.max_null_pct,
-                kind="percent",
-                source_tool="query_data_quality_and_source_trust",
-            )
-            rows_payload.append(
-                {
-                    "cite_id": cid,
-                    "dataset_label": row.dataset_label,
-                    "row_count": row.row_count,
-                    "compliance_label": row.compliance_label,
-                    "max_null_pct": _fmt_pct(row.max_null_pct),
-                }
-            )
-
     return {
         "summary": summary_payload,
         "rows_shown": len(rows_payload),

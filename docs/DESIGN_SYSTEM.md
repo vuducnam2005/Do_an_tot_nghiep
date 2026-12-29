@@ -77,6 +77,32 @@ Toàn bộ token trong `DESIGN.md` được xuất thành biến CSS `@theme` tr
 - **Thành phần chính:**
   - `components/brand/brand-logo.tsx`: logo vector thống nhất (`light | dark | mono`).
   - `components/auth/login-view.tsx`: trang `/login` xác thực phiên làm việc thật.
-  - `components/layout/nav-items.ts`: tổ chức các màn hình lõi và quản trị vào **6 nhóm điều hướng trọng tâm** (`Tổng quan`, `Dữ liệu & Sản phẩm`, `Phân tích & Báo cáo`, `Dự báo & Quyết định`, `Trợ lý AI`, `Quản trị`, tối đa `13` mục cho `admin` / `7` mục cho `viewer`), tách `5` tuyến vận hành mở rộng (`EXTENSION_ROUTE_ITEMS`) truy cập theo ngữ cảnh từ trang liên quan.
+  - `components/layout/nav-items.ts`: tổ chức các màn hình vào **5 nhóm điều hướng** (`Điều hành`, `Kinh doanh & Hàng hóa`, `Phân tích & Dự báo`, `Trợ lý thông minh`, `Quản trị`) theo quyền của tài khoản, tách `5` tuyến vận hành mở rộng (`EXTENSION_ROUTE_ITEMS`) truy cập theo ngữ cảnh từ trang liên quan.
   - `components/layout/app-shell.tsx`: Sidebar Navy `240px`/`68px` + Mobile Drawer focus trap + Header `h-14` gọn + `ApiStatusBadge`.
   - `components/ui/{badge,button,card,password-input,skeleton}.tsx`: sử dụng semantic tokens từ `DESIGN.md`.
+
+---
+
+## 5. Storefront & Website Admin Light Commerce Extension
+
+> Mở rộng cho **`apps/storefront`** và **`/website-admin`** (`apps/web`). Không thay đổi màu Sidebar Navy `#102A43` hay bố cục dashboard phân tích Retail nội bộ.
+
+- **Bắt buộc giao diện sáng:** khai báo `color-scheme: light only` trên `:root`/`<html>` và `viewport.colorScheme = "light"` ở cả `apps/storefront` lẫn `apps/web` để ngăn hệ điều hành dark mode làm tối hoặc chớp nền tối khi tải trang.
+- **Tokens thương mại trắng – xanh lá:** canvas `#F7FAF8`, surface `#FFFFFF`, mint subtle `#EFF8F2`, ink `#0E2419`, text-secondary `#3E5649`, text-muted `#5D7367`, border `#E3EDE7` / `#C7DDD0`, primary `#15803D` (`hover #126B32`, `deep #0B5329`, `soft #E9F7EE`).
+- **Storefront:** font `Be Vietnam Pro` + `JetBrains Mono` (mã SKU), header 3 tầng (Desktop) & shell/drawer/bottom-nav riêng (Mobile), hero carousel tách ảnh Desktop/Mobile, 10 ô danh mục pastel kèm minh họa SVG, 3 banner nhóm hàng phụ, lưới `5` cột Desktop / `2` cột Mobile, tính năng yêu thích thật (`/wishlist`), bộ lọc bottom sheet (`/products`), và đồng bộ màu cho giỏ hàng/checkout/đơn hàng/QR MB/CSKH.
+- **Website Admin (`/website-admin`):** header trắng – xanh lá `#15803D`, điều hướng trái sáng `224px`, trình quản lý CMS v2 (slide banner Desktop/Mobile + tải ảnh trực tiếp, 3 banner phụ, thứ tự khối, xem trước Desktop/Mobile) tuân thủ chặt phân quyền chi nhánh.
+
+---
+
+## 6. Huy Hiệu Đếm Thông Báo & Hiệu Ứng Nháy Cảnh Báo
+
+- **Token CSS chuẩn** (khai báo tại `apps/web/src/app/globals.css` và `apps/storefront/src/app/globals.css`, đồng bộ `DESIGN.md`):
+  - `--badge-count-bg: #DC2626`, `--badge-count-bg-critical: #B91C1C`, `--badge-count-text: #FFFFFF`, `--badge-count-warning-bg: #B45309`.
+  - `--alert-pulse-critical-ring: rgba(220, 38, 38, 0.42)`, `--alert-pulse-warning-ring: rgba(217, 119, 6, 0.34)`.
+- **Component dùng chung:** `apps/web/src/components/ui/count-badge.tsx` và `apps/storefront/src/components/count-badge.tsx`.
+  - `0` ẩn hoàn toàn; `1..99` hiển thị số thật; `> 99` hiển thị `99+` kèm đầy đủ số và loại thông báo trong `aria-label` và `title`.
+  - Hỗ trợ kích thước `xs`, `sm`, và `icon` (gắn góc trên-phải của icon khi sidebar thu gọn `68px` hoặc trên thanh điều hướng di động).
+- **Quy tắc hiệu ứng nháy đỏ (`rda-alert-pulse-*`):**
+  - Chỉ kích hoạt cho **cảnh báo mới chưa đọc/chưa tiếp nhận** theo cấp độ (`CRITICAL` 1.8s × 3 nhịp, `WARNING` 2.0s × 3 nhịp), sau đó giữ badge tĩnh; không khởi động lại khi chuyển trang/re-render; tắt ngay khi đã đọc hoặc đã tiếp nhận.
+  - Cảnh báo đã đọc nhưng `lifecycle_status != RESOLVED` giữ trạng thái tĩnh chưa xử lý, không xóa trạng thái nghiệp vụ.
+  - `@media (prefers-reduced-motion: reduce)` vô hiệu hóa animation nhưng giữ đầy đủ màu đỏ và tương phản tĩnh.

@@ -515,17 +515,8 @@ export interface SimulationWorkspaceResponse {
   share_recipients: ScenarioShareRecipientOption[];
   studies: SimulationStudySummaryItem[];
   saved_comparisons: SimulationComparisonResponse[];
-}
-
-export interface SimulationOverviewSummaryResponse {
-  has_active_study: boolean;
-  total_studies_count: number;
-  feasible_optimizations_count: number;
-  linked_proposals_count: number;
-  evaluated_outcomes_count: number;
-  featured_study: SimulationStudySummaryItem | null;
-  actual_vs_simulated_banner_vi: string;
-  closed_loop: ClosedLoopLinkageSummary;
+  /** Số phương án được chia sẻ nhưng máy chủ không gửi về vì kết quả là lợi nhuận. */
+  cost_restricted_studies_count: number;
 }
 
 export type ShareSimulationStudyPayload = ShareScenarioPayload;

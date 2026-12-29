@@ -232,6 +232,8 @@ def _create_user_and_login(
             "temporary_password": password,
             "display_name": f"User {username}",
             "role": role,
+            # Head-office accounts are named as such: without this a new account sees no store at all
+            "location_access_mode": "ALL_LOCATIONS",
         },
     )
     assert create_res.status_code == 201, create_res.text
@@ -425,6 +427,19 @@ def test_product_profitability_kpis_filters_sorts_rbac_and_branch_scope(
                         verified_costed_quantity=5,
                         verified_cost_pool_amount=Decimal("780000.00"),
                         latest_verified_unit_cost=Decimal("156000.00"),
+                    ),
+                    # The store ledger holds the whole stock: every other product sits at branch B, cost not verified
+                    *(
+                        StockBalance(
+                            source_namespace=active_namespace,
+                            location_id=loc_b.id,
+                            product_id=prods_by_ext[ext_id].id,
+                            opening_quantity=stock,
+                            posted_movements_net=0,
+                            on_hand_quantity=stock,
+                        )
+                        for ext_id, _name, _cat, _sell, _cost, stock in catalog_seed
+                        if ext_id != "SP-HEALTHY"
                     ),
                 ]
             )

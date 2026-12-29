@@ -35,7 +35,7 @@ services:
     command:
       - sh
       - -c
-      - python -m alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+      - python -m alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 65
     environment:
       API_ENV: production
       API_HOST: 0.0.0.0
@@ -72,9 +72,12 @@ services:
       BANK_TRANSFER_BANK_NAME: ${DEPLOY_BANK_TRANSFER_BANK_NAME:-Ngân hàng TMCP Quân Đội (MB)}
       BANK_TRANSFER_ACCOUNT_NUMBER: ${DEPLOY_BANK_TRANSFER_ACCOUNT_NUMBER:-023620059999}
       BANK_TRANSFER_ACCOUNT_NAME: ${DEPLOY_BANK_TRANSFER_ACCOUNT_NAME:-VU DUC NAM}
+      BANK_TRANSFER_DYNAMIC_QR_ENABLED: ${DEPLOY_BANK_TRANSFER_DYNAMIC_QR_ENABLED:-true}
       SEPAY_ENABLED: ${DEPLOY_SEPAY_ENABLED:-false}
+      SEPAY_WEBHOOK_API_KEY: ${DEPLOY_SEPAY_WEBHOOK_API_KEY:-}
       STOREFRONT_APP_ORIGIN: ${DEPLOY_STOREFRONT_ORIGIN:-http://127.0.0.1:13200}
       COMMERCE_WORKER_ENABLED: ${DEPLOY_COMMERCE_WORKER_ENABLED:-true}
+      MAP_TILE_STYLE_URL: ${DEPLOY_MAP_TILE_STYLE_URL:-https://tiles.openfreemap.org/styles/liberty}
       REPORT_EMAIL_DELIVERY_ENABLED: "false"
       LAKEHOUSE_DIR: /app/data/lake/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}
       METADATA_DIR: /app/data/metadata/${DEPLOY_SALES_NAMESPACE:-student_retail_v2_1}

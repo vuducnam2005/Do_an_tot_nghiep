@@ -1,4 +1,4 @@
-"""Commerce VNPAY payment attempts, IPN atomic settlement, QueryDr reconciliation & step-up refunds."""
+"""Commerce VNPAY payment attempts, IPN atomic settlement & QueryDr reconciliation."""
 
 from __future__ import annotations
 
@@ -9,13 +9,12 @@ import secrets
 from typing import Any, Iterable
 
 import httpx
-from sqlalchemy import func, select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.core.errors import AppServiceError
 from app.modules.auth.schemas import AuthUserPublic
-from app.modules.auth.service import verify_step_up_credentials
 from app.modules.organization.access import (
     assert_location_id_permitted,
     resolve_user_location_scope_from_session,
@@ -33,24 +32,23 @@ from app.modules.commerce.models import (
     CommercePaymentAttempt,
     CommercePaymentWebhookLog,
     CommerceReconciliationException,
-    CommerceRefund,
-    CommerceReturnRequest,
+    CommerceStockReservation,
 )
+from app.modules.commerce.scheduled_pickup import start_paid_order_in_tx
 from app.modules.commerce.reservation_service import (
     commit_reservations_and_deduct_stock_in_tx,
     release_order_reservations_in_tx,
 )
+from app.modules.commerce.search_utils import invalidate_catalog_cache
 from app.modules.commerce.schemas import PaymentAttemptCreatedResponse
 from app.modules.commerce.vnpay import (
     ATTEMPT_LIFETIME,
     VnpayCommerceConfig,
     VnpayEnvMode,
     build_querydr_payload,
-    build_refund_payload,
     build_vnpay_payment_url,
     resolve_vnpay_config,
     verify_querydr_response,
-    verify_refund_response,
     verify_vnpay_callback_params,
 )
 from app.modules.marketing.models import MarketingCampaign
@@ -68,9 +66,10 @@ def create_payment_attempt_for_order(
     order_public_id: str,
     env_mode: VnpayEnvMode = "sandbox",
     bank_code: str | None = None,
+    idempotency_key: str | None = None,
     client_ip: str = "127.0.0.1",
 ) -> PaymentAttemptCreatedResponse:
-    """Create a unique VNPAY payment attempt using strictly server-computed order total."""
+    """Create a unique VNPAY payment attempt using strictly server-computed order total & single-active-attempt guard."""
     if "VNPAY" not in settings.commerce_payment_methods:
         raise AppServiceError(
             503,
@@ -78,6 +77,7 @@ def create_payment_attempt_for_order(
             "Phương thức thanh toán trực tuyến VNPAY hiện chưa được bật.",
         )
     config = resolve_vnpay_config(settings, env_mode=env_mode)
+    session.execute(text("SET LOCAL lock_timeout = '8s'"))
     order = session.scalar(
         select(CommerceOrder)
         .where(
@@ -105,30 +105,100 @@ def create_payment_attempt_for_order(
         )
     if order.payment_status == "PAID":
         raise AppServiceError(409, "ORDER_ALREADY_PAID", "Đơn hàng này đã được thanh toán.")
-    if order.order_status != "AWAITING_PAYMENT" or order.payment_status not in ("UNPAID", "FAILED", "PENDING"):
+    if order.order_status not in ("AWAITING_PAYMENT", "PAYMENT_PENDING") or order.payment_status not in (
+        "UNPAID",
+        "FAILED",
+        "PENDING",
+    ):
         raise AppServiceError(
             409,
             "ORDER_NOT_PAYABLE",
             "Đơn hàng hiện chưa sẵn sàng thanh toán hoặc đã hết hạn/hủy.",
         )
+
     now = _now()
+    res_exp_utc: datetime | None = None
     if order.reservation_expires_at is not None:
         exp = order.reservation_expires_at
-        exp_utc = exp.replace(tzinfo=timezone.utc) if exp.tzinfo is None else exp
-        if exp_utc <= now:
+        res_exp_utc = exp.replace(tzinfo=timezone.utc) if exp.tzinfo is None else exp
+        if res_exp_utc <= now:
             raise AppServiceError(409, "RESERVATION_EXPIRED", "Thời gian giữ hàng đã hết hạn. Vui lòng đặt lại đơn.")
+
+    # Verify inventory reservation rows are still ACTIVE for immediate-stock fulfillment modes.
+    if order.fulfillment_mode in ("PICKUP_IN_STOCK", "DELIVERY"):
+        reservations = list(
+            session.scalars(
+                select(CommerceStockReservation).where(CommerceStockReservation.order_id == order.id)
+            )
+        )
+        if not reservations or any(
+            r.status != "ACTIVE"
+            or (
+                (r.expires_at.replace(tzinfo=timezone.utc) if r.expires_at.tzinfo is None else r.expires_at)
+                <= now
+            )
+            for r in reservations
+        ):
+            raise AppServiceError(
+                409,
+                "RESERVATION_EXPIRED",
+                "Thời gian giữ hàng của đơn không còn hiệu lực. Vui lòng kiểm tra lại tồn kho và đặt lại đơn.",
+            )
+
     if order.total_payable_vnd <= 0:
         raise AppServiceError(422, "ZERO_PAYABLE_AMOUNT", "Số tiền cần thanh toán không hợp lệ.")
 
-    txn_ref = f"C{now.strftime('%y%m%d%H%M%S')}{secrets.token_hex(4).upper()}"
-    expires_at = min(
-        now + ATTEMPT_LIFETIME,
-        order.reservation_expires_at.replace(tzinfo=timezone.utc)
-        if order.reservation_expires_at and order.reservation_expires_at.tzinfo is None
-        else (order.reservation_expires_at or now + ATTEMPT_LIFETIME),
+    cleaned_idemp = (idempotency_key or "").strip() or None
+    if cleaned_idemp:
+        existing_idemp = session.scalar(
+            select(CommercePaymentAttempt).where(
+                CommercePaymentAttempt.order_id == order.id,
+                CommercePaymentAttempt.idempotency_key == cleaned_idemp,
+            )
+        )
+        if existing_idemp is not None and existing_idemp.payment_url:
+            att_exp = existing_idemp.expires_at or res_exp_utc or (now + ATTEMPT_LIFETIME)
+            return PaymentAttemptCreatedResponse(
+                attempt_id=existing_idemp.public_id,
+                order_id=order.public_id,
+                vnp_txn_ref=existing_idemp.vnp_txn_ref,
+                environment_mode=existing_idemp.environment_mode,
+                amount_vnd=int(existing_idemp.amount_vnd),
+                payment_url=existing_idemp.payment_url,
+                expires_at=att_exp,
+                idempotent_replay=True,
+            )
+
+    # Expire any stale PENDING attempts whose TTL already elapsed; block uncontrolled parallel active attempts.
+    existing_pending = list(
+        session.scalars(
+            select(CommercePaymentAttempt)
+            .where(
+                CommercePaymentAttempt.order_id == order.id,
+                CommercePaymentAttempt.status == "PENDING",
+            )
+            .with_for_update()
+        )
     )
-    if expires_at <= now + timedelta(seconds=30):
-        expires_at = now + timedelta(minutes=5)
+    for pend in existing_pending:
+        p_exp = pend.expires_at
+        if p_exp is not None:
+            p_exp_utc = p_exp.replace(tzinfo=timezone.utc) if p_exp.tzinfo is None else p_exp
+            if p_exp_utc <= now:
+                pend.status = "EXPIRED"
+                pend.updated_at = now
+                continue
+        raise AppServiceError(
+            409,
+            "PAYMENT_ATTEMPT_ALREADY_ACTIVE",
+            "Đơn hàng đang có giao dịch thanh toán VNPAY đang chờ xử lý. Vui lòng hoàn tất giao dịch hiện tại.",
+        )
+    session.flush()
+
+    vnpay_ttl = timedelta(seconds=max(60, int(settings.commerce_vnpay_ttl_seconds)))
+    txn_ref = f"C{now.strftime('%y%m%d%H%M%S')}{secrets.token_hex(4).upper()}"
+    # Strictly bound VNPAY expiry by order reservation_expires_at (never extend past stock hold!).
+    expires_at = min(now + vnpay_ttl, res_exp_utc) if res_exp_utc is not None else (now + vnpay_ttl)
     pay_url, create_str, expire_str = build_vnpay_payment_url(
         config,
         vnp_txn_ref=txn_ref,
@@ -154,12 +224,16 @@ def create_payment_attempt_for_order(
         vnp_amount_x100=Decimal(order.total_payable_vnd) * 100,
         currency="VND",
         bank_code=bank_code,
+        idempotency_key=cleaned_idemp,
+        payment_url=pay_url,
+        expires_at=expires_at,
         status="PENDING",
         created_at=now,
         updated_at=now,
     )
     session.add(attempt)
     order.payment_status = "PENDING"
+    order.selected_payment_method = "VNPAY"
     order.updated_at = now
     session.add(
         CommerceOrderEvent(
@@ -180,6 +254,7 @@ def create_payment_attempt_for_order(
         amount_vnd=int(attempt.amount_vnd),
         payment_url=pay_url,
         expires_at=expires_at,
+        idempotent_replay=False,
     )
 
 
@@ -215,19 +290,20 @@ def apply_verified_payment_result_in_tx(
     params: dict[str, str],
     source_label: str = "IPN",
 ) -> dict[str, str]:
-    """Process one cryptographically verified VNPAY payment outcome atomically with row locks & idempotency."""
+    """Process one cryptographically verified VNPAY payment outcome atomically with global lock ordering & idempotency."""
     now = _now()
+    session.execute(text("SET LOCAL lock_timeout = '8s'"))
     txn_ref = params["vnp_TxnRef"]
-    attempt = session.scalar(
-        select(CommercePaymentAttempt)
-        .where(
+
+    # Look up attempt & parent order_id first, then lock CommerceOrder -> CommercePaymentAttempt in global lock order!
+    attempt_lookup = session.execute(
+        select(CommercePaymentAttempt.id, CommercePaymentAttempt.order_id).where(
             CommercePaymentAttempt.vnp_txn_ref == txn_ref,
             CommercePaymentAttempt.vnp_tmn_code == config.tmn_code,
             CommercePaymentAttempt.environment_mode == config.environment_db_label,
         )
-        .with_for_update()
-    )
-    if attempt is None:
+    ).first()
+    if attempt_lookup is None:
         _record_webhook_log(
             session,
             env_label=config.environment_db_label,
@@ -239,7 +315,7 @@ def apply_verified_payment_result_in_tx(
         return {"RspCode": "01", "Message": "Order not found"}
 
     order = session.scalar(
-        select(CommerceOrder).where(CommerceOrder.id == attempt.order_id).with_for_update()
+        select(CommerceOrder).where(CommerceOrder.id == int(attempt_lookup.order_id)).with_for_update()
     )
     if order is None:
         _record_webhook_log(
@@ -250,6 +326,12 @@ def apply_verified_payment_result_in_tx(
             ack_rsp_code="01",
             note=f"{source_label}:PARENT_ORDER_MISSING",
         )
+        return {"RspCode": "01", "Message": "Order not found"}
+
+    attempt = session.scalar(
+        select(CommercePaymentAttempt).where(CommercePaymentAttempt.id == int(attempt_lookup.id)).with_for_update()
+    )
+    if attempt is None:
         return {"RspCode": "01", "Message": "Order not found"}
 
     supplied_amount_x100 = int(params["vnp_Amount"])
@@ -379,7 +461,9 @@ def apply_verified_payment_result_in_tx(
     attempt.confirmed_at = now
 
     # Case 1: Duplicate paid attempt on an already-PAID order -> route to refund/reconciliation exception!
-    if order.payment_status in ("PAID", "REFUND_PENDING", "PARTIALLY_REFUNDED", "REFUNDED"):
+    if order.payment_status in ("PAID", "REFUND_PENDING", "PARTIALLY_REFUNDED", "REFUNDED") or (
+        order.payment_status == "OVERPAID_REVIEW" and order.paid_amount_vnd > 0
+    ):
         attempt.status = "DUPLICATE_PAID_EXCEPTION"
         order.paid_amount_vnd = Decimal(order.paid_amount_vnd) + Decimal(attempt.amount_vnd)
         order.payment_status = "OVERPAID_REVIEW"
@@ -413,8 +497,9 @@ def apply_verified_payment_result_in_tx(
         attempt.status = "LATE_PAID_EXCEPTION"
         order.paid_amount_vnd = Decimal(order.paid_amount_vnd) + Decimal(attempt.amount_vnd)
         order.order_status = "EXCEPTION_REVIEW"
-        order.payment_status = "OVERPAID_REVIEW"
+        order.payment_status = "LATE_PAYMENT_EXCEPTION"
         order.updated_at = now
+        summary_cancel_late = f"Tiền thanh toán đến sau khi đơn {order.order_code} đã hủy; không xuất kho, đã chuyển đối soát hoàn tiền."
         session.add(
             CommerceReconciliationException(
                 public_id=f"rexc_{secrets.token_hex(10)}",
@@ -425,9 +510,33 @@ def apply_verified_payment_result_in_tx(
                 exception_type="LATE_PAID_CANCELLED_ORDER",
                 amount_vnd=attempt.amount_vnd,
                 status="OPEN",
-                summary_vi=f"Tiền thanh toán đến sau khi đơn {order.order_code} đã hủy; cần liên hệ hoàn tiền.",
+                summary_vi=summary_cancel_late,
                 created_at=now,
             )
+        )
+        session.add(
+            CommerceOrderEvent(
+                order_id=order.id,
+                actor_type="PROVIDER",
+                actor_ref_id=tx_no or txn_ref,
+                event_type="PAYMENT_LATE_AFTER_CANCEL",
+                summary_vi=summary_cancel_late,
+                created_at=now,
+            )
+        )
+        record_central_audit_event(
+            session,
+            source_namespace=order.source_namespace,
+            event_domain="OPERATIONS",
+            event_action="VNPAY_LATE_PAID_CANCELLED_ORDER",
+            summary_vi=summary_cancel_late,
+            severity="WARNING",
+            location_id=order.fulfilling_location_id,
+            target_type="COMMERCE_ORDER",
+            target_id=order.public_id,
+            outcome="SUCCEEDED",
+            details={"order_code": order.order_code, "vnp_txn_ref": txn_ref, "amount_vnd": int(attempt.amount_vnd)},
+            now=now,
         )
         _record_webhook_log(
             session,
@@ -447,47 +556,80 @@ def apply_verified_payment_result_in_tx(
     order.updated_at = now
 
     if order.fulfillment_mode in ("PICKUP_IN_STOCK", "DELIVERY"):
-        deducted_ok, fail_code = commit_reservations_and_deduct_stock_in_tx(session, order=order)
-        if not deducted_ok:
-            attempt.status = "LATE_PAID_EXCEPTION"
-            order.order_status = "EXCEPTION_REVIEW"
-            session.add(
-                CommerceReconciliationException(
-                    public_id=f"rexc_{secrets.token_hex(10)}",
-                    tenant_id=order.tenant_id,
-                    source_namespace=order.source_namespace,
-                    order_id=order.id,
-                    payment_attempt_id=attempt.id,
-                    exception_type=fail_code or "LATE_PAYMENT_OUT_OF_STOCK",
-                    amount_vnd=attempt.amount_vnd,
-                    status="OPEN",
-                    summary_vi=f"Thanh toán đến muộn nhưng kho không đủ hàng cho đơn {order.order_code}; cần hoàn tiền hoặc đổi chi nhánh.",
-                    created_at=now,
-                )
+        supplied, fail_code = commit_reservations_and_deduct_stock_in_tx(session, order=order)
+        if supplied:
+            order.order_status = "CONFIRMED"
+            order.fulfillment_status = (
+                "AWAITING_CONFIRMATION" if order.fulfillment_mode == "DELIVERY" else "PREPARING"
             )
-            _record_webhook_log(
-                session,
-                env_label=config.environment_db_label,
-                params=params,
-                signature_valid=True,
-                ack_rsp_code="00",
-                note=f"{source_label}:LATE_PAID_OUT_OF_STOCK",
-            )
-            return {"RspCode": "00", "Message": "Confirm Success"}
-        order.order_status = "CONFIRMED"
-        order.fulfillment_status = "PREPARING"
     else:
-        # Transfer/Preorder stays waiting for transfer receipt or supply delivery!
-        order.order_status = "CONFIRMED"
-
-    # Increment coupon redemption quota atomically if used (re-check total cap to prevent race overshoot).
-    if order.campaign_id is not None:
-        camp = session.scalar(
-            select(MarketingCampaign).where(MarketingCampaign.id == order.campaign_id).with_for_update()
+        supplied, fail_code = start_paid_order_in_tx(session, order=order, now=now), None
+    if not supplied:
+        attempt.status = "LATE_PAID_EXCEPTION"
+        order.order_status = "EXCEPTION_REVIEW"
+        order.payment_status = "LATE_PAYMENT_EXCEPTION"
+        late_oos_summary = (
+            f"Thanh toán đến muộn sau khi hết hạn giữ hàng và kho không còn đủ tồn cho đơn {order.order_code}; "
+            "không tự mở lại đơn, không xuất kho âm, đã đưa vào hàng đợi đối soát."
         )
-        if camp is not None:
-            if camp.usage_limit_total is None or int(camp.redeemed_orders_count) < int(camp.usage_limit_total):
-                camp.redeemed_orders_count = int(camp.redeemed_orders_count) + 1
+        session.add(
+            CommerceReconciliationException(
+                public_id=f"rexc_{secrets.token_hex(10)}",
+                tenant_id=order.tenant_id,
+                source_namespace=order.source_namespace,
+                order_id=order.id,
+                payment_attempt_id=attempt.id,
+                exception_type=fail_code or "LATE_PAYMENT_OUT_OF_STOCK",
+                amount_vnd=attempt.amount_vnd,
+                status="OPEN",
+                summary_vi=late_oos_summary[:300],
+                created_at=now,
+            )
+        )
+        session.add(
+            CommerceOrderEvent(
+                order_id=order.id,
+                actor_type="PROVIDER",
+                actor_ref_id=tx_no or txn_ref,
+                event_type="PAYMENT_LATE_OUT_OF_STOCK",
+                summary_vi=late_oos_summary[:300],
+                created_at=now,
+            )
+        )
+        record_central_audit_event(
+            session,
+            source_namespace=order.source_namespace,
+            event_domain="OPERATIONS",
+            event_action="VNPAY_LATE_PAYMENT_OUT_OF_STOCK",
+            summary_vi=late_oos_summary[:300],
+            severity="WARNING",
+            location_id=order.fulfilling_location_id,
+            target_type="COMMERCE_ORDER",
+            target_id=order.public_id,
+            outcome="SUCCEEDED",
+            details={"order_code": order.order_code, "vnp_txn_ref": txn_ref, "amount_vnd": int(attempt.amount_vnd)},
+            now=now,
+        )
+        _record_webhook_log(
+            session,
+            env_label=config.environment_db_label,
+            params=params,
+            signature_valid=True,
+            ack_rsp_code="00",
+            note=f"{source_label}:LATE_PAID_OUT_OF_STOCK",
+        )
+        return {"RspCode": "00", "Message": "Confirm Success"}
+
+    # Increment coupon redemption quota atomically once upon confirmed payment.
+    from app.modules.commerce.voucher_service import mark_voucher_paid_for_order_in_tx
+
+    mark_voucher_paid_for_order_in_tx(session, order=order, now=now)
+
+    from app.modules.commerce.cart_checkout_service import clear_cart_items_matching_order_in_tx
+    from app.modules.commerce.loyalty_service import earn_points_for_paid_order_in_tx
+
+    clear_cart_items_matching_order_in_tx(session, order=order)
+    earn_points_for_paid_order_in_tx(session, order=order, now=now)
 
     session.add(
         CommerceOrderEvent(
@@ -550,10 +692,44 @@ def process_vnpay_ipn(
     try:
         ack = apply_verified_payment_result_in_tx(session, config=config, params=params, source_label="IPN")
         session.commit()
+        ns = resolve_sales_source_profile(settings).source_namespace
+        invalidate_catalog_cache(ns)
+        from app.modules.commerce.order_realtime_bus import notify_order_realtime
+
+        notify_order_realtime(source_namespace=ns, event_type="VNPAY_IPN")
         return ack
     except Exception:
         session.rollback()
         return {"RspCode": "99", "Message": "Unknown error"}
+
+
+def ask_payment_status(
+    config: VnpayCommerceConfig,
+    attempt: CommercePaymentAttempt,
+    *,
+    http_transport: httpx.BaseTransport | None = None,
+) -> dict[str, Any]:
+    """Ask VNPAY about one payment (QueryDr v2.1.0) and return the verified answer. Changes nothing."""
+    payload = build_querydr_payload(
+        config,
+        request_id=f"QDR{secrets.token_hex(8).upper()}",
+        vnp_txn_ref=attempt.vnp_txn_ref,
+        vnp_transaction_date=attempt.vnp_create_date,
+        create_date=_now(),
+        vnp_transaction_no=attempt.vnp_transaction_no,
+    )
+    try:
+        with httpx.Client(timeout=15.0, transport=http_transport) as client:
+            res = client.post(config.api_url, json=payload)
+            res.raise_for_status()
+            body = res.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise AppServiceError(
+            502, "VNPAY_NO_ANSWER", "Cổng thanh toán VNPAY không trả lời. Vui lòng thử tra cứu lại sau."
+        ) from exc
+    if not isinstance(body, dict) or not verify_querydr_response(body, config, expected_txn_ref=attempt.vnp_txn_ref):
+        raise AppServiceError(502, "VNPAY_QUERYDR_BAD_SIGNATURE", "Phản hồi truy vấn VNPAY không hợp lệ chữ ký hoặc mã tham chiếu.")
+    return body
 
 
 def execute_querydr_for_attempt(
@@ -592,23 +768,8 @@ def execute_querydr_for_attempt(
             raise AppServiceError(404, "LOCATION_NOT_FOUND", "Không tìm thấy chi nhánh xử lý đơn hàng.")
         assert_location_id_permitted(scope, loc.public_id)
     config = resolve_vnpay_config(settings, env_mode=expected_env_mode)
-    now = _now()
-    req_id = f"QDR{secrets.token_hex(8).upper()}"
-    payload = build_querydr_payload(
-        config,
-        request_id=req_id,
-        vnp_txn_ref=attempt.vnp_txn_ref,
-        vnp_transaction_date=attempt.vnp_create_date,
-        create_date=now,
-        vnp_transaction_no=attempt.vnp_transaction_no,
-    )
-    with httpx.Client(timeout=15.0, transport=http_transport) as client:
-        res = client.post(config.api_url, json=payload)
-        res.raise_for_status()
-        body = res.json()
-    if not verify_querydr_response(body, config, expected_txn_ref=attempt.vnp_txn_ref):
-        raise AppServiceError(502, "VNPAY_QUERYDR_BAD_SIGNATURE", "Phản hồi truy vấn VNPAY không hợp lệ chữ ký hoặc mã tham chiếu.")
-    attempt.last_query_at = now
+    body = ask_payment_status(config, attempt, http_transport=http_transport)
+    attempt.last_query_at = _now()
     api_rc = str(body.get("vnp_ResponseCode") or "")
     tx_status = str(body.get("vnp_TransactionStatus") or "")
     result_ack = None
@@ -620,6 +781,9 @@ def execute_querydr_for_attempt(
         # Leave PENDING attempts untouched when transaction is still in progress (01).
         if tx_status == "01":
             result_ack = {"RspCode": "00", "Message": "Transaction still pending"}
+        elif str(body.get("vnp_TransactionType") or "01") != "01":
+            # The answer describes a refund of this payment. Its amount and state say nothing about money received.
+            result_ack = {"RspCode": "00", "Message": "Answer describes a refund"}
         else:
             # Crucial: QueryDr API 00 does NOT mean paid! Map tx_status=07 to fraud review!
             mapped_rc = "00" if tx_status == "00" else ("07" if tx_status == "07" else api_rc)
@@ -640,302 +804,14 @@ def execute_querydr_for_attempt(
                 source_label="QUERYDR",
             )
     session.commit()
+    invalidate_catalog_cache(ns)
+    from app.modules.commerce.order_realtime_bus import notify_order_realtime
+
+    notify_order_realtime(source_namespace=ns, event_type="VNPAY_QUERYDR")
     return {
         "attempt_id": attempt.public_id,
         "api_response_code": api_rc,
         "transaction_status": tx_status,
         "payment_confirmed": api_rc == "00" and tx_status == "00",
         "applied_ack": result_ack,
-    }
-
-
-def execute_commerce_refund(
-    session: Session,
-    *,
-    settings: Settings,
-    current_user: AuthUserPublic,
-    order_public_id: str,
-    amount_vnd: int,
-    reason_vi: str,
-    idempotency_key: str,
-    current_password: str,
-    mfa_code: str | None = None,
-    return_request_public_id: str | None = None,
-    env_mode: VnpayEnvMode = "sandbox",
-    http_transport: httpx.BaseTransport | None = None,
-) -> dict[str, Any]:
-    """Execute full/partial refund requiring step-up password/TOTP, strict remaining-paid cap, and idempotency."""
-    if not (current_user.is_admin or "commerce_refunds:approve" in current_user.permissions):
-        raise AppServiceError(403, "REFUND_APPROVAL_DENIED", "Tài khoản không có quyền phê duyệt hoàn tiền trực tuyến.")
-    verify_step_up_credentials(
-        session,
-        settings=settings,
-        user_id=current_user.id,
-        current_password=current_password,
-        mfa_code=mfa_code,
-    )
-    ns = resolve_sales_source_profile(settings).source_namespace
-    order = session.scalar(
-        select(CommerceOrder)
-        .where(CommerceOrder.source_namespace == ns, CommerceOrder.public_id == order_public_id)
-        .with_for_update()
-    )
-    if order is None:
-        raise AppServiceError(404, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng.")
-    expected_env_mode: VnpayEnvMode = "live" if order.environment_mode == "LIVE_PRODUCTION" else "sandbox"
-    if env_mode != expected_env_mode:
-        raise AppServiceError(
-            409,
-            "ENV_MODE_MISMATCH",
-            "Môi trường hoàn tiền không khớp với môi trường gốc của đơn hàng.",
-        )
-    scope = resolve_user_location_scope_from_session(session, current_user=current_user, source_namespace=ns)
-    loc = session.get(OrgLocation, order.fulfilling_location_id)
-    if loc is not None:
-        assert_location_id_permitted(scope, loc.public_id)
-    existing = session.scalar(
-        select(CommerceRefund).where(
-            CommerceRefund.source_namespace == order.source_namespace,
-            CommerceRefund.idempotency_key == idempotency_key,
-        )
-    )
-    if existing is not None:
-        return {
-            "refund_id": existing.public_id,
-            "status": existing.status,
-            "amount_vnd": int(existing.amount_vnd),
-            "idempotent_replay": True,
-        }
-    committed_or_inflight = Decimal(
-        session.scalar(
-            select(func.coalesce(func.sum(CommerceRefund.amount_vnd), 0)).where(
-                CommerceRefund.order_id == order.id,
-                CommerceRefund.status.in_(
-                    ("APPROVED_PENDING_PROVIDER", "APPROVED_PENDING_MANUAL_PAYOUT", "PROVIDER_PROCESSING", "REFUNDED")
-                ),
-            )
-        )
-        or 0
-    )
-    remaining = Decimal(order.paid_amount_vnd) - max(Decimal(order.refunded_amount_vnd), committed_or_inflight)
-    req_amount = Decimal(amount_vnd)
-    if req_amount <= 0 or req_amount > remaining:
-        raise AppServiceError(
-            422,
-            "REFUND_EXCEEDS_REMAINING_PAID",
-            f"Số tiền hoàn ({amount_vnd:,} ₫) vượt quá số tiền thực nhận còn lại ({int(max(Decimal('0'), remaining)):,} ₫).".replace(",", "."),
-        )
-    paid_attempt = session.scalar(
-        select(CommercePaymentAttempt)
-        .where(
-            CommercePaymentAttempt.order_id == order.id,
-            CommercePaymentAttempt.status.in_(("PAID", "DUPLICATE_PAID_EXCEPTION", "LATE_PAID_EXCEPTION")),
-        )
-        .order_by(CommercePaymentAttempt.confirmed_at.desc())
-        .limit(1)
-    )
-    manual_btr = session.scalar(
-        select(CommerceBankTransferRequest)
-        .where(
-            CommerceBankTransferRequest.order_id == order.id,
-            CommerceBankTransferRequest.status.in_(("VERIFIED_PAID", "RECONCILIATION_REQUIRED")),
-            CommerceBankTransferRequest.received_amount_vnd.is_not(None),
-            CommerceBankTransferRequest.received_amount_vnd > 0,
-        )
-        .order_by(CommerceBankTransferRequest.verified_at.desc())
-        .limit(1)
-    )
-    is_manual_channel = paid_attempt is None and (
-        manual_btr is not None or order.selected_payment_method == "BANK_TRANSFER_MANUAL"
-    )
-    prior_on_attempt = Decimal("0")
-    if paid_attempt is not None:
-        prior_on_attempt = Decimal(
-            session.scalar(
-                select(func.coalesce(func.sum(CommerceRefund.amount_vnd), 0)).where(
-                    CommerceRefund.payment_attempt_id == paid_attempt.id,
-                    CommerceRefund.status.in_(
-                        ("APPROVED_PENDING_PROVIDER", "APPROVED_PENDING_MANUAL_PAYOUT", "PROVIDER_PROCESSING", "REFUNDED")
-                    ),
-                )
-            )
-            or 0
-        )
-        if req_amount > (Decimal(paid_attempt.amount_vnd) - prior_on_attempt):
-            raise AppServiceError(
-                422,
-                "REFUND_EXCEEDS_ATTEMPT_CAP",
-                "Số tiền hoàn vượt quá số dư còn lại của giao dịch thanh toán gốc.",
-            )
-    ret_req = (
-        session.scalar(
-            select(CommerceReturnRequest).where(
-                CommerceReturnRequest.source_namespace == ns,
-                CommerceReturnRequest.order_id == order.id,
-                CommerceReturnRequest.public_id == return_request_public_id,
-            )
-        )
-        if return_request_public_id
-        else None
-    )
-    if return_request_public_id and ret_req is None:
-        raise AppServiceError(404, "RETURN_NOT_FOUND", "Không tìm thấy yêu cầu hoàn trả thuộc đơn hàng này.")
-    now = _now()
-    refund_type = (
-        "02"
-        if (
-            (paid_attempt is not None and prior_on_attempt == 0 and req_amount == Decimal(paid_attempt.amount_vnd))
-            or (is_manual_channel and req_amount == Decimal(order.paid_amount_vnd) and Decimal(order.refunded_amount_vnd) == 0)
-        )
-        else "03"
-    )
-    vnp_req_id = f"{'MRF' if is_manual_channel else 'RF'}{secrets.token_hex(8).upper()}"
-    refund = CommerceRefund(
-        public_id=f"cref_{secrets.token_hex(10)}",
-        tenant_id=order.tenant_id,
-        source_namespace=order.source_namespace,
-        order_id=order.id,
-        payment_attempt_id=paid_attempt.id if paid_attempt else None,
-        return_request_id=ret_req.id if ret_req else None,
-        refund_type="FULL" if refund_type == "02" else "PARTIAL",
-        refund_channel="BANK_TRANSFER_MANUAL" if is_manual_channel else "VNPAY",
-        amount_vnd=req_amount,
-        reason_vi=reason_vi.strip()[:255],
-        status="APPROVED_PENDING_MANUAL_PAYOUT" if is_manual_channel else "APPROVED_PENDING_PROVIDER",
-        vnp_request_id=vnp_req_id,
-        requested_by_user_id=current_user.id,
-        approved_by_user_id=current_user.id,
-        step_up_verified_at=now,
-        idempotency_key=idempotency_key,
-        created_at=now,
-        updated_at=now,
-    )
-    session.add(refund)
-    order.payment_status = "REFUND_PENDING"
-    order.updated_at = now
-    session.flush()
-
-    # Never invoke VNPAY Refund API for money transferred directly to the store's bank account!
-    if is_manual_channel:
-        summary_vi = (
-            f"Đã duyệt hoàn tiền chuyển khoản thủ công {amount_vnd:,} ₫ cho đơn {order.order_code} "
-            "(chờ thực hiện chuyển trả và ghi nhận chứng từ)."
-        ).replace(",", ".")
-        session.add(
-            CommerceOrderEvent(
-                order_id=order.id,
-                actor_type="STAFF",
-                actor_ref_id=current_user.username,
-                event_type="MANUAL_REFUND_APPROVED",
-                summary_vi=summary_vi,
-                created_at=now,
-            )
-        )
-        record_central_audit_event(
-            session,
-            source_namespace=ns,
-            event_domain="APPROVAL",
-            event_action="MANUAL_REFUND_APPROVED",
-            summary_vi=summary_vi,
-            actor_user_id=current_user.id,
-            actor_username=current_user.username,
-            actor_role=current_user.role,
-            location_id=order.fulfilling_location_id,
-            target_type="COMMERCE_ORDER",
-            target_id=order.public_id,
-            outcome="SUCCEEDED",
-            details={
-                "refund_id": refund.public_id,
-                "order_code": order.order_code,
-                "refund_channel": "BANK_TRANSFER_MANUAL",
-                "amount_vnd": int(req_amount),
-                "status": refund.status,
-            },
-            now=now,
-        )
-        session.commit()
-        return {
-            "refund_id": refund.public_id,
-            "refund_channel": refund.refund_channel,
-            "status": refund.status,
-            "amount_vnd": int(refund.amount_vnd),
-            "provider_configured": False,
-            "idempotent_replay": False,
-        }
-
-    # Call VNPAY Refund API if configured & attempt exists; otherwise honestly stay APPROVED_PENDING_PROVIDER!
-    try:
-        config = resolve_vnpay_config(settings, env_mode=expected_env_mode)
-    except AppServiceError:
-        session.add(
-            CommerceOrderEvent(
-                order_id=order.id,
-                actor_type="STAFF",
-                actor_ref_id=current_user.username,
-                event_type="REFUND_APPROVED_PENDING_PROVIDER",
-                summary_vi=f"Đã duyệt hoàn tiền {amount_vnd:,} ₫ (chờ cấu hình API hoàn tiền VNPAY).".replace(",", "."),
-                created_at=now,
-            )
-        )
-        session.commit()
-        return {
-            "refund_id": refund.public_id,
-            "status": refund.status,
-            "amount_vnd": int(refund.amount_vnd),
-            "provider_configured": False,
-            "idempotent_replay": False,
-        }
-
-    if paid_attempt is not None:
-        rf_payload = build_refund_payload(
-            config,
-            request_id=vnp_req_id,
-            transaction_type=refund_type,  # type: ignore[arg-type]
-            vnp_txn_ref=paid_attempt.vnp_txn_ref,
-            amount_vnd=req_amount,
-            vnp_transaction_date=paid_attempt.vnp_create_date,
-            created_by=current_user.username,
-            create_date=now,
-            order_info=reason_vi,
-            vnp_transaction_no=paid_attempt.vnp_transaction_no or "",
-        )
-        with httpx.Client(timeout=20.0, transport=http_transport) as client:
-            res = client.post(config.api_url, json=rf_payload)
-            res.raise_for_status()
-            body = res.json()
-        if not verify_refund_response(body, config, expected_txn_ref=paid_attempt.vnp_txn_ref):
-            refund.status = "PROVIDER_PROCESSING"
-            session.commit()
-            raise AppServiceError(502, "VNPAY_REFUND_BAD_SIGNATURE", "Phản hồi hoàn tiền VNPAY không hợp lệ chữ ký.")
-        rc = str(body.get("vnp_ResponseCode") or "")
-        tx_st = str(body.get("vnp_TransactionStatus") or "")
-        refund.vnp_response_code = rc
-        refund.vnp_transaction_status = tx_st
-        refund.vnp_transaction_no = str(body.get("vnp_TransactionNo") or "") or None
-        if rc == "00" and tx_st == "00":
-            refund.status = "REFUNDED"
-            refund.completed_at = now
-            order.refunded_amount_vnd = Decimal(order.refunded_amount_vnd) + req_amount
-            order.payment_status = (
-                "REFUNDED" if order.refunded_amount_vnd >= order.paid_amount_vnd else "PARTIALLY_REFUNDED"
-            )
-        elif rc == "94" or tx_st in ("05", "06"):
-            # Duplicate / in-progress at provider: never retry blindly or double-refund!
-            refund.status = "PROVIDER_PROCESSING"
-        else:
-            refund.status = "REJECTED_BY_PROVIDER"
-            order.payment_status = (
-                "PARTIALLY_REFUNDED" if order.refunded_amount_vnd > 0 else "PAID"
-            )
-        refund.updated_at = now
-
-    session.commit()
-    return {
-        "refund_id": refund.public_id,
-        "status": refund.status,
-        "amount_vnd": int(refund.amount_vnd),
-        "vnp_response_code": refund.vnp_response_code,
-        "vnp_transaction_status": refund.vnp_transaction_status,
-        "provider_configured": True,
-        "idempotent_replay": False,
     }

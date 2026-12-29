@@ -23,6 +23,7 @@ from sklearn.preprocessing import StandardScaler
 from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.orm import Session
 
+from app.core.business_time import vietnam_date
 from app.core.config import Settings
 from app.core.errors import (
     CustomerConflictError,
@@ -74,6 +75,7 @@ from app.modules.customers.schemas import (
     UpdateCustomerPrivacyPolicyRequest,
     UpdateCustomerProfileRequest,
 )
+from app.modules.commerce.models import CommerceOrder
 from app.modules.finance.models import SalesCustomerReturn
 from app.modules.organization.access import (
     UserLocationScope,
@@ -1091,6 +1093,7 @@ def _run_customer_analytics_engine(
             .where(
                 SalesCustomerReturn.source_namespace == ns,
                 SalesCustomerReturn.status == "POSTED",
+                SalesCustomerReturn.operational_sale_id.is_not(None),
                 SalesCustomerReturn.return_date <= eff_as_of,
             )
             .group_by(SalesCustomerReturn.operational_sale_id)
@@ -1168,6 +1171,7 @@ def _run_customer_analytics_engine(
             .where(
                 SalesCustomerReturn.source_namespace == ns,
                 SalesCustomerReturn.status == "POSTED",
+                SalesCustomerReturn.operational_sale_id.is_not(None),
                 SalesCustomerReturn.return_date <= eff_as_of,
             )
             .group_by(SalesCustomerReturn.operational_sale_id)
@@ -1177,6 +1181,26 @@ def _run_customer_analytics_engine(
                 int(qty_sum or 0),
                 int(ret_cnt or 0),
             )
+
+        ret_by_so: dict[int, tuple[Decimal, int, int]] = {
+            int(so_id): (Decimal(rev_sum or 0), int(qty_sum or 0), int(ret_cnt or 0))
+            for so_id, rev_sum, qty_sum, ret_cnt in session.execute(
+                select(
+                    CommerceOrder.synced_sales_order_id,
+                    func.sum(SalesCustomerReturn.reversed_net_revenue_amount),
+                    func.sum(SalesCustomerReturn.total_returned_qty_sold),
+                    func.count(SalesCustomerReturn.id),
+                )
+                .join(CommerceOrder, CommerceOrder.id == SalesCustomerReturn.commerce_order_id)
+                .where(
+                    SalesCustomerReturn.source_namespace == ns,
+                    SalesCustomerReturn.status == "POSTED",
+                    CommerceOrder.synced_sales_order_id.is_not(None),
+                    SalesCustomerReturn.return_date <= eff_as_of,
+                )
+                .group_by(CommerceOrder.synced_sales_order_id)
+            )
+        }
 
         op_link_stmt = (
             select(CustomerOrderLink, OperationalSaleOrder)
@@ -1249,6 +1273,9 @@ def _run_customer_analytics_engine(
                 ):
                     continue
                 loc_obj = loc_by_id.get(resolved_loc_int) if resolved_loc_int else None
+                ret_rev, ret_qty, ret_cnt = ret_by_so.get(int(so.id), (Decimal("0"), 0, 0))
+                if window_start is not None and so.order_date >= window_start and ret_cnt > 0:
+                    return_counts_by_customer_window[int(lnk.customer_id)] += ret_cnt
                 tx_by_customer_all_time[int(lnk.customer_id)].append(
                     _UnifiedCustomerTx(
                         customer_id=int(lnk.customer_id),
@@ -1262,10 +1289,10 @@ def _run_customer_analytics_engine(
                         location_id_int=resolved_loc_int,
                         location_public_id=loc_obj.public_id if loc_obj else None,
                         total_quantity=int(so.total_quantity),
-                        returned_qty=0,
+                        returned_qty=ret_qty,
                         gross_net_revenue_vnd=Decimal(so.total_revenue),
-                        returned_revenue_vnd=Decimal("0"),
-                        net_after_return_vnd=Decimal(so.total_revenue),
+                        returned_revenue_vnd=ret_rev,
+                        net_after_return_vnd=max(Decimal("0"), Decimal(so.total_revenue) - ret_rev),
                         link_source=lnk.link_source,
                     )
                 )
@@ -2670,7 +2697,7 @@ def run_customer_retention_purge(
         source_namespace=ns,
         actor_user_id=current_user.id,
     )
-    ref_date = payload.as_of_date or _utc_now().date()
+    ref_date = payload.as_of_date or vietnam_date(_utc_now())
     cutoff_date = ref_date - timedelta(days=policy.inactive_pii_retention_days)
 
     # Identify non-anonymized profiles whose last order_date (or created_at.date if 0 orders) < cutoff_date

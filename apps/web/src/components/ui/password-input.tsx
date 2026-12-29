@@ -49,7 +49,7 @@ export function PasswordInput({
         aria-pressed={visible}
         title={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
         onClick={() => setVisible((prev) => !prev)}
-        className="absolute inset-y-1 right-1 flex w-9 cursor-pointer items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-45"
+        className="absolute inset-y-1 right-1 flex w-9 cursor-pointer items-center justify-center rounded-md text-text-secondary transition-colors duration-150 hover:bg-surface-subtle hover:text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-45 dark:text-slate-300 dark:hover:bg-slate-700/70 dark:hover:text-white"
       >
         {visible ? (
           <EyeOff className="h-[18px] w-[18px]" aria-hidden="true" />

@@ -16,6 +16,7 @@ from sqlalchemy.exc import ArgumentError, IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import (
+    AdminRequiredError,
     AppServiceError,
     AuthenticationRequiredError,
     InvalidCredentialsError,
@@ -669,7 +670,7 @@ def list_users(
 ) -> AuthUserListResponse:
     """Return paginated directory of users with active session counts and assigned branches."""
     current_time = _as_utc(now or utc_now())
-    filters = []
+    filters = [AuthUser.deleted_at.is_(None)]
     if q and q.strip():
         escaped = f"%{_escape_like_pattern(q.strip())}%"
         filters.append(
@@ -858,7 +859,7 @@ def update_member_user(
         )
     )
     target_user = next((u for u in locked_users if u.id == target_user_id), None)
-    if target_user is None:
+    if target_user is None or target_user.deleted_at is not None:
         raise UserNotFoundError()
 
     next_display = (
@@ -1025,6 +1026,112 @@ def update_member_user(
     )
 
 
+def delete_member_user(
+    session: Session,
+    *,
+    target_user_id: int,
+    actor_user_id: int,
+    now: datetime | None = None,
+) -> str:
+    """Close an account for good and free its username; what it recorded stays. The caller commits."""
+    current_time = _as_utc(now or utc_now())
+    if target_user_id == actor_user_id:
+        raise AppServiceError(
+            status_code=status.HTTP_409_CONFLICT,
+            error_code="SELF_DELETE_FORBIDDEN",
+            message="Bạn không thể xóa tài khoản đang đăng nhập.",
+        )
+    locked_users = {
+        u.id: u
+        for u in session.scalars(
+            select(AuthUser)
+            .where(or_(AuthUser.id == target_user_id, AuthUser.role == "admin"))
+            .order_by(AuthUser.id.asc())
+            .with_for_update()
+        )
+    }
+    # Two admins deleting each other at once: the second one is no longer an admin by now, so one always remains
+    actor = locked_users.get(actor_user_id)
+    if actor is None or not actor.is_active or actor.role != "admin":
+        raise AdminRequiredError()
+    target_user = locked_users.get(target_user_id)
+    if target_user is None or target_user.deleted_at is not None:
+        raise UserNotFoundError()
+
+    username = target_user.username
+    mark = f" (đã xóa #{target_user.id})"
+    target_user.username = username[: 64 - len(mark)].rstrip() + mark
+    target_user.password_hash = hash_password(secrets.token_urlsafe(48))
+    target_user.is_active = False
+    target_user.deleted_at = current_time
+    target_user.updated_at = current_time
+
+    session.execute(
+        update(AuthSession)
+        .where(AuthSession.user_id == target_user.id, AuthSession.revoked_at.is_(None))
+        .values(revoked_at=current_time)
+    )
+
+    from app.modules.identity.models import (
+        IdentityAccessRequest,
+        IdentityMfaCredential,
+        IdentityRecoveryToken,
+        IdentitySsoLink,
+    )
+    from app.modules.messaging.models import MsgConversation, MsgParticipant
+    from app.modules.organization.models import UserLocationMembership
+    from app.modules.tenant.models import TenantMembership
+
+    session.execute(delete(IdentityMfaCredential).where(IdentityMfaCredential.user_id == target_user.id))
+    session.execute(delete(IdentitySsoLink).where(IdentitySsoLink.user_id == target_user.id))
+    session.execute(
+        update(IdentityRecoveryToken)
+        .where(
+            IdentityRecoveryToken.user_id == target_user.id,
+            IdentityRecoveryToken.consumed_at.is_(None),
+            IdentityRecoveryToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=current_time)
+    )
+    session.execute(
+        update(IdentityAccessRequest)
+        .where(
+            or_(
+                IdentityAccessRequest.requester_user_id == target_user.id,
+                IdentityAccessRequest.target_user_id == target_user.id,
+            ),
+            IdentityAccessRequest.status == "PENDING",
+        )
+        .values(
+            status="REJECTED",
+            reviewed_by_user_id=actor_user_id,
+            reviewed_at=current_time,
+            review_note="Tài khoản đã bị xóa.",
+        )
+    )
+    for membership in (UserLocationMembership, TenantMembership):
+        session.execute(
+            update(membership)
+            .where(membership.user_id == target_user.id, membership.is_active.is_(True))
+            .values(is_active=False)
+        )
+    # A two-person chat keeps both names, so the other person can still read who wrote what
+    session.execute(
+        update(MsgParticipant)
+        .where(
+            MsgParticipant.user_id == target_user.id,
+            MsgParticipant.is_active.is_(True),
+            MsgParticipant.conversation_id.in_(
+                select(MsgConversation.id).where(MsgConversation.conversation_type != "DIRECT")
+            ),
+        )
+        .values(is_active=False, removed_at=current_time, removed_by_user_id=actor_user_id, updated_at=current_time)
+        .execution_options(synchronize_session=False)
+    )
+    session.flush()
+    return username
+
+
 def revoke_all_user_sessions(
     session: Session,
     *,
@@ -1037,7 +1144,7 @@ def revoke_all_user_sessions(
     target_user = session.scalar(
         select(AuthUser).where(AuthUser.id == target_user_id).with_for_update()
     )
-    if target_user is None:
+    if target_user is None or target_user.deleted_at is not None:
         raise UserNotFoundError()
 
     revoked_current = False

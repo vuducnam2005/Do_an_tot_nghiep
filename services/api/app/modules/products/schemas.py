@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.data_pipeline.schemas import DataClassification
 from app.modules.products.profitability import (
@@ -15,8 +15,19 @@ from app.modules.products.profitability import (
 )
 
 ProductStatus = Literal["ACTIVE", "INACTIVE"]
-StockLevelFilter = Literal["ALL", "IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK"]
+StockLevelFilter = Literal["ALL", "IN_STOCK", "LOW_STOCK", "OUT_OF_STOCK", "NEEDS_STOCK", "HIGH_STOCK"]
+PublishedOnlineFilter = Literal["ALL", "PUBLISHED", "UNPUBLISHED"]
+IncompleteProductFilter = Literal[
+    "ALL",
+    "ANY",
+    "missing_image",
+    "missing_cost",
+    "missing_price",
+    "missing_spec",
+]
 ProductSortOption = Literal[
+    "code_asc",
+    "code_desc",
     "name_asc",
     "name_desc",
     "updated_at_desc",
@@ -109,7 +120,7 @@ def parse_unit_conversion_factor(
     *,
     field_label: str = "Hệ số quy đổi đơn vị",
 ) -> Decimal:
-    """Validate positive unit conversion factor (1 purchase_unit = factor selling units)."""
+    """Validate the whole number of base stock units in one purchase or selling unit."""
     if raw is None:
         return Decimal("1.0000")
     if isinstance(raw, bool):
@@ -127,9 +138,8 @@ def parse_unit_conversion_factor(
         raise ValueError(f"{field_label} phải lớn hơn 0.")
     if dec > Decimal("1000000"):
         raise ValueError(f"{field_label} vượt quá giới hạn cho phép.")
-    exponent = dec.as_tuple().exponent
-    if isinstance(exponent, int) and exponent < -4:
-        raise ValueError(f"{field_label} chỉ hỗ trợ tối đa 4 chữ số thập phân.")
+    if dec != dec.to_integral_value():
+        raise ValueError(f"{field_label} phải là số nguyên vì tồn kho tính theo từng đơn vị gốc.")
     return dec.quantize(Decimal("0.0001"))
 
 
@@ -158,24 +168,32 @@ class CreateProductRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    external_product_id: str = Field(min_length=1, max_length=128)
+    external_product_id: str | None = Field(default=None, max_length=128)
     product_name: str = Field(min_length=1, max_length=255)
     category: str = Field(default="Chưa phân loại", min_length=1, max_length=120)
     unit: str | None = Field(default=None, max_length=32)
+    brand_name: str | None = Field(default=None, max_length=120)
+    barcode: str | None = Field(default=None, max_length=64)
+    pack_spec: str | None = Field(default=None, max_length=120)
     purchase_unit: str | None = Field(default=None, max_length=32)
-    unit_conversion_factor: Decimal | str | int | None = None
+    unit_conversion_factor: Decimal | str | int | None = Decimal("1")
     selling_price: Decimal | str | int | None = None
     cost_price: Decimal | str | int | None = None
     currency: str = Field(default="VND", min_length=3, max_length=16)
     reorder_point: int | None = Field(default=None, ge=0, le=1_000_000)
+    expiry_required: bool = False
     status: ProductStatus = "ACTIVE"
     initial_stock: int = Field(default=0, ge=0, le=1_000_000)
     initial_stock_reason: str | None = Field(default=None, max_length=500)
 
     @field_validator("external_product_id")
     @classmethod
-    def validate_external_id(cls, value: str) -> str:
+    def validate_external_id(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         trimmed = value.strip()
+        if not trimmed:
+            return None
         if ".." in trimmed or trimmed.startswith("/") or trimmed.endswith("/") or not _EXTERNAL_ID_RE.fullmatch(trimmed):
             raise ValueError(
                 "Mã sản phẩm chỉ dùng chữ, số và các ký tự '-', '_', '.', ':', '/' (tối đa 128 ký tự)."
@@ -217,6 +235,27 @@ class CreateProductRequest(BaseModel):
             return None
         return _clean_text(value, field_label="Đơn vị bán", min_len=1, max_len=32)
 
+    @field_validator("brand_name")
+    @classmethod
+    def validate_brand_name(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _clean_text(value, field_label="Nhãn hiệu", min_len=1, max_len=120)
+
+    @field_validator("barcode")
+    @classmethod
+    def validate_barcode(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _clean_text(value, field_label="Mã vạch", min_len=4, max_len=64)
+
+    @field_validator("pack_spec")
+    @classmethod
+    def validate_pack_spec(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _clean_text(value, field_label="Quy cách", min_len=1, max_len=120)
+
     @field_validator("purchase_unit")
     @classmethod
     def validate_purchase_unit(cls, value: str | None) -> str | None:
@@ -256,13 +295,21 @@ class UpdateProductRequest(BaseModel):
     product_name: str | None = Field(default=None, min_length=1, max_length=255)
     category: str | None = Field(default=None, min_length=1, max_length=120)
     unit: str | None = Field(default=None, max_length=32)
+    brand_name: str | None = Field(default=None, max_length=120)
+    barcode: str | None = Field(default=None, max_length=64)
+    pack_spec: str | None = Field(default=None, max_length=120)
     purchase_unit: str | None = Field(default=None, max_length=32)
     unit_conversion_factor: Decimal | str | int | None = None
     selling_price: Decimal | str | int | None = None
     cost_price: Decimal | str | int | None = None
     reorder_point: int | None = Field(default=None, ge=0, le=1_000_000)
+    expiry_required: bool | None = None
     status: ProductStatus | None = None
     price_change_reason: str | None = Field(default=None, max_length=255)
+    # Needed to rename the base unit of a product that already has stock or transactions: the unit the person saw,
+    # which means "one of the old unit is exactly one of the new unit".
+    confirmed_old_unit: str | None = Field(default=None, max_length=32)
+    unit_change_reason: str | None = Field(default=None, max_length=200)
 
     @field_validator("product_name")
     @classmethod
@@ -286,6 +333,27 @@ class UpdateProductRequest(BaseModel):
         if not value.strip():
             return None
         return _clean_text(value, field_label="Đơn vị bán", min_len=1, max_len=32)
+
+    @field_validator("brand_name")
+    @classmethod
+    def validate_brand_name(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _clean_text(value, field_label="Nhãn hiệu", min_len=1, max_len=120)
+
+    @field_validator("barcode")
+    @classmethod
+    def validate_barcode(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _clean_text(value, field_label="Mã vạch", min_len=4, max_len=64)
+
+    @field_validator("pack_spec")
+    @classmethod
+    def validate_pack_spec(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _clean_text(value, field_label="Quy cách", min_len=1, max_len=120)
 
     @field_validator("purchase_unit")
     @classmethod
@@ -332,12 +400,43 @@ class ProductSalesLinkSummary(BaseModel):
     historical_name_mismatch: bool = False
 
 
+class ProductStoreStock(BaseModel):
+    """Units one store can sell now."""
+
+    location_id: str
+    location_name: str
+    short_name: str
+    units: int = Field(ge=0)
+    # Empty or down to the minimum, at a store that stocks the product
+    is_short: bool = False
+
+
+class ProductStoreOption(BaseModel):
+    """A store this account may look at, with its stock over every product on sale."""
+
+    location_id: str
+    location_code: str
+    location_name: str
+    units: int = Field(ge=0)
+    short_count: int = Field(ge=0)
+
+
 class ProductSummaryItem(BaseModel):
     """Catalog product projection including current on-hand stock and review signals."""
 
     product_id: str
+    product_code: str
     external_product_id: str
     product_name: str
+    brand_name: str | None = None
+    barcode: str | None = None
+    pack_spec: str | None = None
+    primary_image_url: str | None = None
+    primary_thumbnail_url: str | None = None
+    photo_status: Literal["OK", "MISSING", "WRONG_PACK"] = "MISSING"
+    primary_image_alt: str | None = None
+    # Price a new sale of one base unit pays today; selling_price is only the declared one.
+    current_price: str | None = None
     category: str
     parent_category: str | None = None
     category_path: str | None = None
@@ -359,8 +458,18 @@ class ProductSummaryItem(BaseModel):
     cost_visibility: CostVisibility = "VISIBLE"
     currency: str
     reorder_point: int | None = None
+    expiry_required: bool = False
     status: ProductStatus
     on_hand_quantity: int = Field(ge=0)
+    available_quantity: int | None = Field(default=None, ge=0)
+    reserved_quantity: int = Field(default=0, ge=0)
+    non_sellable_quantity: int = Field(default=0, ge=0)
+    # Every store in the account's scope, then what the central warehouse can still send out
+    store_stock: list[ProductStoreStock] = Field(default_factory=list)
+    central_stock_units: int | None = Field(default=None, ge=0)
+    central_stock_name: str | None = None
+    is_published_online: bool = False
+    missing_fields: list[str] = Field(default_factory=list)
     last_adjusted_at: datetime | None = None
     needs_attention: bool
     attention_reasons: list[AttentionReason]
@@ -383,7 +492,17 @@ class ProductCatalogSummaryMetrics(BaseModel):
     missing_price_count: int = Field(ge=0)
     missing_cost_count: int = Field(ge=0)
     attention_count: int = Field(ge=0)
+    published_online_count: int = Field(default=0, ge=0)
+    incomplete_info_count: int = Field(default=0, ge=0)
     total_on_hand_units: int = Field(ge=0)
+    total_sellable_units: int = Field(default=0, ge=0)
+    total_reserved_units: int = Field(default=0, ge=0)
+    total_non_sellable_units: int = Field(default=0, ge=0)
+    # Stores in view (one store when one is picked) against the central warehouse
+    store_sellable_units: int = Field(default=0, ge=0)
+    central_sellable_units: int | None = Field(default=None, ge=0)
+    short_at_stores_count: int = Field(default=0, ge=0)
+    stock_source_mode: Literal["STOCK_LEDGER", "LEGACY_SNAPSHOT"] = "LEGACY_SNAPSHOT"
     products_with_full_pricing_count: int = Field(default=0, ge=0)
     average_gross_margin_pct: float | None = None
     loss_making_products_count: int = Field(default=0, ge=0)
@@ -416,6 +535,7 @@ class ProductListResponse(BaseModel):
     total_pages: int = Field(ge=0)
     summary: ProductCatalogSummaryMetrics
     categories: list[str]
+    stores: list[ProductStoreOption] = Field(default_factory=list)
     unmatched_sales_count: int = Field(ge=0)
     unmatched_sales_products: list[UnmatchedSalesProductItem]
     items: list[ProductSummaryItem]
@@ -426,6 +546,7 @@ class InventoryAdjustmentItem(BaseModel):
 
     adjustment_id: str
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     adjustment_type: AdjustmentType
@@ -439,11 +560,18 @@ class InventoryAdjustmentItem(BaseModel):
 
 
 class ProductLocationStockItem(BaseModel):
-    """Latest location-level stock snapshot for a single product."""
+    """Authoritative location-level stock breakdown for a single product."""
 
+    location_id: str | None = None
+    location_code: str | None = None
     location: str
     snapshot_date: date
     quantity_on_hand: int = Field(ge=0)
+    reserved_quantity: int = Field(default=0, ge=0)
+    non_sellable_quantity: int = Field(default=0, ge=0)
+    available_quantity: int | None = Field(default=None, ge=0)
+    in_transit_quantity: int = Field(default=0, ge=0)
+    pending_po_quantity: int = Field(default=0, ge=0)
     reorder_level: int | None = None
     unit: str | None = None
     currency: str
@@ -466,6 +594,7 @@ class InventoryListItem(BaseModel):
     """Current inventory row for stock monitoring and adjustments."""
 
     product_id: str
+    product_code: str
     external_product_id: str
     product_name: str
     category: str
@@ -544,6 +673,7 @@ class InventoryHistoryResponse(BaseModel):
     """Paginated immutable adjustment history for one product."""
 
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     on_hand_quantity: int = Field(ge=0)
@@ -741,6 +871,17 @@ class InventoryImportPreviewResponse(InventoryImportBatchSummary):
     has_more_errors: bool
 
 
+class InventoryImportCommitRequest(BaseModel):
+    """Confirms a checked stock file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    counted_at: AwareDatetime | None = Field(
+        default=None,
+        description="Giờ đếm hàng. Bắt buộc khi có hàng nhập, xuất hoặc bán từ ngày chốt đến nay.",
+    )
+
+
 class InventoryImportCommitResponse(BaseModel):
     """Commit result confirming atomic snapshot & stock adjustment logging."""
 
@@ -759,6 +900,9 @@ class InventoryImportErrorListResponse(BaseModel):
     items: list[ProductImportErrorItem]
 
 
+PriceSource = Literal[
+    "LOCATION_PRICE_LIST", "CHANNEL_PRICE_LIST", "GLOBAL_PRICE_LIST", "VARIANT_BASE", "PRODUCT_BASE", "UNSET"
+]
 PriceListScopeType = Literal["GLOBAL", "CHANNEL", "LOCATION"]
 PriceAuditField = Literal[
     "BASE_SELLING_PRICE",
@@ -836,6 +980,7 @@ class UpdateCategoryRequest(BaseModel):
 class ProductVariantItem(BaseModel):
     variant_id: str
     product_id: str
+    product_code: str
     variant_sku: str
     variant_name: str
     attributes: dict[str, str] = Field(default_factory=dict)
@@ -858,7 +1003,7 @@ class CreateVariantRequest(BaseModel):
     attributes: dict[str, str] = Field(default_factory=dict)
     selling_unit: str | None = Field(default=None, max_length=32)
     purchase_unit: str | None = Field(default=None, max_length=32)
-    unit_conversion_factor: Decimal | str | int | None = None
+    unit_conversion_factor: Decimal | str | int | None = Decimal("1")
     selling_price: Decimal | str | int | None = None
     cost_price: Decimal | str | int | None = None
     status: ProductStatus = "ACTIVE"
@@ -955,9 +1100,11 @@ class PriceListItemEntry(BaseModel):
     location_id: str | None = None
     location_name: str | None = None
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     product_name: str
     variant_id: str | None = None
+    variant_product_code: str | None = None
     variant_sku: str | None = None
     unit_price: str
     currency: str = "VND"
@@ -981,10 +1128,14 @@ class PriceListSummary(BaseModel):
     items_count: int = Field(default=0, ge=0)
     items: list[PriceListItemEntry] = Field(default_factory=list)
     updated_at: datetime
+    # False when the reader's branch scope only lets them see this list.
+    can_change_prices: bool = True
 
 
 class PriceListCollectionResponse(BaseModel):
     source_namespace: str
+    # Vietnam day on the server: the first day a price may still be changed.
+    business_date: date
     items: list[PriceListSummary]
     total: int = Field(ge=0)
 
@@ -1048,6 +1199,49 @@ class UpsertPriceListItemRequest(BaseModel):
         return self
 
 
+def _clean_price_reason(value: str) -> str:
+    return _clean_text(value, field_label="Lý do", min_len=2, max_len=200)
+
+
+class ReplacePriceListItemRequest(BaseModel):
+    """A new price from a day on; the price it replaces stops the day before."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    unit_price: Decimal | str | int
+    effective_from: date
+    effective_to: date | None = None
+    reason: str = Field(max_length=200)
+
+    _price = field_validator("unit_price", mode="before")(UpsertPriceListItemRequest.validate_price.__func__)
+    _reason = field_validator("reason")(_clean_price_reason)
+
+    @model_validator(mode="after")
+    def validate_dates(self) -> ReplacePriceListItemRequest:
+        if self.effective_to is not None and self.effective_to < self.effective_from:
+            raise ValueError("Ngày kết thúc hiệu lực phải lớn hơn hoặc bằng ngày bắt đầu.")
+        return self
+
+
+class EndPriceListItemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # First day the price no longer applies.
+    end_from: date
+    reason: str = Field(max_length=200)
+
+    _reason = field_validator("reason")(_clean_price_reason)
+
+
+class EndPriceListItemResponse(BaseModel):
+    end_from: date
+    # Last day the price applies; None when it had not applied on any earlier day and was taken out of the list.
+    last_day: date | None = None
+    # What the same place charges from end_from on; None means the pack cannot be sold there.
+    next_price: str | None = None
+    next_price_source: PriceSource
+
+
 class ProductPriceAuditItem(BaseModel):
     audit_id: str
     product_id: str
@@ -1067,6 +1261,7 @@ class ProductPriceAuditItem(BaseModel):
 
 class EffectivePriceResponse(BaseModel):
     product_id: str
+    product_code: str | None = None
     external_product_id: str
     variant_id: str | None = None
     effective_on: date
@@ -1074,7 +1269,7 @@ class EffectivePriceResponse(BaseModel):
     location_id: str | None = None
     resolved_price: str | None = None
     currency: str = "VND"
-    price_source: Literal["LOCATION_PRICE_LIST", "CHANNEL_PRICE_LIST", "GLOBAL_PRICE_LIST", "VARIANT_BASE", "PRODUCT_BASE", "UNSET"]
+    price_source: PriceSource
     applied_price_list_name: str | None = None
     effective_from: date | None = None
     effective_to: date | None = None

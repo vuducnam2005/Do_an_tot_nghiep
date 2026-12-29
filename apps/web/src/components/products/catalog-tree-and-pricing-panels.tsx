@@ -6,7 +6,9 @@ import {
   formatCatalogActionError,
   formatCatalogPriceVi,
   getPriceListScopeLabel,
+  getPricePeriodState,
 } from "@/components/products/product-helpers";
+import { PriceRowChangeForm, type PriceRowAction } from "@/components/products/price-row-change-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,6 +22,7 @@ import {
   upsertPriceListItem,
 } from "@/lib/api/client";
 import { formatDateVi, formatNumberVi } from "@/lib/formatters/retail";
+import { useRealtimeDomains } from "@/lib/realtime/system-pulse-client";
 import type { OrgLocationItem } from "@/types/organization";
 import type {
   CategoryTreeItem,
@@ -83,6 +86,14 @@ export function CategoryTreePanel({
       controller.abort();
     };
   }, [loadTree]);
+
+  useRealtimeDomains(
+    ["products_pricing", "inventory", "cms_storefront"],
+    () => {
+      void loadTree();
+    },
+    { debounceMs: 300 },
+  );
 
   const handleCreateCategory = async (event: FormEvent) => {
     event.preventDefault();
@@ -326,12 +337,19 @@ export function CategoryTreePanel({
   );
 }
 
+const PERIOD_BADGES = {
+  past: { label: "Đã kết thúc", variant: "neutral", changeable: false },
+  current: { label: "Đang áp dụng", variant: "success", changeable: true },
+  upcoming: { label: "Sắp áp dụng", variant: "default", changeable: true },
+} as const;
+
 interface PriceListsPanelProps {
+  onPricesChanged: () => void;
   canWrite: boolean;
   products: readonly ProductSummaryItem[];
 }
 
-export function PriceListsPanel({ canWrite, products }: PriceListsPanelProps) {
+export function PriceListsPanel({ canWrite, products, onPricesChanged }: PriceListsPanelProps) {
   const [lists, setLists] = useState<PriceListSummary[]>([]);
   const [locations, setLocations] = useState<OrgLocationItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -349,9 +367,12 @@ export function PriceListsPanel({ canWrite, products }: PriceListsPanelProps) {
   const [selectedListId, setSelectedListId] = useState("");
   const [itemProductId, setItemProductId] = useState("");
   const [itemUnitPrice, setItemUnitPrice] = useState("");
-  const [effectiveFrom, setEffectiveFrom] = useState(() => new Date().toISOString().slice(0, 10));
+  const [businessDate, setBusinessDate] = useState("");
+  const [pickedFrom, setPickedFrom] = useState<string | null>(null);
+  const effectiveFrom = pickedFrom ?? businessDate;
   const [effectiveTo, setEffectiveTo] = useState("");
   const [itemNote, setItemNote] = useState("");
+  const [change, setChange] = useState<{ itemId: string; action: PriceRowAction } | null>(null);
 
   const loadPriceLists = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -366,6 +387,7 @@ export function PriceListsPanel({ canWrite, products }: PriceListsPanelProps) {
       ]);
       if (!signal?.aborted) {
         setLists(plResp.items);
+        setBusinessDate(plResp.business_date);
         setLocations(locResp.items.filter((loc) => !loc.is_system_unknown));
         setSelectedListId((prev) =>
           prev && plResp.items.some((l) => l.price_list_id === prev)
@@ -396,6 +418,14 @@ export function PriceListsPanel({ canWrite, products }: PriceListsPanelProps) {
       controller.abort();
     };
   }, [loadPriceLists]);
+
+  useRealtimeDomains(
+    ["products_pricing", "org_ops"],
+    () => {
+      void loadPriceLists();
+    },
+    { debounceMs: 300 },
+  );
 
   const handleCreatePriceList = async (event: FormEvent) => {
     event.preventDefault();
@@ -450,6 +480,7 @@ export function PriceListsPanel({ canWrite, products }: PriceListsPanelProps) {
       setActionFeedback(
         `Đã áp dụng giá ${formatCatalogPriceVi(createdItem.unit_price)} cho "${createdItem.product_name}".`,
       );
+      onPricesChanged();
       await loadPriceLists();
     } catch (error) {
       setActionError(
@@ -613,7 +644,7 @@ export function PriceListsPanel({ canWrite, products }: PriceListsPanelProps) {
                 type="date"
                 aria-label="Hiệu lực từ ngày"
                 value={effectiveFrom}
-                onChange={(e) => setEffectiveFrom(e.target.value)}
+                onChange={(e) => setPickedFrom(e.target.value)}
                 className="h-10 rounded-lg border border-[#e2e8f0] bg-white px-3 text-xs text-[#0f172a] tabular-nums"
               />
               <input
@@ -633,16 +664,18 @@ export function PriceListsPanel({ canWrite, products }: PriceListsPanelProps) {
         </div>
       ) : null}
 
-      {actionError ? (
-        <div role="alert" className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-2.5 text-sm text-[#b91c1c]">
-          {actionError}
-        </div>
-      ) : null}
-      {actionFeedback ? (
-        <div className="rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-2.5 text-sm text-[#166534]">
-          {actionFeedback}
-        </div>
-      ) : null}
+      <div id="price-list-message" className="empty:hidden">
+        {actionError ? (
+          <div role="alert" className="rounded-xl border border-[#fecaca] bg-[#fef2f2] px-4 py-2.5 text-sm text-[#b91c1c]">
+            {actionError}
+          </div>
+        ) : null}
+        {actionFeedback ? (
+          <div role="status" className="rounded-xl border border-[#bbf7d0] bg-[#f0fdf4] px-4 py-2.5 text-sm text-[#166534]">
+            {actionFeedback}
+          </div>
+        ) : null}
+      </div>
 
       {lists.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#cbd5e1] p-10 text-center">
@@ -678,25 +711,72 @@ export function PriceListsPanel({ canWrite, products }: PriceListsPanelProps) {
               </div>
               {pl.items.length > 0 ? (
                 <div className="mt-3 divide-y divide-[#e2e8f0] rounded-lg border border-[#e2e8f0] bg-[#f8fafc]">
-                  {pl.items.map((item) => (
-                    <div
-                      key={item.price_item_id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                    >
-                      <div>
-                        <span className="font-medium text-[#0f172a]">{item.product_name}</span>{" "}
-                        <span className="font-mono text-text-muted">({item.external_product_id})</span>
-                        <p className="text-[11px] text-text-muted tabular-nums">
-                          {formatDateVi(item.effective_from)}
-                          {item.effective_to ? ` → ${formatDateVi(item.effective_to)}` : " trở đi"}
-                          {item.note ? ` · ${item.note}` : ""}
-                        </p>
+                  {pl.items.map((item) => {
+                    const period = PERIOD_BADGES[getPricePeriodState(item, businessDate)];
+                    const openAction = change?.itemId === item.price_item_id ? change.action : null;
+                    return (
+                      <div
+                        key={item.price_item_id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                        data-testid="price-row"
+                      >
+                        <div>
+                          <span className="font-medium text-[#0f172a]">{item.product_name}</span>{" "}
+                          <span className="font-mono text-text-muted">
+                            ({item.variant_product_code || item.product_code || item.external_product_id})
+                          </span>{" "}
+                          <Badge variant={period.variant}>{period.label}</Badge>
+                          <p className="text-[11px] text-text-muted tabular-nums">
+                            {formatDateVi(item.effective_from)}
+                            {item.effective_to ? ` → ${formatDateVi(item.effective_to)}` : " trở đi"}
+                            {item.note ? ` · ${item.note}` : ""}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-[#0f172a] tabular-nums">
+                            {formatCatalogPriceVi(item.unit_price)}
+                          </span>
+                          {canWrite && pl.can_change_prices && period.changeable
+                            ? (["replace", "end"] as const).map((action) => (
+                                <Button
+                                  key={action}
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  aria-expanded={openAction === action}
+                                  onClick={() => {
+                                    setActionError("");
+                                    setActionFeedback("");
+                                    setChange(openAction === action ? null : { itemId: item.price_item_id, action });
+                                  }}
+                                  data-testid={`price-row-${action}`}
+                                >
+                                  {action === "replace" ? "Thay giá" : "Ngừng áp dụng"}
+                                </Button>
+                              ))
+                            : null}
+                        </div>
+                        {openAction ? (
+                          <PriceRowChangeForm
+                            key={openAction}
+                            item={item}
+                            action={openAction}
+                            today={businessDate}
+                            onCancel={() => setChange(null)}
+                            onDone={(message, unsellable) => {
+                              setChange(null);
+                              if (unsellable) setActionError(message);
+                              else setActionFeedback(message);
+                              onPricesChanged();
+                              void loadPriceLists().then(() =>
+                                document.getElementById("price-list-message")?.scrollIntoView({ block: "center" }),
+                              );
+                            }}
+                          />
+                        ) : null}
                       </div>
-                      <span className="text-sm font-semibold text-[#0f172a] tabular-nums">
-                        {formatCatalogPriceVi(item.unit_price)}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <p className="mt-2 text-xs text-text-muted">Chưa có sản phẩm trong bảng giá này.</p>

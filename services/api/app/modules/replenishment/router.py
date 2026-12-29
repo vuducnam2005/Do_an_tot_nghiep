@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path as FastApiPath, Query, Request, Response, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BeforeValidator
 
 from app.core.config import Settings, get_settings
@@ -12,6 +13,7 @@ from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.products.parser import MAX_PRODUCT_JSON_COMMAND_BYTES
 from app.modules.products.router import _read_bounded_json
+from app.modules.replenishment.ready import read_replenishment_preview
 from app.modules.replenishment.schemas import (
     _coerce_horizon_days,
     AdjustReplenishmentPlanRequest,
@@ -31,7 +33,6 @@ from app.modules.replenishment.schemas import (
 from app.modules.replenishment.service import (
     adjust_replenishment_plan,
     approve_replenishment_plan,
-    compute_replenishment_evaluation,
     create_replenishment_drafts,
     create_replenishment_plan,
     evaluate_replenishment_outcome,
@@ -43,6 +44,7 @@ from app.modules.replenishment.service import (
     submit_replenishment_plan,
 )
 
+# Every other status is a line someone has to act on
 _PLAN_ID_PATTERN = r"^rpln_[0-9a-f]{16,24}$"
 
 _require_decisions_view = require_permission("decisions:view")
@@ -119,19 +121,31 @@ async def preview_replenishment_endpoint(
     current_user: Annotated[AuthUserPublic, Depends(_require_decisions_view)],
     _: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
     settings: Annotated[Settings, Depends(get_settings)],
+    lines_per_group: int | None = Query(
+        default=None,
+        ge=1,
+        le=500,
+        description="Số dòng tối đa mỗi nhóm (cần bù, thiếu thông tin, đủ hàng); bỏ trống thì trả mọi dòng",
+    ),
 ) -> ReplenishmentComputationResult:
     payload = await _read_bounded_json(
         request,
         max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
         model_cls=ReplenishmentPolicyRequest,
     )
-    with session_scope(settings) as session:
-        return compute_replenishment_evaluation(
-            session,
-            settings=settings,
-            current_user=current_user,
-            payload=payload,
-        )
+
+    def evaluate() -> ReplenishmentComputationResult:
+        with session_scope(settings) as session:
+            return read_replenishment_preview(
+                session,
+                settings=settings,
+                current_user=current_user,
+                payload=payload,
+                lines_per_group=lines_per_group,
+            )
+
+    # Off the event loop: a chain-wide calculation takes seconds and must not hold up other requests
+    return await run_in_threadpool(evaluate)
 
 
 @replenishment_router.get(

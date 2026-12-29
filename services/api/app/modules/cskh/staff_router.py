@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, Path as FastApiPath, Query, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Path as FastApiPath, Query, Response, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy import select
 
@@ -27,6 +28,7 @@ from app.modules.cskh.schemas import (
 from app.modules.cskh.service import (
     MAX_CSKH_ATTACHMENT_BYTES,
     _assert_staff_conversation_access,
+    delete_staged_cskh_attachment,
     resolve_safe_cskh_path,
     staff_assign_ticket,
     staff_get_ticket,
@@ -45,6 +47,8 @@ cskh_staff_router = APIRouter(
 
 _require_cskh = require_permission("cskh:use")
 _ID_PAT = r"^[A-Za-z0-9._:-]{4,64}$"
+_ATT_PAT = r"^catt_[0-9a-f]{16,24}$"
+_INLINE_IMAGE_MIMES = {"image/webp", "image/jpeg", "image/png"}
 
 
 @cskh_staff_router.get("/tickets", response_model=list[CskhConversationSummary])
@@ -71,7 +75,11 @@ def staff_get_ticket_endpoint(
         return staff_get_ticket(session, settings=settings, user=current_user, conversation_id=conversation_id)
 
 
-@cskh_staff_router.post("/tickets/{conversation_id}/messages", response_model=CskhMessagePublic, status_code=status.HTTP_201_CREATED)
+@cskh_staff_router.post(
+    "/tickets/{conversation_id}/messages",
+    response_model=CskhMessagePublic,
+    status_code=status.HTTP_201_CREATED,
+)
 def staff_send_message_endpoint(
     conversation_id: Annotated[str, FastApiPath(pattern=_ID_PAT)],
     response: Response,
@@ -148,6 +156,7 @@ async def staff_upload_attachment_endpoint(
             session,
             settings=settings,
             conversation=conv,
+            source_namespace=ns,
             uploaded_by_type="STAFF",
             uploaded_by_ref_id=str(current_user.id),
             visibility=visibility,
@@ -156,12 +165,34 @@ async def staff_upload_attachment_endpoint(
         )
 
 
+@cskh_staff_router.delete("/attachments/{attachment_id}")
+def staff_delete_staged_attachment_endpoint(
+    attachment_id: Annotated[str, FastApiPath(pattern=_ATT_PAT)],
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(_require_cskh)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> dict[str, Any]:
+    response.headers["Cache-Control"] = "private, no-store"
+    ns = resolve_sales_source_profile(settings).source_namespace
+    with session_scope(settings) as session:
+        return delete_staged_cskh_attachment(
+            session,
+            settings=settings,
+            source_namespace=ns,
+            attachment_id=attachment_id,
+            uploaded_by_type="STAFF",
+            uploaded_by_ref_id=str(current_user.id),
+            staff_user=current_user,
+        )
+
+
 @cskh_staff_router.get("/attachments/{attachment_id}/{action}")
 def staff_download_attachment_endpoint(
-    attachment_id: Annotated[str, FastApiPath(pattern=r"^catt_[0-9a-f]{16,24}$")],
+    attachment_id: Annotated[str, FastApiPath(pattern=_ATT_PAT)],
     action: Literal["download", "thumbnail"],
     current_user: Annotated[AuthUserPublic, Depends(_require_cskh)],
     settings: Annotated[Settings, Depends(get_settings)],
+    inline: bool = Query(default=False),
 ) -> FileResponse:
     ns = resolve_sales_source_profile(settings).source_namespace
     with session_scope(settings) as session:
@@ -169,28 +200,44 @@ def staff_download_attachment_endpoint(
             select(CskhAttachment).where(
                 CskhAttachment.public_id == attachment_id,
                 CskhAttachment.source_namespace == ns,
+                CskhAttachment.status != "DELETED",
             )
         )
         if att is None:
             raise AppServiceError(404, "ATTACHMENT_NOT_FOUND", "Không tìm thấy tệp đính kèm.")
-        conv = session.get(CskhConversation, att.conversation_id)
-        if conv is None:
-            raise AppServiceError(404, "TICKET_NOT_FOUND", "Không tìm thấy hội thoại liên quan.")
-        _assert_staff_conversation_access(session, ns=ns, user=current_user, conversation=conv)
+        if att.conversation_id is None:
+            if (
+                att.status != "STAGED"
+                or att.uploaded_by_type != "STAFF"
+                or att.uploaded_by_ref_id != str(current_user.id)
+            ):
+                raise AppServiceError(404, "ATTACHMENT_NOT_FOUND", "Không tìm thấy tệp đính kèm.")
+        else:
+            conv = session.get(CskhConversation, att.conversation_id)
+            if conv is None:
+                raise AppServiceError(404, "TICKET_NOT_FOUND", "Không tìm thấy hội thoại liên quan.")
+            _assert_staff_conversation_access(session, ns=ns, user=current_user, conversation=conv)
+
         if action == "thumbnail":
             if not att.thumbnail_relpath:
                 raise AppServiceError(404, "THUMBNAIL_NOT_FOUND", "Tệp không có ảnh thu nhỏ.")
             path = resolve_safe_cskh_path(settings, att.thumbnail_relpath)
             mime = "image/webp"
             disp = "inline"
+            csp = "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; sandbox"
         else:
             path = resolve_safe_cskh_path(settings, att.storage_relpath)
             mime = att.detected_mime
-            from urllib.parse import quote
-            ascii_name = att.original_filename.encode("ascii", "replace").decode("ascii").replace('"', "_")
-            disp = f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(att.original_filename)}'
+            if inline and mime in _INLINE_IMAGE_MIMES:
+                disp = "inline"
+                csp = "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; sandbox"
+            else:
+                ascii_name = att.original_filename.encode("ascii", "replace").decode("ascii").replace('"', "_")
+                disp = f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quote(att.original_filename)}'
+                csp = "sandbox; default-src 'none'"
         if not path.is_file():
             raise AppServiceError(404, "ATTACHMENT_MISSING", "Tệp không còn tồn tại.")
+
     return FileResponse(
         path=path,
         media_type=mime,
@@ -198,20 +245,19 @@ def staff_download_attachment_endpoint(
             "Content-Disposition": disp,
             "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Content-Security-Policy": csp,
         },
     )
 
 
 @cskh_staff_router.get("/stream")
 async def staff_cskh_sse_endpoint(
-    request: Request,
     current_user: Annotated[AuthUserPublic, Depends(_require_cskh)],
+    raw_token: Annotated[str, Depends(extract_bearer_token)],
     settings: Annotated[Settings, Depends(get_settings)],
     since_event_id: int = Query(default=0, ge=0),
 ) -> StreamingResponse:
     ns = resolve_sales_source_profile(settings).source_namespace
-    raw_token = extract_bearer_token(request) or ""
     return StreamingResponse(
         stream_staff_cskh_sse(
             settings=settings,

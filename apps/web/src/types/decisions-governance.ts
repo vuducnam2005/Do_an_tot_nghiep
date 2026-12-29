@@ -223,12 +223,19 @@ export interface DecisionProposalSummaryItem {
   decided_at: string | null;
   decision_reason: string | null;
   due_date: string | null;
+  source_alert_target_key?: string | null;
+  category?: string | null;
+  external_product_id?: string | null;
   linked_scenario_id: string | null;
+  linked_scenario_name?: string | null;
   linked_target_id: string | null;
+  linked_target_title?: string | null;
   linked_task_id: string | null;
+  linked_task_title?: string | null;
   linked_task_status: string | null;
   action_executed_at: string | null;
   has_outcome: boolean;
+  execution_status?: DecisionExecutionStatus | null;
   outcome_verdict: DecisionOutcomeVerdict | null;
   outcome_evaluated_at: string | null;
   created_at: string;
@@ -289,20 +296,6 @@ export interface DecisionWorkspaceResponse {
   product_options: Array<{ product_id: string; product_name: string; category?: string }>;
 }
 
-export interface DecisionOverviewSummaryResponse {
-  active_snapshot_id: string | null;
-  pending_approval_count: number;
-  approved_count: number;
-  outcomes_recorded_count: number;
-  stale_pending_count: number;
-  top_proposals: DecisionProposalSummaryItem[];
-  latest_outcome_at: string | null;
-  latest_outcome_verdict: DecisionOutcomeVerdict | null;
-  latest_outcome_proposal_id: string | null;
-  latest_outcome_proposal_title: string | null;
-  causal_note_vi: string;
-}
-
 export interface CreateDecisionProposalPayload {
   title: string;
   summary?: string | null;
@@ -318,6 +311,8 @@ export interface CreateDecisionProposalPayload {
   assignee_user_id?: number | null;
   due_date?: string | null;
   submit_immediately?: boolean;
+  approve_immediately?: boolean;
+  create_operational_task?: boolean;
 }
 
 export interface CreateProposalVersionPayload {

@@ -85,6 +85,7 @@ class ProductCategory(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -169,6 +170,7 @@ class ProductImportBatch(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
     committed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     errors: Mapped[list[ProductImportError]] = relationship(
@@ -212,6 +214,12 @@ class Product(Base):
             "external_product_id",
             name="uq_products_ns_external_id",
         ),
+        UniqueConstraint(
+            "source_namespace",
+            "product_code",
+            name="uq_products_ns_product_code",
+        ),
+        CheckConstraint("product_code ~ '^SP[0-9]{4,}$'", name="ck_products_product_code_format"),
         CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="ck_products_status"),
         CheckConstraint(
             "selling_price IS NULL OR selling_price >= 0",
@@ -235,13 +243,28 @@ class Product(Base):
         ),
         Index("ix_products_ns_status_name", "source_namespace", "status", "product_name"),
         Index("ix_products_ns_category", "source_namespace", "category_id"),
+        Index("ix_products_ns_product_code", "source_namespace", "product_code"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     public_id: Mapped[str] = mapped_column(String(32), nullable=False, unique=True)
     source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
     external_product_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    product_code: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        server_default=sa.FetchedValue(),
+    )
     product_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    brand_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    barcode: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    pack_spec: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    search_text_normalized: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        server_default=sa.text("''"),
+    )
     category_id: Mapped[int] = mapped_column(
         BigInteger,
         ForeignKey("product_categories.id", ondelete="RESTRICT"),
@@ -254,6 +277,10 @@ class Product(Base):
         nullable=False,
         default=Decimal("1"),
         server_default=sa.text("1"),
+    )
+    # Goods of this product are refused on receipt unless every unit has a lot with an expiry date.
+    expiry_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=sa.text("false")
     )
     selling_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     cost_price: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
@@ -283,6 +310,7 @@ class Product(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -409,6 +437,7 @@ class InventoryAdjustment(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
     product: Mapped[Product] = relationship(back_populates="adjustments")
 
 
@@ -476,6 +505,7 @@ class InventoryImportBatch(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
     committed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -591,6 +621,7 @@ class InventorySnapshotRecord(Base):
     )
 
 
+
 class ProductVariant(Base):
     """Explicit sellable product variant with stable public_id and unit conversion."""
 
@@ -600,6 +631,15 @@ class ProductVariant(Base):
             "source_namespace",
             "variant_sku",
             name="uq_product_variants_ns_sku",
+        ),
+        UniqueConstraint(
+            "source_namespace",
+            "product_code",
+            name="uq_product_variants_ns_product_code",
+        ),
+        CheckConstraint(
+            "product_code ~ '^SP[0-9]{4,}$'",
+            name="ck_product_variants_product_code_format",
         ),
         CheckConstraint("status IN ('ACTIVE', 'INACTIVE')", name="ck_product_variants_status"),
         CheckConstraint("unit_conversion_factor > 0", name="ck_product_variants_unit_conv_pos"),
@@ -612,6 +652,7 @@ class ProductVariant(Base):
             name="ck_product_variants_cost_nonneg",
         ),
         Index("ix_product_variants_product_id", "product_id", "status"),
+        Index("ix_product_variants_ns_product_code", "source_namespace", "product_code"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -623,6 +664,11 @@ class ProductVariant(Base):
         nullable=False,
     )
     variant_sku: Mapped[str] = mapped_column(String(128), nullable=False)
+    product_code: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        server_default=sa.FetchedValue(),
+    )
     variant_name: Mapped[str] = mapped_column(String(255), nullable=False)
     attributes_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     selling_unit: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -653,6 +699,7 @@ class ProductVariant(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -718,6 +765,7 @@ class ProductPriceList(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -783,6 +831,7 @@ class ProductPriceListItem(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -849,3 +898,70 @@ class ProductPriceAudit(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
+
+class ProductCodeCounter(Base):
+    """Monotonic per-business counter guaranteeing unique SP0001... codes under concurrency."""
+
+    __tablename__ = "product_code_counters"
+    __table_args__ = (
+        CheckConstraint("last_number >= 0", name="ck_product_code_counters_nonneg"),
+    )
+
+    source_namespace: Mapped[str] = mapped_column(String(64), primary_key=True)
+    last_number: Mapped[int] = mapped_column(
+        BigInteger,
+        nullable=False,
+        default=0,
+        server_default=sa.text("0"),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utc_now,
+        onupdate=_utc_now,
+        server_default=sa.func.now(),
+    )
+
+
+class ProductCodeMapping(Base):
+    """Immutable audit mapping from legacy SKU/external_product_id to standardized SPxxxx code."""
+
+    __tablename__ = "product_code_mappings"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_namespace",
+            "entity_type",
+            "entity_id",
+            name="uq_product_code_mappings_ns_entity",
+        ),
+        UniqueConstraint(
+            "source_namespace",
+            "product_code",
+            name="uq_product_code_mappings_ns_code",
+        ),
+        CheckConstraint(
+            "entity_type IN ('PRODUCT', 'VARIANT')",
+            name="ck_product_code_mappings_entity_type",
+        ),
+        CheckConstraint(
+            "product_code ~ '^SP[0-9]{4,}$'",
+            name="ck_product_code_mappings_code_format",
+        ),
+        Index("ix_product_code_mappings_ns_legacy", "source_namespace", "legacy_code"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    entity_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    entity_public_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    legacy_code: Mapped[str] = mapped_column(String(128), nullable=False)
+    product_code: Mapped[str] = mapped_column(String(32), nullable=False)
+    assigned_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utc_now,
+        server_default=sa.func.now(),
+    )
+

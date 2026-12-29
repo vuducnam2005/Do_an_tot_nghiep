@@ -78,37 +78,6 @@ export const DEFAULT_OPTIMIZATION_ASSUMPTIONS: OptimizationAssumptionsInput = {
   declared_overrides: [],
 };
 
-export interface ScenarioDeepLinkParams {
-  from?: string;
-  contextLabel?: string;
-  startDate?: string;
-  endDate?: string;
-  category?: string;
-  productId?: string;
-  channel?: string;
-  locationId?: string;
-  scenarioId?: string;
-  studyId?: string;
-  tab?: ScenarioWorkspaceTab;
-}
-
-export function buildScenariosHref(params: ScenarioDeepLinkParams = {}): string {
-  const sp = new URLSearchParams();
-  if (params.tab) sp.set("tab", params.tab);
-  if (params.scenarioId) sp.set("scenario_id", params.scenarioId);
-  if (params.studyId) sp.set("study_id", params.studyId);
-  if (params.from) sp.set("from", params.from);
-  if (params.contextLabel) sp.set("context_label", params.contextLabel);
-  if (params.startDate) sp.set("start_date", params.startDate);
-  if (params.endDate) sp.set("end_date", params.endDate);
-  if (params.category) sp.set("category", params.category);
-  if (params.productId) sp.set("product_id", params.productId);
-  if (params.channel) sp.set("channel", params.channel);
-  if (params.locationId) sp.set("location_id", params.locationId);
-  const qs = sp.toString();
-  return qs ? `/scenarios?${qs}` : "/scenarios";
-}
-
 export function parseScenarioInitialContextFromSearchParams(
   sp: Pick<URLSearchParams, "get">,
 ): {
@@ -275,7 +244,7 @@ export function getCostProvenanceMetaVi(status: CostProvenanceStatus): {
 export function getStudyKindLabelVi(kind: SimulationStudyKind): string {
   return kind === "STOCK_BUDGET_OPTIMIZATION"
     ? "Tối ưu ngân sách & tồn kho"
-    : "Mô phỏng rủi ro Monte Carlo";
+    : "Mô phỏng rủi ro ngẫu nhiên";
 }
 
 export function getSimulationAuditEventLabelVi(eventType: string): string {

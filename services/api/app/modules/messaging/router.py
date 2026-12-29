@@ -27,6 +27,13 @@ from app.modules.auth.dependencies import (
 )
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.messaging.ai_helper import run_messaging_ai_assist
+from app.modules.messaging.directive_schemas import (
+    DirectiveFilter,
+    DirectiveItem,
+    DirectiveListResponse,
+    IssueDirectiveRequest,
+)
+from app.modules.messaging.directives import confirm_directive, issue_directive, list_directives
 from app.modules.messaging.realtime import stream_messaging_sse
 from app.modules.messaging.schemas import (
     AttachmentItem,
@@ -91,7 +98,12 @@ _CONV_ID_PATTERN = r"^mconv_[0-9a-f]{16,24}$"
 _MSG_ID_PATTERN = r"^mmsg_[0-9a-f]{16,24}$"
 _ATT_ID_PATTERN = r"^matt_[0-9a-f]{16,24}$"
 
+_DIRECTIVE_ID_PATTERN = r"^mdir_[0-9a-f]{16,24}$"
+
 _require_msg_use = require_permission("messages:use")
+# Head office and the people who run a store; counter staff and viewers have no part in directives
+_require_directives = require_permission("decisions:acknowledge")
+_require_broadcast = require_permission("messages:broadcast")
 
 messaging_router = APIRouter(
     prefix="/api/v1/messages",
@@ -118,6 +130,64 @@ def get_policy_endpoint(
     _: Annotated[AuthUserPublic, Depends(_require_msg_use)],
 ) -> MessagingPolicyResponse:
     return get_messaging_policy()
+
+
+@messaging_router.get(
+    "/directives",
+    response_model=DirectiveListResponse,
+    summary="Kế hoạch và chính sách đã ban hành trong phạm vi của tài khoản",
+)
+def list_directives_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(_require_directives)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    show: Annotated[DirectiveFilter, Query()] = "ALL",
+    location_id: Annotated[str | None, Query(max_length=40)] = None,
+    directive_id: Annotated[
+        str | None, Query(pattern=_DIRECTIVE_ID_PATTERN, description="Chỉ lấy một chính sách, khi mở từ liên kết")
+    ] = None,
+    page: Annotated[int, Query(ge=1, le=1000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=50)] = 20,
+) -> DirectiveListResponse:
+    with session_scope(settings) as session:
+        return list_directives(
+            session,
+            settings=settings,
+            current_user=current_user,
+            show=show,
+            location_id=location_id,
+            directive_id=directive_id,
+            page=page,
+            page_size=page_size,
+        )
+
+
+@messaging_router.post(
+    "/directives",
+    response_model=DirectiveItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Ban hành kế hoạch hoặc chính sách cho toàn chuỗi hoặc các cơ sở được chọn",
+)
+def issue_directive_endpoint(
+    payload: IssueDirectiveRequest,
+    current_user: Annotated[AuthUserPublic, Depends(_require_broadcast)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DirectiveItem:
+    with session_scope(settings) as session:
+        return issue_directive(session, settings=settings, current_user=current_user, payload=payload)
+
+
+@messaging_router.post(
+    "/directives/{directive_id}/confirm",
+    response_model=DirectiveItem,
+    summary="Quản lý cơ sở xác nhận đã nhận và triển khai",
+)
+def confirm_directive_endpoint(
+    directive_id: Annotated[str, FastApiPath(pattern=_DIRECTIVE_ID_PATTERN)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_directives)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> DirectiveItem:
+    with session_scope(settings) as session:
+        return confirm_directive(session, settings=settings, current_user=current_user, directive_id=directive_id)
 
 
 @messaging_router.get(

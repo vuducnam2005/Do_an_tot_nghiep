@@ -54,7 +54,8 @@ class InventoryLot(Base):
             name="ck_inventory_lots_status",
         ),
         CheckConstraint(
-            "source_type IN ('MANUAL_ENTRY', 'CSV_IMPORT', 'PURCHASE_RECEIPT', 'OPENING_ASSIGNMENT')",
+            "source_type IN ('MANUAL_ENTRY', 'CSV_IMPORT', 'PURCHASE_RECEIPT', 'OPENING_ASSIGNMENT', "
+            "'TRANSFER_RECEIPT', 'CUSTOMER_RETURN')",
             name="ck_inventory_lots_source_type",
         ),
         CheckConstraint("initial_quantity >= 0", name="ck_inventory_lots_initial_nonneg"),
@@ -161,8 +162,9 @@ class InventoryLotMovement(Base):
         CheckConstraint(
             "movement_type IN ("
             "'LOT_RECEIPT', 'LOT_ASSIGN_EXISTING', 'FEFO_SALE_ALLOCATION', "
-            "'LOT_ADJUSTMENT', 'LOT_TRANSFER_OUT', 'LOT_TRANSFER_IN', "
-            "'LOT_RETURN_RESTOCK', 'LOT_QUARANTINE', 'LOT_UNQUARANTINE', 'LOT_INSPECTION'"
+            "'LOT_ADJUSTMENT', 'LOT_TRANSFER_OUT', 'LOT_TRANSFER_IN', 'LOT_TRANSFER_RETURN', 'LOT_SUPPLIER_RETURN', "
+            "'LOT_RETURN_RESTOCK', 'LOT_RETURN_QUARANTINE', "
+            "'LOT_QUARANTINE', 'LOT_UNQUARANTINE', 'LOT_INSPECTION'"
             ")",
             name="ck_inventory_lot_movements_type",
         ),
@@ -187,6 +189,8 @@ class InventoryLotMovement(Base):
     )
     movement_type: Mapped[str] = mapped_column(String(32), nullable=False)
     quantity_delta: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Part of `quantity_delta` that was in quarantine.
+    quarantined_delta: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=sa.text("0"))
     remaining_after: Mapped[int] = mapped_column(Integer, nullable=False)
     actor_user_id: Mapped[int | None] = mapped_column(
         BigInteger,

@@ -16,7 +16,8 @@ from app.modules.commerce.models import (
     CommercePaymentAttempt,
     CommerceReconciliationException,
 )
-from app.modules.commerce.payment_service import execute_commerce_refund, execute_querydr_for_attempt
+from app.modules.commerce.payment_service import execute_querydr_for_attempt
+from app.modules.commerce.refund_service import execute_commerce_refund
 from app.modules.commerce.vnpay import compute_hmac_sha512, resolve_vnpay_config, sign_pay_parameters
 from app.modules.auth.schemas import AuthUserPublic, get_permissions_for_role
 from tests.commerce.conftest import CommerceTestEnv, TEST_VNP_SECRET, TEST_VNP_TMN
@@ -240,14 +241,14 @@ def test_querydr_checks_transaction_status_separately_and_refund_stepup_cap(comm
         assert u is not None
         principal = build_auth_user_public(s, u, source_namespace=env.source_namespace)
         rf = execute_commerce_refund(
-            s, settings=env.settings, current_user=principal, order_public_id=order["order_id"],
+            settings=env.settings, current_user=principal, order_public_id=order["order_id"],
             amount_vnd=20000, reason_vi="Hoan mot phan", idempotency_key="rf_idemp_94_test",
             current_password=env.admin_user["password"], env_mode="sandbox",
             http_transport=httpx.MockTransport(_mock_refund_94),
         )
         assert rf["status"] == "PROVIDER_PROCESSING"
         rf_replay = execute_commerce_refund(
-            s, settings=env.settings, current_user=principal, order_public_id=order["order_id"],
+            settings=env.settings, current_user=principal, order_public_id=order["order_id"],
             amount_vnd=20000, reason_vi="Hoan mot phan", idempotency_key="rf_idemp_94_test",
             current_password=env.admin_user["password"], env_mode="sandbox",
             http_transport=httpx.MockTransport(_mock_refund_94),

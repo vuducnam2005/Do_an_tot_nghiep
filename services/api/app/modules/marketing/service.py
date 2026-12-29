@@ -16,6 +16,7 @@ from typing import Iterable, Sequence
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.business_time import vietnam_date
 from app.core.config import Settings
 from app.core.errors import (
     InvalidMarketingOperationError,
@@ -91,6 +92,7 @@ from app.modules.products.models import (
     ProductPriceListItem,
     ProductVariant,
 )
+from app.modules.products.pricing import missing_price_message
 from app.modules.products.repository import (
     resolve_effective_price,
     resolve_product_by_identifier,
@@ -249,7 +251,7 @@ def _resolve_as_of_date(
         )
     )
     candidates = [d for d in (max_op, max_so, max_camp) if d is not None]
-    return max(candidates) if candidates else datetime.now(timezone.utc).date()
+    return max(candidates) if candidates else vietnam_date(datetime.now(timezone.utc))
 
 
 def _assert_code_unique_in_namespace(
@@ -1058,11 +1060,9 @@ def preview_marketing_discount(
             variant_id=var_obj.public_id if var_obj is not None else None,
             current_user=None,
         )
-        cat_unit_price = (
-            _round_vnd_int(Decimal(eff_price.resolved_price))
-            if eff_price.resolved_price is not None
-            else _round_vnd_int(prod.selling_price or Decimal("0"))
-        )
+        if eff_price.resolved_price is None and ln.unit_price_override_vnd is None:
+            raise InvalidMarketingOperationError(missing_price_message(prod, var_obj))
+        cat_unit_price = _round_vnd_int(Decimal(eff_price.resolved_price or ln.unit_price_override_vnd or 0))
         if ln.unit_price_override_vnd is not None:
             unit_price = _round_vnd_int(ln.unit_price_override_vnd)
             price_source = "MANUAL_OVERRIDE"
@@ -2688,7 +2688,7 @@ def get_marketing_workspace(
                 continue
         filtered_camps.append(c)
 
-    eff_as_of = overview.as_of_date or datetime.now(timezone.utc).date()
+    eff_as_of = overview.as_of_date or vietnam_date(datetime.now(timezone.utc))
     if filtered_camps:
         min_d = min(c.start_date - timedelta(days=max(1, (c.end_date - c.start_date).days + 1)) for c in filtered_camps)
         max_d = max(c.end_date + timedelta(days=max(1, (c.end_date - c.start_date).days + 1)) for c in filtered_camps)

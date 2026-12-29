@@ -235,7 +235,7 @@ Bảng màu gán vai trò rõ ràng để tách biệt khung điều hướng, b
 Toàn bộ giao diện sử dụng tiếng Việt có dấu chuẩn xác với hai họ chữ chính:
 
 - **Be Vietnam Pro:** Font chữ chủ đạo cho tiêu đề (`headline-lg` `30px`, `headline-md` `20px`), tiêu đề khối (`16px`), thân văn bản (`14px` / `1.55`), mục điều hướng Sidebar (`13px` / `20px`), tiêu đề nhóm điều hướng (`11.5px` / `16px`, chữ thường tiếng Việt không viết hoa toàn bộ) và nhãn (`12px`). Bắt buộc bật `font-variant-numeric: tabular-nums` cho mọi số tiền, số lượng, tỷ lệ phần trăm và ngày tháng.
-- **JetBrains Mono:** Chỉ dùng cho mã SKU sản phẩm, ID kỹ thuật hoặc đường dẫn API khi cần đối chiếu kỹ thuật.
+- **JetBrains Mono:** Chỉ dùng cho mã sản phẩm (`SP0001`), mã chứng từ hoặc đường dẫn API khi cần đối chiếu kỹ thuật.
 
 ## Layout
 
@@ -259,6 +259,15 @@ Ngôn ngữ hình khối sắc gọn, nhất quán theo 3 cấp bo góc:
 
 Chuyển động chỉ phục vụ phản hồi thao tác (hover nút, chuyển tab phạm vi ngày, mở/đóng mobile drawer) với thời lượng ngắn `150ms`–`200ms` (`cubic-bezier(0.2, 0.8, 0.2, 1)`). Tắt animation vẽ lại gây chậm trên biểu đồ chuỗi thời gian (`isAnimationActive={false}`) và tuân thủ `@media (prefers-reduced-motion: reduce)`.
 
+**Riêng gian hàng công khai (`apps/storefront`, chốt 2026-12-28)** được dùng chuyển động và âm thanh giàu hơn, trong các giới hạn sau:
+
+- Thêm vào giỏ gồm ba nhịp, tổng 1,7 giây: món phóng to ra giữa màn hình (400 ms), lắc hai cái (540 ms), bay vào giỏ và nhỏ dần (760 ms). Giỏ phồng tới 1,55 lần rồi thu về. Bấm liên tiếp thì các món sau bay thẳng, không chờ. Máy chủ từ chối thì món tan đi, giỏ không nảy.
+- Thanh toán xong bắn đúng hai quả pháo hoa.
+- Chỉ di chuyển bằng `transform` và `opacity`. Trong vòng lặp canvas không dùng `shadowBlur`, `shadowColor` hay tạo gradient; quầng sáng, tia và sao vẽ sẵn một lần ở `src/lib/glow-sprites.ts`.
+- Âm thanh tạo bằng Web Audio ở `src/lib/sound-effects.ts`, không có tệp ngoài. Nút tắt tiếng luôn hiện ở đầu trang và nhớ lựa chọn.
+- Bật giảm chuyển động thì bỏ toàn bộ đường bay, pháo hoa, nền động và âm thanh.
+- Dải tin và thẻ nhắc ưu đãi chỉ dùng voucher, combo và chi nhánh lấy từ API. Không có dữ liệu thì ẩn.
+
 ## Voice & Content Strategy
 
 - **Tiếng Việt tự nhiên, chuyên nghiệp và trung thực:** Dùng thuật ngữ nghiệp vụ chuẩn (`Tổng doanh thu`, `Số đơn hàng`, `Kỳ phân tích`, `Nguồn dữ liệu`).
@@ -266,12 +275,48 @@ Chuyển động chỉ phục vụ phản hồi thao tác (hover nút, chuyển 
 
 ## Components
 
-- **Navigation & Shell (`AppShell`, `ApiStatusBadge`):** Sidebar Navy `#102A43` rộng `240px` (thu gọn `68px`) chia **6 nhóm điều hướng trọng tâm theo phân quyền** (`Tổng quan`, `Dữ liệu & Sản phẩm`, `Phân tích & Báo cáo`, `Dự báo & Quyết định`, `Trợ lý AI`, `Quản trị`), không dùng `ALL-CAPS` hay số đếm nhóm, không lặp slogan ở chân sidebar; Header một dòng gọn `h-14` (`56px`) gồm tiêu đề `h1` ngắn gọn không bị cắt chữ, nút tắt `Trợ lý AI` sạch gọn (khi được cấp quyền), chuông thông báo trỏ về `/decisions?tab=inbox` và chỉ báo `ApiStatusBadge` tinh giản.
+- **Navigation & Shell (`AppShell`, `ApiStatusBadge`):** Sidebar Navy `#102A43` rộng `240px` (thu gọn `68px`) chia **5 nhóm điều hướng theo phân quyền** (`Điều hành`, `Kinh doanh & Hàng hóa`, `Phân tích & Dự báo`, `Trợ lý thông minh`, `Quản trị`; nhóm `Điều hành` không có tiêu đề), không dùng `ALL-CAPS` hay số đếm nhóm, không lặp slogan ở chân sidebar; Header một dòng gọn `h-14` (`56px`) gồm tiêu đề `h1` ngắn gọn không bị cắt chữ, nút tắt `Trợ lý AI` sạch gọn (khi được cấp quyền), chuông thông báo trỏ về `/decisions?tab=inbox` và chỉ báo `ApiStatusBadge` tinh giản.
 - **KPI Hierarchy (`KpiCard`):** Thẻ doanh thu chủ đạo dùng nền `#102A43` (`emphasis="hero"`) để tạo điểm neo; các KPI đồng hành dùng nền `#FFFFFF` kèm vạch nhấn trên cùng theo vai trò dữ liệu (`Cobalt` / `Teal`).
 - **Charts & Tables:** Đường biểu đồ chính `#2457D6`, đường dự báo `#0F766E`, lưới ngang `#DCE5EF`, trục `#526177`, bảng dùng header `#F4F7FB` với cột số căn phải `tabular-nums` và thanh tỷ trọng trực quan tính từ số liệu API.
 - **States (Loading / Empty / Error / Disabled):** Mọi khối gọi API xử lý đủ Skeleton, Empty kèm hướng dẫn, Error an toàn có nút thử lại; form đăng nhập khi Auth Backend chưa sẵn sàng đặt trạng thái `disabled` với giải thích rõ ràng.
+- **Hai lớp thông tin (2026-12-25):** Lớp đầu chỉ có số, trạng thái và việc cần làm: tối đa 4 thẻ số (`KpiTile`), bộ lọc một hàng (`FilterBar`), phần lọc còn lại nằm trong `Bộ lọc nâng cao`. Công thức, chỉ số mô hình và quy định nằm trong `SideDrawer`, `Popover` hoặc mục đóng sẵn. Nhãn màu chỉ dành cho dòng bất thường.
+- **Mỗi màn một câu hỏi (2026-12-26):** Màn hình mở đầu bằng câu trả lời cho chủ cửa hàng (đang lãi hay lỗ, cần nhập gì, cơ sở nào yếu). Chỉ số mô hình, chất lượng dữ liệu và nhật ký không nằm ở lớp đầu. Sản phẩm luôn hiện mã `SP0001`, không hiện mã gốc của nguồn dữ liệu.
+- **Thẻ chính sách (`Trao đổi nội bộ`):** gồm tiêu đề, việc cần làm, cơ sở nhận, hạn và nút xác nhận. Trạng thái luôn có chữ (`Chưa xem`, `Đã xem`, `Đã xác nhận` kèm tên cơ sở và giờ), không chỉ dùng màu.
 
 ## Do's and Don'ts
 
 - **Nên:** Giữ một hướng hành động chính mỗi màn hình bằng `#2457D6`; dùng `tabular-nums` cho mọi số liệu; kiểm tra tương phản WCAG AA (`>= 4.5:1` cho văn bản, `>= 3:1` cho đồ họa UI); kiểm tra `375px`, `768px`, `1440px`, `1920px`.
 - **Không nên:** Không giả đăng nhập/session hoặc nút lọc không có API thật; không thêm tăng trưởng `%` hoặc KPI giả để lấp card; không render raw enum `DEMO_SYNTHETIC_DATA` hay chuỗi `giả lập` ra UI; không hardcode màu tùy tiện ngoài tokens đã chuẩn hóa.
+
+## Storefront & Website Admin Light Commerce Extension
+
+> Phạm vi mở rộng cho kênh bán hàng trực tuyến **`apps/storefront`** và khu quản trị website **`/website-admin`** trong `apps/web`. **Không** thay đổi bảng màu Navy sidebar (`#102A43`) và các màn hình phân tích Retail nội bộ hiện có.
+
+- **Chính sách nền sáng bắt buộc (`color-scheme: light only`):** `apps/storefront` và khu `/website-admin` khai báo `color-scheme: light only` trên `:root` / `<html>` và `<meta name="color-scheme" content="light">` (kèm Next.js `viewport.colorScheme = "light"`) để đảm bảo giao diện luôn sáng kể cả khi hệ điều hành bật Dark Mode và không bị chớp nền tối khi hydration.
+- **Bảng màu thương mại điện tử trắng – xanh lá tươi (`Fresh Grocery White & Green`):**
+  - `commerce-canvas`: `#F7FAF8` (nền tổng thể trang mua sắm và khu quản trị website).
+  - `commerce-surface`: `#FFFFFF` (thẻ sản phẩm, header, thanh điều hướng trái `/website-admin`, hộp thoại, ô tìm kiếm).
+  - `commerce-mint-subtle`: `#EFF8F2` (vùng hero sáng, khối giới thiệu dịch vụ, chip nhẹ).
+  - `commerce-ink`: `#0E2419` (chữ chính, tiêu đề sản phẩm — tương phản `> 15:1` trên `#FFFFFF`).
+  - `commerce-text-secondary`: `#3E5649` (quy cách, nhãn phụ — tương phản `> 7.8:1`).
+  - `commerce-text-muted`: `#5D7367` (ghi chú đơn vị, metadata — tương phản `>= 5.0:1`).
+  - `commerce-border` / `commerce-border-strong`: `#E3EDE7` / `#C7DDD0`.
+  - `commerce-primary`: `#15803D` (`hover: #126B32`, `deep: #0B5329`, `soft: #E9F7EE`) — nút thêm giỏ, đặt hàng, thanh điều hướng danh mục, giá và trạng thái đang chọn.
+  - `commerce-accent-promo`: `#DC2626` / `#FEF2F2` — chỉ sử dụng khi có chương trình ưu đãi thời hạn thật từ Backend; tuyệt đối không tạo nhãn giảm giá hay đồng hồ giả.
+- **Bố cục hướng tới sản phẩm & thiết kế riêng cho Mobile (`Product-first Desktop & Mobile`):**
+  - Header Desktop 3 tầng (thanh chính sách gọn `#0B5329`, header chính có tìm kiếm viên thuốc + chi nhánh + yêu thích + giỏ hàng + tài khoản, thanh danh mục có Mega-Dropdown); Mobile có header riêng, tìm kiếm nổi bật, chọn chi nhánh gọn, ngăn kéo danh mục và thanh điều hướng dưới (ẩn ở `/products/[slug]`, `/cart`, `/checkout` để không che CTA mua hàng).
+  - Hero carousel (`hero-desktop-{1,2}.webp` & `hero-mobile-{1,2}.webp`) có chữ HTML tách biệt vùng ảnh sản phẩm bên phải (Desktop) / phía dưới (Mobile), đưa hàng thông tin phục vụ, 10 ô danh mục pastel và 3 banner nhóm hàng phụ lên ngay sát vùng nhìn đầu.
+  - Thẻ sản phẩm giữ khung ảnh vuông `aspect-square` nền trắng sạch (`object-contain`), nút yêu thích thật lưu `/wishlist`, tối đa 2 dòng tên, giá VND `tabular-nums`, tình trạng tồn theo đúng chi nhánh và không lặp nhãn `"Nổi bật"` hàng loạt. Desktop ưu tiên lưới `5` cột (`xl:grid-cols-5`), Mobile `2` cột (`grid-cols-2`, 4 thẻ `2×2` trên trang chủ để không lẻ hàng) với vùng chạm `>= 44px` và bộ lọc bottom sheet trên `/products`.
+- **Quản trị website (`/website-admin`):** Header trắng – xanh lá (`#15803D`), thanh điều hướng trái sáng (`224px` desktop), hỗ trợ quản lý slide Hero (ảnh Desktop/Mobile riêng kèm tải ảnh `/api/v1/commerce/admin/cms/banners/upload`), 3 banner phụ, thứ tự khối, kệ danh mục trang chủ và xem trước Desktop/Mobile trước khi xuất bản; giữ nguyên ranh giới phân quyền chi nhánh (`BRANCH_LOCAL_NOTICE`).
+
+## Notification Badges & Alert Pulse System
+
+- **Badge đếm số dùng chung (`CountBadge`):**
+  - Token màu chuẩn: `--badge-count-bg: #DC2626` (đỏ chủ đạo cho thông báo/tin nhắn/cảnh báo chưa đọc, tương phản `4.83:1` trên chữ `#FFFFFF`), `--badge-count-bg-critical: #B91C1C` (cảnh báo mức `CRITICAL`, tương phản `6.47:1`), `--badge-count-warning-bg: #B45309` (yêu cầu chờ phê duyệt / thiếu ảnh tách riêng với số chưa đọc, tương phản `5.02:1`).
+  - Quy tắc hiển thị: ẩn hoàn toàn khi `<= 0`; hiển thị số thật từ `1` đến `99`; hiển thị `99+` khi `> 99` nhưng luôn giữ số chính xác đầy đủ trong `data-full-count`, `title` và `aria-label`.
+  - Kích thước gọn, dùng `tabular-nums`, không làm lệch icon, không tăng chiều rộng sidebar (`240px` / `68px`), và vẫn hiển thị số thu gọn trực tiếp trên góc icon khi sidebar thu gọn.
+- **Hiệu ứng nháy đỏ cảnh báo (`rda-alert-pulse-*`):**
+  - Chu kỳ mềm `1.8s` (`CRITICAL`) và `2.0s` (`WARNING`), chạy hữu hạn **3 nhịp** (`animation-iteration-count: 3`) bằng vòng sáng nhẹ (`box-shadow` + viền/nền nhạt) khi có cảnh báo mới chưa đọc/chưa tiếp nhận xuất hiện, sau đó dừng ở trạng thái badge đỏ tĩnh để tránh gây mệt mắt.
+  - Không rung bố cục (`transform` bằng `none`), không nháy toàn màn hình, không tự khởi động lại khi chuyển trang hoặc re-render.
+  - Dừng ngay hiệu ứng khi người dùng đánh dấu đã đọc hoặc tiếp nhận; cảnh báo đã đọc nhưng chưa đóng (`OPEN` / `ACKNOWLEDGED`) vẫn giữ dấu hiệu trạng thái chưa xử lý tĩnh rõ ràng.
+  - Tôn trọng `@media (prefers-reduced-motion: reduce)`: tắt hoàn toàn animation nhưng giữ nguyên badge đỏ và viền nhấn tĩnh.

@@ -1,15 +1,9 @@
 import type {
-  BaselineComparison,
-  DemandRegime,
   DqErrorStratumSummary,
   DqSensitivityScenarioItem,
   DriftSeverityLevel,
-  EvaluationDetailResponse,
   ForecastMonitoringResponse,
-  ForecastPolicyMode,
-  ForecastResponse,
   ForecastTargetMetric,
-  ForecastWorkspaceView,
   HistoricalForecastIssueBatchItem,
   MlSuiteRunItem,
   MonitoringHealthStatus,
@@ -17,26 +11,9 @@ import type {
   RunApprovalStatus,
   RunLifecycleStatus,
   RunTriggerType,
-  ScopedEvaluationResponse,
-  ScopedForecastResponse,
   SlotComparisonDetail,
   SourceAlignmentStatus,
 } from "@/types/forecasting";
-
-export const EXPECTED_PROTOCOL_VERSION = "target-aware-h7-v1";
-export const VERIFIED_SCOPED_PROTOCOLS = new Set([
-  "target-aware-h7-v1",
-  "target-aware-h7-multifold-v2",
-  "target-aware-h14-multifold-v2",
-  "target-aware-h30-multifold-v2",
-]);
-
-const BASELINE_TYPES = new Set([
-  "naive",
-  "seasonal_naive",
-  "moving_average",
-  "croston_sba",
-]);
 
 const METHOD_LABELS_VI: Readonly<Record<string, string>> = {
   naive: "Giữ mức ngày gần nhất",
@@ -47,26 +24,6 @@ const METHOD_LABELS_VI: Readonly<Record<string, string>> = {
   hist_gradient_boosting: "Cây tăng cường độ dốc theo bước dự báo",
 };
 
-const DEMAND_REGIME_LABELS_VI: Readonly<Record<DemandRegime, string>> = {
-  smooth: "Nhu cầu đều ổn định",
-  erratic: "Nhu cầu đều nhưng biên độ dao động lớn",
-  intermittent: "Nhu cầu ngắt quãng theo đợt",
-  lumpy: "Nhu cầu ngắt quãng & biến động khối lượng",
-  low_count_sparse: "Chuỗi thưa giao dịch",
-  cold_start: "Mới mở bán / chưa đủ ngày",
-};
-
-const POLICY_MODE_LABELS_VI: Readonly<Record<ForecastPolicyMode, string>> = {
-  full_competition: "Đối chứng đầy đủ cơ sở & học máy",
-  intermittent_and_ml_competition:
-    "Đối chứng chuyên biệt cầu ngắt quãng & học máy",
-  baseline_only_sparse:
-    "Chính sách chuỗi thưa: chỉ chọn phương pháp đối chứng cơ sở",
-  abstain_cold_start: "Dừng dự báo: mặt hàng/chi nhánh chưa đủ lịch sử mở bán",
-  abstain_ultra_sparse: "Dừng dự báo: tần suất phát sinh quá thưa",
-  abstain_unmapped: "Chưa mở dự báo: đơn vị chưa xác minh ánh xạ kênh bán",
-};
-
 export function mapForecastMethodLabelVi(
   modelType: string | null | undefined,
 ): string {
@@ -74,49 +31,6 @@ export function mapForecastMethodLabelVi(
     return "Chưa xác định";
   }
   return METHOD_LABELS_VI[modelType] ?? "Phương pháp dự báo";
-}
-
-export function mapDemandRegimeLabelVi(
-  regime: DemandRegime | null | undefined,
-): string {
-  if (!regime) {
-    return "Nhu cầu tiêu chuẩn";
-  }
-  return DEMAND_REGIME_LABELS_VI[regime] ?? "Nhu cầu tiêu chuẩn";
-}
-
-export function mapPolicyModeLabelVi(
-  policy: ForecastPolicyMode | null | undefined,
-): string {
-  if (!policy) {
-    return "Đối chứng tiêu chuẩn";
-  }
-  return POLICY_MODE_LABELS_VI[policy] ?? "Đối chứng tiêu chuẩn";
-}
-
-export function mapAvailabilityBasisLabelVi(
-  basis:
-    | "known_at_cutoff"
-    | "deterministic_calendar"
-    | "unavailable_future_input",
-): string {
-  if (basis === "deterministic_calendar") {
-    return "Lịch tất định";
-  }
-  if (basis === "known_at_cutoff") {
-    return "Khóa cứng tại ngày chốt";
-  }
-  return "Chưa có nguồn tương lai";
-}
-
-export function mapForecastFamilyLabelVi(
-  family: string | null | undefined,
-  modelType?: string,
-): string {
-  if (family === "baseline" || (modelType && BASELINE_TYPES.has(modelType))) {
-    return "Đối chứng cơ sở";
-  }
-  return "Học máy chuỗi thời gian";
 }
 
 export function formatForecastValueVi(
@@ -178,103 +92,11 @@ export function formatWapePercent(wape: number | null | undefined): string {
   return `${(wape * 100).toFixed(1).replace(".", ",")}%`;
 }
 
-export function formatSignedImprovementPct(
-  pct: number | null | undefined,
-): string {
-  if (pct === null || pct === undefined || Number.isNaN(pct)) {
-    return "Không xác định";
-  }
-  const formatted = pct.toFixed(1).replace(".", ",");
-  if (pct > 0) {
-    return `+${formatted}%`;
-  }
-  return `${formatted}%`;
-}
-
 export function formatCoveragePercent(ratio: number | null | undefined): string {
   if (ratio === null || ratio === undefined || Number.isNaN(ratio)) {
     return "Không xác định";
   }
   return `${(ratio * 100).toFixed(1).replace(".", ",")}%`;
-}
-
-export function isProtocolVerified(
-  forecast: ForecastResponse | null,
-  evaluation: EvaluationDetailResponse | null,
-  statusProtocolVersion?: string | null,
-): boolean {
-  if (!forecast) {
-    return statusProtocolVersion === EXPECTED_PROTOCOL_VERSION;
-  }
-  const fcVerified =
-    forecast.metrics_summary?.protocol_version === EXPECTED_PROTOCOL_VERSION &&
-    forecast.interval_status !== "LEGACY_UNVERIFIED";
-  if (!evaluation) {
-    return fcVerified;
-  }
-  return (
-    fcVerified &&
-    evaluation.evaluation_window?.protocol_version === EXPECTED_PROTOCOL_VERSION
-  );
-}
-
-export function isScopedProtocolVerified(
-  forecast: ScopedForecastResponse | null,
-  evaluation: ScopedEvaluationResponse | null,
-): boolean {
-  if (!forecast || forecast.status !== "READY") {
-    return false;
-  }
-  const fcOk =
-    VERIFIED_SCOPED_PROTOCOLS.has(forecast.protocol_version) &&
-    forecast.interval_status !== "LEGACY_UNVERIFIED";
-  if (!evaluation) {
-    return fcOk;
-  }
-  return fcOk && VERIFIED_SCOPED_PROTOCOLS.has(evaluation.protocol_version);
-}
-
-export function getCandidateRoleLabel(candidate: BaselineComparison): string {
-  if (candidate.selection_role === "preferred_override") {
-    return "Được chọn (Chỉ định)";
-  }
-  if (
-    candidate.is_champion ||
-    candidate.selection_role === "validation_champion"
-  ) {
-    return "Champion (Validation)";
-  }
-  if (
-    candidate.model_family === "baseline" ||
-    BASELINE_TYPES.has(candidate.model_type)
-  ) {
-    return "Baseline";
-  }
-  return "Ứng viên ML";
-}
-
-export function getCandidateRoleLabelPlainVi(
-  candidate: BaselineComparison | undefined,
-): string {
-  if (!candidate) {
-    return "Phương án chính thức";
-  }
-  if (candidate.selection_role === "preferred_override") {
-    return "Được chọn theo chỉ định";
-  }
-  if (
-    candidate.is_champion ||
-    candidate.selection_role === "validation_champion"
-  ) {
-    return "Phương án chính thức";
-  }
-  if (
-    candidate.model_family === "baseline" ||
-    BASELINE_TYPES.has(candidate.model_type)
-  ) {
-    return "Đối chứng cơ sở";
-  }
-  return "Ứng viên học máy";
 }
 
 export function formatForecastLimitation(limitation: string): string {
@@ -285,45 +107,6 @@ export function formatForecastLimitation(limitation: string): string {
     return "Kết quả dự báo trên tập dữ liệu huấn luyện hiện có cần được đối chiếu thêm với dữ liệu vận hành thực tế trước khi quyết định tồn kho.";
   }
   return limitation;
-}
-
-export function getScopedFinalTestSummary(
-  forecast: ScopedForecastResponse | null,
-  evaluation: ScopedEvaluationResponse | null,
-) {
-  return {
-    absError: forecast?.holdout_mae ?? null,
-    rootSqError: forecast?.holdout_rmse ?? null,
-    errorRatio: forecast?.holdout_wape ?? null,
-    cvMeanErrorRatio: forecast?.cv_mean_wape ?? null,
-    mlBeatsBaselineCv:
-      evaluation?.ml_beats_best_baseline_cv ??
-      forecast?.ml_beats_best_baseline_cv ??
-      null,
-    mlBeatsBaselineFinalTest:
-      evaluation?.ml_beats_best_baseline_holdout ??
-      forecast?.ml_beats_best_baseline_holdout ??
-      null,
-    windowInfo: evaluation?.holdout_window ?? null,
-    candidates: evaluation?.holdout_candidates ?? [],
-    stepMetrics: evaluation?.holdout_step_metrics ?? [],
-  };
-}
-
-export function parseForecastWorkspaceView(
-  raw: string | null,
-  isScopedLocationOnly = false,
-): ForecastWorkspaceView {
-  if (raw === "monitoring") {
-    return "monitoring";
-  }
-  if (raw === "research") {
-    return "research";
-  }
-  if (!isScopedLocationOnly && (raw === "registry" || raw === "schedules")) {
-    return raw;
-  }
-  return "forecast";
 }
 
 export function mapValidationBadgeDisplayVi(

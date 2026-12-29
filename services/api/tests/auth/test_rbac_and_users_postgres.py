@@ -148,6 +148,7 @@ def test_rbac_user_provisioning_role_matrix_and_secret_hygiene(
                     "display_name": f"Thành viên {role_name}",
                     "role": role_name,
                     "temporary_password": temp_pw,
+                    "location_access_mode": "ALL_LOCATIONS",
                 },
             )
             assert res.status_code == 201, res.text
@@ -318,7 +319,8 @@ def test_last_admin_invariant_concurrency_and_lock_revokes_all_sessions(
             f2 = pool_exec.submit(_demote_target, second_admin_id, tok_admin1)
             statuses = sorted([f1.result(), f2.result()])
 
-        assert statuses in ([200, 409], [200, 403])
+        # The loser is refused as the last admin (409), as no longer an admin (403), or because its session was just closed (401)
+        assert statuses in ([200, 409], [200, 403], [200, 401])
 
         # Also test direct concurrent service-layer update_member_user locking (one commits, second hits LastAdminProtectedError)
         from app.core.errors import LastAdminProtectedError
@@ -354,10 +356,16 @@ def test_last_admin_invariant_concurrency_and_lock_revokes_all_sessions(
                     select(AuthUser).where(AuthUser.is_active.is_(True), AuthUser.role == "admin")
                 ).all()
                 assert len(active_admins) == 1
-                surviving_tok = tok_admin1 if active_admins[0].id == only_admin_id else tok_admin2
+                survivor_is_first = active_admins[0].id == only_admin_id
         finally:
             engine.dispose()
 
+        # A role change signs that admin out, and either one may have been demoted above, so the survivor signs in again
+        surviving_tok = (
+            _login(client, "only_admin", "AdminPass#2026!")
+            if survivor_is_first
+            else _login(client, "second_admin", "SecondNewPass#2026!")
+        )
         surviving_headers = {"Authorization": f"Bearer {surviving_tok}"}
 
         # 3. Create normal member, open 2 sessions, test own session revoke + cross-user revoke block + lock user revokes all sessions

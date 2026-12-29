@@ -29,6 +29,14 @@ class CskhConversation(Base):
             name="ck_cskh_conv_status",
         ),
         CheckConstraint("priority IN ('NORMAL', 'HIGH', 'URGENT')", name="ck_cskh_conv_prio"),
+        CheckConstraint(
+            "topic_category IN ('ORDER_DELIVERY', 'PRODUCT_QUALITY', 'RETURN_REFUND', 'PAYMENT_VOUCHER', 'GENERAL')",
+            name="ck_cskh_conv_topic",
+        ),
+        CheckConstraint(
+            "preferred_contact_method IN ('WEB_AND_PHONE', 'PHONE_CALL', 'ZALO_MESSAGE')",
+            name="ck_cskh_conv_contact_method",
+        ),
         Index("ix_cskh_conv_loc_status", "location_id", "ticket_status", "last_message_at"),
         Index("ix_cskh_conv_cust", "customer_account_id", "last_message_at"),
     )
@@ -47,6 +55,9 @@ class CskhConversation(Base):
         BigInteger, ForeignKey("commerce_orders.id", ondelete="SET NULL")
     )
     subject: Mapped[str] = mapped_column(String(180), nullable=False)
+    topic_category: Mapped[str] = mapped_column(String(32), nullable=False, default="GENERAL")
+    contact_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    preferred_contact_method: Mapped[str] = mapped_column(String(24), nullable=False, default="WEB_AND_PHONE")
     ticket_status: Mapped[str] = mapped_column(String(24), nullable=False, default="OPEN")
     priority: Mapped[str] = mapped_column(String(12), nullable=False, default="NORMAL")
     assigned_staff_user_id: Mapped[int | None] = mapped_column(
@@ -95,13 +106,25 @@ class CskhAttachment(Base):
     __tablename__ = "cskh_attachments"
     __table_args__ = (
         CheckConstraint("status IN ('STAGED', 'ATTACHED', 'DELETED')", name="ck_cskh_att_status"),
+        CheckConstraint(
+            "(status IN ('STAGED', 'DELETED')) OR (conversation_id IS NOT NULL)",
+            name="ck_cskh_att_conv_bound",
+        ),
+        Index(
+            "ix_cskh_att_staged_owner",
+            "source_namespace",
+            "uploaded_by_type",
+            "uploaded_by_ref_id",
+            "status",
+            "created_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     public_id: Mapped[str] = mapped_column(String(36), unique=True, nullable=False)
     source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
-    conversation_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("cskh_conversations.id", ondelete="CASCADE"), nullable=False, index=True
+    conversation_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("cskh_conversations.id", ondelete="CASCADE"), nullable=True, index=True
     )
     message_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("cskh_messages.id", ondelete="SET NULL")

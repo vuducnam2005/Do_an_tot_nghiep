@@ -3,11 +3,12 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Path as FastApiPath, Query, Request, status
+from fastapi import APIRouter, Depends, Path as FastApiPath, Query, Request, Response, status
 
 from app.core.config import Settings, get_settings
 from app.core.errors import ErrorResponse
 from app.db.session import session_scope
+from app.modules.analytics.xlsx_writer import XLSX_MEDIA_TYPE
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.inventory.lot_schemas import (
@@ -34,9 +35,13 @@ from app.modules.inventory.schemas import (
     CreateTransferRequest,
     CutoverResponse,
     DashboardInventoryOverviewSummary,
+    CancelTransferRequest,
     DispatchTransferRequest,
+    TransferLotOptionsResponse,
     LedgerStockLevelFilter,
     PostStocktakeRequest,
+    QuickExecuteTransferRequest,
+    QuickExecuteTransferResponse,
     ReceiveTransferRequest,
     ReverseAdjustmentDocRequest,
     StageCutoverRequest,
@@ -57,7 +62,10 @@ from app.modules.inventory.service import (
     create_adjustment_doc,
     create_stocktake_session,
     create_transfer,
+    cancel_transfer,
     dispatch_transfer,
+    get_transfer_lot_options,
+    export_stock_balances_xlsx,
     get_cutover_status,
     get_dashboard_inventory_overview_summary,
     get_inventory_workspace,
@@ -71,6 +79,7 @@ from app.modules.inventory.service import (
     list_stocktakes,
     list_transfers,
     post_stocktake_session,
+    quick_execute_transfer,
     receive_transfer,
     reverse_adjustment_doc,
     stage_opening_cutover,
@@ -168,6 +177,40 @@ def list_stock_balances_endpoint(
             page=page,
             page_size=page_size,
         )
+
+
+@stock_ledger_router.get(
+    "/export.xlsx",
+    summary="Xuất báo cáo tồn kho sổ kho chuẩn Excel (.xlsx) kèm ảnh sản phẩm và mã SP0001...",
+)
+def export_stock_balances_xlsx_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    q: str | None = Query(default=None, max_length=120),
+    location_id: str | None = Query(default=None, max_length=36),
+    category: str | None = Query(default=None, max_length=120),
+    stock_level: LedgerStockLevelFilter = Query(default="ALL"),
+) -> Response:
+    with session_scope(settings) as session:
+        xlsx_bytes, safe_filename, snap_token = export_stock_balances_xlsx(
+            session,
+            settings=settings,
+            current_user=current_user,
+            q=q,
+            location_id=location_id,
+            category=category,
+            stock_level=stock_level,
+        )
+    return Response(
+        content=xlsx_bytes,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+            "X-Report-Snapshot-Token": snap_token,
+        },
+    )
 
 
 @stock_ledger_router.get(
@@ -369,9 +412,14 @@ async def post_stocktake_endpoint(
 def list_transfers_endpoint(
     current_user: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
     settings: Annotated[Settings, Depends(get_settings)],
+    finished_lines: Annotated[
+        bool, Query(description="Tắt để phiếu đã xong không kèm dòng hàng; xem dòng hàng ở chi tiết phiếu")
+    ] = True,
 ) -> StockTransferListResponse:
     with session_scope(settings) as session:
-        return list_transfers(session, settings=settings, current_user=current_user)
+        return list_transfers(
+            session, settings=settings, current_user=current_user, finished_lines=finished_lines
+        )
 
 
 @stock_ledger_router.post(
@@ -396,6 +444,28 @@ async def create_transfer_endpoint(
         )
 
 
+@stock_ledger_router.post(
+    "/transfers/quick-execute",
+    response_model=QuickExecuteTransferResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Duyệt & điều chuyển kho 1 chạm (tự chọn lô FEFO, cập nhật tồn 2 kho nguyên tử, chi mua mới 0 ₫)",
+)
+async def quick_execute_transfer_endpoint(
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_adjust)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> QuickExecuteTransferResponse:
+    payload = await _read_bounded_json(
+        request,
+        max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
+        model_cls=QuickExecuteTransferRequest,
+    )
+    with session_scope(settings) as session:
+        return quick_execute_transfer(
+            session, settings=settings, current_user=current_user, payload=payload
+        )
+
+
 @stock_ledger_router.get(
     "/transfers/{transfer_id}",
     response_model=StockTransferItem,
@@ -409,6 +479,48 @@ def get_transfer_detail_endpoint(
     with session_scope(settings) as session:
         return get_transfer_detail(
             session, settings=settings, current_user=current_user, transfer_id=transfer_id
+        )
+
+
+@stock_ledger_router.get(
+    "/transfers/{transfer_id}/lot-options",
+    response_model=TransferLotOptionsResponse,
+    summary="Các lô có thể xuất cho phiếu nháp và cách phân bổ gợi ý (hạn sớm nhất trước)",
+)
+def get_transfer_lot_options_endpoint(
+    transfer_id: Annotated[str, FastApiPath(pattern=_TRANSFER_ID_PATTERN)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> TransferLotOptionsResponse:
+    with session_scope(settings) as session:
+        return get_transfer_lot_options(
+            session, settings=settings, current_user=current_user, transfer_id=transfer_id
+        )
+
+
+@stock_ledger_router.post(
+    "/transfers/{transfer_id}/cancel",
+    response_model=StockTransferItem,
+    summary="Hủy phiếu nháp, hoặc gọi phần hàng đang chuyển quay về kho gửi cùng đúng lô và giá vốn",
+)
+async def cancel_transfer_endpoint(
+    request: Request,
+    transfer_id: Annotated[str, FastApiPath(pattern=_TRANSFER_ID_PATTERN)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_inventory_adjust)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> StockTransferItem:
+    payload = await _read_bounded_json(
+        request,
+        max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
+        model_cls=CancelTransferRequest,
+    )
+    with session_scope(settings) as session:
+        return cancel_transfer(
+            session,
+            settings=settings,
+            current_user=current_user,
+            transfer_id=transfer_id,
+            payload=payload,
         )
 
 

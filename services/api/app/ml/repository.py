@@ -88,9 +88,9 @@ class ForecastRepository:
             manifest.currency.strip().upper() != metadata.source_currency.strip().upper()
         )
         if metadata.source_identity is not None:
-            from app.ml.source import snapshot_identity
+            from app.ml.source import is_same_sales, snapshot_identity
             operational_source_differs = (
-                snapshot_identity(snapshot) != metadata.source_identity
+                not is_same_sales(snapshot_identity(snapshot), metadata.source_identity)
                 or metadata.dataset_checksum != metadata.source_identity.get("daily_revenue_sha256")
                 or manifest.source_namespace != self.settings.sales_default_namespace
             )
@@ -119,11 +119,17 @@ class ForecastRepository:
                 and metadata.data_classification in ("REAL_DATA", "DEMO_SYNTHETIC_DATA", "EXTERNAL_RESEARCH_DATA")
                 else "DEMO_SYNTHETIC_DATA"
             )
+            evidence = metadata.calendar_evidence if metadata and not is_mismatched else None
+            if evidence and active_cls is not None:
+                # The closed days were proven for these same sales; carry the proof to the current publish.
+                from app.ml.source import pin_active_snapshot, snapshot_identity
+
+                evidence = {**evidence, "source_identity": snapshot_identity(pin_active_snapshot(self.settings))}
             daily, report = ForecastingDatasetBuilder.load_configured_source(
                 self.settings,
                 default_csv_classification=fallback_cls,  # type: ignore[arg-type]
-                missing_day_policy="explicit_zero_fill" if metadata and metadata.calendar_evidence and not is_mismatched else "reject",
-                calendar_evidence=metadata.calendar_evidence if metadata and not is_mismatched else None,
+                missing_day_policy="explicit_zero_fill" if evidence else "reject",
+                calendar_evidence=evidence,
             )
             readiness, _, days = ForecastingDatasetBuilder.evaluate_readiness(daily)
             observed_days = report.valid_row_count if report.source_type == "gold_daily_revenue" else len(daily)

@@ -171,6 +171,7 @@ def _create_user_in_schema(
                 is_active=True,
                 is_admin=is_admin,
                 role="admin" if is_admin else "analyst",
+                location_access_mode="ALL_LOCATIONS",
                 must_change_password=False,
             )
             session.add(user)

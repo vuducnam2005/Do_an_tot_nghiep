@@ -174,6 +174,117 @@ class DecisionReviewSummary(BaseModel):
     reviewed_at: datetime
 
 
+class DecisionLocationOption(BaseModel):
+    """Permitted active branch/warehouse option for decision filtering."""
+
+    location_id: str
+    location_name: str
+    location_type: str = "STORE"
+
+
+class DecisionDailyTrendPoint(BaseModel):
+    """Daily sales point used for period-over-period decision trend chart."""
+
+    date: date
+    revenue: int
+    orders_count: int
+    units_sold: int
+
+
+class ProductBranchStockItem(BaseModel):
+    """Branch-level stock breakdown for an alerted product."""
+
+    location_id: str
+    location_name: str
+    on_hand_quantity: int
+    is_low: bool = False
+    is_out_of_stock: bool = False
+
+
+class LinkedDecisionProposalBrief(BaseModel):
+    """Summary of an existing active decision proposal linked to an alert/product."""
+
+    proposal_id: str
+    proposal_code: str
+    title: str
+    status: str
+    assignee_display_name: str | None = None
+    due_date: date | None = None
+    linked_task_id: str | None = None
+    linked_task_status: str | None = None
+    has_outcome: bool = False
+    outcome_verdict: str | None = None
+
+
+class ExpiringLotDecisionItem(BaseModel):
+    """Real lot/expiry risk item grounded in inventory_lots."""
+
+    lot_id: str
+    lot_code: str
+    product_id: str
+    product_name: str
+    category: str
+    unit: str | None = None
+    location_id: str
+    location_name: str
+    expiry_date: date | None = None
+    days_left: int | None = None
+    bucket: str
+    remaining_quantity: int
+    linked_proposal: LinkedDecisionProposalBrief | None = None
+
+
+class DecisionExpiryContext(BaseModel):
+    """Lot and expiry availability & summary strictly grounded in valid lot rows."""
+
+    has_lot_data: bool = False
+    evaluated_date: date | None = None
+    expired_count: int = 0
+    expiring_today_count: int = 0
+    expiring_7d_count: int = 0
+    expiring_30d_count: int = 0
+    total_at_risk_count: int = 0
+    message_vi: str = "Chưa có dữ liệu lô và hạn sử dụng hợp lệ để đánh giá hàng sắp hết hạn."
+    items: list[ExpiringLotDecisionItem] = Field(default_factory=list)
+
+
+class DecisionProfitabilityContext(BaseModel):
+    """Gross margin coverage summary (strictly gated by finance:view_cost; never called net profit)."""
+
+    can_view_cost: bool = False
+    has_cost_data: bool = False
+    products_with_cost_count: int = 0
+    products_missing_cost_count: int = 0
+    low_margin_count: int = 0
+    note_vi: str = ""
+
+
+class DecisionWorkSummary(BaseModel):
+    """Deduplicated executive work counts across alerts, proposals, tasks, and outcomes."""
+
+    priority_unaddressed_count: int = 0
+    priority_with_proposal_count: int = 0
+    pending_approval_count: int = 0
+    in_progress_count: int = 0
+    completed_in_period_count: int = 0
+    open_inbox_alerts_count: int = 0
+    active_anomalies_count: int = 0
+    open_tasks_count: int = 0
+    definition_note_vi: str = (
+        "Mỗi vấn đề đã lập đề xuất chỉ được tính một lần ở nhóm tiến độ tương ứng, không cộng trùng giữa cảnh báo và đề xuất."
+    )
+
+
+RecommendedActionType = Literal[
+    "REPLENISH",
+    "TRANSFER",
+    "PROMOTE_OR_REVIEW",
+    "FIX_DATA",
+    "OPEN_PROPOSAL",
+    "MONITOR",
+]
+
+
 class ProductDecisionAlertItem(BaseModel):
     """Grounded inventory + sales alert for one product with evidence and limitations."""
 
@@ -211,6 +322,14 @@ class ProductDecisionAlertItem(BaseModel):
     suggested_order_note: str = "Chưa đủ thông tin để đề xuất"
     limitations: list[str] = Field(default_factory=list)
     review: DecisionReviewSummary | None = None
+    primary_branch_id: str | None = None
+    primary_branch_name: str | None = None
+    branch_breakdown: list[ProductBranchStockItem] = Field(default_factory=list)
+    linked_proposal: LinkedDecisionProposalBrief | None = None
+    recommended_action_type: RecommendedActionType = "MONITOR"
+    recommended_action_label: str = ""
+    suggested_transfer_source_branch: str | None = None
+    estimated_gross_margin_pct: float | None = None
 
 
 class ForecastContextSummary(BaseModel):
@@ -292,6 +411,18 @@ class RecommendationsOverviewResponse(BaseModel):
     inventory_summary: InventorySummary = Field(default_factory=InventorySummary)
     product_alerts: list[ProductDecisionAlertItem] = Field(default_factory=list)
     total_product_alerts: int = 0
+    product_alerts_truncated: bool = False
+    has_sales_in_period: bool = False
+    scope_location_id: str | None = None
+    scope_location_name: str = "Toàn hệ thống"
+    available_locations: list[DecisionLocationOption] = Field(default_factory=list)
+    current_daily_trend: list[DecisionDailyTrendPoint] = Field(default_factory=list)
+    previous_daily_trend: list[DecisionDailyTrendPoint] = Field(default_factory=list)
+    expiry_context: DecisionExpiryContext = Field(default_factory=DecisionExpiryContext)
+    profitability_context: DecisionProfitabilityContext = Field(
+        default_factory=DecisionProfitabilityContext
+    )
+    work_summary: DecisionWorkSummary = Field(default_factory=DecisionWorkSummary)
     forecast_context: ForecastContextSummary = Field(default_factory=ForecastContextSummary)
     limitations: list[str] = Field(default_factory=list)
     disclaimer: str

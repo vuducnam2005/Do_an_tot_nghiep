@@ -24,7 +24,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().startsWith("multipart/form-data")) {
     return NextResponse.json(
-      { error_code: "UNSUPPORTED_MEDIA_TYPE", message: "Vui lòng gửi dữ liệu multipart/form-data.", details: null },
+      { error_code: "UNSUPPORTED_MEDIA_TYPE", message: "Tệp gửi lên không đúng định dạng.", details: null },
       { status: 415, headers: { "Cache-Control": "no-store" } },
     );
   }

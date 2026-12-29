@@ -4,7 +4,6 @@ import path from "node:path";
 import test from "node:test";
 import {
   buildDashboardWithScenarioHref,
-  buildScenariosHref,
   computeEffectiveVolumePreview,
   DEFAULT_OPTIMIZATION_ASSUMPTIONS,
   DEFAULT_SCENARIO_ASSUMPTIONS,
@@ -20,52 +19,32 @@ import {
   parseScenarioInitialContextFromSearchParams,
 } from "../../src/components/scenarios/scenario-helpers.ts";
 
-test("buildScenariosHref and parseScenarioInitialContextFromSearchParams roundtrip scoped deep links", () => {
-  const href = buildScenariosHref({
-    tab: "compare",
-    scenarioId: "scen_0123456789abcdef01",
-    from: "decisions",
-    contextLabel: "Cảnh báo danh mục Điện máy",
-    startDate: "2026-10-01",
-    endDate: "2026-10-31",
-    category: "Điện máy",
-    productId: "SKU_01",
-    channel: "ONLINE",
-    locationId: "loc_hn",
-  });
-
-  assert.ok(href.startsWith("/scenarios?"));
-  const qs = href.split("?")[1];
-  const parsed = parseScenarioInitialContextFromSearchParams(new URLSearchParams(qs));
-
+test("a saved link opens the same scenario with the same scope", () => {
+  const parsed = parseScenarioInitialContextFromSearchParams(
+    new URLSearchParams(
+      "tab=compare&scenario_id=scen_0123456789abcdef01&from=decisions&start_date=2026-10-01&end_date=2026-10-31&category=%C4%90i%E1%BB%87n+m%C3%A1y&product_id=SP_01&channel=ONLINE&location_id=loc_hn",
+    ),
+  );
   assert.equal(parsed.tab, "compare");
   assert.equal(parsed.scenarioId, "scen_0123456789abcdef01");
   assert.equal(parsed.originSurface, "decisions");
-  assert.equal(parsed.originContextLabel, "Cảnh báo danh mục Điện máy");
   assert.deepEqual(parsed.filters, {
     start_date: "2026-10-01",
     end_date: "2026-10-31",
     category: "Điện máy",
-    product_id: "SKU_01",
+    product_id: "SP_01",
     channel: "ONLINE",
     location_id: "loc_hn",
     pinned_snapshot_id: null,
   });
+  const study = parseScenarioInitialContextFromSearchParams(
+    new URLSearchParams("study_id=sstd_0123456789abcdef0123"),
+  );
+  assert.equal(study.tab, "monte_carlo");
+  assert.equal(study.studyId, "sstd_0123456789abcdef0123");
 
-  assert.equal(buildScenariosHref({}), "/scenarios");
   const fallbackParsed = parseScenarioInitialContextFromSearchParams(new URLSearchParams("tab=invalid"));
   assert.equal(fallbackParsed.tab, "builder");
-
-  const simHref = buildScenariosHref({
-    tab: "optimization",
-    studyId: "sstd_0123456789abcdef0123",
-    locationId: "loc_q1",
-  });
-  const simParsed = parseScenarioInitialContextFromSearchParams(
-    new URLSearchParams(simHref.split("?")[1]),
-  );
-  assert.equal(simParsed.tab, "optimization");
-  assert.equal(simParsed.studyId, "sstd_0123456789abcdef0123");
   assert.equal(
     getDistributionFamilyLabelVi("EMPIRICAL_BOOTSTRAP"),
     "Lấy mẫu thực nghiệm từ chuỗi ngày lịch sử",
@@ -151,7 +130,7 @@ test("SCENARIO-37 frontend files do not leak forbidden demo/technical jargon", (
   for (const rel of [
     "src/components/scenarios/scenarios-view.tsx",
     "src/components/scenarios/simulation-optimization-panels.tsx",
-    "src/app/scenarios/page.tsx",
+    "src/app/(protected)/scenarios/page.tsx",
   ]) {
     const content = fs.readFileSync(path.join(webRoot, rel), "utf8");
     assert.equal(/\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b/i.test(content), false, `Forbidden term found in ${rel}`);

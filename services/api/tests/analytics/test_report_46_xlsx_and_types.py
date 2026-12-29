@@ -238,23 +238,10 @@ def test_all_four_new_report_types_preview_xlsx_snapshot_guard_and_ai(tmp_path: 
             wb_var = parse_xlsx_workbook(raw_bytes=r_var_xlsx.content, filename="variance.xlsx")
             assert wb_var.formula_cells_count == 0
 
-            # 4) data_quality_governance preview + XLSX + RBAC check (viewer lacks data_quality:view)
-            r_dq = client.get(
-                "/api/v1/reports/preview",
-                params={"report_type": "data_quality_governance"},
-            )
-            assert r_dq.status_code == 200, r_dq.text
-            dq_json = r_dq.json()
-            assert dq_json["source_layer"] == "quality_governance"
-            assert dq_json["summary"]["contracts_total_count"] >= 4
-
-            r_dq_xlsx = client.get(
-                "/api/v1/reports/export.xlsx",
-                params={"report_type": "data_quality_governance"},
-            )
-            assert r_dq_xlsx.status_code == 200
-            wb_dq = parse_xlsx_workbook(raw_bytes=r_dq_xlsx.content, filename="dq.xlsx")
-            assert len(wb_dq.rows) == dq_json["summary"]["total_rows"]
+            # 4) The data quality report is no longer offered; the checks themselves still run in the pipeline
+            for path in ("preview", "export.xlsx"):
+                gone = client.get(f"/api/v1/reports/{path}", params={"report_type": "data_quality_governance"})
+                assert gone.status_code == 422, gone.text
 
             # 5) Grounded AI report insight supports the new report types
             r_ai = client.post(
@@ -271,14 +258,14 @@ def test_all_four_new_report_types_preview_xlsx_snapshot_guard_and_ai(tmp_path: 
             assert r_ai.status_code == 200, r_ai.text
             assert r_ai.json()["grounded_metrics"]["report_summary"]["report_type"] == "variance_comparison"
 
-            # Viewer cannot preview or export data_quality_governance (lacks data_quality:view), while store_performance works
+            # Viewer cannot preview or export branch_profitability (lacks finance:view_cost), while store_performance works
             app.dependency_overrides[require_business_user] = lambda: _make_user("viewer")
             assert (
-                client.get("/api/v1/reports/preview", params={"report_type": "data_quality_governance"}).status_code
+                client.get("/api/v1/reports/preview", params={"report_type": "branch_profitability"}).status_code
                 == 403
             )
             assert (
-                client.get("/api/v1/reports/export.xlsx", params={"report_type": "data_quality_governance"}).status_code
+                client.get("/api/v1/reports/export.xlsx", params={"report_type": "branch_profitability"}).status_code
                 == 403
             )
             assert (

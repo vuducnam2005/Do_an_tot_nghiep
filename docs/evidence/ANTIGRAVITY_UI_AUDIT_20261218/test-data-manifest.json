@@ -1,0 +1,167 @@
+{
+  "audit_session_id": "ANTIGRAVITY_AUDIT_20261218_F9A4C2",
+  "short_tag": "AG-AUDIT-F9A4C2",
+  "environment": {
+    "retail_origin": "https://retail.ducnamdev.site",
+    "storefront_origin": "https://shop.ducnamdev.site",
+    "source_namespace": "student_retail_v2_1"
+  },
+  "created_at": "2026-12-18T07:17:04.554Z",
+  "entities": [
+    {
+      "entity_type": "product_category",
+      "identifier": "ANTIGRAVITY_AUDIT_20261218_F9A4C2",
+      "table": "product_categories",
+      "cleanup_policy": "PERMANENT_DELETE"
+    },
+    {
+      "entity_type": "product",
+      "identifier": "AG-AUDIT-F9A4C2-SKU01",
+      "public_id": "prd_204e5409e3072c73a246",
+      "slug": "ag-audit-f9a4c2-nuoc-khoang-kiem-thu-500ml",
+      "tables": [
+        "products",
+        "commerce_product_profiles",
+        "commerce_branch_listings",
+        "product_price_audits",
+        "inventory_items"
+      ],
+      "cleanup_policy": "PERMANENT_DELETE"
+    },
+    {
+      "entity_type": "commerce_product_media",
+      "identifier": "cmed_97d0dfae2c4d296070b5",
+      "product_public_id": "prd_204e5409e3072c73a246",
+      "tables": [
+        "commerce_product_media"
+      ],
+      "disk_files": "original + thumb WebP under commerce media storage",
+      "cleanup_policy": "PERMANENT_DELETE_DB_AND_DISK"
+    },
+    {
+      "entity_type": "isolated_stocktake_and_balance_on_test_sku",
+      "identifier": "stk_a8f67414bcea6ddbbbbd",
+      "stocktake_code": "KK-20261218-65FEB4",
+      "product_public_id": "prd_204e5409e3072c73a246",
+      "location_public_id": "loc_5d3a3052f52ce189",
+      "counted_quantity": 10,
+      "tables": [
+        "stocktakes",
+        "stocktake_lines",
+        "stock_ledger_entries",
+        "stock_balances"
+      ],
+      "scope_guarantee": "Strictly scoped to test product prd_204e5409e3072c73a246 ONLY; 0 real products touched",
+      "cleanup_policy": "PERMANENT_DELETE"
+    },
+    {
+      "entity_type": "marketing_campaign",
+      "identifier": "AG-AUDIT-F9A4C2-SALE",
+      "public_id": "camp_5a662dc1a57b35b9",
+      "target_sku": "AG-AUDIT-F9A4C2-SKU01",
+      "tables": [
+        "marketing_campaigns",
+        "marketing_campaign_targets",
+        "marketing_campaign_locations"
+      ],
+      "cleanup_policy": "PERMANENT_DELETE"
+    },
+    {
+      "entity_type": "storefront_customer_a",
+      "identifier": "ag_audit_f9a4c2_custa@example.test",
+      "customer_code_crm": "KH0009",
+      "phone": "0900000101",
+      "saved_addresses_count": 2,
+      "tables": [
+        "storefront_customer_accounts",
+        "storefront_customer_sessions",
+        "storefront_customer_addresses",
+        "commerce_carts",
+        "commerce_cart_items",
+        "customer_profiles",
+        "customer_pii_identities"
+      ],
+      "cleanup_policy": "PERMANENT_DELETE"
+    },
+    {
+      "entity_type": "storefront_customer_b",
+      "identifier": "ag_audit_f9a4c2_custb@example.test",
+      "public_id": "scus_06ba6e9aa2185f0c1de8",
+      "phone": "0900000102",
+      "tables": [
+        "storefront_customer_accounts",
+        "storefront_customer_sessions",
+        "commerce_carts",
+        "customer_profiles",
+        "customer_pii_identities"
+      ],
+      "cleanup_policy": "PERMANENT_DELETE"
+    },
+    {
+      "entity_type": "commerce_order_unpaid_and_transfer_report",
+      "identifier": "cord_e0a38d53dd0efe401d99",
+      "order_code": "ONL-261218-FB0315",
+      "bank_transfer_request_id": "btr_2d97362acc01fb0c25e3",
+      "payment_status": "PENDING_CUSTOMER_REPORTED_NEVER_CONFIRMED",
+      "paid_amount_vnd": 0,
+      "shipping_quotes": [
+        "sqt_5fa1f61e93d9166f3629",
+        "sqt_61dd082bd530b54ff0ea"
+      ],
+      "tables": [
+        "commerce_orders",
+        "commerce_order_items",
+        "commerce_order_events",
+        "commerce_stock_reservations",
+        "commerce_bank_transfer_requests",
+        "commerce_shipping_quotes",
+        "commerce_outbox_events",
+        "commerce_funnel_events"
+      ],
+      "cleanup_policy": "PERMANENT_DELETE"
+    },
+    {
+      "entity_type": "cskh_support_conversation",
+      "identifier": "[ANTIGRAVITY_AUDIT_20261218_F9A4C2] Kiểm thử hỗ trợ khách hàng",
+      "customer_email": "ag_audit_f9a4c2_custa@example.test",
+      "messages_count": 2,
+      "tables": [
+        "cskh_conversations",
+        "cskh_messages",
+        "cskh_realtime_events"
+      ],
+      "cleanup_policy": "PERMANENT_DELETE"
+    },
+    {
+      "entity_type": "rbac_internal_test_users",
+      "identifiers": [
+        {
+          "username": "ag_audit_f9a4c2_bm_hn01",
+          "user_id": 3,
+          "role": "branch_manager"
+        },
+        {
+          "username": "ag_audit_f9a4c2_viewer",
+          "user_id": 4,
+          "role": "viewer"
+        },
+        {
+          "username": "ag_audit_f9a4c2_staff_hn01",
+          "user_id": 5,
+          "role": "branch_staff"
+        }
+      ],
+      "tables": [
+        "auth_users",
+        "auth_sessions",
+        "auth_user_locations"
+      ],
+      "cleanup_policy": "PERMANENT_DELETE"
+    }
+  ],
+  "finalized_at": "2026-12-18T07:55:55.663Z",
+  "real_money_transacted_vnd": 0,
+  "external_payment_gateways_called": false,
+  "real_products_modified": 0,
+  "real_inventory_modified": 0
+}

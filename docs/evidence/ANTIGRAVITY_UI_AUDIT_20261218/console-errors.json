@@ -1,0 +1,383 @@
+{
+  "audit_session_id": "ANTIGRAVITY_AUDIT_20261218_F9A4C2",
+  "generated_at": "2026-12-18T07:55:55.665Z",
+  "note": "Unfiltered browser console error/warning/pageerror log with secrets redacted.",
+  "summary": {
+    "total_events": 37,
+    "pageerror_count": 0,
+    "console_error_count": 16,
+    "console_warning_count": 21
+  },
+  "events": [
+    {
+      "timestamp": "2026-12-18T07:09:44.601Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:09:44.602Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:09:44.602Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:09:59.758Z",
+      "app": "storefront",
+      "route": "/khong-ton-tai-404",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 ()",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/khong-ton-tai-404\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:09:59.772Z",
+      "app": "storefront",
+      "route": "/khong-ton-tai-404",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Loading the script 'https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092' violates the following Content Security Policy directive: \"script-src 'self' 'unsafe-inline'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/khong-ton-tai-404\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:04.029Z",
+      "app": "storefront",
+      "route": "/khong-ton-tai-404",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:04.030Z",
+      "app": "storefront",
+      "route": "/khong-ton-tai-404",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:04.030Z",
+      "app": "storefront",
+      "route": "/khong-ton-tai-404",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:16.403Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "1280x800",
+      "level": "warning",
+      "text": "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:16.404Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "1280x800",
+      "level": "warning",
+      "text": "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:16.404Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "1280x800",
+      "level": "warning",
+      "text": "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:31.831Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "768x1024",
+      "level": "warning",
+      "text": "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:31.831Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "768x1024",
+      "level": "warning",
+      "text": "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:31.832Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "768x1024",
+      "level": "warning",
+      "text": "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:46.374Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "390x844",
+      "level": "warning",
+      "text": "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:46.375Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "390x844",
+      "level": "warning",
+      "text": "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:10:46.376Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "390x844",
+      "level": "warning",
+      "text": "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:11:03.263Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "375x812",
+      "level": "warning",
+      "text": "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:11:03.264Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "375x812",
+      "level": "warning",
+      "text": "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:11:03.264Z",
+      "app": "storefront",
+      "route": "/stores",
+      "role": "guest",
+      "viewport": "375x812",
+      "level": "warning",
+      "text": "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:11:45.635Z",
+      "app": "retail",
+      "route": "/dashboard",
+      "role": "guest",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 401 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/auth/login\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:13:45.260Z",
+      "app": "retail",
+      "route": "/scenarios",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 502 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/messages/presence/heartbeat\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:13:45.265Z",
+      "app": "retail",
+      "route": "/scenarios",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 502 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/ai/operational-summary\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:13:45.271Z",
+      "app": "retail",
+      "route": "/scenarios",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 502 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/ai/status\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:01.565Z",
+      "app": "retail",
+      "route": "/website-admin#stores",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[highway-shield-non-us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:01.566Z",
+      "app": "retail",
+      "route": "/website-admin#stores",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[highway-shield-us-interstate].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:01.566Z",
+      "app": "retail",
+      "route": "/website-admin#stores",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "warning",
+      "text": "layers[road_shield_us].filter[1]: Expected value to be of type number, but found null instead. Falling back to false.",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/vendor/maplibre-gl-worker.mjs\",\"line\":4,\"column\":126189,\"lineNumber\":4,\"columnNumber\":126189}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:04.521Z",
+      "app": "retail",
+      "route": "/website-admin#cms",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/images/banners/hero-noel-desktop.webp\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:23.835Z",
+      "app": "retail",
+      "route": "/dashboard",
+      "role": "admin",
+      "viewport": "1280x800",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/commerce/admin/media/cmed_e3341df5a051047f7fd8/thumb\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:23.836Z",
+      "app": "retail",
+      "route": "/dashboard",
+      "role": "admin",
+      "viewport": "1280x800",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/commerce/admin/media/cmed_6e6b57204b93f0cc9f69/thumb\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:23.838Z",
+      "app": "retail",
+      "route": "/dashboard",
+      "role": "admin",
+      "viewport": "1280x800",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/commerce/admin/media/cmed_6ab65929afd9db6109f3/thumb\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:23.839Z",
+      "app": "retail",
+      "route": "/dashboard",
+      "role": "admin",
+      "viewport": "1280x800",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/commerce/admin/media/cmed_f1fb455b8ef00a7b56bb/thumb\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:14:23.839Z",
+      "app": "retail",
+      "route": "/dashboard",
+      "role": "admin",
+      "viewport": "1280x800",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 503 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/commerce/admin/media/cmed_d141880242c857459260/thumb\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:19:52.419Z",
+      "app": "website-admin",
+      "route": "/assistant",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 422 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/ai/insights\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:20:19.228Z",
+      "app": "website-admin",
+      "route": "/inventory",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 422 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/commerce/admin/products/bulk-action\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:20:20.771Z",
+      "app": "website-admin",
+      "route": "/inventory",
+      "role": "admin",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 422 ()",
+      "location": "{\"url\":\"https://retail.ducnamdev.site/api/v1/commerce/admin/products/bulk-action\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    },
+    {
+      "timestamp": "2026-12-18T07:54:25.655Z",
+      "app": "storefront",
+      "route": "/login",
+      "role": "customer_b",
+      "viewport": "1440x900",
+      "level": "error",
+      "text": "Failed to load resource: the server responded with a status of 404 ()",
+      "location": "{\"url\":\"https://shop.ducnamdev.site/api/storefront/orders/cord_e0a38d53dd0efe401d99\",\"line\":0,\"column\":0,\"lineNumber\":0,\"columnNumber\":0}"
+    }
+  ]
+}

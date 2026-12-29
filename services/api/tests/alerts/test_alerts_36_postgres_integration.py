@@ -51,6 +51,9 @@ def test_sanitize_alert_text_and_rule_defaults_unit() -> None:
         "Backend FastAPI phát hiện Gold Parquet DuckDB có WAPE vượt ngưỡng trên Holdout Test cho Mã SKU (AOV) demo."
     )
     assert not _BANNED_TERMS_RE.search(cleaned), f"Leaked banned term in: {cleaned}"
+    # A product name is never rewritten, even when it holds one of those words
+    for name in ("Cà phê Nescafé Gold 100g", "Bánh Silver Model hộp 200g", "Trà Gold Model A"):
+        assert name in sanitize_alert_text_vi(f"{name} tại Cơ sở Phố Xốm chỉ đủ bán ~2 ngày")
 
     available_codes = {r.rule_code for r in DEFAULT_ALERT_RULES if r.capability_status == "AVAILABLE"}
     awaiting_codes = {
@@ -467,7 +470,7 @@ def test_alerts_36_inbox_dedupe_snooze_ack_vs_resolved_tasks_worker_channels_and
             ws_res = client.get("/api/v1/alerts/workspace")
             assert ws_res.status_code == 200
             ws_data = ws_res.json()
-            assert len(ws_data["rules"]) == 7
+            assert len(ws_data["rules"]) == 9
 
             # 2. Unbuilt-module guard: cannot enable PURCHASE_ORDER_OVERDUE or RETURN_SPIKE_ALERT
             unbuilt_res = client.put(

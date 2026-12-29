@@ -249,7 +249,17 @@ def test_backfill_gold_branch_datasets_and_api_rbac_end_to_end(
                 must_change_password=False,
                 location_access_mode="SCOPED",
             )
-            s.add_all([admin_user, branch_mgr])
+            viewer = AuthUser(
+                username="v5_viewer",
+                display_name="Người xem V5",
+                role="viewer",
+                is_admin=False,
+                password_hash=hash_password("ViewerPass#2026"),
+                is_active=True,
+                must_change_password=False,
+                location_access_mode="ALL_LOCATIONS",
+            )
+            s.add_all([admin_user, branch_mgr, viewer])
             s.flush()
             admin_id = admin_user.id
             branch_mgr_id = branch_mgr.id
@@ -510,6 +520,12 @@ def test_backfill_gold_branch_datasets_and_api_rbac_end_to_end(
             assert bp_json["total_gross_profit"] == 2_000_000
             assert bp_json["reconciliation_delta"] == 0
             assert len(bp_json["branches"]) == 3
+            # The same revenue without cost or profit for someone who may not see them
+            viewer_hdr = _login_hdrs(client, "v5_viewer", "ViewerPass#2026")
+            hidden = client.get("/api/v1/org/branch-performance", headers=viewer_hdr).json()
+            assert hidden["total_revenue"] == 6_000_000 and len(hidden["branches"]) == 3
+            for part in (hidden, *hidden["branches"]):
+                assert not [k for k, v in part.items() if v is not None and ("cogs" in k or "profit" in k or "margin" in k)]
 
             # 3e. Semantic metrics query supports profit metrics + direct location_id
             mq_resp = client.post(

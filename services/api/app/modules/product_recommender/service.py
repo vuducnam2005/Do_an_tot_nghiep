@@ -19,6 +19,7 @@ from typing import Iterable, Sequence
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.business_time import vietnam_today
 from app.core.config import Settings
 from app.core.errors import (
     InvalidRecommenderOperationError,
@@ -34,6 +35,7 @@ from app.modules.customers.models import (
     CustomerProfile,
 )
 from app.modules.finance.models import SalesCustomerReturn, SalesCustomerReturnLine
+from app.modules.inventory.lot_flow import lot_stock_map, sellable_units
 from app.modules.inventory.models import StockBalance, StockCutoverRun
 from app.modules.marketing.models import MarketingCampaign
 from app.modules.organization.access import (
@@ -293,10 +295,9 @@ def _load_catalog_metadata(
                 bal_stmt = bal_stmt.where(StockBalance.location_id.in_(allowed_location_ids))
             else:
                 bal_stmt = bal_stmt.where(StockBalance.id == -1)
+        lots = lot_stock_map(session, source_namespace=source_namespace, location_ids=allowed_location_ids)
         for b in session.scalars(bal_stmt).all():
-            sellable_by_prod_id[int(b.product_id)] += max(
-                0, int(b.on_hand_quantity) - int(b.reserved_quantity)
-            )
+            sellable_by_prod_id[int(b.product_id)] += sellable_units(b, lots)
 
     # Read-only active campaign badges from MARKETING-62 (never auto-applies discounts)
     active_camps = session.scalars(
@@ -525,6 +526,7 @@ def _load_unified_baskets(
         )
         .where(
             SalesCustomerReturn.source_namespace == source_namespace,
+            SalesCustomerReturnLine.operational_sale_line_id.is_not(None),
             SalesCustomerReturn.return_date <= end_date,
         )
     ).all():
@@ -587,6 +589,60 @@ def _load_unified_baskets(
                 _UnifiedBasketRecord(
                     order_key=f"op:{op_pub}",
                     order_date=s_date,
+                    items=tuple(sorted(item_set)),
+                    customer_db_id=c_db_id,
+                )
+            )
+
+    # Storefront Online Commerce paid/confirmed/completed orders (net of returned quantity)
+    from app.modules.commerce.models import CommerceOrder, CommerceOrderItem
+
+    com_stmt = (
+        select(
+            CommerceOrder.id,
+            CommerceOrder.public_id,
+            CommerceOrder.created_at,
+            CommerceOrder.customer_profile_id,
+            Product.external_product_id,
+            CommerceOrderItem.quantity,
+            CommerceOrderItem.returned_quantity,
+        )
+        .join(CommerceOrderItem, CommerceOrderItem.order_id == CommerceOrder.id)
+        .join(Product, Product.id == CommerceOrderItem.product_id)
+        .where(
+            CommerceOrder.source_namespace == source_namespace,
+            CommerceOrder.order_status.in_(("PAID", "CONFIRMED", "COMPLETED")),
+        )
+    )
+    if allowed_location_ids is not None:
+        com_stmt = com_stmt.where(CommerceOrder.fulfilling_location_id.in_(allowed_location_ids))
+
+    com_grouped: dict[int, tuple[str, date, set[str], int | None]] = {}
+    for co_id, co_pub, co_created, co_cprof, ext_pid, qty_ord, qty_ret in session.execute(com_stmt).all():
+        net_q = int(qty_ord or 0) - int(qty_ret or 0)
+        if net_q <= 0 or co_created is None:
+            continue
+        o_date = co_created.date()
+        if o_date > end_date or (start_date is not None and o_date < start_date):
+            continue
+        co_id_int = int(co_id)
+        entry_co = com_grouped.get(co_id_int)
+        if entry_co is None:
+            com_grouped[co_id_int] = (
+                str(co_pub),
+                o_date,
+                {str(ext_pid)},
+                int(co_cprof) if co_cprof is not None else None,
+            )
+        else:
+            entry_co[2].add(str(ext_pid))
+
+    for _co_id_int, (co_pub, o_date, item_set, c_db_id) in com_grouped.items():
+        if item_set:
+            baskets.append(
+                _UnifiedBasketRecord(
+                    order_key=f"com:{co_pub}",
+                    order_date=o_date,
                     items=tuple(sorted(item_set)),
                     customer_db_id=c_db_id,
                 )
@@ -1496,7 +1552,7 @@ def get_product_recommender_overview_summary(
     eff_as_of = as_of_date or _resolve_latest_order_date(
         session, source_namespace=ns, allowed_location_ids=allowed_loc_ids
     )
-    ref_date = eff_as_of or date.today()
+    ref_date = eff_as_of or vietnam_today()
     start_d = ref_date - timedelta(days=policy.lookback_days - 1)
 
     catalog = _load_catalog_metadata(
@@ -1620,7 +1676,7 @@ def get_product_recommender_workspace(
     eff_as_of = as_of_date or _resolve_latest_order_date(
         session, source_namespace=ns, allowed_location_ids=allowed_loc_ids
     )
-    ref_date = eff_as_of or date.today()
+    ref_date = eff_as_of or vietnam_today()
     start_d = ref_date - timedelta(days=policy.lookback_days - 1)
 
     catalog = _load_catalog_metadata(
@@ -1869,7 +1925,7 @@ def compute_basket_suggestions(
     eff_as_of = payload.as_of_date or _resolve_latest_order_date(
         session, source_namespace=ns, allowed_location_ids=allowed_loc_ids
     )
-    ref_date = eff_as_of or date.today()
+    ref_date = eff_as_of or vietnam_today()
     start_d = ref_date - timedelta(days=policy.lookback_days - 1)
 
     catalog = _load_catalog_metadata(
@@ -2248,7 +2304,7 @@ def compute_personalized_suggestions(
     eff_as_of = payload.as_of_date or _resolve_latest_order_date(
         session, source_namespace=ns, allowed_location_ids=allowed_loc_ids
     )
-    ref_date = eff_as_of or date.today()
+    ref_date = eff_as_of or vietnam_today()
     start_d = ref_date - timedelta(days=policy.lookback_days - 1)
 
     catalog = _load_catalog_metadata(
@@ -2405,7 +2461,7 @@ def get_or_run_recommender_evaluation(
     eff_as_of = as_of_date or _resolve_latest_order_date(
         session, source_namespace=ns, allowed_location_ids=allowed_loc_ids
     )
-    ref_date = eff_as_of or date.today()
+    ref_date = eff_as_of or vietnam_today()
     start_d = ref_date - timedelta(days=policy.lookback_days - 1)
 
     catalog = _load_catalog_metadata(

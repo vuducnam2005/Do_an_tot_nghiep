@@ -15,7 +15,6 @@ from app.ai.schemas import (
 from app.core.errors import AiContextEmptyError, AiContextTooLargeError
 from app.modules.analytics.reports_schemas import (
     ReportDailyRevenueRow,
-    ReportDataQualityRow,
     ReportForecastRow,
     ReportInventoryRow,
     ReportPeriodRevenueRow,
@@ -192,6 +191,8 @@ def build_ai_context_with_json(
         ),
         context_built_at=datetime.now(timezone.utc),
         total_revenue=analytics.total_revenue,
+        returned_revenue=analytics.returned_revenue,
+        net_revenue=analytics.net_revenue,
         total_orders=analytics.total_orders,
         total_units_sold=analytics.total_units_sold,
         total_records=analytics.total_records,
@@ -274,16 +275,6 @@ def _project_report_row(
             "pct_change": row.pct_change,
             "share_of_change_pct": row.share_of_change_pct,
             "note": sanitize_context_label(row.interpretation_note),
-        }
-    if isinstance(row, ReportDataQualityRow):
-        return {
-            "dataset": sanitize_context_label(row.dataset_label),
-            "contract_version": sanitize_context_label(row.contract_version),
-            "compliance": sanitize_context_label(row.compliance_label),
-            "row_count": row.row_count,
-            "max_null_pct": row.max_null_pct,
-            "duplicate_key_rows": row.duplicate_key_rows,
-            "freshness": sanitize_context_label(row.freshness_label),
         }
     if isinstance(row, ReportInventoryRow):
         return {
@@ -407,6 +398,8 @@ def build_ai_context_from_report_preview(
             if preview.summary.total_revenue is not None
             else (preview.summary.total_forecast_revenue or 0)
         ),
+        returned_revenue=preview.summary.returned_revenue,
+        net_revenue=preview.summary.net_revenue,
         total_orders=preview.summary.total_distinct_orders or 0,
         total_units_sold=preview.summary.total_units_sold or 0,
         total_records=preview.summary.total_rows,

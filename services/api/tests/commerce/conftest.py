@@ -14,7 +14,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import create_engine, pool, select
+from sqlalchemy import create_engine, pool, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
@@ -132,6 +132,7 @@ def commerce_env(tmp_path: Path) -> Iterator[CommerceTestEnv]:
             vnpay_hash_secret=TEST_VNP_SECRET,
             vnpay_return_url="http://127.0.0.1:3100/checkout/vnpay-return",
             commerce_payment_methods=("BANK_TRANSFER_MANUAL", "VNPAY"),
+            commerce_bank_webhook_secret="UnitTestBankWebhookSecretKeyForHmacSha256_0123456789",
             source_secret_key="CommerceTestKeyForSecretEncryption0123456789ABCDEF=",
             storefront_app_origin="http://127.0.0.1:3100",
         )
@@ -189,6 +190,10 @@ def commerce_env(tmp_path: Path) -> Iterator[CommerceTestEnv]:
                 location_type="STORE",
                 region_name="TP. Hồ Chí Minh",
                 address="12 Nguyễn Huệ, Quận 1",
+                latitude=Decimal("10.7745000"),
+                longitude=Decimal("106.7035000"),
+                geo_verification_status="VERIFIED",
+                geo_verified_at=now,
                 status="ACTIVE",
                 is_system_unknown=False,
                 created_at=now,
@@ -202,6 +207,10 @@ def commerce_env(tmp_path: Path) -> Iterator[CommerceTestEnv]:
                 location_type="STORE",
                 region_name="TP. Hồ Chí Minh",
                 address="45 Võ Văn Tần, Quận 3",
+                latitude=Decimal("10.7768000"),
+                longitude=Decimal("106.6885000"),
+                geo_verification_status="VERIFIED",
+                geo_verified_at=now,
                 status="ACTIVE",
                 is_system_unknown=False,
                 created_at=now,
@@ -359,6 +368,18 @@ def commerce_env(tmp_path: Path) -> Iterator[CommerceTestEnv]:
         dispose_cached_engines()
         if schema_name is not None:
             with admin_engine.connect() as cleanup_conn:
+                if registry.is_owned(run_id, target, schema_name):
+                    tbls = [
+                        str(r[0])
+                        for r in cleanup_conn.execute(
+                            text("SELECT tablename FROM pg_tables WHERE schemaname = :s"),
+                            {"s": schema_name},
+                        ).fetchall()
+                    ]
+                    for i in range(0, len(tbls), 20):
+                        chunk = ", ".join(f'"{schema_name}"."{t}"' for t in tbls[i : i + 20])
+                        cleanup_conn.execute(text(f"DROP TABLE IF EXISTS {chunk} CASCADE"))
+                        cleanup_conn.commit()
                 drop_owned_test_schema(
                     cleanup_conn,
                     target=target,

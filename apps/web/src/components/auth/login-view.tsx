@@ -5,9 +5,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  BarChart3,
+  Bot,
   CheckCircle2,
   KeyRound,
+  ListChecks,
   Loader2,
   Lock,
   ShieldCheck,
@@ -24,7 +25,6 @@ import {
   fetchPublicAuthOptions,
   postAuthLogin,
   postMfaVerifyLogin,
-  postOidcStart,
   postRecoveryConfirm,
   postRecoveryRequest,
   postSelfRegister,
@@ -32,69 +32,33 @@ import {
 import { sanitizeInternalRedirect } from "@/lib/auth/redirect";
 import { formatUserFacingError } from "@/lib/plain-language";
 import { useHydrated } from "@/lib/use-hydrated";
-import type { OidcProviderKey, PublicAuthOptionsResponse } from "@/types/identity";
+import type { PublicAuthOptionsResponse } from "@/types/identity";
 
 const PLATFORM_PILLARS = [
   {
-    icon: BarChart3,
+    icon: ListChecks,
     iconColor: "text-[#60A5FA]",
-    title: "Tổng quan doanh thu",
-    detail: "Theo dõi đơn hàng, sản lượng bán và cơ cấu danh mục theo thời gian.",
-  },
-  {
-    icon: ShieldCheck,
-    iconColor: "text-[#2DD4BF]",
-    title: "Kiểm soát chất lượng",
-    detail: "Chuẩn hóa sổ giao dịch và cách ly minh bạch các bản ghi cần rà soát.",
+    title: "Quyết định theo cơ sở",
   },
   {
     icon: TrendingUp,
+    iconColor: "text-[#2DD4BF]",
+    title: "Dự báo nhu cầu",
+  },
+  {
+    icon: Bot,
     iconColor: "text-[#FBBF24]",
-    title: "Dự báo & Quyết định",
-    detail: "Theo dõi dự báo ngắn hạn theo dữ liệu đã chốt, cảnh báo biến động và hỏi đáp số liệu.",
+    title: "Trợ lý AI",
   },
 ] as const;
 
 type LoginCardMode = "login" | "mfa" | "recovery" | "register";
 
 const INPUT_BASE_CLASS =
-  "block h-10 w-full rounded-lg border border-border-strong bg-surface px-3.5 text-sm text-on-surface placeholder:text-text-muted transition-colors duration-150 hover:border-navy-700/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/12 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-75";
+  "block h-10 w-full rounded-lg border border-border-strong bg-surface px-3.5 text-base sm:text-sm text-on-surface placeholder:text-text-muted transition-colors duration-150 hover:border-navy-700/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/12 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-75";
 
 const INPUT_COMPACT_CLASS =
-  "block h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-on-surface placeholder:text-text-muted transition-colors duration-150 hover:border-navy-700/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/12 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-75";
-
-function OidcProviderMark({ provider }: { provider: OidcProviderKey }) {
-  if (provider === "google") {
-    return (
-      <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          fill="#4285F4"
-          d="M21.805 10.023H12v4.145h5.616c-.242 1.326-.982 2.45-2.094 3.204v2.662h3.388c1.983-1.825 3.128-4.513 3.128-7.705 0-.772-.07-1.515-.233-2.306Z"
-        />
-        <path
-          fill="#34A853"
-          d="M12 22c2.82 0 5.184-.935 6.912-2.531l-3.388-2.662c-.936.628-2.134.999-3.524.999-2.712 0-5.008-1.832-5.829-4.294H2.668v2.747C4.386 19.67 7.918 22 12 22Z"
-        />
-        <path
-          fill="#FBBC05"
-          d="M6.171 13.512a6.036 6.036 0 0 1 0-3.824V6.941H2.668a10.002 10.002 0 0 0 0 9.318l3.503-2.747Z"
-        />
-        <path
-          fill="#EA4335"
-          d="M12 6.194c1.533 0 2.91.527 3.993 1.561l2.996-2.996C17.179 3.073 14.815 2 12 2 7.918 2 4.386 4.33 2.668 7.741l3.503 2.747C6.992 8.026 9.288 6.194 12 6.194Z"
-        />
-      </svg>
-    );
-  }
-  return (
-    <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="2" y="2" width="9.2" height="9.2" rx="1" fill="#F25022" />
-      <rect x="12.8" y="2" width="9.2" height="9.2" rx="1" fill="#7FBA00" />
-      <rect x="2" y="12.8" width="9.2" height="9.2" rx="1" fill="#00A4EF" />
-      <rect x="12.8" y="12.8" width="9.2" height="9.2" rx="1" fill="#FFB900" />
-    </svg>
-  );
-}
+  "block h-9 w-full rounded-lg border border-border-strong bg-surface px-3 text-base sm:text-sm text-on-surface placeholder:text-text-muted transition-colors duration-150 hover:border-navy-700/50 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/12 disabled:cursor-not-allowed disabled:bg-surface-subtle disabled:opacity-75";
 
 function mapLoginErrorMessage(error: unknown): string {
   if (!(error instanceof ApiClientError)) {
@@ -110,9 +74,7 @@ function mapLoginErrorMessage(error: unknown): string {
     case "RECOVERY_TOKEN_REUSED":
       return "Mã khôi phục này đã được sử dụng hoặc đã bị thu hồi.";
     case "REGISTRATION_DISABLED":
-      return "Tổ chức hiện chỉ mở tạo tài khoản trực tiếp bởi quản trị viên.";
-    case "OIDC_PROVIDER_NOT_CONFIGURED":
-      return "Đăng nhập liên kết chưa được cấu hình tại hệ thống.";
+      return "Tài khoản mới do quản trị viên tạo. Hãy liên hệ quản trị viên.";
     case "AUTH_RATE_LIMITED":
       return "Bạn đã thử sai quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.";
     case "VALIDATION_ERROR":
@@ -250,7 +212,7 @@ export function LoginView({
       return;
     }
     if (recoveryIdentifier.trim().length < 3) {
-      setErrorMessage("Vui lòng nhập tên đăng nhập hoặc thư điện tử.");
+      setErrorMessage("Vui lòng nhập tên đăng nhập hoặc email.");
       return;
     }
     setIsSubmitting(true);
@@ -337,37 +299,8 @@ export function LoginView({
     }
   }
 
-  async function handleOidcLoginStart(providerKey: OidcProviderKey) {
-    if (!isHydrated || isSubmitting) {
-      return;
-    }
-    setIsSubmitting(true);
-    setErrorMessage("");
-    try {
-      const started = await postOidcStart(providerKey);
-      let safeRedirectUrl: string;
-      try {
-        const parsed = new URL(started.authorize_url);
-        const isAllowedLoopbackHttp =
-          parsed.protocol === "http:" &&
-          (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
-        if (parsed.protocol !== "https:" && !isAllowedLoopbackHttp) {
-          throw new Error("UNSAFE_OIDC_REDIRECT");
-        }
-        safeRedirectUrl = parsed.toString();
-      } catch {
-        throw new Error("Địa chỉ xác thực từ nhà cung cấp không hợp lệ.");
-      }
-      window.location.assign(safeRedirectUrl);
-    } catch (error) {
-      setErrorMessage(mapLoginErrorMessage(error));
-      setIsSubmitting(false);
-    }
-  }
-
   const registrationAllowed =
     publicOptions?.self_registration_mode === "APPROVAL_REQUIRED";
-  const oidcProviders = publicOptions?.oidc_providers ?? [];
 
   return (
     <div className="flex min-h-screen flex-col bg-neutral text-on-surface lg:grid lg:grid-cols-12">
@@ -410,35 +343,30 @@ export function LoginView({
 
             <div className="space-y-2">
               <h2 className="max-w-[24ch] text-balance text-[25px] font-bold leading-[1.2] tracking-[-0.025em] text-white xl:text-[30px] xl:leading-[1.18]">
-                Từ dữ liệu bán hàng đến quyết định vận hành nhất quán.
+                Từ số bán hằng ngày đến quyết định cho từng cơ sở.
               </h2>
               <p className="max-w-[54ch] text-pretty text-sm leading-relaxed text-on-navy-muted">
-                Không gian làm việc tập trung cho nhà quản lý bán lẻ theo dõi
-                doanh thu, kiểm soát chất lượng dữ liệu và dự báo ngắn hạn.
+                Xem doanh thu, tồn kho và dự báo của cả chuỗi, rồi gửi chính sách
+                xuống từng cơ sở.
               </p>
             </div>
 
             <LoginIllustration />
           </div>
 
-          <div className="grid grid-cols-3 gap-4 border-t border-white/10 pt-4 xl:gap-5 xl:pt-5">
+          <div className="grid grid-cols-3 gap-3 border-t border-white/10 pt-4 xl:gap-4 xl:pt-5">
             {PLATFORM_PILLARS.map((item) => {
               const Icon = item.icon;
               return (
-                <div key={item.title} className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] ring-1 ring-white/10">
-                      <Icon
-                        className={`h-3.5 w-3.5 ${item.iconColor}`}
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <p className="text-[13px] font-semibold leading-snug text-white">
-                      {item.title}
-                    </p>
+                <div key={item.title} className="flex items-center gap-2">
+                  <div className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] ring-1 ring-white/10">
+                    <Icon
+                      className={`h-3.5 w-3.5 ${item.iconColor}`}
+                      aria-hidden="true"
+                    />
                   </div>
-                  <p className="text-xs leading-snug text-on-navy-muted/90">
-                    {item.detail}
+                  <p className="text-[13px] font-semibold leading-snug text-white">
+                    {item.title}
                   </p>
                 </div>
               );
@@ -490,19 +418,19 @@ export function LoginView({
                   {mode === "mfa"
                     ? "Xác thực hai bước"
                     : mode === "recovery"
-                      ? "Khôi phục tài khoản"
+                      ? "Quên mật khẩu"
                       : mode === "register"
                         ? "Gửi yêu cầu tài khoản"
                         : "Đăng nhập"}
                 </h1>
                 <p className="text-[13px] leading-relaxed text-text-secondary">
                   {mode === "mfa"
-                    ? `Tài khoản @${mfaUsername} yêu cầu mã 6 chữ số từ ứng dụng xác thực hoặc mã dự phòng dùng một lần.`
+                    ? `Nhập mã 6 số trong ứng dụng xác thực của tài khoản ${mfaUsername}, hoặc một mã dự phòng.`
                     : mode === "recovery"
-                      ? "Gửi yêu cầu đặt lại mật khẩu và nhập mã một lần được cấp theo chính sách tổ chức."
+                      ? "Gửi yêu cầu cho quản trị viên, nhận mã rồi đặt mật khẩu mới."
                       : mode === "register"
-                        ? "Thông tin đăng ký sẽ được gửi tới quản trị viên xem xét phê duyệt trước khi kích hoạt."
-                        : "Truy cập không gian phân tích doanh thu, quản lý sản phẩm, chất lượng dữ liệu và dự báo kinh doanh."}
+                        ? "Quản trị viên sẽ duyệt trước khi bạn đăng nhập được."
+                        : "Dành cho ban điều hành và quản lý cơ sở."}
                 </p>
               </div>
 
@@ -645,43 +573,6 @@ export function LoginView({
                     </Button>
                   </form>
 
-                  {oidcProviders.length > 0 ? (
-                    <div className="mt-4">
-                      <div className="relative flex items-center py-0.5">
-                        <div className="grow border-t border-border" />
-                        <span className="mx-3 shrink-0 text-xs text-text-muted">
-                          Hoặc đăng nhập liên kết
-                        </span>
-                        <div className="grow border-t border-border" />
-                      </div>
-                      <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-                        {oidcProviders.map((prov) => (
-                          <button
-                            key={prov.provider_key}
-                            type="button"
-                            disabled={!prov.enabled || isSubmitting}
-                            onClick={() => void handleOidcLoginStart(prov.provider_key)}
-                            className="flex items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2 text-left transition-colors duration-150 hover:border-border-strong hover:bg-neutral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:bg-neutral/60 disabled:opacity-65"
-                          >
-                            <OidcProviderMark provider={prov.provider_key} />
-                            <span className="min-w-0">
-                              <span className="block truncate text-xs font-semibold text-on-surface">
-                                {prov.provider_key === "google" ? "Google" : "Microsoft"}
-                              </span>
-                              <span
-                                className={`block truncate text-[11px] ${
-                                  prov.enabled ? "text-secondary" : "text-text-muted"
-                                }`}
-                              >
-                                {prov.enabled ? "Sẵn sàng" : "Chưa cấu hình"}
-                              </span>
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-
                   {registrationAllowed ? (
                     <div className="mt-4 flex items-center justify-center gap-1.5 text-xs text-text-secondary">
                       <span>Chưa có tài khoản?</span>
@@ -696,7 +587,7 @@ export function LoginView({
                         className="inline-flex cursor-pointer items-center gap-1 rounded font-semibold text-secondary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       >
                         <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Đăng ký thành viên</span>
+                        <span>Gửi yêu cầu</span>
                       </button>
                     </div>
                   ) : null}
@@ -804,7 +695,7 @@ export function LoginView({
                           htmlFor="rec-identifier"
                           className="block text-[13px] font-medium text-on-surface"
                         >
-                          Tên đăng nhập hoặc thư điện tử đã lưu
+                          Tên đăng nhập hoặc email
                         </label>
                         <input
                           id="rec-identifier"
@@ -824,7 +715,7 @@ export function LoginView({
                         data-testid="recovery-request-submit"
                         className="h-11 w-full rounded-lg text-sm font-semibold"
                       >
-                        <span>Gửi yêu cầu khôi phục</span>
+                        <span>Gửi yêu cầu</span>
                       </Button>
                     </form>
                   ) : (
@@ -890,7 +781,7 @@ export function LoginView({
                           htmlFor="rec-conf-pw"
                           className="block text-[13px] font-medium text-on-surface"
                         >
-                          Xác nhận mật khẩu mới
+                          Nhập lại mật khẩu mới
                         </label>
                         <PasswordInput
                           id="rec-conf-pw"
@@ -909,7 +800,7 @@ export function LoginView({
                         data-testid="recovery-confirm-submit"
                         className="h-11 w-full rounded-lg text-sm font-semibold"
                       >
-                        <span>Đặt lại mật khẩu mới</span>
+                        <span>Đặt mật khẩu mới</span>
                       </Button>
                     </form>
                   )}
@@ -974,7 +865,7 @@ export function LoginView({
                       htmlFor="reg-email"
                       className="block text-xs font-medium text-on-surface"
                     >
-                      Thư điện tử công việc
+                      Email công việc
                     </label>
                     <input
                       id="reg-email"
@@ -1023,7 +914,7 @@ export function LoginView({
                     disabled={isSubmitting}
                     className="h-10 w-full rounded-lg text-sm font-semibold"
                   >
-                    <span>Gửi đơn đăng ký chờ duyệt</span>
+                    <span>Gửi yêu cầu</span>
                   </Button>
                   <button
                     type="button"
@@ -1046,8 +937,8 @@ export function LoginView({
               <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-secondary" aria-hidden="true" />
               <span>
                 {registrationAllowed
-                  ? "Phiên đăng nhập được bảo vệ an toàn."
-                  : "Tài khoản do quản trị viên cấp, phiên truy cập được bảo vệ."}
+                  ? "Không chia sẻ mật khẩu cho người khác."
+                  : "Tài khoản do quản trị viên cấp."}
               </span>
             </div>
           </div>

@@ -1,9 +1,6 @@
-import type {
-  BusinessHealthAiDiagnosisRequest,
-  BusinessHealthAiDiagnosisResponse,
-  BusinessHealthOverviewResponse,
-  HealthWindowDays,
-} from "@/types/health";
+import { forgetAnswers } from "@/lib/api/runtime-cache";
+import type { ReportDataStatus } from "@/types/report-status";
+import type { BusinessHealthOverviewResponse, HealthWindowDays } from "@/types/health";
 import type {
   BranchDailyClosingItem,
   BranchDailyClosingListResponse,
@@ -23,54 +20,6 @@ import type {
   UpsertBranchDailyClosingRequest,
 } from "@/types/branch-ops";
 import type {
-  ActivatePromptVersionPayload,
-  AgentActionDecisionResponse,
-  AgentRunDetailResponse,
-  AgentWorkspaceResponse,
-  AiEvalRunDetailResponse,
-  AiGovernancePolicyPublic,
-  AiInsightRequest,
-  AiInsightResponse,
-  AiLlmopsWorkspaceResponse,
-  AiMessageFeedbackItem,
-  AiModelPricingRateItem,
-  AiOperationalSummaryResponse,
-  AiPromptVersionItem,
-  AiProviderStatus,
-  AssistantChatTurnPayload,
-  AssistantChatTurnResponse,
-  AssistantConversationDetailResponse,
-  AssistantConversationListResponse,
-  AssistantConversationSummaryItem,
-  AssistantRetentionPolicyPublic,
-  AssistantToolCatalogResponse,
-  CreateAgentRunPayload,
-  CreateAssistantConversationPayload,
-  CreateKnowledgeDocumentPayload,
-  CreateKnowledgeVersionPayload,
-  CreateModelPricingRatePayload,
-  CreatePromptVersionPayload,
-  DeleteKnowledgeDocumentResponse,
-  KnowledgeDocumentDetailResponse,
-  KnowledgeDocumentSummaryItem,
-  KnowledgeEvalRunDetailResponse,
-  KnowledgeRetrievalStrategy,
-  KnowledgeSearchPayload,
-  KnowledgeSearchResponse,
-  KnowledgeWorkspaceResponse,
-  PurgeAiCacheResponse,
-  PurgeExpiredKnowledgeResponse,
-  ReportTrendAiRequestPayload,
-  ReportTrendAiResponse,
-  ReviewAiEvalCasePayload,
-  ReviewMessageFeedbackPayload,
-  SubmitMessageFeedbackPayload,
-  TriggerAiEvalRunPayload,
-  UpdateAiGovernancePolicyPayload,
-  UpdateAssistantRetentionPolicyPayload,
-  UpdateKnowledgeGovernancePayload,
-} from "@/types/ai";
-import type {
   AlertChannelDeliveryLogItem,
   AlertChannelPreferencePublic,
   AlertChannelType,
@@ -84,65 +33,15 @@ import type {
   AlertTriageAction,
   CreateOperationalTaskPayload,
   MarkAllAlertsReadResponse,
+  NavigationNotificationSummaryResponse,
   OperationalTaskItem,
-  OperationalTaskListResponse,
   OperationalTaskStatus,
   UpdateAlertChannelPreferencePayload,
   UpdateAlertRuleConfigPayload,
   UpdateOperationalTaskPayload,
 } from "@/types/alerts";
 import type {
-  AnomalyDirection,
-  AnomalyEvaluationResponse,
-  AnomalyEventDetailResponse,
-  AnomalyMetricId,
-  AnomalyOverviewResponse,
-  AnomalyScopeType,
-  AnomalySeverity,
-  SubmitAnomalyFeedbackPayload,
-  UpdateAnomalyPolicyPayload,
-} from "@/types/anomalies";
-import type {
-  AccessReviewAttestationItem,
-  AccessReviewDecision,
-  AccessReviewType,
-  AuditWorkspaceResponse,
-  BackupBundleScope,
-  BackupRecoveryManifestItem,
-  CentralAuditEventsResponse,
-  ChainVerificationResponse,
-  PrivacyAccessReviewPolicyPublic,
-  SecurityThreatReviewItem,
-  ThreatControlStatus,
-  UpdatePrivacyPolicyPayload,
-} from "@/types/audit";
-import type {
-  OpsDeploymentEventItem,
-  OpsOverviewResponse,
-  OpsTelemetryRollupItem,
-  OpsVerificationRunItem,
-  RecordDeploymentEventPayload,
-} from "@/types/ops";
-import type {
-  CreateTenantPayload,
-  CreateWorkspacePayload,
-  CrossOrgAggregationResponse,
-  TenantAdminWorkspaceResponse,
-  TenantContextResponse,
-  TenantMembershipItem,
-  TenantPortabilityBundleItem,
-  TenantPublic,
-  TenantQuotaPublic,
-  TenantRetentionRunResponse,
-  TenantWorkspacePublic,
-  UpdateTenantPayload,
-  UpdateTenantQuotaPayload,
-  UpsertTenantMembershipPayload,
-} from "@/types/tenant";
-import type {
-  AuthSessionListResponse,
   AuthUserListResponse,
-  AuthUserPublic,
   AuthUserSummary,
   BffAuthSessionResponse,
   BffLoginResult,
@@ -155,23 +54,14 @@ import type {
   UserRole,
 } from "@/types/auth";
 import type {
-  AbacEvaluatePayload,
-  AbacEvaluateResponse,
-  AbacPolicyItem,
   AccessRequestItem,
   AdminRecoveryHandoffResponse,
-  CreateAbacPolicyPayload,
-  CreateAccessRequestPayload,
   IdentityAdminWorkspaceResponse,
   IdentityMeWorkspaceResponse,
-  IdentityOidcProviderPublic,
-  IdentitySecurityPolicyPublic,
-  IdentitySsoLinkPublic,
   IdentityUserProfilePublic,
   MfaDisableResponse,
   MfaEnrollConfirmResponse,
   MfaEnrollStartResponse,
-  OidcProviderKey,
   PublicAuthOptionsResponse,
   RecoveryConfirmPayload,
   RecoveryConfirmResponse,
@@ -180,40 +70,14 @@ import type {
   SafeRegistrableRole,
   SelfRegisterPayload,
   SelfRegisterResponse,
-  UpdateIdentitySecurityPolicyPayload,
   UpdateSelfProfilePayload,
-  UpsertOidcProviderPayload,
 } from "@/types/identity";
+import type { ApiErrorPayload, HealthResponse } from "@/types/dashboard";
 import type {
-  ApiErrorPayload,
-  BusinessAnalyticsResponse,
-  DashboardBranchOverviewResponse,
-  DashboardSummaryResponse,
-  HealthResponse,
-  LakehouseStatusResponse,
-  RevenueTrendResponse,
-} from "@/types/dashboard";
-import type {
-  CreateDashboardLayoutPayload,
-  CreateDashboardSnapshotPayload,
-  DashboardLayoutItem,
-  DashboardPreferencePublic,
-  DashboardSnapshotDetailResponse,
-  DashboardWorkspaceResponse,
-  UpdateDashboardLayoutPayload,
-  UpdateDashboardPreferencePayload,
-  UpdateDashboardSnapshotAclPayload,
-} from "@/types/dashboard-builder";
-import type {
-  BaselineComparison,
-  EvaluationDetailResponse,
   ForecastHorizon,
   ForecastMonitoringResponse,
-  ForecastResearchOverviewSummaryResponse,
   ForecastResearchWorkspaceResponse,
-  ForecastResponse,
   ForecastScopeType,
-  ForecastStatusResponse,
   ForecastTargetMetric,
   HistoricalForecastLedgerResponse,
   MlMonitoringPolicyPublic,
@@ -227,87 +91,20 @@ import type {
   RunForecastResearchPayload,
   RunForecastResearchResponse,
   ScopedEvaluationResponse,
-  ScopedForecastCapabilitiesResponse,
+  ScopedForecastChoicesResponse,
   ScopedForecastResponse,
   TriggerScopedForecastTrainPayload,
   TriggerScopedForecastTrainResponse,
   UpdateMlMonitoringPolicyPayload,
   UpsertMlRetrainSchedulePayload,
 } from "@/types/forecasting";
-import type {
-  CreateContractProposalPayload,
-  DataContractVersionItem,
-  DatasetProfileResponse,
-  FreshnessMonitorSummary,
-  GenerateQualitySuggestionsPayload,
-  ProfileDatasetId,
-  QualityOverviewResponse,
-  QualitySuggestionItem,
-  ReviewContractProposalPayload,
-  ReviewQualitySuggestionPayload,
-  UpdateFreshnessPolicyPayload,
-} from "@/types/quality";
-import type {
-  AnalyticsSavedViewItem,
-  AnalyticsSavedViewListResponse,
-  BusinessTargetListResponse,
-  BusinessTargetProgressItem,
-  CreateAnalyticsSavedViewPayload,
-  CreateBusinessTargetPayload,
-  DeepAnalyticsResponse,
-  UpdateBusinessTargetPayload,
-} from "@/types/analytics-deep";
-import type {
-  MetricCompareMode,
-  MetricDefinitionsResponse,
-  MetricGrain,
-  MetricQueryRequestPayload,
-  MetricQueryResponse,
-} from "@/types/metrics";
-import type {
-  BranchPerformanceResponse,
-  CreateOrgLocationPayload,
-  OrganizationProfileItem,
-  OrgCalendarDayItem,
-  OrgCalendarResponse,
-  OrgChannelMappingItem,
-  OrgChannelMappingsResponse,
-  OrgLocationItem,
-  OrgLocationsResponse,
-  OrgMembershipsResponse,
-  UpdateChannelMappingPayload,
-  UpdateOrganizationProfilePayload,
-  UpdateOrgLocationPayload,
-  UpdateUserMembershipsPayload,
-  UpdateUserOrgPreferencePayload,
-  UpsertCalendarDayPayload,
-  UserLocationMembershipView,
-  UserOrgPreferenceResponse,
-} from "@/types/organization";
-import type {
-  BillingProviderConfigPublic,
-  SaasCapabilitiesResponse,
-  SaasInvoicePublic,
-  SaasPlanPublic,
-  SaasWorkspaceResponse,
-  TenantBrandDomainPublic,
-  UpdateBillingProviderPayload,
-  UpdateBrandDomainPayload,
-  UpdateSubscriptionPayload,
-} from "@/types/saas";
-import type {
-  AlertFilter,
-  DecisionReviewRequestPayload,
-  DecisionReviewSummary,
-  RecommendationsOverviewResponse,
-  WindowDays,
-} from "@/types/recommendations";
+import type { MetricCompareMode } from "@/types/metrics";
+import type { OrgLocationsResponse } from "@/types/organization";
 import type {
   ApproveDecisionProposalPayload,
   AssignDecisionProposalPayload,
   CreateDecisionProposalPayload,
   CreateProposalVersionPayload,
-  DecisionOverviewSummaryResponse,
   DecisionProposalDetailResponse,
   DecisionWorkspaceResponse,
   EvaluateProposalOutcomePayload,
@@ -323,8 +120,6 @@ import type {
   EvaluateReplenishmentOutcomePayload,
   RejectReplenishmentPlanPayload,
   ReplenishmentComputationResult,
-  ReplenishmentHorizonDays,
-  ReplenishmentOverviewSummaryResponse,
   ReplenishmentPlanDetailResponse,
   ReplenishmentPlansListResponse,
   ReplenishmentPolicyPayload,
@@ -348,6 +143,7 @@ import type {
   BatchCommitRequestPayload,
   BatchCommitResponse,
   CancelOperationalSaleRequestPayload,
+  CollectSalePaymentPayload,
   ConfirmOperationalSaleRequestPayload,
   CreateOperationalSaleRequestPayload,
   MappingProfileItem,
@@ -376,84 +172,12 @@ import type {
   UpdateOperationalSaleRequestPayload,
 } from "@/types/sales";
 import type {
-  ConnectorCatalogResponse,
-  CreateIntegrationApiKeyPayload,
-  CreateIntegrationApiKeyResponse,
-  CreateSourcePayload,
-  DataSourcePublic,
-  IntegrationApiKeyListResponse,
-  ReplayDeadLetterPayload,
-  ReplayDeadLetterResponse,
-  SourceDiscoveryResponse,
-  SourceGovernanceResponse,
-  SourceListResponse,
-  SourceReconciliationRunItem,
-  SourceRunListResponse,
-  SourceSchemaSnapshotItem,
-  SourceSyncRunItem,
-  SourceTestConnectionResponse,
-  TriggerBackfillPayload,
-  TriggerReconciliationPayload,
-  TriggerSourceSyncPayload,
-  UpdateSourcePayload,
-} from "@/types/sources";
-import type {
-  CreateSchedulePayload,
-  EnqueueJobPayload,
-  IngestionPolicyPublic,
-  JobsOverviewResponse,
-  JobScheduleItem,
-  PlatformJobItem,
-  ReopenWatermarkPayload,
-  UnifiedTaskItem,
-  UpdateIngestionPolicyPayload,
-  UpdateSchedulePayload,
-} from "@/types/jobs";
-import type {
-  ActivateSnapshotRequestPayload,
-  ActivateSnapshotResponse,
-  ApplyRetentionPayload,
-  ApplyRetentionResponse,
-  CatalogLayerCode,
-  CompactionRunItem,
-  CreateSourceSemanticsPayload,
-  DecideSchemaEvolutionPayload,
-  GovernanceEventItem,
-  LakehouseCatalogResponse,
-  LakehouseLifecycleWorkspaceResponse,
-  LakehouseLineageResponse,
-  LakehouseOverviewSummaryResponse,
-  MigrationRunItem,
-  ProposeSchemaEvolutionPayload,
-  RetentionPlanResponse,
-  RetentionPolicyPublic,
-  RollbackMigrationPayload,
-  SchemaEvolutionItem,
-  SnapshotAsOfResponse,
-  SnapshotsListResponse,
-  SourceSemanticsItem,
-  StorageTargetItem,
-  TriggerCompactionPayload,
-  TriggerMigrationPayload,
-  UpdateRetentionPolicyPayload,
-  UpdateStorageTargetPayload,
-} from "@/types/lakehouse";
-import type {
   CategoryTreeItem,
   CategoryTreeResponse,
   CreateCategoryPayload,
-  CreateInventoryAdjustmentRequestPayload,
   CreatePriceListPayload,
   CreateProductRequestPayload,
-  CreateVariantPayload,
-  EffectivePriceResponse,
-  InventoryAdjustmentResponse,
-  InventoryHistoryResponse,
-  InventoryImportCommitResponse,
-  InventoryImportErrorListResponse,
-  InventoryImportPreviewRequestPayload,
-  InventoryImportPreviewResponse,
-  InventoryListResponse,
+  IncompleteProductFilter,
   MarginBandFilter,
   PriceListCollectionResponse,
   PriceListItemEntry,
@@ -467,21 +191,28 @@ import type {
   ProductSortOption,
   ProductStatus,
   ProductSummaryItem,
-  ProductVariantItem,
+  PublishedOnlineFilter,
   StockLevelFilter,
   UpdateCategoryPayload,
   UpdateProductRequestPayload,
-  UpdateVariantPayload,
+  EndPriceListItemPayload,
+  EndPriceListItemResponse,
+  ReplacePriceListItemPayload,
   UpsertPriceListItemPayload,
 } from "@/types/products";
 import type {
   CreateAdjustmentDocRequest,
   CreateStocktakeRequest,
   CreateTransferRequest,
+  DispatchTransferRequest,
   CutoverResponse,
-  DashboardInventoryOverviewSummary,
+  InventoryLotExpiryBucket,
+  InventoryLotRecord,
+  InventoryLotsListResponse,
   LedgerStockLevelFilter,
   PostStocktakeRequest,
+  QuickExecuteTransferRequest,
+  QuickExecuteTransferResponse,
   ReceiveTransferRequest,
   ReverseAdjustmentDocRequest,
   StockAdjustmentDocItem,
@@ -496,6 +227,7 @@ import type {
   StocktakeSessionItem,
   StockTransferItem,
   StockTransferListResponse,
+  TransferLotOptionsResponse,
   StockWorkspaceResponse,
 } from "@/types/inventory";
 import type {
@@ -504,15 +236,24 @@ import type {
   CustomerReturnQuoteRequestPayload,
   CustomerReturnQuoteResponse,
   CustomerReturnsListResponse,
+  CostDeclarationItem,
+  CreateCostDeclarationPayload,
   InventoryValuationCoverageResponse,
+  CostDeclarationBatchResult,
+  CostDeclarationFilePreview,
+  ProductCostDeclarationsResponse,
   ProfitabilityReportResponse,
   ReturnableSalesListResponse,
   UpdateCustomerRefundRequestPayload,
 } from "@/types/finance";
 import type {
+  CashflowPeriodPreset,
   CreatePurchaseOrderRequest,
+  CreateQuickReceiptRequest,
+  CreateReceiptPaymentRequest,
   CreateSupplierRequest,
   CreateSupplierTermRequest,
+  DisbursementPaymentMethod,
   GoodsReceiptItem,
   GoodsReceiptListResponse,
   PostGoodsReceiptRequest,
@@ -521,33 +262,25 @@ import type {
   PurchaseOrderActionRequest,
   PurchaseOrderItem,
   PurchaseOrderListResponse,
+  PurchasingCashflowSummaryResponse,
   PurchasingWorkspaceResponse,
+  QuickReceiptResponse,
+  ReceiptPaymentResponse,
+  SupplierDisbursementListResponse,
   SupplierItem,
   SupplierListResponse,
   SupplierProductTermItem,
   SupplierTermListResponse,
-  UpdateSupplierRequest,
-  UpdateSupplierTermRequest,
   VendorReturnItem,
   VendorReturnListResponse,
 } from "@/types/purchasing";
 import type {
-  CreateReportTemplatePayload,
-  EnqueueReportExportPayload,
-  ReportDeliveryLogItem,
-  ReportDeliveryPolicyPublic,
-  ReportExportRunItem,
   ReportMarginBandFilter,
   ReportPeriodGrain,
-  ReportPreviewResponse,
   ReportProductStatusFilter,
   ReportStockLevelFilter,
   ReportsWorkspaceResponse,
-  ReportTemplateItem,
   ReportType,
-  TriggerReportDeliveryPayload,
-  UpdateReportDeliveryPolicyPayload,
-  UpdateReportTemplatePayload,
 } from "@/types/reports";
 
 // Browser calls same-origin Next.js BFF routes (/api/v1/*, /health).
@@ -580,11 +313,12 @@ interface RequestOptions {
   body?: unknown;
   signal?: AbortSignal;
   skipAuthRedirect?: boolean;
+  bypassCache?: boolean;
 }
 
 export const AUTH_REDIRECT_EVENT = "retail-decision-auth-redirect";
 
-function handleCentralizedAuthRedirect(
+export function handleCentralizedAuthRedirect(
   status: number,
   errorCode: string,
 ): void {
@@ -611,6 +345,7 @@ function handleCentralizedAuthRedirect(
   }
 
   if (target) {
+    clearInFlightGetRequests();
     window.dispatchEvent(
       new CustomEvent<{ target: string }>(AUTH_REDIRECT_EVENT, {
         detail: { target },
@@ -619,19 +354,149 @@ function handleCentralizedAuthRedirect(
   }
 }
 
-async function requestJson<T>(
-  path: string,
-  options: RequestOptions | AbortSignal = {},
+interface InFlightGetEntry {
+  controller: AbortController;
+  waiters: number;
+  createdAt: number;
+  promise: Promise<unknown>;
+}
+
+interface ShortGetCacheEntry {
+  value: unknown;
+  expiresAt: number;
+}
+
+const IN_FLIGHT_STALE_MS = 15_000;
+const SHORT_GET_CACHE_TTL_MS = 15_000;
+const SHORT_GET_CACHE_MAX_ENTRIES = 80;
+const CLIENT_DEFAULT_FETCH_TIMEOUT_MS = 22_000;
+const CLIENT_LONG_FETCH_TIMEOUT_MS = 95_000;
+
+const SHORT_CACHEABLE_GET_PREFIXES: readonly string[] = [
+  "/api/v1/decisions/workspace",
+  "/api/v1/dashboard/",
+  "/api/v1/products",
+  "/api/v1/inventory/",
+  "/api/v1/health-analytics/",
+  "/api/v1/org/locations",
+  "/api/v1/reports/",
+  "/api/v1/advisor/",
+  "/api/v1/finance/",
+  "/api/v1/purchasing/",
+  "/api/v1/replenishment/",
+];
+
+const inFlightGetRequests = new Map<string, InFlightGetEntry>();
+const shortGetCache = new Map<string, ShortGetCacheEntry>();
+
+function isShortCacheableGetPath(path: string): boolean {
+  return SHORT_CACHEABLE_GET_PREFIXES.some((prefix) => path.startsWith(prefix));
+}
+
+function getClientFetchTimeoutMs(path: string): number {
+  if (
+    path.startsWith("/api/v1/ai") ||
+    path.includes("/ai-") ||
+    path.includes("/export.") ||
+    path.includes("/import") ||
+    path.startsWith("/api/v1/decisions/policy-board") ||
+    // Saving a plan for the whole chain writes tens of thousands of evidence lines
+    path.startsWith("/api/v1/replenishment/plans") ||
+    path.includes("/train")
+  ) {
+    return CLIENT_LONG_FETCH_TIMEOUT_MS;
+  }
+  return CLIENT_DEFAULT_FETCH_TIMEOUT_MS;
+}
+
+function readShortGetCache<T>(url: string): T | null {
+  const hit = shortGetCache.get(url);
+  if (!hit) return null;
+  if (Date.now() >= hit.expiresAt) {
+    shortGetCache.delete(url);
+    return null;
+  }
+  return hit.value as T;
+}
+
+function writeShortGetCache(url: string, value: unknown): void {
+  if (shortGetCache.size >= SHORT_GET_CACHE_MAX_ENTRIES) {
+    const oldestKey = shortGetCache.keys().next().value;
+    if (oldestKey) shortGetCache.delete(oldestKey);
+  }
+  shortGetCache.set(url, {
+    value,
+    expiresAt: Date.now() + SHORT_GET_CACHE_TTL_MS,
+  });
+}
+
+export function clearInFlightGetRequests(): void {
+  inFlightGetRequests.clear();
+  shortGetCache.clear();
+  forgetAnswers();
+}
+
+export function invalidateShortGetCache(): void {
+  shortGetCache.clear();
+}
+
+function racePromiseWithSignal<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+  onAbortWaiter: () => void,
 ): Promise<T> {
-  const normalized: RequestOptions =
-    options instanceof AbortSignal ? { signal: options } : options;
-  const method = normalized.method ?? "GET";
-  const url = `${API_BASE_URL}${path}`;
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-  };
-  if (normalized.body !== undefined) {
-    headers["Content-Type"] = "application/json";
+  if (!signal) {
+    return promise;
+  }
+  if (signal.aborted) {
+    onAbortWaiter();
+    return Promise.reject(new DOMException("The operation was aborted.", "AbortError"));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const handleAbort = () => {
+      onAbortWaiter();
+      reject(new DOMException("The operation was aborted.", "AbortError"));
+    };
+    signal.addEventListener("abort", handleAbort, { once: true });
+    promise.then(
+      (val) => {
+        signal.removeEventListener("abort", handleAbort);
+        resolve(val);
+      },
+      (err) => {
+        signal.removeEventListener("abort", handleAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+async function executeFetchJsonOnce<T>(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal: AbortSignal | undefined,
+  skipAuthRedirect: boolean | undefined,
+  timeoutMs: number,
+): Promise<T> {
+  const attemptController = new AbortController();
+  let timedOut = false;
+  const timerId =
+    typeof window !== "undefined"
+      ? window.setTimeout(() => {
+          timedOut = true;
+          attemptController.abort();
+        }, timeoutMs)
+      : null;
+
+  const onCallerAbort = () => attemptController.abort();
+  if (signal) {
+    if (signal.aborted) {
+      if (timerId !== null) window.clearTimeout(timerId);
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }
+    signal.addEventListener("abort", onCallerAbort, { once: true });
   }
 
   let response: Response;
@@ -639,24 +504,28 @@ async function requestJson<T>(
     response = await fetch(url, {
       method,
       headers,
-      body:
-        normalized.body !== undefined
-          ? JSON.stringify(normalized.body)
-          : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
       credentials: "same-origin",
       cache: "no-store",
-      signal: normalized.signal,
+      signal: attemptController.signal,
     });
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw error;
+    if (timerId !== null) window.clearTimeout(timerId);
+    if (signal) signal.removeEventListener("abort", onCallerAbort);
+    if (!timedOut && (signal?.aborted || (error instanceof DOMException && error.name === "AbortError"))) {
+      throw new DOMException("The operation was aborted.", "AbortError");
     }
     throw new ApiClientError({
-      message: "Không thể tải dữ liệu. Vui lòng thử lại.",
-      status: null,
-      errorCode: "BACKEND_UNREACHABLE",
-      isNetworkError: true,
+      message: timedOut
+        ? "Yêu cầu tải dữ liệu quá lâu. Vui lòng thử lại."
+        : "Không thể tải dữ liệu. Vui lòng thử lại.",
+      status: timedOut ? 504 : null,
+      errorCode: timedOut ? "GATEWAY_TIMEOUT" : "BACKEND_UNREACHABLE",
+      isNetworkError: !timedOut,
     });
+  } finally {
+    if (timerId !== null) window.clearTimeout(timerId);
+    if (signal) signal.removeEventListener("abort", onCallerAbort);
   }
 
   if (!response.ok) {
@@ -668,7 +537,7 @@ async function requestJson<T>(
     }
 
     const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    if (!normalized.skipAuthRedirect) {
+    if (!skipAuthRedirect) {
       handleCentralizedAuthRedirect(response.status, errorCode);
     }
 
@@ -690,6 +559,166 @@ async function requestJson<T>(
   return (await response.json()) as T;
 }
 
+async function executeFetchJson<T>(
+  url: string,
+  method: string,
+  headers: Record<string, string>,
+  body: unknown,
+  signal: AbortSignal | undefined,
+  skipAuthRedirect: boolean | undefined,
+  timeoutMs: number,
+): Promise<T> {
+  try {
+    return await executeFetchJsonOnce<T>(
+      url,
+      method,
+      headers,
+      body,
+      signal,
+      skipAuthRedirect,
+      timeoutMs,
+    );
+  } catch (err) {
+    const isTransientGetError =
+      method === "GET" &&
+      !signal?.aborted &&
+      err instanceof ApiClientError &&
+      (err.isNetworkError ||
+        err.status === 502 ||
+        err.status === 503 ||
+        err.status === 504);
+    if (!isTransientGetError) {
+      throw err;
+    }
+    await new Promise<void>((resolve) => {
+      if (typeof window !== "undefined") {
+        window.setTimeout(resolve, 250);
+      } else {
+        resolve();
+      }
+    });
+    if (signal?.aborted) {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }
+    return executeFetchJsonOnce<T>(
+      url,
+      method,
+      headers,
+      body,
+      signal,
+      skipAuthRedirect,
+      timeoutMs,
+    );
+  }
+}
+
+export async function requestJson<T>(
+  path: string,
+  options: RequestOptions | AbortSignal = {},
+): Promise<T> {
+  const normalized: RequestOptions =
+    options instanceof AbortSignal ? { signal: options } : options;
+  const method = normalized.method ?? "GET";
+  const url = `${API_BASE_URL}${path}`;
+  const timeoutMs = getClientFetchTimeoutMs(path);
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+  };
+  if (normalized.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  // Coalesce identical concurrent GET requests and serve short-lived cache for read-only views
+  // so route/tab switches feel instant and stale hung sockets never trap subsequent navigations.
+  if (method === "GET" && normalized.body === undefined && typeof window !== "undefined") {
+    if (normalized.signal?.aborted) {
+      throw new DOMException("The operation was aborted.", "AbortError");
+    }
+    const cacheable = !normalized.bypassCache && isShortCacheableGetPath(path);
+    if (cacheable) {
+      const cached = readShortGetCache<T>(url);
+      if (cached !== null) {
+        return cached;
+      }
+    }
+
+    const existing = inFlightGetRequests.get(url);
+    if (existing) {
+      if (Date.now() - existing.createdAt > IN_FLIGHT_STALE_MS) {
+        inFlightGetRequests.delete(url);
+      } else {
+        existing.waiters += 1;
+        let decremented = false;
+        const onAbort = () => {
+          if (decremented) return;
+          decremented = true;
+          existing.waiters -= 1;
+          if (existing.waiters <= 0) {
+            inFlightGetRequests.delete(url);
+            existing.controller.abort();
+          }
+        };
+        return racePromiseWithSignal(existing.promise as Promise<T>, normalized.signal, onAbort);
+      }
+    }
+
+    const sharedController = new AbortController();
+    const entry: InFlightGetEntry = {
+      controller: sharedController,
+      waiters: 1,
+      createdAt: Date.now(),
+      promise: Promise.resolve(undefined),
+    };
+    entry.promise = executeFetchJson<T>(
+      url,
+      method,
+      headers,
+      undefined,
+      sharedController.signal,
+      normalized.skipAuthRedirect,
+      timeoutMs,
+    )
+      .then((res) => {
+        if (cacheable) {
+          writeShortGetCache(url, res);
+        }
+        return res;
+      })
+      .finally(() => {
+        if (inFlightGetRequests.get(url) === entry) {
+          inFlightGetRequests.delete(url);
+        }
+      });
+    inFlightGetRequests.set(url, entry);
+
+    let decremented = false;
+    const onAbort = () => {
+      if (decremented) return;
+      decremented = true;
+      entry.waiters -= 1;
+      if (entry.waiters <= 0) {
+        if (inFlightGetRequests.get(url) === entry) {
+          inFlightGetRequests.delete(url);
+        }
+        sharedController.abort();
+      }
+    };
+    return racePromiseWithSignal(entry.promise as Promise<T>, normalized.signal, onAbort);
+  }
+
+  if (method !== "GET") clearInFlightGetRequests();
+
+  return executeFetchJson<T>(
+    url,
+    method,
+    headers,
+    normalized.body,
+    normalized.signal,
+    normalized.skipAuthRedirect,
+    timeoutMs,
+  );
+}
+
 export interface ReportQueryOptions {
   reportType: ReportType;
   startDate?: string;
@@ -705,6 +734,8 @@ export interface ReportQueryOptions {
   status?: ReportProductStatusFilter;
   marginBand?: ReportMarginBandFilter;
   q?: string;
+  sortBy?: string;
+  sortDir?: "asc" | "desc";
   page?: number;
   pageSize?: number;
   includeAllRows?: boolean;
@@ -752,23 +783,11 @@ function buildReportSearchParams(options: ReportQueryOptions): URLSearchParams {
   if (options.q?.trim()) {
     params.set("q", options.q.trim());
   }
-  return params;
-}
-
-export function fetchReportPreview(
-  options: ReportQueryOptions,
-  signal?: AbortSignal,
-): Promise<ReportPreviewResponse> {
-  const params = buildReportSearchParams(options);
-  params.set("page", String(options.page ?? 1));
-  params.set("page_size", String(options.pageSize ?? 25));
-  if (options.includeAllRows) {
-    params.set("include_all_rows", "true");
+  if (options.sortBy?.trim()) {
+    params.set("sort_by", options.sortBy.trim());
+    params.set("sort_dir", options.sortDir === "asc" ? "asc" : "desc");
   }
-  return requestJson<ReportPreviewResponse>(
-    `/api/v1/reports/preview?${params.toString()}`,
-    signal,
-  );
+  return params;
 }
 
 export interface ReportCsvDownloadResult {
@@ -848,31 +867,6 @@ async function downloadBinaryAttachment(
   return { blob, filename };
 }
 
-export async function downloadReportCsv(
-  options: ReportQueryOptions & {
-    expectedSnapshotToken?: string;
-    templateId?: string;
-    recordHistory?: boolean;
-  },
-  signal?: AbortSignal,
-): Promise<ReportCsvDownloadResult> {
-  const params = buildReportSearchParams(options);
-  if (options.expectedSnapshotToken?.trim()) {
-    params.set("expected_snapshot_token", options.expectedSnapshotToken.trim());
-  }
-  if (options.templateId?.trim()) {
-    params.set("template_id", options.templateId.trim());
-  }
-  if (options.recordHistory) {
-    params.set("record_history", "true");
-  }
-  return downloadBinaryAttachment(
-    `/api/v1/reports/export.csv?${params.toString()}`,
-    `bao-cao-${options.reportType}.csv`,
-    signal,
-  );
-}
-
 export async function downloadReportXlsx(
   options: ReportQueryOptions & {
     expectedSnapshotToken?: string;
@@ -907,75 +901,6 @@ export function fetchReportsWorkspace(
   );
 }
 
-export function createReportTemplate(
-  payload: CreateReportTemplatePayload,
-  signal?: AbortSignal,
-): Promise<ReportTemplateItem> {
-  return requestJson<ReportTemplateItem>("/api/v1/reports/templates", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function updateReportTemplate(
-  templateId: string,
-  payload: UpdateReportTemplatePayload,
-  signal?: AbortSignal,
-): Promise<ReportTemplateItem> {
-  return requestJson<ReportTemplateItem>(
-    `/api/v1/reports/templates/${encodeURIComponent(templateId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export async function deleteReportTemplate(
-  templateId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/reports/templates/${encodeURIComponent(templateId)}`,
-    {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  if (!response.ok) {
-    let errorPayload: ApiErrorPayload | null = null;
-    try {
-      errorPayload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      errorPayload = null;
-    }
-    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    handleCentralizedAuthRedirect(response.status, errorCode);
-    throw new ApiClientError({
-      message: errorPayload?.message || "Không thể xóa mẫu báo cáo lúc này.",
-      status: response.status,
-      errorCode,
-      isNetworkError: false,
-      details: errorPayload?.details ?? null,
-    });
-  }
-}
-
-export function enqueueReportExport(
-  payload: EnqueueReportExportPayload,
-  signal?: AbortSignal,
-): Promise<ReportExportRunItem> {
-  return requestJson<ReportExportRunItem>("/api/v1/reports/exports", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
 export function downloadReportExportArtifact(
   exportId: string,
   signal?: AbortSignal,
@@ -984,35 +909,6 @@ export function downloadReportExportArtifact(
     `/api/v1/reports/exports/${encodeURIComponent(exportId)}/download`,
     `bao-cao-${exportId}.xlsx`,
     signal,
-  );
-}
-
-export function updateReportDeliveryPolicy(
-  payload: UpdateReportDeliveryPolicyPayload,
-  signal?: AbortSignal,
-): Promise<ReportDeliveryPolicyPublic> {
-  return requestJson<ReportDeliveryPolicyPublic>(
-    "/api/v1/reports/delivery-policy",
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function triggerReportEmailDelivery(
-  exportId: string,
-  payload: TriggerReportDeliveryPayload,
-  signal?: AbortSignal,
-): Promise<ReportDeliveryLogItem[]> {
-  return requestJson<ReportDeliveryLogItem[]>(
-    `/api/v1/reports/exports/${encodeURIComponent(exportId)}/deliver`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
   );
 }
 
@@ -1049,16 +945,6 @@ export function postAuthChangePassword(
     signal,
     skipAuthRedirect: false,
   });
-}
-
-export function fetchAuthMe(signal?: AbortSignal): Promise<AuthUserPublic> {
-  return requestJson<AuthUserPublic>("/api/v1/auth/me", signal);
-}
-
-export function fetchOwnSessions(
-  signal?: AbortSignal,
-): Promise<AuthSessionListResponse> {
-  return requestJson<AuthSessionListResponse>("/api/v1/auth/sessions", signal);
 }
 
 export function revokeOwnSession(
@@ -1137,6 +1023,16 @@ export function updateMemberUser(
   });
 }
 
+export function deleteMemberUser(
+  userId: number,
+  signal?: AbortSignal,
+): Promise<{ user_id: number; username: string }> {
+  return requestJson<{ user_id: number; username: string }>(`/api/v1/auth/users/${userId}`, {
+    method: "DELETE",
+    signal,
+  });
+}
+
 export function revokeUserSessions(
   userId: number,
   signal?: AbortSignal,
@@ -1158,158 +1054,13 @@ export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   });
 }
 
-export interface DashboardBranchOverviewFilters {
-  startDate?: string;
-  endDate?: string;
-  locationId?: string;
-  category?: string;
-  channel?: string;
-  compareMode?: "none" | "previous_period" | "same_period_last_year";
-  grain?: "day" | "week" | "month";
+export function fetchReportDataStatus(signal?: AbortSignal): Promise<ReportDataStatus> {
+  return requestJson<ReportDataStatus>("/api/v1/dashboard/data-status", { signal, bypassCache: true });
 }
 
-export function fetchDashboardBranchOverview(
-  filters: DashboardBranchOverviewFilters = {},
-  signal?: AbortSignal,
-): Promise<DashboardBranchOverviewResponse> {
-  const params = new URLSearchParams();
-  if (filters.startDate) {
-    params.set("start_date", filters.startDate);
-  }
-  if (filters.endDate) {
-    params.set("end_date", filters.endDate);
-  }
-  if (filters.locationId) {
-    params.set("location_id", filters.locationId);
-  }
-  if (filters.category) {
-    params.set("category", filters.category);
-  }
-  if (filters.channel) {
-    params.set("channel", filters.channel);
-  }
-  if (filters.compareMode) {
-    params.set("compare_mode", filters.compareMode);
-  }
-  if (filters.grain) {
-    params.set("grain", filters.grain);
-  }
-  const query = params.toString();
-  return requestJson<DashboardBranchOverviewResponse>(
-    `/api/v1/dashboard/branch-overview${query ? `?${query}` : ""}`,
-    signal,
-  );
-}
-
-export function fetchDashboardSummary(
-  topLimit = 5,
-  signal?: AbortSignal,
-): Promise<DashboardSummaryResponse> {
-  const params = new URLSearchParams({ top_limit: String(topLimit) });
-  return requestJson<DashboardSummaryResponse>(
-    `/api/v1/dashboard/summary?${params.toString()}`,
-    signal,
-  );
-}
-
-export function fetchRevenueTrend(
-  days?: number,
-  signal?: AbortSignal,
-): Promise<RevenueTrendResponse> {
-  const query =
-    typeof days === "number"
-      ? `?${new URLSearchParams({ days: String(days) }).toString()}`
-      : "";
-  return requestJson<RevenueTrendResponse>(
-    `/api/v1/dashboard/revenue-trend${query}`,
-    signal,
-  );
-}
-
-export interface BusinessAnalyticsFilters {
-  startDate?: string;
-  endDate?: string;
-  category?: string;
-  productId?: string;
-  channel?: string;
-  locationId?: string;
-}
-
-export function fetchBusinessAnalytics(
-  filters: BusinessAnalyticsFilters = {},
-  signal?: AbortSignal,
-): Promise<BusinessAnalyticsResponse> {
-  const params = new URLSearchParams();
-  if (filters.startDate) {
-    params.set("start_date", filters.startDate);
-  }
-  if (filters.endDate) {
-    params.set("end_date", filters.endDate);
-  }
-  if (filters.category) {
-    params.set("category", filters.category);
-  }
-  if (filters.productId) {
-    params.set("product_id", filters.productId);
-  }
-  if (filters.channel) {
-    params.set("channel", filters.channel);
-  }
-  if (filters.locationId) {
-    params.set("location_id", filters.locationId);
-  }
-  const query = params.toString();
-  return requestJson<BusinessAnalyticsResponse>(
-    `/api/v1/analytics/overview${query ? `?${query}` : ""}`,
-    signal,
-  );
-}
-
-export function fetchLakehouseStatus(
-  signal?: AbortSignal,
-): Promise<LakehouseStatusResponse> {
-  return requestJson<LakehouseStatusResponse>("/api/v1/lakehouse/status", signal);
-}
-
-export function fetchMetricDefinitions(
-  signal?: AbortSignal,
-): Promise<MetricDefinitionsResponse> {
-  return requestJson<MetricDefinitionsResponse>("/api/v1/metrics/definitions", signal);
-}
-
-export function postMetricQuery(
-  payload: MetricQueryRequestPayload,
-  signal?: AbortSignal,
-): Promise<MetricQueryResponse> {
-  return requestJson<MetricQueryResponse>("/api/v1/metrics/query", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function fetchForecastStatus(
-  signal?: AbortSignal,
-): Promise<ForecastStatusResponse> {
-  return requestJson<ForecastStatusResponse>("/api/v1/forecast/status", signal);
-}
-
-export function fetchLatestForecast(
-  signal?: AbortSignal,
-): Promise<ForecastResponse> {
-  return requestJson<ForecastResponse>("/api/v1/forecast/latest", signal);
-}
-
-export function fetchForecastEvaluation(
-  signal?: AbortSignal,
-): Promise<EvaluationDetailResponse> {
-  return requestJson<EvaluationDetailResponse>("/api/v1/forecast/evaluation", signal);
-}
-
-export function fetchForecastModels(
-  signal?: AbortSignal,
-): Promise<BaselineComparison[]> {
-  return requestJson<BaselineComparison[]>("/api/v1/forecast/models", signal);
+/** Chỉ xếp hàng việc cập nhật; trạng thái trả về vẫn là "đang cập nhật" cho tới khi số liệu mới được dùng. */
+export function requestReportDataRefresh(): Promise<ReportDataStatus> {
+  return requestJson<ReportDataStatus>("/api/v1/dashboard/data-status/refresh", { method: "POST", body: {} });
 }
 
 export interface ScopedForecastQueryOptions {
@@ -1340,15 +1091,6 @@ function buildScopedForecastSearchParams(
   return params;
 }
 
-export function fetchScopedForecastCapabilities(
-  signal?: AbortSignal,
-): Promise<ScopedForecastCapabilitiesResponse> {
-  return requestJson<ScopedForecastCapabilitiesResponse>(
-    "/api/v1/forecast/capabilities",
-    signal,
-  );
-}
-
 export function fetchScopedForecastLatest(
   options: ScopedForecastQueryOptions = {},
   signal?: AbortSignal,
@@ -1356,6 +1098,17 @@ export function fetchScopedForecastLatest(
   const params = buildScopedForecastSearchParams(options);
   return requestJson<ScopedForecastResponse>(
     `/api/v1/forecast/scoped/latest?${params.toString()}`,
+    signal,
+  );
+}
+
+export function fetchForecastChoices(
+  targetMetric: ForecastTargetMetric,
+  horizon: ForecastHorizon,
+  signal?: AbortSignal,
+): Promise<ScopedForecastChoicesResponse> {
+  return requestJson<ScopedForecastChoicesResponse>(
+    `/api/v1/forecast/scoped/choices?target_metric=${targetMetric}&horizon=${horizon}`,
     signal,
   );
 }
@@ -1527,17 +1280,6 @@ export function updateForecastMonitoringPolicy(
   );
 }
 
-export function fetchForecastResearchOverviewSummary(
-  options: ScopedForecastQueryOptions = {},
-  signal?: AbortSignal,
-): Promise<ForecastResearchOverviewSummaryResponse> {
-  const params = buildScopedForecastSearchParams(options);
-  return requestJson<ForecastResearchOverviewSummaryResponse>(
-    `/api/v1/forecast/research/overview-summary?${params.toString()}`,
-    signal,
-  );
-}
-
 export function fetchForecastResearchWorkspace(
   options: ScopedForecastQueryOptions = {},
   signal?: AbortSignal,
@@ -1563,573 +1305,13 @@ export function triggerForecastResearchRun(
   );
 }
 
-export function fetchAiStatus(
-  signal?: AbortSignal,
-): Promise<AiProviderStatus> {
-  return requestJson<AiProviderStatus>("/api/v1/ai/status", signal);
-}
-
-export function postAiInsight(
-  payload: AiInsightRequest,
-  signal?: AbortSignal,
-): Promise<AiInsightResponse> {
-  return requestJson<AiInsightResponse>("/api/v1/ai/insights", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function fetchAssistantTools(
-  signal?: AbortSignal,
-): Promise<AssistantToolCatalogResponse> {
-  return requestJson<AssistantToolCatalogResponse>("/api/v1/ai/tools", signal);
-}
-
-export function fetchAssistantRetentionPolicy(
-  signal?: AbortSignal,
-): Promise<AssistantRetentionPolicyPublic> {
-  return requestJson<AssistantRetentionPolicyPublic>(
-    "/api/v1/ai/retention-policy",
-    signal,
-  );
-}
-
-export function updateAssistantRetentionPolicy(
-  payload: UpdateAssistantRetentionPolicyPayload,
-  signal?: AbortSignal,
-): Promise<AssistantRetentionPolicyPublic> {
-  return requestJson<AssistantRetentionPolicyPublic>(
-    "/api/v1/ai/retention-policy",
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchAssistantConversations(
-  limit = 30,
-  signal?: AbortSignal,
-): Promise<AssistantConversationListResponse> {
-  const params = new URLSearchParams({ limit: String(limit) });
-  return requestJson<AssistantConversationListResponse>(
-    `/api/v1/ai/conversations?${params.toString()}`,
-    signal,
-  );
-}
-
-export function createAssistantConversation(
-  payload: CreateAssistantConversationPayload,
-  signal?: AbortSignal,
-): Promise<AssistantConversationSummaryItem> {
-  return requestJson<AssistantConversationSummaryItem>(
-    "/api/v1/ai/conversations",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchAssistantConversationDetail(
-  conversationId: string,
-  signal?: AbortSignal,
-): Promise<AssistantConversationDetailResponse> {
-  return requestJson<AssistantConversationDetailResponse>(
-    `/api/v1/ai/conversations/${encodeURIComponent(conversationId)}`,
-    signal,
-  );
-}
-
-export async function deleteAssistantConversation(
-  conversationId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/ai/conversations/${encodeURIComponent(conversationId)}`,
-    {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  if (!response.ok) {
-    let errorPayload: ApiErrorPayload | null = null;
-    try {
-      errorPayload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      errorPayload = null;
-    }
-    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    handleCentralizedAuthRedirect(response.status, errorCode);
-    throw new ApiClientError({
-      message:
-        errorPayload?.message || "Không thể xóa cuộc trò chuyện lúc này.",
-      status: response.status,
-      errorCode,
-      isNetworkError: false,
-      details: errorPayload?.details ?? null,
-    });
-  }
-}
-
-export function postAssistantChatTurn(
-  payload: AssistantChatTurnPayload,
-  signal?: AbortSignal,
-): Promise<AssistantChatTurnResponse> {
-  return requestJson<AssistantChatTurnResponse>("/api/v1/ai/chat", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function postAiReportTrendAnalysis(
-  payload: ReportTrendAiRequestPayload,
-  signal?: AbortSignal,
-): Promise<ReportTrendAiResponse> {
-  return requestJson<ReportTrendAiResponse>("/api/v1/ai/report-trend-analysis", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function postAssistantConversationMessage(
-  conversationId: string,
-  payload: AssistantChatTurnPayload,
-  signal?: AbortSignal,
-): Promise<AssistantChatTurnResponse> {
-  return requestJson<AssistantChatTurnResponse>(
-    `/api/v1/ai/conversations/${encodeURIComponent(conversationId)}/messages`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchAiOperationalSummary(
-  signal?: AbortSignal,
-): Promise<AiOperationalSummaryResponse> {
-  return requestJson<AiOperationalSummaryResponse>(
-    "/api/v1/ai/operational-summary",
-    signal,
-  );
-}
-
-export function submitAssistantMessageFeedback(
-  messageId: string,
-  payload: SubmitMessageFeedbackPayload,
-  signal?: AbortSignal,
-): Promise<AiMessageFeedbackItem> {
-  return requestJson<AiMessageFeedbackItem>(
-    `/api/v1/ai/messages/${encodeURIComponent(messageId)}/feedback`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchAiLlmopsWorkspace(
-  signal?: AbortSignal,
-): Promise<AiLlmopsWorkspaceResponse> {
-  return requestJson<AiLlmopsWorkspaceResponse>(
-    "/api/v1/ai/llmops/workspace",
-    signal,
-  );
-}
-
-export function createAiPromptVersion(
-  payload: CreatePromptVersionPayload,
-  signal?: AbortSignal,
-): Promise<AiPromptVersionItem> {
-  return requestJson<AiPromptVersionItem>("/api/v1/ai/llmops/prompts", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function activateAiPromptVersion(
-  versionId: string,
-  payload: ActivatePromptVersionPayload = {},
-  signal?: AbortSignal,
-): Promise<AiPromptVersionItem> {
-  return requestJson<AiPromptVersionItem>(
-    `/api/v1/ai/llmops/prompts/${encodeURIComponent(versionId)}/activate`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function createAiModelPricingRate(
-  payload: CreateModelPricingRatePayload,
-  signal?: AbortSignal,
-): Promise<AiModelPricingRateItem> {
-  return requestJson<AiModelPricingRateItem>("/api/v1/ai/llmops/pricing", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function updateAiGovernancePolicy(
-  payload: UpdateAiGovernancePolicyPayload,
-  signal?: AbortSignal,
-): Promise<AiGovernancePolicyPublic> {
-  return requestJson<AiGovernancePolicyPublic>("/api/v1/ai/llmops/policy", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
-}
-
-export function purgeAiResponseCache(
-  signal?: AbortSignal,
-): Promise<PurgeAiCacheResponse> {
-  return requestJson<PurgeAiCacheResponse>("/api/v1/ai/llmops/cache/purge", {
-    method: "POST",
-    body: {},
-    signal,
-  });
-}
-
-export function reviewAiMessageFeedback(
-  feedbackId: string,
-  payload: ReviewMessageFeedbackPayload,
-  signal?: AbortSignal,
-): Promise<AiMessageFeedbackItem> {
-  return requestJson<AiMessageFeedbackItem>(
-    `/api/v1/ai/llmops/feedback/${encodeURIComponent(feedbackId)}/review`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function triggerAiEvalRun(
-  payload: TriggerAiEvalRunPayload = { execution_mode: "DETERMINISTIC_OFFLINE" },
-  signal?: AbortSignal,
-): Promise<AiEvalRunDetailResponse> {
-  return requestJson<AiEvalRunDetailResponse>("/api/v1/ai/llmops/eval-runs", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function fetchAiEvalRunDetail(
-  evalRunId: string,
-  signal?: AbortSignal,
-): Promise<AiEvalRunDetailResponse> {
-  return requestJson<AiEvalRunDetailResponse>(
-    `/api/v1/ai/llmops/eval-runs/${encodeURIComponent(evalRunId)}`,
-    signal,
-  );
-}
-
-export function reviewAiEvalCase(
-  caseResultId: string,
-  payload: ReviewAiEvalCasePayload,
-  signal?: AbortSignal,
-): Promise<AiEvalRunDetailResponse> {
-  return requestJson<AiEvalRunDetailResponse>(
-    `/api/v1/ai/llmops/eval-cases/${encodeURIComponent(caseResultId)}/review`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchKnowledgeWorkspace(
-  signal?: AbortSignal,
-): Promise<KnowledgeWorkspaceResponse> {
-  return requestJson<KnowledgeWorkspaceResponse>(
-    "/api/v1/knowledge/workspace",
-    signal,
-  );
-}
-
-export function searchKnowledgeDocuments(
-  payload: KnowledgeSearchPayload,
-  signal?: AbortSignal,
-): Promise<KnowledgeSearchResponse> {
-  return requestJson<KnowledgeSearchResponse>("/api/v1/knowledge/search", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function fetchKnowledgeDocumentDetail(
-  documentId: string,
-  versionLabel?: string | null,
-  signal?: AbortSignal,
-): Promise<KnowledgeDocumentDetailResponse> {
-  const qs = versionLabel?.trim()
-    ? `?${new URLSearchParams({ version: versionLabel.trim() }).toString()}`
-    : "";
-  return requestJson<KnowledgeDocumentDetailResponse>(
-    `/api/v1/knowledge/documents/${encodeURIComponent(documentId)}${qs}`,
-    signal,
-  );
-}
-
-export function createKnowledgeDocument(
-  payload: CreateKnowledgeDocumentPayload,
-  signal?: AbortSignal,
-): Promise<KnowledgeDocumentDetailResponse> {
-  return requestJson<KnowledgeDocumentDetailResponse>(
-    "/api/v1/knowledge/documents",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function publishKnowledgeDocumentVersion(
-  documentId: string,
-  payload: CreateKnowledgeVersionPayload,
-  signal?: AbortSignal,
-): Promise<KnowledgeDocumentDetailResponse> {
-  return requestJson<KnowledgeDocumentDetailResponse>(
-    `/api/v1/knowledge/documents/${encodeURIComponent(documentId)}/versions`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function updateKnowledgeDocumentGovernance(
-  documentId: string,
-  payload: UpdateKnowledgeGovernancePayload,
-  signal?: AbortSignal,
-): Promise<KnowledgeDocumentSummaryItem> {
-  return requestJson<KnowledgeDocumentSummaryItem>(
-    `/api/v1/knowledge/documents/${encodeURIComponent(documentId)}/governance`,
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export async function deleteKnowledgeDocument(
-  documentId: string,
-  signal?: AbortSignal,
-): Promise<DeleteKnowledgeDocumentResponse> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/knowledge/documents/${encodeURIComponent(documentId)}`,
-    {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  if (!response.ok) {
-    let errorPayload: ApiErrorPayload | null = null;
-    try {
-      errorPayload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      errorPayload = null;
-    }
-    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    handleCentralizedAuthRedirect(response.status, errorCode);
-    throw new ApiClientError({
-      message: errorPayload?.message || "Không thể xóa tài liệu lúc này.",
-      status: response.status,
-      errorCode,
-      isNetworkError: false,
-      details: errorPayload?.details ?? null,
-    });
-  }
-  return (await response.json()) as DeleteKnowledgeDocumentResponse;
-}
-
-export function purgeExpiredKnowledgeDocuments(
-  signal?: AbortSignal,
-): Promise<PurgeExpiredKnowledgeResponse> {
-  return requestJson<PurgeExpiredKnowledgeResponse>(
-    "/api/v1/knowledge/retention/purge-expired",
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function triggerKnowledgeEvalRun(
-  strategy: KnowledgeRetrievalStrategy = "HYBRID",
-  signal?: AbortSignal,
-): Promise<KnowledgeEvalRunDetailResponse> {
-  return requestJson<KnowledgeEvalRunDetailResponse>(
-    "/api/v1/knowledge/eval-runs",
-    {
-      method: "POST",
-      body: { strategy },
-      signal,
-    },
-  );
-}
-
-export function fetchKnowledgeEvalRunDetail(
-  evalRunId: string,
-  signal?: AbortSignal,
-): Promise<KnowledgeEvalRunDetailResponse> {
-  return requestJson<KnowledgeEvalRunDetailResponse>(
-    `/api/v1/knowledge/eval-runs/${encodeURIComponent(evalRunId)}`,
-    signal,
-  );
-}
-
-export function fetchAgentWorkspace(
-  signal?: AbortSignal,
-): Promise<AgentWorkspaceResponse> {
-  return requestJson<AgentWorkspaceResponse>(
-    "/api/v1/ai/agents/workspace",
-    signal,
-  );
-}
-
-export function postCreateAgentRun(
-  payload: CreateAgentRunPayload,
-  signal?: AbortSignal,
-): Promise<AgentRunDetailResponse> {
-  return requestJson<AgentRunDetailResponse>("/api/v1/ai/agents/runs", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function fetchAgentRunDetail(
-  runId: string,
-  signal?: AbortSignal,
-): Promise<AgentRunDetailResponse> {
-  return requestJson<AgentRunDetailResponse>(
-    `/api/v1/ai/agents/runs/${encodeURIComponent(runId)}`,
-    signal,
-  );
-}
-
-export function postCancelAgentRun(
-  runId: string,
-  reason?: string,
-  signal?: AbortSignal,
-): Promise<AgentRunDetailResponse> {
-  return requestJson<AgentRunDetailResponse>(
-    `/api/v1/ai/agents/runs/${encodeURIComponent(runId)}/cancel`,
-    {
-      method: "POST",
-      body: { reason: reason ?? "" },
-      signal,
-    },
-  );
-}
-
-export function postApproveAgentAction(
-  actionId: string,
-  decisionNote?: string,
-  signal?: AbortSignal,
-): Promise<AgentActionDecisionResponse> {
-  return requestJson<AgentActionDecisionResponse>(
-    `/api/v1/ai/agents/actions/${encodeURIComponent(actionId)}/approve`,
-    {
-      method: "POST",
-      body: { decision_note: decisionNote ?? "" },
-      signal,
-    },
-  );
-}
-
-export function postRejectAgentAction(
-  actionId: string,
-  decisionNote?: string,
-  signal?: AbortSignal,
-): Promise<AgentActionDecisionResponse> {
-  return requestJson<AgentActionDecisionResponse>(
-    `/api/v1/ai/agents/actions/${encodeURIComponent(actionId)}/reject`,
-    {
-      method: "POST",
-      body: { decision_note: decisionNote ?? "" },
-      signal,
-    },
-  );
-}
-
-export interface RecommendationsFilters {
-  windowDays?: WindowDays;
-  asOfDate?: string;
-  category?: string;
-  q?: string;
-  alertFilter?: AlertFilter;
-}
-
-export function fetchRecommendationsOverview(
-  filters: RecommendationsFilters = {},
-  signal?: AbortSignal,
-): Promise<RecommendationsOverviewResponse> {
-  const params = new URLSearchParams();
-  if (filters.windowDays !== undefined) {
-    params.set("window_days", String(filters.windowDays));
-  }
-  if (filters.asOfDate) {
-    params.set("as_of_date", filters.asOfDate);
-  }
-  if (filters.category) {
-    params.set("category", filters.category);
-  }
-  if (filters.q?.trim()) {
-    params.set("q", filters.q.trim());
-  }
-  if (filters.alertFilter && filters.alertFilter !== "ALL") {
-    params.set("alert_filter", filters.alertFilter);
-  }
-  const query = params.toString();
-  return requestJson<RecommendationsOverviewResponse>(
-    `/api/v1/recommendations/overview${query ? `?${query}` : ""}`,
-    signal,
-  );
-}
-
-export function postDecisionAlertReview(
-  payload: DecisionReviewRequestPayload,
-  signal?: AbortSignal,
-): Promise<DecisionReviewSummary> {
-  return requestJson<DecisionReviewSummary>("/api/v1/recommendations/reviews", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
 export interface SalesOrdersFilters {
   q?: string;
   dateFrom?: string;
   dateTo?: string;
   channel?: string;
+  category?: string;
+  locationId?: string;
   origin?: SalesOrderOriginFilter;
   page?: number;
   pageSize?: number;
@@ -2152,6 +1334,12 @@ export function fetchSalesOrders(
   }
   if (filters.channel) {
     params.set("channel", filters.channel);
+  }
+  if (filters.category) {
+    params.set("category", filters.category);
+  }
+  if (filters.locationId) {
+    params.set("location_id", filters.locationId);
   }
   if (filters.origin && filters.origin !== "ALL") {
     params.set("origin", filters.origin);
@@ -2293,21 +1481,6 @@ export function postSalesMappingProfile(
   });
 }
 
-export function putSalesMappingProfile(
-  profileId: string,
-  payload: SaveMappingProfileRequestPayload,
-  signal?: AbortSignal,
-): Promise<MappingProfileItem> {
-  return requestJson<MappingProfileItem>(
-    `/api/v1/sales/imports/mapping-profiles/${encodeURIComponent(profileId)}`,
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
 export function postSalesSuggestMapping(
   payload: SuggestMappingRequestPayload,
   signal?: AbortSignal,
@@ -2338,6 +1511,7 @@ export interface OperationalSalesFilters {
   status?: string;
   locationId?: string;
   paymentStatus?: string;
+  owedOnly?: boolean;
   q?: string;
   dateFrom?: string;
   dateTo?: string;
@@ -2381,6 +1555,9 @@ export function fetchOperationalSales(
   }
   if (filters.paymentStatus?.trim()) {
     params.set("payment_status", filters.paymentStatus.trim());
+  }
+  if (filters.owedOnly) {
+    params.set("owed_only", "true");
   }
   if (filters.q?.trim()) {
     params.set("q", filters.q.trim());
@@ -2468,6 +1645,27 @@ export function cancelOperationalSale(
   );
 }
 
+export function collectSalePayment(
+  saleId: string,
+  payload: CollectSalePaymentPayload,
+): Promise<OperationalSaleOrderDetail> {
+  return requestJson<OperationalSaleOrderDetail>(
+    `/api/v1/sales/operational-orders/${encodeURIComponent(saleId)}/collections`,
+    { method: "POST", body: payload },
+  );
+}
+
+export function reverseSaleCollection(
+  saleId: string,
+  collectionId: string,
+  reason: string,
+): Promise<OperationalSaleOrderDetail> {
+  return requestJson<OperationalSaleOrderDetail>(
+    `/api/v1/sales/operational-orders/${encodeURIComponent(saleId)}/collections/${encodeURIComponent(collectionId)}/reverse`,
+    { method: "POST", body: { reason } },
+  );
+}
+
 export function publishOperationalSale(
   saleId: string,
   signal?: AbortSignal,
@@ -2498,6 +1696,9 @@ export interface ProductQueryOptions {
   status?: ProductStatus | "ALL";
   attentionOnly?: boolean;
   marginBand?: MarginBandFilter;
+  stockLevel?: StockLevelFilter;
+  publishedFilter?: PublishedOnlineFilter;
+  incomplete?: IncompleteProductFilter;
   locationId?: string;
   sort?: ProductSortOption;
   page?: number;
@@ -2523,6 +1724,15 @@ export function fetchProducts(
   }
   if (options.marginBand && options.marginBand !== "ALL") {
     params.set("margin_band", options.marginBand);
+  }
+  if (options.stockLevel && options.stockLevel !== "ALL") {
+    params.set("stock_level", options.stockLevel);
+  }
+  if (options.publishedFilter && options.publishedFilter !== "ALL") {
+    params.set("published_filter", options.publishedFilter);
+  }
+  if (options.incomplete && options.incomplete !== "ALL") {
+    params.set("incomplete", options.incomplete);
   }
   if (options.locationId?.trim()) {
     params.set("location_id", options.locationId.trim());
@@ -2666,6 +1876,196 @@ export async function downloadProductsCsv(
   return { blob, filename };
 }
 
+export async function downloadProductsXlsx(
+  options: Omit<ProductQueryOptions, "page" | "pageSize" | "sort"> & {
+    publishedOnly?: boolean;
+  } = {},
+  signal?: AbortSignal,
+): Promise<ReportCsvDownloadResult> {
+  const params = new URLSearchParams();
+  if (options.q?.trim()) {
+    params.set("q", options.q.trim());
+  }
+  if (options.category?.trim()) {
+    params.set("category", options.category.trim());
+  }
+  if (options.status && options.status !== "ALL") {
+    params.set("status", options.status);
+  }
+  if (options.attentionOnly) {
+    params.set("attention_only", "true");
+  }
+  if (options.marginBand && options.marginBand !== "ALL") {
+    params.set("margin_band", options.marginBand);
+  }
+  if (options.locationId?.trim()) {
+    params.set("location_id", options.locationId.trim());
+  }
+  if (options.publishedOnly) {
+    params.set("published_only", "true");
+  }
+  const query = params.toString();
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/api/v1/products/export.xlsx${query ? `?${query}` : ""}`,
+      {
+        method: "GET",
+        headers: {
+          Accept:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json",
+        },
+        credentials: "same-origin",
+        cache: "no-store",
+        signal,
+      },
+    );
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new ApiClientError({
+      message: "Không thể tải tệp Excel danh mục sản phẩm. Vui lòng thử lại.",
+      status: null,
+      errorCode: "BACKEND_UNREACHABLE",
+      isNetworkError: true,
+    });
+  }
+
+  if (!response.ok) {
+    let errorPayload: ApiErrorPayload | null = null;
+    try {
+      errorPayload = (await response.json()) as ApiErrorPayload;
+    } catch {
+      errorPayload = null;
+    }
+    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
+    handleCentralizedAuthRedirect(response.status, errorCode);
+    throw new ApiClientError({
+      message:
+        errorPayload?.message ||
+        "Không thể tải tệp Excel danh mục sản phẩm. Vui lòng thử lại.",
+      status: response.status,
+      errorCode,
+      isNetworkError: false,
+      details: errorPayload?.details ?? null,
+    });
+  }
+
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (
+    !contentType.includes(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+  ) {
+    throw new ApiClientError({
+      message: "Tệp Excel danh mục trả về không đúng định dạng. Vui lòng thử lại.",
+      status: 502,
+      errorCode: "INVALID_UPSTREAM_RESPONSE",
+      isNetworkError: false,
+    });
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = disposition.match(/filename="([a-z0-9._-]+\.xlsx)"/i);
+  const filename = match ? match[1] : "danh-muc-san-pham.xlsx";
+  const blob = await response.blob();
+  return { blob, filename };
+}
+
+export async function downloadInventoryXlsx(
+  options: {
+    q?: string;
+    locationId?: string;
+    category?: string;
+    stockLevel?: string;
+  } = {},
+  signal?: AbortSignal,
+): Promise<ReportCsvDownloadResult> {
+  const params = new URLSearchParams();
+  if (options.q?.trim()) {
+    params.set("q", options.q.trim());
+  }
+  if (options.locationId?.trim()) {
+    params.set("location_id", options.locationId.trim());
+  }
+  if (options.category?.trim()) {
+    params.set("category", options.category.trim());
+  }
+  if (options.stockLevel && options.stockLevel !== "ALL") {
+    params.set("stock_level", options.stockLevel);
+  }
+  const query = params.toString();
+
+  let response: Response;
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/api/v1/inventory/export.xlsx${query ? `?${query}` : ""}`,
+      {
+        method: "GET",
+        headers: {
+          Accept:
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/json",
+        },
+        credentials: "same-origin",
+        cache: "no-store",
+        signal,
+      },
+    );
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new ApiClientError({
+      message: "Không thể tải tệp Excel tồn kho. Vui lòng thử lại.",
+      status: null,
+      errorCode: "BACKEND_UNREACHABLE",
+      isNetworkError: true,
+    });
+  }
+
+  if (!response.ok) {
+    let errorPayload: ApiErrorPayload | null = null;
+    try {
+      errorPayload = (await response.json()) as ApiErrorPayload;
+    } catch {
+      errorPayload = null;
+    }
+    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
+    handleCentralizedAuthRedirect(response.status, errorCode);
+    throw new ApiClientError({
+      message:
+        errorPayload?.message ||
+        "Không thể tải tệp Excel tồn kho. Vui lòng thử lại.",
+      status: response.status,
+      errorCode,
+      isNetworkError: false,
+      details: errorPayload?.details ?? null,
+    });
+  }
+
+  const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
+  if (
+    !contentType.includes(
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+  ) {
+    throw new ApiClientError({
+      message: "Tệp Excel tồn kho trả về không đúng định dạng. Vui lòng thử lại.",
+      status: 502,
+      errorCode: "INVALID_UPSTREAM_RESPONSE",
+      isNetworkError: false,
+    });
+  }
+
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const match = disposition.match(/filename="([a-z0-9._-]+\.xlsx)"/i);
+  const filename = match ? match[1] : "ton-kho-chi-nhanh.xlsx";
+  const blob = await response.blob();
+  return { blob, filename };
+}
+
 export function fetchCategoryTree(signal?: AbortSignal): Promise<CategoryTreeResponse> {
   return requestJson<CategoryTreeResponse>("/api/v1/products/categories", signal);
 }
@@ -2688,37 +2088,6 @@ export function updateCategoryItem(
 ): Promise<CategoryTreeItem> {
   return requestJson<CategoryTreeItem>(
     `/api/v1/products/categories/${encodeURIComponent(categoryId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function createProductVariant(
-  productId: string,
-  payload: CreateVariantPayload,
-  signal?: AbortSignal,
-): Promise<ProductVariantItem> {
-  return requestJson<ProductVariantItem>(
-    `/api/v1/products/${encodeURIComponent(productId)}/variants`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function updateProductVariant(
-  productId: string,
-  variantId: string,
-  payload: UpdateVariantPayload,
-  signal?: AbortSignal,
-): Promise<ProductVariantItem> {
-  return requestJson<ProductVariantItem>(
-    `/api/v1/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`,
     {
       method: "PATCH",
       body: payload,
@@ -2757,33 +2126,23 @@ export function upsertPriceListItem(
   );
 }
 
-export function fetchEffectivePrice(
-  productId: string,
-  options: {
-    effectiveOn?: string;
-    channel?: string;
-    locationId?: string;
-    variantId?: string;
-  } = {},
-  signal?: AbortSignal,
-): Promise<EffectivePriceResponse> {
-  const params = new URLSearchParams();
-  if (options.effectiveOn?.trim()) {
-    params.set("effective_on", options.effectiveOn.trim());
-  }
-  if (options.channel?.trim()) {
-    params.set("channel", options.channel.trim());
-  }
-  if (options.locationId?.trim()) {
-    params.set("location_id", options.locationId.trim());
-  }
-  if (options.variantId?.trim()) {
-    params.set("variant_id", options.variantId.trim());
-  }
-  const query = params.toString();
-  return requestJson<EffectivePriceResponse>(
-    `/api/v1/products/${encodeURIComponent(productId)}/effective-price${query ? `?${query}` : ""}`,
-    signal,
+export function replacePriceListItem(
+  item: Pick<PriceListItemEntry, "price_list_id" | "price_item_id">,
+  payload: ReplacePriceListItemPayload,
+): Promise<PriceListItemEntry> {
+  return requestJson<PriceListItemEntry>(
+    `/api/v1/products/price-lists/${encodeURIComponent(item.price_list_id)}/items/${encodeURIComponent(item.price_item_id)}/replace`,
+    { method: "POST", body: payload },
+  );
+}
+
+export function endPriceListItem(
+  item: Pick<PriceListItemEntry, "price_list_id" | "price_item_id">,
+  payload: EndPriceListItemPayload,
+): Promise<EndPriceListItemResponse> {
+  return requestJson<EndPriceListItemResponse>(
+    `/api/v1/products/price-lists/${encodeURIComponent(item.price_list_id)}/items/${encodeURIComponent(item.price_item_id)}/end`,
+    { method: "POST", body: payload },
   );
 }
 
@@ -2828,123 +2187,6 @@ export function fetchProductImportErrors(
   );
 }
 
-export interface InventoryQueryOptions {
-  q?: string;
-  category?: string;
-  stockLevel?: StockLevelFilter;
-  status?: ProductStatus | "ALL";
-  page?: number;
-  pageSize?: number;
-}
-
-export function fetchInventory(
-  options: InventoryQueryOptions = {},
-  signal?: AbortSignal,
-): Promise<InventoryListResponse> {
-  const params = new URLSearchParams();
-  if (options.q?.trim()) {
-    params.set("q", options.q.trim());
-  }
-  if (options.category?.trim()) {
-    params.set("category", options.category.trim());
-  }
-  if (options.stockLevel && options.stockLevel !== "ALL") {
-    params.set("stock_level", options.stockLevel);
-  }
-  if (options.status && options.status !== "ALL") {
-    params.set("status", options.status);
-  }
-  params.set("page", String(options.page ?? 1));
-  params.set("page_size", String(options.pageSize ?? 20));
-  return requestJson<InventoryListResponse>(
-    `/api/v1/inventory?${params.toString()}`,
-    signal,
-  );
-}
-
-export function postInventoryAdjustment(
-  payload: CreateInventoryAdjustmentRequestPayload,
-  signal?: AbortSignal,
-): Promise<InventoryAdjustmentResponse> {
-  return requestJson<InventoryAdjustmentResponse>("/api/v1/inventory/adjustments", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function fetchInventoryHistory(
-  productId: string,
-  page = 1,
-  pageSize = 20,
-  signal?: AbortSignal,
-): Promise<InventoryHistoryResponse> {
-  const params = new URLSearchParams({
-    page: String(page),
-    page_size: String(pageSize),
-  });
-  return requestJson<InventoryHistoryResponse>(
-    `/api/v1/inventory/${encodeURIComponent(productId)}/history?${params.toString()}`,
-    signal,
-  );
-}
-
-export function postInventoryImportPreview(
-  payload: InventoryImportPreviewRequestPayload,
-  signal?: AbortSignal,
-): Promise<InventoryImportPreviewResponse> {
-  return requestJson<InventoryImportPreviewResponse>("/api/v1/inventory/imports/preview", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function postInventoryImportCommit(
-  importId: string,
-  signal?: AbortSignal,
-): Promise<InventoryImportCommitResponse> {
-  return requestJson<InventoryImportCommitResponse>(
-    `/api/v1/inventory/imports/${encodeURIComponent(importId)}/commit`,
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function fetchInventoryImportErrors(
-  importId: string,
-  page = 1,
-  pageSize = 25,
-  signal?: AbortSignal,
-): Promise<InventoryImportErrorListResponse> {
-  const params = new URLSearchParams({
-    page: String(page),
-    page_size: String(pageSize),
-  });
-  return requestJson<InventoryImportErrorListResponse>(
-    `/api/v1/inventory/imports/${encodeURIComponent(importId)}/errors?${params.toString()}`,
-    signal,
-  );
-}
-
-export function fetchOrgProfile(signal?: AbortSignal): Promise<OrganizationProfileItem> {
-  return requestJson<OrganizationProfileItem>("/api/v1/org/profile", signal);
-}
-
-export function patchOrgProfile(
-  payload: UpdateOrganizationProfilePayload,
-  signal?: AbortSignal,
-): Promise<OrganizationProfileItem> {
-  return requestJson<OrganizationProfileItem>("/api/v1/org/profile", {
-    method: "PATCH",
-    body: payload,
-    signal,
-  });
-}
-
 export function fetchOrgLocations(
   includeInactive = false,
   signal?: AbortSignal,
@@ -2953,1236 +2195,23 @@ export function fetchOrgLocations(
   return requestJson<OrgLocationsResponse>(`/api/v1/org/locations${query}`, signal);
 }
 
-export function createOrgLocation(
-  payload: CreateOrgLocationPayload,
-  signal?: AbortSignal,
-): Promise<OrgLocationItem> {
-  return requestJson<OrgLocationItem>("/api/v1/org/locations", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function patchOrgLocation(
-  locationId: string,
-  payload: UpdateOrgLocationPayload,
-  signal?: AbortSignal,
-): Promise<OrgLocationItem> {
-  return requestJson<OrgLocationItem>(
-    `/api/v1/org/locations/${encodeURIComponent(locationId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchOrgCalendar(
-  locationId?: string | null,
-  signal?: AbortSignal,
-): Promise<OrgCalendarResponse> {
-  const query = locationId?.trim()
-    ? `?${new URLSearchParams({ location_id: locationId.trim() }).toString()}`
-    : "";
-  return requestJson<OrgCalendarResponse>(`/api/v1/org/calendar${query}`, signal);
-}
-
-export function putOrgCalendarDay(
-  payload: UpsertCalendarDayPayload,
-  signal?: AbortSignal,
-): Promise<OrgCalendarDayItem> {
-  return requestJson<OrgCalendarDayItem>("/api/v1/org/calendar/days", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
-}
-
-export async function deleteOrgCalendarDay(
-  calendarId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/org/calendar/days/${encodeURIComponent(calendarId)}`,
-    {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  if (!response.ok) {
-    let errorPayload: ApiErrorPayload | null = null;
-    try {
-      errorPayload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      errorPayload = null;
-    }
-    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    handleCentralizedAuthRedirect(response.status, errorCode);
-    throw new ApiClientError({
-      message: errorPayload?.message || "Không thể xóa ngày trên lịch kinh doanh.",
-      status: response.status,
-      errorCode,
-      isNetworkError: false,
-      details: errorPayload?.details ?? null,
-    });
-  }
-}
-
-export function fetchOrgChannelMappings(
-  signal?: AbortSignal,
-): Promise<OrgChannelMappingsResponse> {
-  return requestJson<OrgChannelMappingsResponse>("/api/v1/org/channel-mappings", signal);
-}
-
-export function putOrgChannelMapping(
-  mappingId: string,
-  payload: UpdateChannelMappingPayload,
-  signal?: AbortSignal,
-): Promise<OrgChannelMappingItem> {
-  return requestJson<OrgChannelMappingItem>(
-    `/api/v1/org/channel-mappings/${encodeURIComponent(mappingId)}`,
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchOrgMemberships(signal?: AbortSignal): Promise<OrgMembershipsResponse> {
-  return requestJson<OrgMembershipsResponse>("/api/v1/org/memberships", signal);
-}
-
-export function putOrgMemberships(
-  userId: number,
-  payload: UpdateUserMembershipsPayload,
-  signal?: AbortSignal,
-): Promise<UserLocationMembershipView> {
-  return requestJson<UserLocationMembershipView>(
-    `/api/v1/org/memberships/${userId}`,
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchOrgPreference(
-  signal?: AbortSignal,
-): Promise<UserOrgPreferenceResponse> {
-  return requestJson<UserOrgPreferenceResponse>("/api/v1/org/preference", signal);
-}
-
-export function putOrgPreference(
-  payload: UpdateUserOrgPreferencePayload,
-  signal?: AbortSignal,
-): Promise<UserOrgPreferenceResponse> {
-  return requestJson<UserOrgPreferenceResponse>("/api/v1/org/preference", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
-}
-
-export interface BranchPerformanceFilters {
-  startDate?: string;
-  endDate?: string;
-  locationId?: string;
-}
-
-export function fetchBranchPerformance(
-  filters: BranchPerformanceFilters = {},
-  signal?: AbortSignal,
-): Promise<BranchPerformanceResponse> {
-  const params = new URLSearchParams();
-  if (filters.startDate) {
-    params.set("start_date", filters.startDate);
-  }
-  if (filters.endDate) {
-    params.set("end_date", filters.endDate);
-  }
-  if (filters.locationId) {
-    params.set("location_id", filters.locationId);
-  }
-  const query = params.toString();
-  return requestJson<BranchPerformanceResponse>(
-    `/api/v1/org/branch-performance${query ? `?${query}` : ""}`,
-    signal,
-  );
-}
-
-export function fetchConnectorCatalog(
-  signal?: AbortSignal,
-): Promise<ConnectorCatalogResponse> {
-  return requestJson<ConnectorCatalogResponse>(
-    "/api/v1/sources/connector-catalog",
-    signal,
-  );
-}
-
-export function fetchSourcesOverview(
-  signal?: AbortSignal,
-): Promise<SourceListResponse> {
-  return requestJson<SourceListResponse>("/api/v1/sources", signal);
-}
-
-export function discoverDataSourceSchema(
-  sourceId: string,
-  signal?: AbortSignal,
-): Promise<SourceDiscoveryResponse> {
-  return requestJson<SourceDiscoveryResponse>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/discover`,
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function fetchSourceGovernance(
-  sourceId: string,
-  signal?: AbortSignal,
-): Promise<SourceGovernanceResponse> {
-  return requestJson<SourceGovernanceResponse>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/governance`,
-    signal,
-  );
-}
-
-export function triggerDataSourceBackfill(
-  sourceId: string,
-  payload: TriggerBackfillPayload,
-  signal?: AbortSignal,
-): Promise<SourceSyncRunItem> {
-  return requestJson<SourceSyncRunItem>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/backfill`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function acknowledgeSourceSchemaDrift(
-  sourceId: string,
-  snapshotId: string,
-  note?: string | null,
-  signal?: AbortSignal,
-): Promise<SourceSchemaSnapshotItem> {
-  return requestJson<SourceSchemaSnapshotItem>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/schema-snapshots/${encodeURIComponent(snapshotId)}/acknowledge`,
-    {
-      method: "POST",
-      body: { note: note ?? null },
-      signal,
-    },
-  );
-}
-
-export function resolveSourceDeadLetter(
-  sourceId: string,
-  dlqId: string,
-  payload: ReplayDeadLetterPayload,
-  signal?: AbortSignal,
-): Promise<ReplayDeadLetterResponse> {
-  return requestJson<ReplayDeadLetterResponse>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/dead-letters/${encodeURIComponent(dlqId)}/replay`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function triggerSourceReconciliation(
-  sourceId: string,
-  payload: TriggerReconciliationPayload = {},
-  signal?: AbortSignal,
-): Promise<SourceReconciliationRunItem> {
-  return requestJson<SourceReconciliationRunItem>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/reconcile`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function createDataSource(
-  payload: CreateSourcePayload,
-  signal?: AbortSignal,
-): Promise<DataSourcePublic> {
-  return requestJson<DataSourcePublic>("/api/v1/sources", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function updateDataSource(
-  sourceId: string,
-  payload: UpdateSourcePayload,
-  signal?: AbortSignal,
-): Promise<DataSourcePublic> {
-  return requestJson<DataSourcePublic>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function testDataSourceConnection(
-  sourceId: string,
-  signal?: AbortSignal,
-): Promise<SourceTestConnectionResponse> {
-  return requestJson<SourceTestConnectionResponse>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/test-connection`,
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function triggerDataSourceSync(
-  sourceId: string,
-  payload: TriggerSourceSyncPayload = {},
-  signal?: AbortSignal,
-): Promise<SourceSyncRunItem> {
-  return requestJson<SourceSyncRunItem>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/sync`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchDataSourceRuns(
-  sourceId: string,
-  signal?: AbortSignal,
-): Promise<SourceRunListResponse> {
-  return requestJson<SourceRunListResponse>(
-    `/api/v1/sources/${encodeURIComponent(sourceId)}/runs`,
-    signal,
-  );
-}
-
-export function fetchIntegrationApiKeys(
-  signal?: AbortSignal,
-): Promise<IntegrationApiKeyListResponse> {
-  return requestJson<IntegrationApiKeyListResponse>(
-    "/api/v1/sources/api-keys",
-    signal,
-  );
-}
-
-export function createIntegrationApiKey(
-  payload: CreateIntegrationApiKeyPayload,
-  signal?: AbortSignal,
-): Promise<CreateIntegrationApiKeyResponse> {
-  return requestJson<CreateIntegrationApiKeyResponse>("/api/v1/sources/api-keys", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export async function revokeIntegrationApiKey(
-  keyId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/sources/api-keys/${encodeURIComponent(keyId)}`,
-    {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  if (!response.ok) {
-    let errorPayload: ApiErrorPayload | null = null;
-    try {
-      errorPayload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      errorPayload = null;
-    }
-    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    handleCentralizedAuthRedirect(response.status, errorCode);
-    throw new ApiClientError({
-      message: errorPayload?.message || "Không thể thu hồi khóa kết nối lúc này.",
-      status: response.status,
-      errorCode,
-      isNetworkError: false,
-      details: errorPayload?.details ?? null,
-    });
-  }
-}
-
-export function fetchJobsOverview(
-  signal?: AbortSignal,
-): Promise<JobsOverviewResponse> {
-  return requestJson<JobsOverviewResponse>("/api/v1/jobs", signal);
-}
-
-export function createJobSchedule(
-  payload: CreateSchedulePayload,
-  signal?: AbortSignal,
-): Promise<JobScheduleItem> {
-  return requestJson<JobScheduleItem>("/api/v1/jobs/schedules", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function updateJobSchedule(
-  scheduleId: string,
-  payload: UpdateSchedulePayload,
-  signal?: AbortSignal,
-): Promise<JobScheduleItem> {
-  return requestJson<JobScheduleItem>(
-    `/api/v1/jobs/schedules/${encodeURIComponent(scheduleId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function triggerJobScheduleNow(
-  scheduleId: string,
-  signal?: AbortSignal,
-): Promise<PlatformJobItem> {
-  return requestJson<PlatformJobItem>(
-    `/api/v1/jobs/schedules/${encodeURIComponent(scheduleId)}/trigger`,
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function enqueuePlatformJob(
-  payload: EnqueueJobPayload,
-  signal?: AbortSignal,
-): Promise<PlatformJobItem> {
-  return requestJson<PlatformJobItem>("/api/v1/jobs", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function retryPlatformJob(
-  jobId: string,
-  signal?: AbortSignal,
-): Promise<UnifiedTaskItem> {
-  return requestJson<UnifiedTaskItem>(
-    `/api/v1/jobs/${encodeURIComponent(jobId)}/retry`,
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function cancelPlatformJob(
-  jobId: string,
-  signal?: AbortSignal,
-): Promise<UnifiedTaskItem> {
-  return requestJson<UnifiedTaskItem>(
-    `/api/v1/jobs/${encodeURIComponent(jobId)}/cancel`,
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export async function downloadJobArtifactCsv(
-  jobId: string,
-  signal?: AbortSignal,
-): Promise<ReportCsvDownloadResult> {
-  return downloadBinaryAttachment(
-    `/api/v1/jobs/${encodeURIComponent(jobId)}/artifact`,
-    `bao-cao-${jobId}.csv`,
-    signal,
-  );
-}
-
-export function updateIngestionPolicy(
-  payload: UpdateIngestionPolicyPayload,
-  signal?: AbortSignal,
-): Promise<IngestionPolicyPublic> {
-  return requestJson<IngestionPolicyPublic>("/api/v1/jobs/policy", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
-}
-
-export function reopenIngestionWatermark(
-  payload: ReopenWatermarkPayload,
-  signal?: AbortSignal,
-): Promise<IngestionPolicyPublic> {
-  return requestJson<IngestionPolicyPublic>("/api/v1/jobs/policy/reopen", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function fetchLakehouseCatalog(
-  options: { q?: string; layer?: CatalogLayerCode } = {},
-  signal?: AbortSignal,
-): Promise<LakehouseCatalogResponse> {
-  const params = new URLSearchParams();
-  if (options.q?.trim()) {
-    params.set("q", options.q.trim());
-  }
-  if (options.layer) {
-    params.set("layer", options.layer);
-  }
-  const qs = params.toString();
-  return requestJson<LakehouseCatalogResponse>(
-    `/api/v1/lakehouse/catalog${qs ? `?${qs}` : ""}`,
-    signal,
-  );
-}
-
-export function fetchLakehouseLineage(
-  snapshotRef?: string,
-  signal?: AbortSignal,
-): Promise<LakehouseLineageResponse> {
-  const params = new URLSearchParams();
-  if (snapshotRef?.trim()) {
-    params.set("snapshot_ref", snapshotRef.trim());
-  }
-  const qs = params.toString();
-  return requestJson<LakehouseLineageResponse>(
-    `/api/v1/lakehouse/lineage${qs ? `?${qs}` : ""}`,
-    signal,
-  );
-}
-
-export function fetchLakehouseSnapshots(
-  signal?: AbortSignal,
-): Promise<SnapshotsListResponse> {
-  return requestJson<SnapshotsListResponse>(
-    "/api/v1/lakehouse/snapshots",
-    signal,
-  );
-}
-
-export function fetchSnapshotAsOf(
-  snapshotRef: string,
-  options: {
-    startDate?: string;
-    endDate?: string;
-    category?: string;
-    topLimit?: number;
-    compareWith?: string;
-  } = {},
-  signal?: AbortSignal,
-): Promise<SnapshotAsOfResponse> {
-  const params = new URLSearchParams();
-  if (options.startDate) {
-    params.set("start_date", options.startDate);
-  }
-  if (options.endDate) {
-    params.set("end_date", options.endDate);
-  }
-  if (options.category?.trim()) {
-    params.set("category", options.category.trim());
-  }
-  if (options.topLimit !== undefined) {
-    params.set("top_limit", String(options.topLimit));
-  }
-  if (options.compareWith?.trim()) {
-    params.set("compare_with", options.compareWith.trim());
-  }
-  const qs = params.toString();
-  return requestJson<SnapshotAsOfResponse>(
-    `/api/v1/lakehouse/snapshots/${encodeURIComponent(snapshotRef)}/as-of${qs ? `?${qs}` : ""}`,
-    signal,
-  );
-}
-
-export function activateLakehouseSnapshot(
-  snapshotRef: string,
-  payload: ActivateSnapshotRequestPayload,
-  signal?: AbortSignal,
-): Promise<ActivateSnapshotResponse> {
-  return requestJson<ActivateSnapshotResponse>(
-    `/api/v1/lakehouse/snapshots/${encodeURIComponent(snapshotRef)}/activate`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchRetentionPlan(
-  signal?: AbortSignal,
-): Promise<RetentionPlanResponse> {
-  return requestJson<RetentionPlanResponse>(
-    "/api/v1/lakehouse/retention-plan",
-    signal,
-  );
-}
-
-export function updateRetentionPolicy(
-  payload: UpdateRetentionPolicyPayload,
-  signal?: AbortSignal,
-): Promise<RetentionPolicyPublic> {
-  return requestJson<RetentionPolicyPublic>(
-    "/api/v1/lakehouse/retention-policy",
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function applyRetentionPlan(
-  payload: ApplyRetentionPayload,
-  signal?: AbortSignal,
-): Promise<ApplyRetentionResponse> {
-  return requestJson<ApplyRetentionResponse>(
-    "/api/v1/lakehouse/retention-plan/apply",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchGovernanceEvents(
-  limit = 25,
-  signal?: AbortSignal,
-): Promise<GovernanceEventItem[]> {
-  return requestJson<GovernanceEventItem[]>(
-    `/api/v1/lakehouse/governance-events?limit=${limit}`,
-    signal,
-  );
-}
-
-export function fetchLakehouseOverviewSummary(
-  signal?: AbortSignal,
-): Promise<LakehouseOverviewSummaryResponse> {
-  return requestJson<LakehouseOverviewSummaryResponse>(
-    "/api/v1/lakehouse/overview-summary",
-    signal,
-  );
-}
-
-export function fetchLakehouseLifecycleWorkspace(
-  signal?: AbortSignal,
-): Promise<LakehouseLifecycleWorkspaceResponse> {
-  return requestJson<LakehouseLifecycleWorkspaceResponse>(
-    "/api/v1/lakehouse/lifecycle/workspace",
-    signal,
-  );
-}
-
-export function updateLakehouseStorageTarget(
-  payload: UpdateStorageTargetPayload,
-  signal?: AbortSignal,
-): Promise<StorageTargetItem> {
-  return requestJson<StorageTargetItem>(
-    "/api/v1/lakehouse/lifecycle/storage-targets",
-    { method: "PUT", body: payload, signal },
-  );
-}
-
-export function publishLakehouseSourceSemantics(
-  payload: CreateSourceSemanticsPayload,
-  signal?: AbortSignal,
-): Promise<SourceSemanticsItem> {
-  return requestJson<SourceSemanticsItem>(
-    "/api/v1/lakehouse/lifecycle/source-semantics",
-    { method: "POST", body: payload, signal },
-  );
-}
-
-export function proposeLakehouseSchemaEvolution(
-  payload: ProposeSchemaEvolutionPayload,
-  signal?: AbortSignal,
-): Promise<SchemaEvolutionItem> {
-  return requestJson<SchemaEvolutionItem>(
-    "/api/v1/lakehouse/lifecycle/schema-evolutions",
-    { method: "POST", body: payload, signal },
-  );
-}
-
-export function decideLakehouseSchemaEvolution(
-  evolutionId: string,
-  payload: DecideSchemaEvolutionPayload,
-  signal?: AbortSignal,
-): Promise<SchemaEvolutionItem> {
-  return requestJson<SchemaEvolutionItem>(
-    `/api/v1/lakehouse/lifecycle/schema-evolutions/${encodeURIComponent(evolutionId)}/decide`,
-    { method: "POST", body: payload, signal },
-  );
-}
-
-export function triggerLakehouseCompaction(
-  payload: TriggerCompactionPayload,
-  signal?: AbortSignal,
-): Promise<CompactionRunItem> {
-  return requestJson<CompactionRunItem>(
-    "/api/v1/lakehouse/lifecycle/compaction-runs",
-    { method: "POST", body: payload, signal },
-  );
-}
-
-export function triggerLakehouseMigration(
-  payload: TriggerMigrationPayload,
-  signal?: AbortSignal,
-): Promise<MigrationRunItem> {
-  return requestJson<MigrationRunItem>(
-    "/api/v1/lakehouse/lifecycle/migrations",
-    { method: "POST", body: payload, signal },
-  );
-}
-
-export function rollbackLakehouseMigration(
-  migrationId: string,
-  payload: RollbackMigrationPayload,
-  signal?: AbortSignal,
-): Promise<MigrationRunItem> {
-  return requestJson<MigrationRunItem>(
-    `/api/v1/lakehouse/lifecycle/migrations/${encodeURIComponent(migrationId)}/rollback`,
-    { method: "POST", body: payload, signal },
-  );
-}
-
-export function fetchQualityOverview(
-  signal?: AbortSignal,
-): Promise<QualityOverviewResponse> {
-  return requestJson<QualityOverviewResponse>(
-    "/api/v1/quality/overview",
-    signal,
-  );
-}
-
-export function fetchQualityProfiling(
-  datasetId: ProfileDatasetId = "daily_revenue",
-  signal?: AbortSignal,
-): Promise<DatasetProfileResponse> {
-  const params = new URLSearchParams({ dataset_id: datasetId });
-  return requestJson<DatasetProfileResponse>(
-    `/api/v1/quality/profiling?${params.toString()}`,
-    signal,
-  );
-}
-
-export function updateFreshnessPolicy(
-  payload: UpdateFreshnessPolicyPayload,
-  signal?: AbortSignal,
-): Promise<FreshnessMonitorSummary> {
-  return requestJson<FreshnessMonitorSummary>(
-    "/api/v1/quality/freshness-policy",
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function createContractProposal(
-  payload: CreateContractProposalPayload,
-  signal?: AbortSignal,
-): Promise<DataContractVersionItem> {
-  return requestJson<DataContractVersionItem>(
-    "/api/v1/quality/contracts/proposals",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function reviewContractProposal(
-  contractId: string,
-  payload: ReviewContractProposalPayload,
-  signal?: AbortSignal,
-): Promise<DataContractVersionItem> {
-  return requestJson<DataContractVersionItem>(
-    `/api/v1/quality/contracts/proposals/${encodeURIComponent(contractId)}/review`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function generateQualitySuggestions(
-  payload: GenerateQualitySuggestionsPayload,
-  signal?: AbortSignal,
-): Promise<QualitySuggestionItem[]> {
-  return requestJson<QualitySuggestionItem[]>(
-    "/api/v1/quality/suggestions/generate",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function reviewQualitySuggestion(
-  suggestionId: string,
-  payload: ReviewQualitySuggestionPayload,
-  signal?: AbortSignal,
-): Promise<QualitySuggestionItem> {
-  return requestJson<QualitySuggestionItem>(
-    `/api/v1/quality/suggestions/${encodeURIComponent(suggestionId)}/review`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export interface DeepAnalyticsFilters {
-  startDate?: string;
-  endDate?: string;
-  category?: string;
-  productId?: string;
-  channel?: string;
-  locationId?: string;
-  grain?: MetricGrain;
-  compareMode?: MetricCompareMode;
-}
-
-export function fetchDeepAnalytics(
-  filters: DeepAnalyticsFilters = {},
-  signal?: AbortSignal,
-): Promise<DeepAnalyticsResponse> {
-  const params = new URLSearchParams();
-  if (filters.startDate) params.set("start_date", filters.startDate);
-  if (filters.endDate) params.set("end_date", filters.endDate);
-  if (filters.category) params.set("category", filters.category);
-  if (filters.productId) params.set("product_id", filters.productId);
-  if (filters.channel) params.set("channel", filters.channel);
-  if (filters.locationId) params.set("location_id", filters.locationId);
-  if (filters.grain) params.set("grain", filters.grain);
-  if (filters.compareMode) params.set("compare_mode", filters.compareMode);
-  const qs = params.toString();
-  return requestJson<DeepAnalyticsResponse>(
-    `/api/v1/analytics/deep-dive${qs ? `?${qs}` : ""}`,
-    signal,
-  );
-}
-
-export function fetchBusinessTargets(
-  options: {
-    includeArchived?: boolean;
-    locationId?: string;
-    category?: string;
-  } = {},
-  signal?: AbortSignal,
-): Promise<BusinessTargetListResponse> {
-  const params = new URLSearchParams();
-  if (options.includeArchived) params.set("include_archived", "true");
-  if (options.locationId) params.set("location_id", options.locationId);
-  if (options.category) params.set("category", options.category);
-  const qs = params.toString();
-  return requestJson<BusinessTargetListResponse>(
-    `/api/v1/analytics/targets${qs ? `?${qs}` : ""}`,
-    signal,
-  );
-}
-
-export function createBusinessTarget(
-  payload: CreateBusinessTargetPayload,
-  signal?: AbortSignal,
-): Promise<BusinessTargetProgressItem> {
-  return requestJson<BusinessTargetProgressItem>("/api/v1/analytics/targets", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function updateBusinessTarget(
-  targetId: string,
-  payload: UpdateBusinessTargetPayload,
-  signal?: AbortSignal,
-): Promise<BusinessTargetProgressItem> {
-  return requestJson<BusinessTargetProgressItem>(
-    `/api/v1/analytics/targets/${encodeURIComponent(targetId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchAnalyticsSavedViews(
-  signal?: AbortSignal,
-): Promise<AnalyticsSavedViewListResponse> {
-  return requestJson<AnalyticsSavedViewListResponse>(
-    "/api/v1/analytics/saved-views",
-    signal,
-  );
-}
-
-export function createAnalyticsSavedView(
-  payload: CreateAnalyticsSavedViewPayload,
-  signal?: AbortSignal,
-): Promise<AnalyticsSavedViewItem> {
-  return requestJson<AnalyticsSavedViewItem>("/api/v1/analytics/saved-views", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export async function deleteAnalyticsSavedView(
-  viewId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/analytics/saved-views/${encodeURIComponent(viewId)}`,
-    {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  if (!response.ok) {
-    let errorPayload: ApiErrorPayload | null = null;
-    try {
-      errorPayload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      errorPayload = null;
-    }
-    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    handleCentralizedAuthRedirect(response.status, errorCode);
-    throw new ApiClientError({
-      message: errorPayload?.message || "Không thể xóa bộ lọc đã lưu lúc này.",
-      status: response.status,
-      errorCode,
-      isNetworkError: false,
-      details: errorPayload?.details ?? null,
-    });
-  }
-}
-
-export function fetchDashboardWorkspace(
-  signal?: AbortSignal,
-): Promise<DashboardWorkspaceResponse> {
-  return requestJson<DashboardWorkspaceResponse>(
-    "/api/v1/dashboard/workspace",
-    signal,
-  );
-}
-
-export function updateDashboardPreference(
-  payload: UpdateDashboardPreferencePayload,
-  signal?: AbortSignal,
-): Promise<DashboardPreferencePublic> {
-  return requestJson<DashboardPreferencePublic>("/api/v1/dashboard/preferences", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
-}
-
-export function resetDashboardPreference(
-  signal?: AbortSignal,
-): Promise<DashboardWorkspaceResponse> {
-  return requestJson<DashboardWorkspaceResponse>(
-    "/api/v1/dashboard/preferences/reset",
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function createDashboardLayout(
-  payload: CreateDashboardLayoutPayload,
-  signal?: AbortSignal,
-): Promise<DashboardLayoutItem> {
-  return requestJson<DashboardLayoutItem>("/api/v1/dashboard/layouts", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function updateDashboardLayout(
-  layoutId: string,
-  payload: UpdateDashboardLayoutPayload,
-  signal?: AbortSignal,
-): Promise<DashboardLayoutItem> {
-  return requestJson<DashboardLayoutItem>(
-    `/api/v1/dashboard/layouts/${encodeURIComponent(layoutId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export async function deleteDashboardLayout(
-  layoutId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/dashboard/layouts/${encodeURIComponent(layoutId)}`,
-    {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  if (!response.ok) {
-    let errorPayload: ApiErrorPayload | null = null;
-    try {
-      errorPayload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      errorPayload = null;
-    }
-    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    handleCentralizedAuthRedirect(response.status, errorCode);
-    throw new ApiClientError({
-      message: errorPayload?.message || "Không thể xóa bố cục đã lưu lúc này.",
-      status: response.status,
-      errorCode,
-      isNetworkError: false,
-      details: errorPayload?.details ?? null,
-    });
-  }
-}
-
-export function createDashboardSnapshot(
-  payload: CreateDashboardSnapshotPayload,
-  signal?: AbortSignal,
-): Promise<DashboardSnapshotDetailResponse> {
-  return requestJson<DashboardSnapshotDetailResponse>(
-    "/api/v1/dashboard/snapshots",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchDashboardSnapshotDetail(
-  snapshotId: string,
-  signal?: AbortSignal,
-): Promise<DashboardSnapshotDetailResponse> {
-  return requestJson<DashboardSnapshotDetailResponse>(
-    `/api/v1/dashboard/snapshots/${encodeURIComponent(snapshotId)}`,
-    signal,
-  );
-}
-
-export function updateDashboardSnapshotAcl(
-  snapshotId: string,
-  payload: UpdateDashboardSnapshotAclPayload,
-  signal?: AbortSignal,
-): Promise<DashboardSnapshotDetailResponse> {
-  return requestJson<DashboardSnapshotDetailResponse>(
-    `/api/v1/dashboard/snapshots/${encodeURIComponent(snapshotId)}/acl`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export async function deleteDashboardSnapshot(
-  snapshotId: string,
-  signal?: AbortSignal,
-): Promise<void> {
-  const response = await fetch(
-    `${API_BASE_URL}/api/v1/dashboard/snapshots/${encodeURIComponent(snapshotId)}`,
-    {
-      method: "DELETE",
-      credentials: "same-origin",
-      cache: "no-store",
-      signal,
-    },
-  );
-  if (!response.ok) {
-    let errorPayload: ApiErrorPayload | null = null;
-    try {
-      errorPayload = (await response.json()) as ApiErrorPayload;
-    } catch {
-      errorPayload = null;
-    }
-    const errorCode = errorPayload?.error_code || "HTTP_ERROR";
-    handleCentralizedAuthRedirect(response.status, errorCode);
-    throw new ApiClientError({
-      message: errorPayload?.message || "Không thể xóa bản chụp tổng quan lúc này.",
-      status: response.status,
-      errorCode,
-      isNetworkError: false,
-      details: errorPayload?.details ?? null,
-    });
-  }
-}
-
-export interface AnomaliesOverviewQueryOptions {
-  scopeType?: AnomalyScopeType;
-  category?: string;
-  productId?: string;
-  locationId?: string;
-  metricId?: AnomalyMetricId;
-  severity?: AnomalySeverity;
-  direction?: AnomalyDirection;
-  feedbackFilter?: string;
-  startDate?: string;
-  endDate?: string;
-  limit?: number;
-}
-
-export function fetchAnomaliesOverview(
-  options: AnomaliesOverviewQueryOptions = {},
-  signal?: AbortSignal,
-): Promise<AnomalyOverviewResponse> {
-  const params = new URLSearchParams();
-  if (options.scopeType) {
-    params.set("scope_type", options.scopeType);
-  }
-  if (options.category?.trim()) {
-    params.set("category", options.category.trim());
-  }
-  if (options.productId?.trim()) {
-    params.set("product_id", options.productId.trim());
-  }
-  if (options.locationId?.trim()) {
-    params.set("location_id", options.locationId.trim());
-  }
-  if (options.metricId) {
-    params.set("metric_id", options.metricId);
-  }
-  if (options.severity) {
-    params.set("severity", options.severity);
-  }
-  if (options.direction) {
-    params.set("direction", options.direction);
-  }
-  if (options.feedbackFilter && options.feedbackFilter !== "ALL") {
-    params.set("feedback_filter", options.feedbackFilter);
-  }
-  if (options.startDate?.trim()) {
-    params.set("start_date", options.startDate.trim());
-  }
-  if (options.endDate?.trim()) {
-    params.set("end_date", options.endDate.trim());
-  }
-  if (typeof options.limit === "number") {
-    params.set("limit", String(options.limit));
-  }
-  const qs = params.toString();
-  return requestJson<AnomalyOverviewResponse>(
-    `/api/v1/anomalies/overview${qs ? `?${qs}` : ""}`,
-    signal,
-  );
-}
-
-export function fetchAnomalyEventDetail(
-  eventId: string,
-  signal?: AbortSignal,
-): Promise<AnomalyEventDetailResponse> {
-  return requestJson<AnomalyEventDetailResponse>(
-    `/api/v1/anomalies/events/${encodeURIComponent(eventId)}`,
-    signal,
-  );
-}
-
-export function submitAnomalyFeedback(
-  eventId: string,
-  payload: SubmitAnomalyFeedbackPayload,
-  signal?: AbortSignal,
-): Promise<AnomalyEventDetailResponse> {
-  return requestJson<AnomalyEventDetailResponse>(
-    `/api/v1/anomalies/events/${encodeURIComponent(eventId)}/feedback`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function fetchAnomalyEvaluation(
-  signal?: AbortSignal,
-): Promise<AnomalyEvaluationResponse> {
-  return requestJson<AnomalyEvaluationResponse>(
-    "/api/v1/anomalies/evaluation",
-    signal,
-  );
-}
-
-export function triggerAnomalyScan(
-  reason?: string,
-  signal?: AbortSignal,
-): Promise<AnomalyEvaluationResponse> {
-  return requestJson<AnomalyEvaluationResponse>("/api/v1/anomalies/runs/scan", {
-    method: "POST",
-    body: reason ? { reason } : {},
-    signal,
-  });
-}
-
-export function updateAnomalyPolicy(
-  payload: UpdateAnomalyPolicyPayload,
-  signal?: AbortSignal,
-): Promise<AnomalyEvaluationResponse> {
-  return requestJson<AnomalyEvaluationResponse>("/api/v1/anomalies/policy", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
-}
-
 export const ALERTS_REFRESH_EVENT = "retail:alerts-refresh";
+export const NOTIFICATIONS_REFRESH_EVENT = "retail:notifications-refresh";
 
 export function dispatchAlertsRefreshEvent(): void {
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(ALERTS_REFRESH_EVENT));
+    window.dispatchEvent(new CustomEvent(NOTIFICATIONS_REFRESH_EVENT));
   }
+}
+
+export function fetchNavigationNotificationSummary(
+  signal?: AbortSignal,
+): Promise<NavigationNotificationSummaryResponse> {
+  return requestJson<NavigationNotificationSummaryResponse>(
+    "/api/v1/alerts/navigation-summary",
+    { signal },
+  );
 }
 
 export function fetchAlertsInboxSummary(
@@ -4327,31 +2356,6 @@ export function triageAlertEvent(
   );
 }
 
-export function fetchOperationalTasks(
-  options: {
-    locationId?: string;
-    statusFilter?: OperationalTaskStatus;
-    limit?: number;
-  } = {},
-  signal?: AbortSignal,
-): Promise<OperationalTaskListResponse> {
-  const params = new URLSearchParams();
-  if (options.locationId?.trim()) {
-    params.set("location_id", options.locationId.trim());
-  }
-  if (options.statusFilter) {
-    params.set("status_filter", options.statusFilter);
-  }
-  if (typeof options.limit === "number") {
-    params.set("limit", String(options.limit));
-  }
-  const qs = params.toString();
-  return requestJson<OperationalTaskListResponse>(
-    `/api/v1/alerts/tasks${qs ? `?${qs}` : ""}`,
-    signal,
-  );
-}
-
 export function createOperationalTask(
   payload: CreateOperationalTaskPayload,
   signal?: AbortSignal,
@@ -4361,16 +2365,6 @@ export function createOperationalTask(
     body: payload,
     signal,
   });
-}
-
-export function fetchOperationalTaskDetail(
-  taskId: string,
-  signal?: AbortSignal,
-): Promise<OperationalTaskItem> {
-  return requestJson<OperationalTaskItem>(
-    `/api/v1/alerts/tasks/${encodeURIComponent(taskId)}`,
-    signal,
-  );
 }
 
 export function updateOperationalTask(
@@ -4592,21 +2586,18 @@ export function updateOverviewScenarioSelection(
 }
 
 export function fetchDecisionsWorkspace(
+  signalOrLocation?: AbortSignal | string,
   signal?: AbortSignal,
 ): Promise<DecisionWorkspaceResponse> {
-  return requestJson<DecisionWorkspaceResponse>("/api/v1/decisions/workspace", signal);
-}
-
-export function fetchDecisionsOverviewSummary(
-  locationId?: string,
-  signal?: AbortSignal,
-): Promise<DecisionOverviewSummaryResponse> {
-  const suffix = locationId?.trim()
-    ? `?location_id=${encodeURIComponent(locationId.trim())}`
+  const isLoc = typeof signalOrLocation === "string";
+  const locationId = isLoc ? signalOrLocation.trim() : "";
+  const effectiveSignal = isLoc ? signal : signalOrLocation;
+  const suffix = locationId
+    ? `?location_id=${encodeURIComponent(locationId)}`
     : "";
-  return requestJson<DecisionOverviewSummaryResponse>(
-    `/api/v1/decisions/overview-summary${suffix}`,
-    signal,
+  return requestJson<DecisionWorkspaceResponse>(
+    `/api/v1/decisions/workspace${suffix}`,
+    effectiveSignal,
   );
 }
 
@@ -4748,35 +2739,6 @@ export function fetchStockWorkspace(
   });
 }
 
-export function fetchInventoryOverviewSummary(
-  params?: {
-    locationId?: string;
-    category?: string;
-    startDate?: string;
-    endDate?: string;
-  },
-  signal?: AbortSignal,
-): Promise<DashboardInventoryOverviewSummary> {
-  const sp = new URLSearchParams();
-  if (params?.locationId?.trim()) {
-    sp.set("location_id", params.locationId.trim());
-  }
-  if (params?.category?.trim()) {
-    sp.set("category", params.category.trim());
-  }
-  if (params?.startDate?.trim()) {
-    sp.set("start_date", params.startDate.trim());
-  }
-  if (params?.endDate?.trim()) {
-    sp.set("end_date", params.endDate.trim());
-  }
-  const qs = sp.toString();
-  return requestJson<DashboardInventoryOverviewSummary>(
-    `/api/v1/inventory/overview-summary${qs ? `?${qs}` : ""}`,
-    { signal },
-  );
-}
-
 export function fetchStockBalances(
   params?: {
     q?: string;
@@ -4822,6 +2784,87 @@ export function fetchStockBalanceDetail(
   return requestJson<StockBalanceDetailResponse>(
     `/api/v1/inventory/balances/${encodeURIComponent(locationId)}/${encodeURIComponent(productId)}`,
     { signal },
+  );
+}
+
+export function fetchInventoryLots(
+  params?: {
+    locationId?: string;
+    productId?: string;
+    bucket?: InventoryLotExpiryBucket | "";
+    q?: string;
+    includeDepleted?: boolean;
+    page?: number;
+    pageSize?: number;
+  },
+  signal?: AbortSignal,
+): Promise<InventoryLotsListResponse> {
+  const sp = new URLSearchParams();
+  if (params?.locationId?.trim()) {
+    sp.set("location_id", params.locationId.trim());
+  }
+  if (params?.productId?.trim()) {
+    sp.set("product_id", params.productId.trim());
+  }
+  if (params?.bucket) {
+    sp.set("bucket", params.bucket);
+  }
+  if (params?.q?.trim()) {
+    sp.set("q", params.q.trim());
+  }
+  if (params?.includeDepleted) {
+    sp.set("include_depleted", "true");
+  }
+  if (params?.page) {
+    sp.set("page", String(params.page));
+  }
+  if (params?.pageSize) {
+    sp.set("page_size", String(params.pageSize));
+  }
+  const qs = sp.toString();
+  return requestJson<InventoryLotsListResponse>(
+    `/api/v1/inventory/lots${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
+}
+
+export function createInventoryLotRecord(
+  payload: {
+    location_id: string;
+    product_id: string;
+    lot_code: string;
+    quantity: number;
+    manufactured_date?: string | null;
+    expiry_date?: string | null;
+    expiry_date_type?: "EXPIRY" | "BEST_BEFORE" | "NONE";
+    note?: string | null;
+    idempotency_key?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<InventoryLotRecord> {
+  return requestJson<InventoryLotRecord>("/api/v1/inventory/lots", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
+}
+
+export function updateInventoryLotRecordStatus(
+  lotPublicId: string,
+  payload: {
+    action: "QUARANTINE" | "RELEASE" | "INSPECT";
+    quarantined_quantity?: number | null;
+    note: string;
+  },
+  signal?: AbortSignal,
+): Promise<InventoryLotRecord> {
+  return requestJson<InventoryLotRecord>(
+    `/api/v1/inventory/lots/${encodeURIComponent(lotPublicId)}/status`,
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
   );
 }
 
@@ -4901,6 +2944,16 @@ export function fetchStocktakes(
   });
 }
 
+export function fetchStocktakeDetail(
+  stocktakeId: string,
+  signal?: AbortSignal,
+): Promise<StocktakeSessionItem> {
+  return requestJson<StocktakeSessionItem>(
+    `/api/v1/inventory/stocktakes/${encodeURIComponent(stocktakeId)}`,
+    { signal },
+  );
+}
+
 export function createStocktakeSession(
   payload: CreateStocktakeRequest,
   signal?: AbortSignal,
@@ -4930,7 +2983,13 @@ export function postStocktakeSession(
 export function fetchStockTransfers(
   signal?: AbortSignal,
 ): Promise<StockTransferListResponse> {
-  return requestJson<StockTransferListResponse>("/api/v1/inventory/transfers", {
+  return requestJson<StockTransferListResponse>("/api/v1/inventory/transfers?finished_lines=false", {
+    signal,
+  });
+}
+
+export function fetchStockTransfer(transferId: string, signal?: AbortSignal): Promise<StockTransferItem> {
+  return requestJson<StockTransferItem>(`/api/v1/inventory/transfers/${encodeURIComponent(transferId)}`, {
     signal,
   });
 }
@@ -4946,18 +3005,50 @@ export function createStockTransfer(
   });
 }
 
+export function quickExecuteStockTransfer(
+  payload: QuickExecuteTransferRequest,
+  signal?: AbortSignal,
+): Promise<QuickExecuteTransferResponse> {
+  return requestJson<QuickExecuteTransferResponse>("/api/v1/inventory/transfers/quick-execute", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
+}
+
 export function dispatchStockTransfer(
   transferId: string,
-  idempotencyKey?: string,
+  payload: DispatchTransferRequest,
   signal?: AbortSignal,
 ): Promise<StockTransferItem> {
   return requestJson<StockTransferItem>(
     `/api/v1/inventory/transfers/${encodeURIComponent(transferId)}/dispatch`,
     {
       method: "POST",
-      body: idempotencyKey ? { idempotency_key: idempotencyKey } : {},
+      body: payload,
       signal,
     },
+  );
+}
+
+export function fetchTransferLotOptions(
+  transferId: string,
+  signal?: AbortSignal,
+): Promise<TransferLotOptionsResponse> {
+  return requestJson<TransferLotOptionsResponse>(
+    `/api/v1/inventory/transfers/${encodeURIComponent(transferId)}/lot-options`,
+    { signal },
+  );
+}
+
+export function cancelStockTransfer(
+  transferId: string,
+  reason: string,
+  signal?: AbortSignal,
+): Promise<StockTransferItem> {
+  return requestJson<StockTransferItem>(
+    `/api/v1/inventory/transfers/${encodeURIComponent(transferId)}/cancel`,
+    { method: "POST", body: { reason }, signal },
   );
 }
 
@@ -5057,17 +3148,6 @@ export function createSupplier(
   });
 }
 
-export function updateSupplier(
-  supplierId: string,
-  payload: UpdateSupplierRequest,
-  signal?: AbortSignal,
-): Promise<SupplierItem> {
-  return requestJson<SupplierItem>(
-    `/api/v1/purchasing/suppliers/${encodeURIComponent(supplierId)}`,
-    { method: "PATCH", body: payload, signal },
-  );
-}
-
 export function fetchSupplierTerms(
   params?: { supplierId?: string; productId?: string; activeOnly?: boolean },
   signal?: AbortSignal,
@@ -5098,17 +3178,6 @@ export function createSupplierTerm(
     body: payload,
     signal,
   });
-}
-
-export function updateSupplierTerm(
-  termId: string,
-  payload: UpdateSupplierTermRequest,
-  signal?: AbortSignal,
-): Promise<SupplierProductTermItem> {
-  return requestJson<SupplierProductTermItem>(
-    `/api/v1/purchasing/terms/${encodeURIComponent(termId)}`,
-    { method: "PATCH", body: payload, signal },
-  );
 }
 
 export function fetchPurchaseOrders(
@@ -5215,16 +3284,6 @@ export function fetchGoodsReceipts(
   );
 }
 
-export function fetchGoodsReceiptDetail(
-  receiptId: string,
-  signal?: AbortSignal,
-): Promise<GoodsReceiptItem> {
-  return requestJson<GoodsReceiptItem>(
-    `/api/v1/purchasing/receipts/${encodeURIComponent(receiptId)}`,
-    { signal },
-  );
-}
-
 export function postGoodsReceipt(
   poId: string,
   payload: PostGoodsReceiptRequest,
@@ -5277,6 +3336,82 @@ export function fetchPurchaseCostSnapshots(
   return requestJson<PurchaseCostSnapshotListResponse>(
     `/api/v1/purchasing/cost-snapshots${qs ? `?${qs}` : ""}`,
     { signal },
+  );
+}
+
+export function createQuickReceipt(
+  payload: CreateQuickReceiptRequest,
+  signal?: AbortSignal,
+): Promise<QuickReceiptResponse> {
+  return requestJson<QuickReceiptResponse>("/api/v1/purchasing/quick-receipts", {
+    method: "POST",
+    body: payload,
+    signal,
+  });
+}
+
+export function recordReceiptPayment(
+  receiptId: string,
+  payload: CreateReceiptPaymentRequest,
+  signal?: AbortSignal,
+): Promise<ReceiptPaymentResponse> {
+  return requestJson<ReceiptPaymentResponse>(
+    `/api/v1/purchasing/receipts/${encodeURIComponent(receiptId)}/payments`,
+    {
+      method: "POST",
+      body: payload,
+      signal,
+    },
+  );
+}
+
+export function fetchSupplierDisbursements(
+  params?: {
+    startDate?: string;
+    endDate?: string;
+    locationId?: string;
+    supplierId?: string;
+    paymentMethod?: DisbursementPaymentMethod | "";
+    limit?: number;
+  },
+  signal?: AbortSignal,
+): Promise<SupplierDisbursementListResponse> {
+  const sp = new URLSearchParams();
+  if (params?.startDate?.trim()) sp.set("start_date", params.startDate.trim());
+  if (params?.endDate?.trim()) sp.set("end_date", params.endDate.trim());
+  if (params?.locationId?.trim()) sp.set("location_id", params.locationId.trim());
+  if (params?.supplierId?.trim()) sp.set("supplier_id", params.supplierId.trim());
+  if (params?.paymentMethod) sp.set("payment_method", params.paymentMethod);
+  if (params?.limit) sp.set("limit", String(params.limit));
+  const qs = sp.toString();
+  return requestJson<SupplierDisbursementListResponse>(
+    `/api/v1/purchasing/disbursements${qs ? `?${qs}` : ""}`,
+    { signal },
+  );
+}
+
+export function fetchPurchasingCashflowSummary(
+  params?: {
+    startDate?: string;
+    endDate?: string;
+    preset?: CashflowPeriodPreset;
+    locationId?: string | null;
+    bypassCache?: boolean;
+  },
+  signal?: AbortSignal,
+): Promise<PurchasingCashflowSummaryResponse> {
+  const sp = new URLSearchParams();
+  if (params?.startDate?.trim()) sp.set("start_date", params.startDate.trim());
+  if (params?.endDate?.trim()) sp.set("end_date", params.endDate.trim());
+  if (params?.preset) sp.set("preset", params.preset);
+  if (params?.locationId?.trim()) sp.set("location_id", params.locationId.trim());
+  const qs = sp.toString();
+  return requestJson<PurchasingCashflowSummaryResponse>(
+    `/api/v1/purchasing/cashflow-summary${qs ? `?${qs}` : ""}`,
+    {
+      signal,
+      bypassCache: params?.bypassCache ?? params?.preset === "today",
+    },
   );
 }
 
@@ -5337,6 +3472,52 @@ export function fetchInventoryCostCoverage(
   return requestJson<InventoryValuationCoverageResponse>(
     `/api/v1/finance/cost-coverage${qs ? `?${qs}` : ""}`,
     { signal },
+  );
+}
+
+export function fetchCostDeclarations(
+  productId: string,
+  signal?: AbortSignal,
+): Promise<ProductCostDeclarationsResponse> {
+  return requestJson<ProductCostDeclarationsResponse>(
+    `/api/v1/finance/cost-declarations?${new URLSearchParams({ product_id: productId })}`,
+    { signal },
+  );
+}
+
+export function createCostDeclaration(payload: CreateCostDeclarationPayload): Promise<CostDeclarationItem> {
+  return requestJson<CostDeclarationItem>("/api/v1/finance/cost-declarations", { method: "POST", body: payload });
+}
+
+export function downloadCostDeclarationTemplate(locationId?: string): Promise<ReportCsvDownloadResult> {
+  const query = locationId ? `?${new URLSearchParams({ location_id: locationId })}` : "";
+  return downloadBinaryAttachment(`/api/v1/finance/cost-declarations/template.xlsx${query}`, "khai-gia-von.xlsx");
+}
+
+export function previewCostDeclarationFile(payload: {
+  filename: string;
+  file_content_base64: string;
+  reason: string;
+}): Promise<CostDeclarationFilePreview> {
+  return requestJson<CostDeclarationFilePreview>("/api/v1/finance/cost-declarations/file-preview", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export function createCostDeclarations(
+  items: CreateCostDeclarationPayload[],
+): Promise<{ results: CostDeclarationBatchResult[] }> {
+  return requestJson<{ results: CostDeclarationBatchResult[] }>("/api/v1/finance/cost-declarations/batch", {
+    method: "POST",
+    body: { items },
+  });
+}
+
+export function voidCostDeclaration(declarationId: string, reason: string): Promise<CostDeclarationItem> {
+  return requestJson<CostDeclarationItem>(
+    `/api/v1/finance/cost-declarations/${encodeURIComponent(declarationId)}/void`,
+    { method: "POST", body: { reason } },
   );
 }
 
@@ -5466,33 +3647,15 @@ export function fetchReplenishmentWorkspace(
   );
 }
 
-export function fetchReplenishmentOverviewSummary(
-  params?: {
-    locationId?: string;
-    reviewHorizonDays?: ReplenishmentHorizonDays;
-  },
-  signal?: AbortSignal,
-): Promise<ReplenishmentOverviewSummaryResponse> {
-  const sp = new URLSearchParams();
-  if (params?.locationId?.trim()) {
-    sp.set("location_id", params.locationId.trim());
-  }
-  if (params?.reviewHorizonDays) {
-    sp.set("review_horizon_days", String(params.reviewHorizonDays));
-  }
-  const qs = sp.toString();
-  return requestJson<ReplenishmentOverviewSummaryResponse>(
-    `/api/v1/replenishment/overview-summary${qs ? `?${qs}` : ""}`,
-    { signal },
-  );
-}
+/** The totals cover everything in scope; only this many lines of each group come back. */
+export const REPLENISHMENT_LINES_PER_GROUP = 100;
 
 export function previewReplenishmentEvaluation(
   payload: ReplenishmentPolicyPayload,
   signal?: AbortSignal,
 ): Promise<ReplenishmentComputationResult> {
   return requestJson<ReplenishmentComputationResult>(
-    "/api/v1/replenishment/preview",
+    `/api/v1/replenishment/preview?lines_per_group=${REPLENISHMENT_LINES_PER_GROUP}`,
     {
       method: "POST",
       body: payload,
@@ -5823,225 +3986,6 @@ export function explainSimulationGrounded(
   });
 }
 
-// ---------------------------------------------------------------------------
-// AUDIT-67: Centralized Append-Only Audit, Privacy, Access Reviews & Backups
-// ---------------------------------------------------------------------------
-
-export function fetchAuditWorkspace(
-  limit = 80,
-  signal?: AbortSignal,
-): Promise<AuditWorkspaceResponse> {
-  const qs = new URLSearchParams({ limit: String(limit) });
-  return requestJson<AuditWorkspaceResponse>(
-    `/api/v1/audit/workspace?${qs.toString()}`,
-    { signal },
-  );
-}
-
-export function fetchAuditEvents(
-  params?: {
-    event_domain?: string;
-    severity?: string;
-    outcome?: string;
-    location_id?: string;
-    q?: string;
-    limit?: number;
-  },
-  signal?: AbortSignal,
-): Promise<CentralAuditEventsResponse> {
-  const qs = new URLSearchParams();
-  if (params?.event_domain) qs.set("event_domain", params.event_domain);
-  if (params?.severity) qs.set("severity", params.severity);
-  if (params?.outcome) qs.set("outcome", params.outcome);
-  if (params?.location_id) qs.set("location_id", params.location_id);
-  if (params?.q) qs.set("q", params.q);
-  if (params?.limit) qs.set("limit", String(params.limit));
-  const query = qs.toString();
-  return requestJson<CentralAuditEventsResponse>(
-    `/api/v1/audit/events${query ? `?${query}` : ""}`,
-    { signal },
-  );
-}
-
-export function getAuditEventsExportCsvUrl(params?: {
-  event_domain?: string;
-  severity?: string;
-  location_id?: string;
-}): string {
-  const qs = new URLSearchParams();
-  if (params?.event_domain) qs.set("event_domain", params.event_domain);
-  if (params?.severity) qs.set("severity", params.severity);
-  if (params?.location_id) qs.set("location_id", params.location_id);
-  const query = qs.toString();
-  return `${API_BASE_URL}/api/v1/audit/events/export${query ? `?${query}` : ""}`;
-}
-
-export function verifyAuditChain(
-  signal?: AbortSignal,
-): Promise<ChainVerificationResponse> {
-  return requestJson<ChainVerificationResponse>("/api/v1/audit/verify-chain", {
-    method: "POST",
-    body: {},
-    signal,
-  });
-}
-
-export function updatePrivacyPolicy(
-  payload: UpdatePrivacyPolicyPayload,
-  signal?: AbortSignal,
-): Promise<PrivacyAccessReviewPolicyPublic> {
-  return requestJson<PrivacyAccessReviewPolicyPublic>(
-    "/api/v1/audit/privacy-policy",
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function runAccessReviewScan(
-  reviewType: AccessReviewType = "ROLE_PERMISSION_REVIEW",
-  signal?: AbortSignal,
-): Promise<AccessReviewAttestationItem> {
-  return requestJson<AccessReviewAttestationItem>(
-    "/api/v1/audit/access-reviews/run",
-    {
-      method: "POST",
-      body: { review_type: reviewType },
-      signal,
-    },
-  );
-}
-
-export function decideAccessReview(
-  reviewId: string,
-  payload: { decision: AccessReviewDecision; review_note?: string | null },
-  signal?: AbortSignal,
-): Promise<AccessReviewAttestationItem> {
-  return requestJson<AccessReviewAttestationItem>(
-    `/api/v1/audit/access-reviews/${encodeURIComponent(reviewId)}/decide`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function verifyThreatReview(
-  reviewId: string,
-  payload: {
-    control_status?: ThreatControlStatus;
-    mitigation_summary_vi?: string;
-  },
-  signal?: AbortSignal,
-): Promise<SecurityThreatReviewItem> {
-  return requestJson<SecurityThreatReviewItem>(
-    `/api/v1/audit/threat-reviews/${encodeURIComponent(reviewId)}/verify`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function createBackupBundle(
-  payload: {
-    bundle_scope: BackupBundleScope;
-    include_auth_partition: boolean;
-  },
-  signal?: AbortSignal,
-): Promise<BackupRecoveryManifestItem> {
-  return requestJson<BackupRecoveryManifestItem>("/api/v1/audit/backups", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function verifyBackupIsolatedRestore(
-  backupId: string,
-  signal?: AbortSignal,
-): Promise<BackupRecoveryManifestItem> {
-  return requestJson<BackupRecoveryManifestItem>(
-    `/api/v1/audit/backups/${encodeURIComponent(backupId)}/verify-restore`,
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function fetchOpsOverview(
-  signal?: AbortSignal,
-): Promise<OpsOverviewResponse> {
-  return requestJson<OpsOverviewResponse>("/api/v1/ops/overview", signal);
-}
-
-export function flushOpsTelemetry(
-  signal?: AbortSignal,
-): Promise<OpsTelemetryRollupItem> {
-  return requestJson<OpsTelemetryRollupItem>("/api/v1/ops/telemetry/flush", {
-    method: "POST",
-    body: {},
-    signal,
-  });
-}
-
-export function triggerOpsSecurityScan(
-  signal?: AbortSignal,
-): Promise<OpsVerificationRunItem> {
-  return requestJson<OpsVerificationRunItem>(
-    "/api/v1/ops/verify/security-scan",
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function triggerOpsLoadBaseline(
-  rounds = 25,
-  signal?: AbortSignal,
-): Promise<OpsVerificationRunItem> {
-  return requestJson<OpsVerificationRunItem>(
-    "/api/v1/ops/verify/load-baseline",
-    {
-      method: "POST",
-      body: { rounds },
-      signal,
-    },
-  );
-}
-
-export function triggerOpsReleaseRepro(
-  signal?: AbortSignal,
-): Promise<OpsVerificationRunItem> {
-  return requestJson<OpsVerificationRunItem>(
-    "/api/v1/ops/verify/release-repro",
-    {
-      method: "POST",
-      body: {},
-      signal,
-    },
-  );
-}
-
-export function recordOpsDeploymentEvent(
-  payload: RecordDeploymentEventPayload,
-  signal?: AbortSignal,
-): Promise<OpsDeploymentEventItem> {
-  return requestJson<OpsDeploymentEventItem>("/api/v1/ops/deployments", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
 // ---------- IDENTITY-68 ----------
 
 export function fetchPublicAuthOptions(
@@ -6085,25 +4029,6 @@ export function postRecoveryConfirm(
   return requestJson<RecoveryConfirmResponse>("/api/v1/auth/recovery/confirm", {
     method: "POST",
     body: payload,
-    signal,
-    skipAuthRedirect: true,
-  });
-}
-
-export function postOidcStart(
-  providerKey: OidcProviderKey,
-  redirectUri?: string,
-  signal?: AbortSignal,
-): Promise<{
-  provider_key: OidcProviderKey;
-  state: string;
-  authorize_url: string;
-  expires_at: string;
-  live_verified: boolean;
-}> {
-  return requestJson(`/api/v1/auth/oidc/${encodeURIComponent(providerKey)}/start`, {
-    method: "POST",
-    body: redirectUri ? { redirect_uri: redirectUri } : {},
     signal,
     skipAuthRedirect: true,
   });
@@ -6240,30 +4165,6 @@ export function disableMfa(
   });
 }
 
-export function unlinkSsoProvider(
-  providerKey: OidcProviderKey,
-  signal?: AbortSignal,
-): Promise<void> {
-  return requestJson<void>(
-    `/api/v1/identity/oidc/links/${encodeURIComponent(providerKey)}`,
-    {
-      method: "DELETE",
-      signal,
-    },
-  );
-}
-
-export function createAccessRequest(
-  payload: CreateAccessRequestPayload,
-  signal?: AbortSignal,
-): Promise<AccessRequestItem> {
-  return requestJson<AccessRequestItem>("/api/v1/identity/access-requests", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
 export function decideAccessRequest(
   requestId: string,
   payload: { decision: "APPROVE" | "REJECT"; review_note?: string | null },
@@ -6279,21 +4180,6 @@ export function decideAccessRequest(
   );
 }
 
-export function revokeAccessRequest(
-  requestId: string,
-  payload: { review_note?: string | null },
-  signal?: AbortSignal,
-): Promise<AccessRequestItem> {
-  return requestJson<AccessRequestItem>(
-    `/api/v1/identity/access-requests/${encodeURIComponent(requestId)}/revoke`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
 export function fetchIdentityAdminWorkspace(
   signal?: AbortSignal,
 ): Promise<IdentityAdminWorkspaceResponse> {
@@ -6301,17 +4187,6 @@ export function fetchIdentityAdminWorkspace(
     "/api/v1/identity/admin/workspace",
     signal,
   );
-}
-
-export function updateIdentitySecurityPolicy(
-  payload: UpdateIdentitySecurityPolicyPayload,
-  signal?: AbortSignal,
-): Promise<IdentitySecurityPolicyPublic> {
-  return requestJson<IdentitySecurityPolicyPublic>("/api/v1/identity/admin/policy", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
 }
 
 export function decideRegistrationRequest(
@@ -6344,354 +4219,6 @@ export function issueAdminRecoveryHandoff(
       body: {},
       signal,
     },
-  );
-}
-
-export function upsertOidcProviderConfig(
-  providerKey: OidcProviderKey,
-  payload: UpsertOidcProviderPayload,
-  signal?: AbortSignal,
-): Promise<IdentityOidcProviderPublic> {
-  return requestJson<IdentityOidcProviderPublic>(
-    `/api/v1/identity/admin/oidc/providers/${encodeURIComponent(providerKey)}`,
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function adminCreateSsoLink(
-  payload: {
-    user_id: number;
-    provider_key: OidcProviderKey;
-    subject_id: string;
-    external_email?: string | null;
-  },
-  signal?: AbortSignal,
-): Promise<IdentitySsoLinkPublic> {
-  return requestJson<IdentitySsoLinkPublic>("/api/v1/identity/admin/oidc/links", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function createAbacPolicy(
-  payload: CreateAbacPolicyPayload,
-  signal?: AbortSignal,
-): Promise<AbacPolicyItem> {
-  return requestJson<AbacPolicyItem>("/api/v1/identity/admin/abac/policies", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export function updateAbacPolicy(
-  policyId: string,
-  payload: { is_active?: boolean; description_vi?: string | null },
-  signal?: AbortSignal,
-): Promise<AbacPolicyItem> {
-  return requestJson<AbacPolicyItem>(
-    `/api/v1/identity/admin/abac/policies/${encodeURIComponent(policyId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function evaluateAbacPolicyTest(
-  payload: AbacEvaluatePayload,
-  signal?: AbortSignal,
-): Promise<AbacEvaluateResponse> {
-  return requestJson<AbacEvaluateResponse>("/api/v1/identity/admin/abac/evaluate", {
-    method: "POST",
-    body: payload,
-    signal,
-  });
-}
-
-export const TENANT_CONTEXT_CHANGED_EVENT = "retail:tenant-context-changed";
-
-export function dispatchTenantContextChangedEvent(
-  ctx?: TenantContextResponse,
-): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent<{ context?: TenantContextResponse }>(
-        TENANT_CONTEXT_CHANGED_EVENT,
-        { detail: { context: ctx } },
-      ),
-    );
-  }
-}
-
-export function fetchTenantContext(
-  signal?: AbortSignal,
-): Promise<TenantContextResponse> {
-  return requestJson<TenantContextResponse>("/api/v1/tenant/context", {
-    signal,
-  });
-}
-
-export async function switchTenantContext(
-  payload: { tenant_id: string; workspace_id?: string | null },
-  signal?: AbortSignal,
-): Promise<TenantContextResponse> {
-  const result = await requestJson<TenantContextResponse>(
-    "/api/v1/tenant/context/switch",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-  dispatchTenantContextChangedEvent(result);
-  return result;
-}
-
-export function fetchTenantAdminWorkspace(
-  signal?: AbortSignal,
-): Promise<TenantAdminWorkspaceResponse> {
-  return requestJson<TenantAdminWorkspaceResponse>(
-    "/api/v1/tenant/admin/workspace",
-    { signal },
-  );
-}
-
-export async function createTenantOrg(
-  payload: CreateTenantPayload,
-  signal?: AbortSignal,
-): Promise<TenantContextResponse> {
-  const result = await requestJson<TenantContextResponse>(
-    "/api/v1/tenant/admin/tenants",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-  dispatchTenantContextChangedEvent(result);
-  return result;
-}
-
-export function updateTenantOrg(
-  tenantId: string,
-  payload: UpdateTenantPayload,
-  signal?: AbortSignal,
-): Promise<TenantPublic> {
-  return requestJson<TenantPublic>(
-    `/api/v1/tenant/admin/tenants/${encodeURIComponent(tenantId)}`,
-    {
-      method: "PATCH",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function createTenantWorkspace(
-  tenantId: string,
-  payload: CreateWorkspacePayload,
-  signal?: AbortSignal,
-): Promise<TenantWorkspacePublic> {
-  return requestJson<TenantWorkspacePublic>(
-    `/api/v1/tenant/admin/tenants/${encodeURIComponent(tenantId)}/workspaces`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function upsertTenantMembership(
-  tenantId: string,
-  payload: UpsertTenantMembershipPayload,
-  signal?: AbortSignal,
-): Promise<TenantMembershipItem> {
-  return requestJson<TenantMembershipItem>(
-    `/api/v1/tenant/admin/tenants/${encodeURIComponent(tenantId)}/memberships`,
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function updateTenantQuota(
-  tenantId: string,
-  payload: UpdateTenantQuotaPayload,
-  signal?: AbortSignal,
-): Promise<TenantQuotaPublic> {
-  return requestJson<TenantQuotaPublic>(
-    `/api/v1/tenant/admin/tenants/${encodeURIComponent(tenantId)}/quotas`,
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function runTenantRetention(
-  tenantId: string,
-  dryRun = true,
-  signal?: AbortSignal,
-): Promise<TenantRetentionRunResponse> {
-  return requestJson<TenantRetentionRunResponse>(
-    `/api/v1/tenant/admin/tenants/${encodeURIComponent(tenantId)}/retention-run`,
-    {
-      method: "POST",
-      body: { dry_run: dryRun },
-      signal,
-    },
-  );
-}
-
-export function createTenantPortabilityBundle(
-  tenantId: string,
-  bundleType: "TENANT_PORTABILITY_EXPORT" | "RETENTION_ARCHIVE" = "TENANT_PORTABILITY_EXPORT",
-  signal?: AbortSignal,
-): Promise<TenantPortabilityBundleItem> {
-  return requestJson<TenantPortabilityBundleItem>(
-    `/api/v1/tenant/admin/tenants/${encodeURIComponent(tenantId)}/export-portability`,
-    {
-      method: "POST",
-      body: {
-        bundle_type: bundleType,
-        include_workspaces: true,
-        include_lifecycle_events: true,
-      },
-      signal,
-    },
-  );
-}
-
-export async function downloadTenantPortabilityBundle(
-  tenantId: string,
-  bundleId: string,
-  signal?: AbortSignal,
-): Promise<ReportCsvDownloadResult> {
-  return downloadBinaryAttachment(
-    `/api/v1/tenant/admin/tenants/${encodeURIComponent(tenantId)}/portability/${encodeURIComponent(bundleId)}/download`,
-    `goi-chuyen-doi-${tenantId}.zip`,
-    signal,
-  );
-}
-
-export function fetchCrossOrgSummary(
-  signal?: AbortSignal,
-): Promise<CrossOrgAggregationResponse> {
-  return requestJson<CrossOrgAggregationResponse>(
-    "/api/v1/tenant/cross-org/summary",
-    { signal },
-  );
-}
-
-export const SAAS_CAPABILITIES_CHANGED_EVENT = "rdai:saas-capabilities-changed";
-
-export function fetchSaasPlans(
-  signal?: AbortSignal,
-): Promise<SaasPlanPublic[]> {
-  return requestJson<SaasPlanPublic[]>("/api/v1/saas/plans", { signal });
-}
-
-export function fetchSaasCapabilities(
-  signal?: AbortSignal,
-): Promise<SaasCapabilitiesResponse> {
-  return requestJson<SaasCapabilitiesResponse>("/api/v1/saas/capabilities", {
-    signal,
-  });
-}
-
-export function fetchSaasWorkspace(
-  signal?: AbortSignal,
-): Promise<SaasWorkspaceResponse> {
-  return requestJson<SaasWorkspaceResponse>("/api/v1/saas/workspace", {
-    signal,
-  });
-}
-
-export function updateSaasSubscription(
-  payload: UpdateSubscriptionPayload,
-  signal?: AbortSignal,
-): Promise<SaasWorkspaceResponse> {
-  return requestJson<SaasWorkspaceResponse>("/api/v1/saas/subscription", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
-}
-
-export function meterAndIssueSaasInvoice(
-  notesVi?: string | null,
-  signal?: AbortSignal,
-): Promise<SaasInvoicePublic> {
-  return requestJson<SaasInvoicePublic>("/api/v1/saas/usage/meter-invoice", {
-    method: "POST",
-    body: { notes_vi: notesVi?.trim() ? notesVi.trim() : null },
-    signal,
-  });
-}
-
-export function updateSaasBillingProvider(
-  payload: UpdateBillingProviderPayload,
-  signal?: AbortSignal,
-): Promise<BillingProviderConfigPublic> {
-  return requestJson<BillingProviderConfigPublic>(
-    "/api/v1/saas/billing-provider",
-    {
-      method: "PUT",
-      body: payload,
-      signal,
-    },
-  );
-}
-
-export function updateTenantBranding(
-  payload: UpdateBrandDomainPayload,
-  signal?: AbortSignal,
-): Promise<TenantBrandDomainPublic> {
-  return requestJson<TenantBrandDomainPublic>("/api/v1/saas/branding", {
-    method: "PUT",
-    body: payload,
-    signal,
-  });
-}
-
-export function verifyDomainPolicy(
-  declaredTxtRecord?: string | null,
-  signal?: AbortSignal,
-): Promise<TenantBrandDomainPublic> {
-  return requestJson<TenantBrandDomainPublic>(
-    "/api/v1/saas/branding/verify-domain-policy",
-    {
-      method: "POST",
-      body: {
-        declared_txt_record: declaredTxtRecord?.trim()
-          ? declaredTxtRecord.trim()
-          : null,
-      },
-      signal,
-    },
-  );
-}
-
-export async function downloadSaasInvoiceExport(
-  invoiceId: string,
-  invoiceNumber: string,
-  signal?: AbortSignal,
-): Promise<ReportCsvDownloadResult> {
-  return downloadBinaryAttachment(
-    `/api/v1/saas/invoices/${encodeURIComponent(invoiceId)}/export`,
-    `${invoiceNumber || invoiceId}.json`,
-    signal,
   );
 }
 
@@ -6879,19 +4406,5 @@ export function fetchBusinessHealthOverview(
   return requestJson<BusinessHealthOverviewResponse>(
     `/api/v1/health-analytics/overview${qs ? `?${qs}` : ""}`,
     signal,
-  );
-}
-
-export function postBusinessHealthAiDiagnosis(
-  payload: BusinessHealthAiDiagnosisRequest,
-  signal?: AbortSignal,
-): Promise<BusinessHealthAiDiagnosisResponse> {
-  return requestJson<BusinessHealthAiDiagnosisResponse>(
-    "/api/v1/health-analytics/ai-diagnosis",
-    {
-      method: "POST",
-      body: payload,
-      signal,
-    },
   );
 }

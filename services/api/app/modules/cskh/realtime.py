@@ -85,6 +85,9 @@ def record_cskh_event_in_tx(
 
 def notify_cskh_subscribers() -> None:
     GLOBAL_CSKH_WAKE_BUS.notify()
+    from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+    emit_realtime_pulse("cskh")
 
 
 def _poll_customer_events(

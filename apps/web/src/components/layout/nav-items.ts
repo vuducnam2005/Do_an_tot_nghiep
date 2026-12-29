@@ -8,31 +8,27 @@ import {
   Building2,
   ClipboardCheck,
   Compass,
-  Database,
   FileSpreadsheet,
   LayoutDashboard,
   Lightbulb,
   MessageSquare,
   Package,
+  PackageCheck,
   RotateCcw,
-  Settings,
-  ShieldCheck,
   ShoppingCart,
   SlidersHorizontal,
   TrendingUp,
+  Truck,
   UserCog,
   Warehouse,
 } from "lucide-react";
 
 export type NavSectionKey =
-  | "tong_quan"
-  | "du_lieu_san_pham"
-  | "phan_tich_bao_cao"
-  | "du_bao_quyet_dinh"
-  | "tro_ly_ai"
+  | "dieu_hanh"
+  | "kinh_doanh"
+  | "phan_tich"
+  | "tro_ly"
   | "quan_tri";
-
-export type NavGroupKey = NavSectionKey;
 
 export interface NavSubItem {
   href: string;
@@ -50,163 +46,139 @@ export interface NavItem {
   description: string;
   icon: LucideIcon;
   implemented: boolean;
-  group: NavGroupKey;
   section: NavSectionKey;
   requiredPermission?: string;
   requiredAnyPermissions?: readonly string[];
   subItems?: readonly NavSubItem[];
 }
 
-export const NAV_GROUPS: readonly { key: NavGroupKey; label: string }[] = [
-  { key: "tong_quan", label: "Tổng quan" },
-  { key: "du_lieu_san_pham", label: "Dữ liệu & Sản phẩm" },
-  { key: "phan_tich_bao_cao", label: "Phân tích & Báo cáo" },
-  { key: "du_bao_quyet_dinh", label: "Dự báo & Quyết định" },
-  { key: "tro_ly_ai", label: "Trợ lý AI" },
-  { key: "quan_tri", label: "Quản trị" },
-] as const;
-
 export const NAV_SECTIONS: readonly {
   key: NavSectionKey;
   label: string;
-  group: NavGroupKey;
   defaultOpen?: boolean;
   hideHeader?: boolean;
 }[] = [
-  {
-    key: "tong_quan",
-    label: "Tổng quan",
-    group: "tong_quan",
-    defaultOpen: true,
-    hideHeader: true,
-  },
-  {
-    key: "du_lieu_san_pham",
-    label: "Dữ liệu & Sản phẩm",
-    group: "du_lieu_san_pham",
-    defaultOpen: true,
-  },
-  {
-    key: "phan_tich_bao_cao",
-    label: "Phân tích & Báo cáo",
-    group: "phan_tich_bao_cao",
-    defaultOpen: true,
-  },
-  {
-    key: "du_bao_quyet_dinh",
-    label: "Dự báo & Quyết định",
-    group: "du_bao_quyet_dinh",
-    defaultOpen: true,
-  },
-  {
-    key: "tro_ly_ai",
-    label: "Trợ lý AI",
-    group: "tro_ly_ai",
-    defaultOpen: true,
-  },
-  {
-    key: "quan_tri",
-    label: "Quản trị",
-    group: "quan_tri",
-  },
+  { key: "dieu_hanh", label: "Điều hành", defaultOpen: true, hideHeader: true },
+  { key: "kinh_doanh", label: "Kinh doanh & Hàng hóa", defaultOpen: true },
+  { key: "phan_tich", label: "Phân tích & Dự báo", defaultOpen: true },
+  { key: "tro_ly", label: "Trợ lý thông minh", defaultOpen: true },
+  { key: "quan_tri", label: "Quản trị", defaultOpen: true },
+] as const;
+
+/** Who may open the operations centre: head office for the system, a store manager for the store's own closing. */
+export const OPERATIONS_PERMISSIONS = [
+  "ops:view",
+  "audit:view",
+  "branch_closing:submit",
+  "branch_closing:review",
+  "branch_requests:approve",
+  "branch_users:manage_own",
 ] as const;
 
 export const NAV_ITEMS: readonly NavItem[] = [
-  // 1) Tổng quan & Trao đổi nội bộ (khu điều hướng chính phía trên)
+  // Điều hành: xem kết quả, ra quyết định, truyền đạt
   {
     href: "/dashboard",
     label: "Tổng quan",
     pageTitle: "Tổng quan kinh doanh",
-    description: "Theo dõi doanh thu, đơn hàng, mặt hàng chủ lực và việc ưu tiên.",
+    description: "Doanh thu, lãi gộp từng cơ sở và việc cần quyết định ngay.",
     icon: LayoutDashboard,
     implemented: true,
-    group: "tong_quan",
-    section: "tong_quan",
+    section: "dieu_hanh",
     requiredPermission: "dashboard:view",
+  },
+  {
+    href: "/decisions",
+    label: "Hỗ trợ quyết định",
+    pageTitle: "Hỗ trợ quyết định",
+    description: "Đề xuất nhập, điều chuyển, xả tồn và giá bán cho từng cơ sở.",
+    icon: Lightbulb,
+    implemented: true,
+    section: "dieu_hanh",
+    requiredPermission: "decisions:view",
   },
   {
     href: "/messages",
     label: "Trao đổi nội bộ",
     pageTitle: "Trao đổi nội bộ",
-    description:
-      "Nhắn tin giữa chủ doanh nghiệp, quản lý và nhân viên cửa hàng kèm ảnh, tệp và thẻ công việc.",
+    description: "Tin nhắn và chính sách giữa chủ doanh nghiệp với quản lý cơ sở.",
     icon: MessageSquare,
     implemented: true,
-    group: "tong_quan",
-    section: "tong_quan",
+    section: "dieu_hanh",
     requiredPermission: "messages:use",
   },
 
-  // 2) Dữ liệu & Sản phẩm
-  {
-    href: "/sales",
-    label: "Đơn bán & Nhập liệu",
-    pageTitle: "Đơn bán & Nhập liệu",
-    description: "Nhập tệp bán hàng chuẩn hóa, ghi nhận đơn bán và tra cứu lịch sử đơn.",
-    icon: Database,
-    implemented: true,
-    group: "du_lieu_san_pham",
-    section: "du_lieu_san_pham",
-    requiredPermission: "sales:view",
-  },
-  {
-    href: "/data-quality",
-    label: "Chất lượng dữ liệu",
-    pageTitle: "Chất lượng dữ liệu",
-    description: "Kiểm tra tính hợp lệ, độ mới dữ liệu và các bản ghi lỗi cần xử lý.",
-    icon: ShieldCheck,
-    implemented: true,
-    group: "du_lieu_san_pham",
-    section: "du_lieu_san_pham",
-    requiredPermission: "data_quality:view",
-  },
+  // Kinh doanh & Hàng hóa
   {
     href: "/products",
     label: "Sản phẩm & Tồn kho",
     pageTitle: "Sản phẩm & Tồn kho",
-    description: "Quản lý danh mục sản phẩm, bảng giá, giá vốn tham chiếu và tồn kho.",
+    description: "Giá nhập, giá bán, lãi gộp và tồn kho tại từng cơ sở cùng Kho tổng.",
     icon: Package,
     implemented: true,
-    group: "du_lieu_san_pham",
-    section: "du_lieu_san_pham",
+    section: "kinh_doanh",
     requiredPermission: "products:view",
   },
+  {
+    href: "/purchasing",
+    label: "Nhập hàng & Chi phí",
+    pageTitle: "Nhập hàng & Chi phí",
+    description: "Nhập kho 1 bước, phiếu chi tiền nhập hàng, công nợ nhà cung cấp và dòng tiền thu – chi.",
+    icon: Truck,
+    implemented: true,
+    section: "kinh_doanh",
+    requiredPermission: "inventory:view",
+  },
+  {
+    href: "/sales",
+    label: "Đơn bán & Nhập liệu",
+    pageTitle: "Đơn bán & Nhập liệu",
+    description: "Ghi nhận đơn bán, nhập tệp bán hàng và tra cứu lịch sử đơn.",
+    icon: ShoppingCart,
+    implemented: true,
+    section: "kinh_doanh",
+    requiredPermission: "sales:view",
+  },
+  {
+    href: "/orders",
+    label: "Đơn hàng trực tuyến",
+    pageTitle: "Quản lý đơn hàng trực tuyến",
+    description: "Tiếp nhận đơn đã thanh toán, soạn đóng gói, bàn giao vận chuyển và theo dõi doanh thu theo cơ sở.",
+    icon: PackageCheck,
+    implemented: true,
+    section: "kinh_doanh",
+    requiredPermission: "commerce_orders:view",
+  },
 
-  // 3) Phân tích & Báo cáo
+  // Phân tích & Dự báo
   {
     href: "/analytics",
     label: "Phân tích doanh thu",
     pageTitle: "Phân tích doanh thu",
-    description: "Khám phá doanh thu theo kỳ, danh mục, sản phẩm, kênh bán và chi nhánh.",
+    description: "Doanh thu, giá vốn và lãi lỗ theo kỳ, cơ sở và mặt hàng.",
     icon: BarChart3,
     implemented: true,
-    group: "phan_tich_bao_cao",
-    section: "phan_tich_bao_cao",
+    section: "phan_tich",
     requiredPermission: "analytics:view",
   },
   {
-    href: "/reports",
-    label: "Báo cáo & Xuất tệp",
-    pageTitle: "Báo cáo & Xuất tệp",
-    description: "Xem trước bảng số liệu theo bộ lọc, xuất Excel/CSV và in báo cáo.",
-    icon: FileSpreadsheet,
+    href: "/forecasting",
+    label: "Dự báo nhu cầu",
+    pageTitle: "Dự báo nhu cầu",
+    description: "Doanh thu, sản lượng và số đơn dự kiến của toàn chuỗi và từng cơ sở.",
+    icon: TrendingUp,
     implemented: true,
-    group: "phan_tich_bao_cao",
-    section: "phan_tich_bao_cao",
-    requiredPermission: "analytics:view",
+    section: "phan_tich",
+    requiredPermission: "forecasting:view",
   },
-
-  // 4) Dự báo & Quyết định
   {
     href: "/advisor",
     label: "Cố vấn kinh doanh",
     pageTitle: "Cố vấn kinh doanh",
-    description:
-      "Đọc nhanh sức bán, tồn kho, hạn dùng, lãi gộp, việc ưu tiên và hỏi đáp AI có căn cứ.",
+    description: "Sức bán, tồn kho, hạn dùng, lãi gộp và việc nên làm.",
     icon: Compass,
     implemented: true,
-    group: "du_bao_quyet_dinh",
-    section: "du_bao_quyet_dinh",
+    section: "phan_tich",
     requiredPermission: "analytics:view",
     subItems: [
       {
@@ -244,111 +216,62 @@ export const NAV_ITEMS: readonly NavItem[] = [
     ],
   },
   {
-    href: "/forecasting",
-    label: "Dự báo nhu cầu",
-    pageTitle: "Dự báo nhu cầu",
-    description: "Dự báo doanh thu, sản lượng, đơn hàng kèm đánh giá sai số và khoảng tin cậy.",
-    icon: TrendingUp,
+    href: "/reports",
+    label: "Báo cáo & Xuất tệp",
+    pageTitle: "Báo cáo & Xuất tệp",
+    description: "Báo cáo toàn chuỗi và từng cơ sở, xuất Excel.",
+    icon: FileSpreadsheet,
     implemented: true,
-    group: "du_bao_quyet_dinh",
-    section: "du_bao_quyet_dinh",
-    requiredPermission: "forecasting:view",
-  },
-  {
-    href: "/decisions",
-    label: "Hỗ trợ quyết định",
-    pageTitle: "Hỗ trợ quyết định",
-    description: "Cảnh báo tồn kho, biến động bất thường, hộp thư việc cần làm và phê duyệt đề xuất.",
-    icon: Lightbulb,
-    implemented: true,
-    group: "du_bao_quyet_dinh",
-    section: "du_bao_quyet_dinh",
-    requiredPermission: "decisions:view",
+    section: "phan_tich",
+    requiredPermission: "analytics:view",
   },
 
-  // 5) Trợ lý AI
+  // Trợ lý thông minh
   {
     href: "/assistant",
-    label: "Trợ lý phân tích",
-    pageTitle: "Trợ lý phân tích",
-    description: "Hỏi đáp tiếng Việt có dẫn chứng theo số liệu và quy chuẩn được phân quyền.",
+    label: "Trợ lý AI",
+    pageTitle: "Trợ lý AI",
+    description: "Hỏi đáp tiếng Việt trên số liệu kinh doanh được phân quyền.",
     icon: Bot,
     implemented: true,
-    group: "tro_ly_ai",
-    section: "tro_ly_ai",
+    section: "tro_ly",
     requiredPermission: "assistant:use",
   },
 
-  // 6) Quản trị
-  {
-    href: "/branch-ops",
-    label: "Vận hành chi nhánh",
-    pageTitle: "Vận hành chi nhánh",
-    description: "Chốt sổ doanh thu cuối ngày, đề xuất vận hành 2 cấp và quản lý nhân viên chi nhánh.",
-    icon: ClipboardCheck,
-    implemented: true,
-    group: "quan_tri",
-    section: "quan_tri",
-    requiredAnyPermissions: [
-      "branch_closing:submit",
-      "branch_closing:review",
-      "branch_requests:approve",
-      "branch_users:manage_own",
-    ],
-  },
-  {
-    href: "/settings",
-    label: "Cài đặt & Tài khoản",
-    pageTitle: "Cài đặt & Tài khoản",
-    description: "Quản lý tài khoản cá nhân, phiên đăng nhập, thành viên và phân quyền.",
-    icon: Settings,
-    implemented: true,
-    group: "quan_tri",
-    section: "quan_tri",
-  },
+  // Quản trị
   {
     href: "/organization",
     label: "Chi nhánh & Cửa hàng",
     pageTitle: "Chi nhánh & Cửa hàng",
-    description: "Quản lý đơn vị cửa hàng, kho hàng, ánh xạ kênh bán và tiện ích mở rộng.",
+    description: "Người phụ trách, doanh thu, tồn kho và quyết định của từng cơ sở.",
     icon: Building2,
     implemented: true,
-    group: "quan_tri",
     section: "quan_tri",
     requiredPermission: "org:manage",
   },
   {
-    href: "/audit",
-    label: "Nhật ký & Sao lưu",
-    pageTitle: "Nhật ký & Sao lưu",
-    description: "Theo dõi nhật ký kiểm toán, rà soát quyền truy cập và sao lưu khôi phục.",
-    icon: ShieldCheck,
+    href: "/settings",
+    label: "Tài khoản & Phân quyền",
+    pageTitle: "Tài khoản & Phân quyền",
+    description: "Hồ sơ, mật khẩu, danh sách tài khoản và phiên đăng nhập.",
+    icon: UserCog,
     implemented: true,
-    group: "quan_tri",
     section: "quan_tri",
-    requiredPermission: "audit:view",
   },
   {
     href: "/ops",
-    label: "Hệ thống & Dữ liệu nền",
-    pageTitle: "Hệ thống & Dữ liệu nền",
-    description: "Giám sát dịch vụ, tiến trình nền, kết nối nguồn và kho dữ liệu phân tích.",
+    label: "Vận hành & Đối soát",
+    pageTitle: "Vận hành & Đối soát",
+    description: "Tình trạng hệ thống, đối soát tồn kho, chốt sổ và thao tác quan trọng.",
     icon: Activity,
     implemented: true,
-    group: "quan_tri",
     section: "quan_tri",
-    requiredAnyPermissions: [
-      "ops:view",
-      "jobs:view",
-      "sources:view",
-      "lakehouse:view",
-    ],
+    requiredAnyPermissions: OPERATIONS_PERMISSIONS,
   },
 ] as const;
 
 /**
- * Operational & analytical extension routes kept accessible via contextual links
- * (not placed in the primary 6-group sidebar so daily thesis workflow stays focused).
+ * Working screens opened from a decision, a document or a product; they stay out of the sidebar.
  */
 export const EXTENSION_ROUTE_ITEMS: readonly NavItem[] = [
   {
@@ -358,8 +281,7 @@ export const EXTENSION_ROUTE_ITEMS: readonly NavItem[] = [
     description: "Theo dõi tồn kho theo địa điểm, nhập xuất, chuyển kho và kiểm kê.",
     icon: Warehouse,
     implemented: true,
-    group: "du_lieu_san_pham",
-    section: "du_lieu_san_pham",
+    section: "kinh_doanh",
     requiredPermission: "inventory:view",
   },
   {
@@ -369,20 +291,8 @@ export const EXTENSION_ROUTE_ITEMS: readonly NavItem[] = [
     description: "Đối soát phiếu khách trả hàng, giá vốn bình quân và lợi nhuận gộp.",
     icon: RotateCcw,
     implemented: true,
-    group: "du_lieu_san_pham",
-    section: "du_lieu_san_pham",
+    section: "kinh_doanh",
     requiredPermission: "analytics:view",
-  },
-  {
-    href: "/purchasing",
-    label: "Mua hàng & Cung ứng",
-    pageTitle: "Mua hàng & Nhà cung cấp",
-    description: "Quản lý nhà cung cấp, đơn đặt mua, nhận hàng và trả hàng nhà cung cấp.",
-    icon: ShoppingCart,
-    implemented: true,
-    group: "quan_tri",
-    section: "quan_tri",
-    requiredPermission: "inventory:view",
   },
   {
     href: "/replenishment",
@@ -391,8 +301,7 @@ export const EXTENSION_ROUTE_ITEMS: readonly NavItem[] = [
     description: "Lập kế hoạch bổ sung tồn kho, điều chuyển nội bộ và tạo bản nháp đặt mua.",
     icon: Boxes,
     implemented: true,
-    group: "du_bao_quyet_dinh",
-    section: "du_bao_quyet_dinh",
+    section: "dieu_hanh",
     requiredPermission: "decisions:view",
   },
   {
@@ -402,30 +311,12 @@ export const EXTENSION_ROUTE_ITEMS: readonly NavItem[] = [
     description: "Mô phỏng thay đổi đơn giá, sản lượng và so sánh các phương án kinh doanh.",
     icon: SlidersHorizontal,
     implemented: true,
-    group: "du_bao_quyet_dinh",
-    section: "du_bao_quyet_dinh",
+    section: "dieu_hanh",
     requiredPermission: "scenarios:view",
   },
 ] as const;
 
-export const ACCOUNT_ROUTE_ITEMS: readonly NavItem[] = [
-  {
-    href: "/account",
-    label: "Quản lý tài khoản",
-    pageTitle: "Quản lý tài khoản",
-    description: "Cập nhật ảnh đại diện, thông tin cá nhân và mật khẩu tài khoản.",
-    icon: UserCog,
-    implemented: true,
-    group: "tong_quan",
-    section: "tong_quan",
-  },
-] as const;
-
-const ALL_ROUTE_ITEMS: readonly NavItem[] = [
-  ...NAV_ITEMS,
-  ...EXTENSION_ROUTE_ITEMS,
-  ...ACCOUNT_ROUTE_ITEMS,
-];
+const ALL_ROUTE_ITEMS: readonly NavItem[] = [...NAV_ITEMS, ...EXTENSION_ROUTE_ITEMS];
 
 export function canUserAccessNavItem(
   userPermissions: readonly string[],
@@ -466,12 +357,11 @@ export function getDefaultExpandedNavSections(
 }
 
 /**
- * Separate new-tab launcher for /website-admin (kept outside NAV_ITEMS so the
- * core 16-item Retail dashboard navigation contract remains unchanged).
+ * Separate new-tab launcher for /website-admin.
  */
 export const WEBSITE_ADMIN_LAUNCHER = {
   href: "/website-admin",
-  label: "Quản lý website",
+  label: "Quản lý trang bán hàng",
   description: "Mở khu quản trị bán hàng trực tuyến, đơn hàng, thanh toán và CSKH ở thẻ mới.",
   requiredPermission: "website_admin:view",
 } as const;

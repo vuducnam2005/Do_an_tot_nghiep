@@ -9,6 +9,7 @@ import {
 const ATT_ID_RE = /^catt_[0-9a-f]{16,24}$/;
 const THUMB_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const SAFE_MIMES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
+const INLINE_IMG_CSP = "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; sandbox";
 
 export async function GET(
   request: NextRequest,
@@ -28,10 +29,11 @@ export async function GET(
       { status: 401, headers: { "Cache-Control": "no-store" } },
     );
   }
+  const wantInline = action === "download" && request.nextUrl.searchParams.get("inline") === "1";
   const upstreamUrl = buildUpstreamUrl(
     getInternalApiBaseUrl(),
     `/api/v1/cskh/staff/attachments/${attachmentId}/${action}`,
-    "",
+    wantInline ? "?inline=1" : "",
   );
   let upstreamRes: Response;
   try {
@@ -67,13 +69,16 @@ export async function GET(
     );
   }
   const buf = await upstreamRes.arrayBuffer();
+  const isInlineImage = action === "thumbnail" || (wantInline && THUMB_MIMES.has(mediaType));
   const headers = new Headers({
     "Content-Type": mediaType,
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Content-Security-Policy": isInlineImage ? INLINE_IMG_CSP : "default-src 'none'; sandbox",
   });
-  if (action === "download") {
+  if (isInlineImage) {
+    headers.set("Content-Disposition", "inline");
+  } else if (action === "download") {
     headers.set(
       "Content-Disposition",
       sanitizeAttachmentContentDisposition(upstreamRes.headers.get("content-disposition"), `${attachmentId}.bin`),

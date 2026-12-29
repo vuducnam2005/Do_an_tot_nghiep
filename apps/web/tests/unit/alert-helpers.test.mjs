@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildCreateTaskHref,
   cleanAlertVisibleTextVi,
   formatUnreadBadgeCount,
   getBellAriaLabel,
@@ -10,7 +9,6 @@ import {
   mapDeliveryStatusBadgeVariant,
   mapTaskPriorityBadgeVariant,
   mapTaskStatusBadgeVariant,
-  selectActiveDashboardTasks,
 } from "../../src/components/alerts/alert-helpers.ts";
 
 test("formatUnreadBadgeCount and getBellAriaLabel handle zero, normal, and 99+ counts", () => {
@@ -63,34 +61,7 @@ test("alert, task, and fail-closed delivery badge mappers return consistent UI v
   assert.equal(mapDeliveryStatusBadgeVariant("FAILED_TRANSPORT"), "danger");
 });
 
-test("buildCreateTaskHref and selectActiveDashboardTasks format deep links and filter resolved tasks", () => {
-  const href = buildCreateTaskHref({
-    alertId: "alrt_0123456789abcdef0123",
-    title: "Kiểm tra tồn kho gạo",
-    sourcePath: "/anomalies?event_id=aevt_0123456789abcdef0123",
-    sourceModule: "ANOMALY",
-    locationId: "loc_q1",
-  });
-  assert.match(href, /^\/decisions\?/);
-  assert.match(href, /tab=inbox/);
-  assert.match(href, /subtab=tasks/);
-  assert.match(href, /create=1/);
-  assert.match(href, /alert_id=alrt_0123456789abcdef0123/);
-  assert.match(href, /location_id=loc_q1/);
-
-  const active = selectActiveDashboardTasks(
-    [
-      { task_id: "otask_1", status: "OPEN" },
-      { task_id: "otask_2", status: "RESOLVED" },
-      { task_id: "otask_3", status: "IN_PROGRESS" },
-    ],
-    2,
-  );
-  assert.deepEqual(
-    active.map((t) => t.task_id),
-    ["otask_1", "otask_3"],
-  );
-
+test("alert codes are left out of the visible text", () => {
   assert.equal(
     cleanAlertVisibleTextVi(
       "Biến động doanh thu bất thường (aevt_0123456789abcdef0123) · Mã cảnh báo: alrt_9876543210fedcba",

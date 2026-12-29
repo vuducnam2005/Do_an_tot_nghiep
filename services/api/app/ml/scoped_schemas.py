@@ -294,6 +294,7 @@ class ScopedForecastPoint(BaseModel):
     lower_bound: int | None = Field(default=None, ge=0)
     upper_bound: int | None = Field(default=None, ge=0)
     confidence_level: float | None = Field(default=None, gt=0.0, lt=1.0)
+    actual_value: int | None = Field(default=None, ge=0)
 
     @model_validator(mode="after")
     def _validate_bounds(self) -> ScopedForecastPoint:
@@ -349,8 +350,15 @@ class ScopedForecastResponse(BaseModel):
     cutoff_date: date | None = None
     forecast_start_date: date | None = None
     forecast_end_date: date | None = None
+    evaluated_as_of_date: date | None = None
+    forecast_window_status: Literal["UPCOMING", "PARTIAL_PAST", "HISTORICAL_PAST"] | None = None
+    forecast_window_note_vi: str | None = None
     total_predicted_value: int | None = Field(default=None, ge=0)
     average_daily_predicted: int | None = Field(default=None, ge=0)
+    # Actual sales of the same number of days right before the forecast, and the change against them
+    previous_total_value: int | None = Field(default=None, ge=0)
+    previous_start_date: date | None = None
+    change_pct: float | None = None
     holdout_mae: float | None = Field(default=None, ge=0.0)
     holdout_rmse: float | None = Field(default=None, ge=0.0)
     holdout_wape: float | None = Field(default=None, ge=0.0)
@@ -451,6 +459,12 @@ class TriggerScopedForecastTrainRequest(BaseModel):
         default=None,
         description="Danh sách mã đơn vị/chi nhánh cần cập nhật; để trống để chạy toàn bộ chi nhánh đã xác minh.",
     )
+    products_limit: int | None = Field(
+        default=None,
+        ge=1,
+        le=500,
+        description="Chỉ tính cho ngần này mặt hàng có doanh thu 90 ngày cao nhất; để trống để chạy mọi mặt hàng.",
+    )
     stage_as_candidate: bool = Field(
         default=False,
         description="Khi true, lưu phiên mới ở trạng thái Ứng viên chờ phê duyệt mà không tự động kích hoạt đè lên bản đang chạy.",
@@ -462,3 +476,32 @@ class TriggerScopedForecastTrainResponse(BaseModel):
     status: str
     staged_as_candidate: bool = False
     message_vi: str
+
+
+class BranchForecastItem(BaseModel):
+    location_id: str
+    location_code: str
+    location_name: str
+    status: Literal["READY", "INSUFFICIENT_DATA", "NOT_TRAINED", "SOURCE_MISMATCH"]
+    total_predicted_value: int | None = Field(default=None, ge=0)
+    previous_total_value: int | None = Field(default=None, ge=0)
+    change_pct: float | None = None
+
+
+class ForecastProductChoice(BaseModel):
+    product_id: str
+    product_name: str
+
+
+class ScopedForecastChoicesResponse(BaseModel):
+    """What can be forecast for one measure and length, and how the stores compare."""
+
+    suite_status: Literal["READY", "NOT_TRAINED", "SOURCE_MISMATCH", "NOT_READY"]
+    trained_at: datetime | None = None
+    cutoff_date: date | None = None
+    covers_all_locations: bool
+    target_metric: ForecastTargetMetric
+    horizon: ForecastHorizon
+    branches: list[BranchForecastItem] = Field(default_factory=list)
+    categories: list[str] = Field(default_factory=list)
+    products: list[ForecastProductChoice] = Field(default_factory=list)

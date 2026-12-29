@@ -20,6 +20,12 @@ from app.core.errors import (
 )
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.commerce.search_utils import (
+    ADMIN_CATALOG_SUMMARY_CACHE,
+    escape_like,
+    normalize_vi,
+)
+from app.modules.inventory.branch_stock import BranchStock, load_branch_stock
 from app.modules.inventory.models import StockBalance
 from app.modules.organization.access import (
     UserLocationScope,
@@ -27,6 +33,7 @@ from app.modules.organization.access import (
     resolve_user_location_scope_from_session,
 )
 from app.modules.organization.models import OrgChannelLocationMapping, OrgLocation
+from app.modules.products.code_allocator import normalize_product_code_query
 from app.modules.products.inventory_parser import (
     ExistingInventoryCatalogTarget,
     ExistingSnapshotEntry,
@@ -48,6 +55,7 @@ from app.modules.products.models import (
     ProductVariant,
 )
 from app.modules.products.parser import ExistingProductSnapshot, normalize_category_key
+from app.modules.products.pricing import PriceBook, load_price_book, vietnam_today
 from app.modules.products.profitability import (
     CostVisibility,
     MarginBandFilter,
@@ -60,6 +68,7 @@ from app.modules.products.schemas import (
     CategoryTreeItem,
     CategoryTreeResponse,
     EffectivePriceResponse,
+    IncompleteProductFilter,
     InventoryAdjustmentItem,
     InventoryHistoryResponse,
     InventoryImportBatchSummary,
@@ -80,8 +89,11 @@ from app.modules.products.schemas import (
     ProductSalesLinkSummary,
     ProductSortOption,
     ProductStatus,
+    ProductStoreOption,
+    ProductStoreStock,
     ProductSummaryItem,
     ProductVariantItem,
+    PublishedOnlineFilter,
     StockLevelFilter,
     UnmatchedSalesProductItem,
     format_conversion_factor,
@@ -100,6 +112,10 @@ class ProductPeriodSalesStats:
     gross_profit: Decimal | None
 
 
+# A store holds a lot of something when it has more than five times the minimum it wants to keep
+HIGH_STOCK_MULTIPLE = 5
+
+
 @dataclass(frozen=True)
 class ProductLocationContext:
     """Resolved branch filter and ORG-45 scope context for catalog queries."""
@@ -110,6 +126,225 @@ class ProductLocationContext:
     location_db_ids: tuple[int, ...] | None
     inventory_location_names: tuple[str, ...] | None
     sales_channels: tuple[str, ...] | None
+
+
+@dataclass(frozen=True)
+class AuthoritativeProductStock:
+    """Unified per-product stock summary aligned with StockBalance + InventoryLot."""
+
+    on_hand_quantity: int
+    reserved_quantity: int
+    non_sellable_quantity: int
+    available_quantity: int
+    in_transit_quantity: int
+    pending_po_quantity: int
+
+
+def _has_stock_ledger_rows(session: Session, *, source_namespace: str) -> bool:
+    return (
+        session.scalar(
+            select(StockBalance.id)
+            .where(StockBalance.source_namespace == source_namespace)
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _load_authoritative_stock_map(
+    session: Session,
+    *,
+    source_namespace: str,
+    product_ids: Sequence[int],
+    loc_ctx: ProductLocationContext | None,
+) -> tuple[dict[int, AuthoritativeProductStock] | None, bool]:
+    """Return ({product_id: AuthoritativeProductStock}, ledger_active).
+
+    When StockBalance rows exist for source_namespace, StockBalance (+ InventoryLot
+    expired/quarantined quantities) is the single source of truth for BOTH all-locations
+    and single-branch views, clamping available_quantity per (location_id, product_id).
+    """
+    ledger_active = _has_stock_ledger_rows(session, source_namespace=source_namespace)
+    unique_pids = [int(pid) for pid in dict.fromkeys(product_ids)]
+    loc_active = bool(loc_ctx is not None and loc_ctx.location_filter_active)
+    if not unique_pids:
+        return ({} if (ledger_active or loc_active) else None), ledger_active
+
+    if ledger_active:
+        conds = [
+            StockBalance.source_namespace == source_namespace,
+            StockBalance.product_id.in_(unique_pids),
+        ]
+        loc_db_ids = loc_ctx.location_db_ids if (loc_ctx is not None and loc_active) else None
+        if loc_active:
+            if not loc_db_ids:
+                return {
+                    pid: AuthoritativeProductStock(0, 0, 0, 0, 0, 0) for pid in unique_pids
+                }, True
+            conds.append(StockBalance.location_id.in_(loc_db_ids))
+
+        sb_rows = session.execute(
+            select(
+                StockBalance.location_id,
+                StockBalance.product_id,
+                StockBalance.on_hand_quantity,
+                StockBalance.reserved_quantity,
+                StockBalance.outbound_in_transit_quantity,
+                StockBalance.pending_po_inbound_quantity,
+            ).where(*conds)
+        ).all()
+
+        from app.modules.inventory.lot_flow import LotStock, lot_stock_map
+
+        lots = lot_stock_map(
+            session,
+            source_namespace=source_namespace,
+            location_ids=loc_db_ids,
+            product_ids=unique_pids,
+        )
+
+        agg: dict[int, list[int]] = {pid: [0, 0, 0, 0, 0, 0] for pid in unique_pids}
+        for loc_id, pid, on_hand, reserved, outbound_transit, pending_po in sb_rows:
+            pid_int = int(pid)
+            oh = max(0, int(on_hand or 0))
+            res = max(0, int(reserved or 0))
+            of_lots = lots.get((int(loc_id), pid_int), LotStock())
+            ns_q = min(oh, of_lots.blocked)
+            avail = of_lots.sellable(oh, res)
+            bucket = agg[pid_int]
+            bucket[0] += oh
+            bucket[1] += res
+            bucket[2] += ns_q
+            bucket[3] += avail
+            bucket[4] += max(0, int(outbound_transit or 0))
+            bucket[5] += max(0, int(pending_po or 0))
+
+        return (
+            {
+                pid: AuthoritativeProductStock(
+                    on_hand_quantity=vals[0],
+                    reserved_quantity=vals[1],
+                    non_sellable_quantity=vals[2],
+                    available_quantity=vals[3],
+                    in_transit_quantity=vals[4],
+                    pending_po_quantity=vals[5],
+                )
+                for pid, vals in agg.items()
+            },
+            True,
+        )
+
+    if loc_active and loc_ctx is not None:
+        ils_map: dict[int, int] = {}
+        if loc_ctx.inventory_location_names:
+            for pid, qty_sum in session.execute(
+                select(
+                    InventoryLocationStock.product_id,
+                    func.coalesce(func.sum(InventoryLocationStock.quantity_on_hand), 0),
+                )
+                .where(
+                    InventoryLocationStock.source_namespace == source_namespace,
+                    InventoryLocationStock.location.in_(loc_ctx.inventory_location_names),
+                    InventoryLocationStock.product_id.in_(unique_pids),
+                )
+                .group_by(InventoryLocationStock.product_id)
+            ).all():
+                ils_map[int(pid)] = max(0, int(qty_sum or 0))
+        return (
+            {
+                pid: AuthoritativeProductStock(
+                    on_hand_quantity=ils_map.get(pid, 0),
+                    reserved_quantity=0,
+                    non_sellable_quantity=0,
+                    available_quantity=ils_map.get(pid, 0),
+                    in_transit_quantity=0,
+                    pending_po_quantity=0,
+                )
+                for pid in unique_pids
+            },
+            False,
+        )
+
+    return None, False
+
+
+def _load_published_product_ids(
+    session: Session,
+    *,
+    source_namespace: str,
+    product_ids: Sequence[int] | None = None,
+) -> set[int]:
+    try:
+        from app.modules.commerce.models import CommerceProductProfile
+        from app.modules.tenant.context import _safe_table_exists
+
+        if not _safe_table_exists(session, CommerceProductProfile.__tablename__):
+            return set()
+        conds = [
+            CommerceProductProfile.source_namespace == source_namespace,
+            CommerceProductProfile.is_published_online.is_(True),
+        ]
+        if product_ids is not None:
+            if not product_ids:
+                return set()
+            conds.append(CommerceProductProfile.product_id.in_(list(product_ids)))
+        return {
+            int(pid)
+            for pid in session.scalars(select(CommerceProductProfile.product_id).where(*conds))
+        }
+    except Exception:
+        return set()
+
+
+def _load_products_with_media_ids(
+    session: Session,
+    *,
+    source_namespace: str,
+    product_ids: Sequence[int] | None = None,
+) -> set[int]:
+    try:
+        from app.modules.commerce.models import CommerceProductMedia
+        from app.modules.commerce.pack_photos import borrowed_photo_ids
+        from app.modules.tenant.context import _safe_table_exists
+
+        if not _safe_table_exists(session, CommerceProductMedia.__tablename__):
+            return set()
+        conds = [CommerceProductMedia.source_namespace == source_namespace]
+        if product_ids is not None:
+            if not product_ids:
+                return set()
+            conds.append(CommerceProductMedia.product_id.in_(list(product_ids)))
+        borrowed = borrowed_photo_ids(session, source_namespace=source_namespace, product_ids=product_ids)
+        return {
+            int(pid)
+            for media_id, pid in session.execute(
+                select(CommerceProductMedia.id, CommerceProductMedia.product_id).where(*conds)
+            )
+            if int(media_id) not in borrowed
+        }
+    except Exception:
+        return set()
+
+
+def _compute_missing_fields(
+    *,
+    selling_price: Decimal | None,
+    cost_price: Decimal | None,
+    unit: str | None,
+    pack_spec: str | None,
+    has_image: bool,
+    can_view_cost: bool,
+) -> list[str]:
+    missing: list[str] = []
+    if not has_image:
+        missing.append("missing_image")
+    if selling_price is None:
+        missing.append("missing_price")
+    if can_view_cost and cost_price is None:
+        missing.append("missing_cost")
+    if not (unit and unit.strip()) and not (pack_spec and pack_spec.strip()):
+        missing.append("missing_spec")
+    return missing
 
 
 def compute_attention_reasons(
@@ -498,22 +733,97 @@ def _resolve_category_and_descendant_ids(
     return selected
 
 
+def load_primary_media_by_product(
+    session: Session,
+    *,
+    source_namespace: str,
+    product_ids: Sequence[int],
+) -> dict[int, tuple[str | None, str | None]]:
+    """Return {product_db_id: (media_public_id, alt_text)}; the id is None when every photo shows a smaller pack."""
+    if not product_ids:
+        return {}
+    try:
+        from app.modules.commerce.models import CommerceProductMedia
+        from app.modules.commerce.pack_photos import borrowed_photo_ids
+        from app.modules.tenant.context import _safe_table_exists
+
+        if not _safe_table_exists(session, CommerceProductMedia.__tablename__):
+            return {}
+        borrowed = borrowed_photo_ids(session, source_namespace=source_namespace, product_ids=list(product_ids))
+        rows = session.execute(
+            select(
+                CommerceProductMedia.id,
+                CommerceProductMedia.product_id,
+                CommerceProductMedia.public_id,
+                CommerceProductMedia.alt_text,
+            )
+            .where(
+                CommerceProductMedia.source_namespace == source_namespace,
+                CommerceProductMedia.product_id.in_(list(product_ids)),
+            )
+            .order_by(
+                CommerceProductMedia.product_id.asc(),
+                CommerceProductMedia.is_primary.desc(),
+                CommerceProductMedia.sort_order.asc(),
+                CommerceProductMedia.id.asc(),
+            )
+        ).all()
+    except Exception:
+        return {}
+    result: dict[int, tuple[str | None, str | None]] = {}
+    for media_id, pid, pub_id, alt_text in rows:
+        if int(media_id) not in borrowed:
+            result.setdefault(int(pid), (str(pub_id), str(alt_text) if alt_text else None))
+    for pid in borrowed.values():
+        result.setdefault(pid, (None, None))
+    return result
+
+
+def _shown_price(price_book: PriceBook, product: Product, loc_ctx: ProductLocationContext) -> Decimal | None:
+    """Chain-wide price, or the branch price when exactly one branch is being viewed."""
+    branch = loc_ctx.location_db_ids if loc_ctx.location_filter_active else None
+    if branch is None or len(branch) != 1:
+        return price_book.resolve(product).amount
+    channels = loc_ctx.sales_channels or ()
+    return price_book.resolve(
+        product,
+        location_db_id=int(branch[0]),
+        channel=channels[0] if len(channels) == 1 else None,
+    ).amount
+
+
 def product_to_summary(
     product: Product,
     *,
+    current_price: Decimal | None,
     category_meta: dict[int, tuple[str | None, int, str]] | None = None,
     variants_count: int | None = None,
     can_view_cost: bool = True,
     period_stats: ProductPeriodSalesStats | None = None,
     verified_ledger_wac: Decimal | None = None,
     override_on_hand_quantity: int | None = None,
+    authoritative_stock: AuthoritativeProductStock | None = None,
+    is_published_online: bool = False,
+    missing_fields: list[str] | None = None,
+    primary_media: tuple[str | None, str | None] | None = None,
+    branch_stock: BranchStock | None = None,
 ) -> ProductSummaryItem:
-    qty = (
-        override_on_hand_quantity
-        if override_on_hand_quantity is not None
-        else _resolve_stock_qty(product)
-    )
-    reasons = compute_attention_reasons(product, qty, can_view_cost=can_view_cost)
+    by_store = branch_stock or BranchStock()
+    if authoritative_stock is not None:
+        qty = authoritative_stock.on_hand_quantity
+        avail_qty = authoritative_stock.available_quantity
+        reserved_qty = authoritative_stock.reserved_quantity
+        non_sellable_qty = authoritative_stock.non_sellable_quantity
+    else:
+        qty = (
+            override_on_hand_quantity
+            if override_on_hand_quantity is not None
+            else _resolve_stock_qty(product)
+        )
+        avail_qty = qty
+        reserved_qty = 0
+        non_sellable_qty = 0
+    reasons = compute_attention_reasons(product, avail_qty, can_view_cost=can_view_cost)
     parent_name: str | None = None
     path_label: str | None = None
     if category_meta is not None and product.category_id in category_meta:
@@ -556,10 +866,45 @@ def product_to_summary(
         period_gp_str = None
         wac_str = None
 
+    media_pub_id = primary_media[0] if primary_media else None
+    media_alt = primary_media[1] if primary_media else None
+    computed_missing = (
+        list(missing_fields)
+        if missing_fields is not None
+        else _compute_missing_fields(
+            selling_price=product.selling_price,
+            cost_price=product.cost_price,
+            unit=product.unit,
+            pack_spec=product.pack_spec,
+            has_image=media_pub_id is not None,
+            can_view_cost=can_view_cost,
+        )
+    )
+
     return ProductSummaryItem(
+        store_stock=[
+            ProductStoreStock(
+                location_id=place.location_id,
+                location_name=place.name,
+                short_name=place.short_name,
+                units=by_store.at(product.id, place),
+                is_short=by_store.is_short(product.id, place, product_minimum=product.reorder_point),
+            )
+            for place in by_store.stores
+        ],
+        central_stock_units=by_store.at_central(product.id),
+        central_stock_name=by_store.central_name,
         product_id=product.public_id,
+        product_code=product.product_code,
         external_product_id=product.external_product_id,
         product_name=product.product_name,
+        brand_name=product.brand_name,
+        barcode=product.barcode,
+        pack_spec=product.pack_spec,
+        primary_image_url=f"/api/v1/products/media/{media_pub_id}/main" if media_pub_id else None,
+        primary_thumbnail_url=f"/api/v1/products/media/{media_pub_id}/thumb" if media_pub_id else None,
+        primary_image_alt=media_alt or (product.product_name if media_pub_id else None),
+        photo_status="OK" if media_pub_id else ("WRONG_PACK" if primary_media else "MISSING"),
         category=product.category.name if product.category is not None else "Chưa phân loại",
         parent_category=parent_name,
         category_path=path_label or (product.category.name if product.category is not None else "Chưa phân loại"),
@@ -567,6 +912,7 @@ def product_to_summary(
         purchase_unit=product.purchase_unit,
         unit_conversion_factor=format_conversion_factor(product.unit_conversion_factor),
         selling_price=format_decimal_amount(product.selling_price),
+        current_price=format_decimal_amount(current_price),
         cost_price=cost_price_str,
         unit_profit=unit_profit_str,
         gross_margin_pct=gross_margin_pct,
@@ -584,8 +930,14 @@ def product_to_summary(
         cost_visibility=cost_visibility,
         currency=product.currency,
         reorder_point=product.reorder_point,
+        expiry_required=bool(product.expiry_required),
         status=product.status,  # type: ignore[arg-type]
         on_hand_quantity=qty,
+        available_quantity=avail_qty,
+        reserved_quantity=reserved_qty,
+        non_sellable_quantity=non_sellable_qty,
+        is_published_online=bool(is_published_online and product.status == "ACTIVE"),
+        missing_fields=computed_missing,
         last_adjusted_at=_resolve_last_adjusted(product),
         needs_attention=len(reasons) > 0,
         attention_reasons=reasons,
@@ -607,6 +959,7 @@ def variant_to_item(
     return ProductVariantItem(
         variant_id=variant.public_id,
         product_id=product_public_id,
+        product_code=variant.product_code,
         variant_sku=variant.variant_sku,
         variant_name=variant.variant_name,
         attributes=_parse_attributes_json(variant.attributes_json),
@@ -657,6 +1010,7 @@ def adjustment_to_item(
     return InventoryAdjustmentItem(
         adjustment_id=adj.public_id,
         product_id=product.public_id,
+        product_code=product.product_code,
         external_product_id=product.external_product_id,
         product_name=product.product_name,
         adjustment_type=adj.adjustment_type,  # type: ignore[arg-type]
@@ -807,10 +1161,17 @@ def resolve_product_by_identifier(
     source_namespace: str,
     product_ref: str,
 ) -> Product:
-    """Look up product by public_id (prd_...) or external_product_id within namespace."""
+    """Look up product by public_id (prd_...), product_code (SP0001...), or external_product_id."""
     cleaned = (product_ref or "").strip()
     if not cleaned:
         raise ProductNotFoundError()
+    norm_code = normalize_product_code_query(cleaned)
+    id_clauses = [
+        Product.public_id == cleaned,
+        Product.external_product_id == cleaned,
+    ]
+    if norm_code is not None:
+        id_clauses.append(Product.product_code == norm_code)
     stmt = (
         select(Product)
         .options(
@@ -820,10 +1181,7 @@ def resolve_product_by_identifier(
         )
         .where(
             Product.source_namespace == source_namespace,
-            or_(
-                Product.public_id == cleaned,
-                Product.external_product_id == cleaned,
-            ),
+            or_(*id_clauses),
         )
     )
     matches = session.execute(stmt).scalars().unique().all()
@@ -832,6 +1190,10 @@ def resolve_product_by_identifier(
     for match in matches:
         if match.public_id == cleaned:
             return match
+    if norm_code is not None:
+        for match in matches:
+            if match.product_code == norm_code:
+                return match
     return matches[0]
 
 
@@ -843,6 +1205,78 @@ def _load_namespace_summary(
     loc_ctx: ProductLocationContext | None = None,
 ) -> tuple[ProductCatalogSummaryMetrics, list[str]]:
     qty_expr = func.coalesce(InventoryItem.on_hand_quantity, 0)
+    loc_active = bool(loc_ctx is not None and loc_ctx.location_filter_active)
+    loc_db_ids = loc_ctx.location_db_ids if (loc_ctx is not None and loc_active) else None
+    loc_inv_names = loc_ctx.inventory_location_names if (loc_ctx is not None and loc_active) else None
+
+    fp_row = session.execute(
+        select(
+            func.count(Product.id),
+            func.max(Product.updated_at),
+            func.coalesce(func.sum(Product.selling_price), 0),
+            func.coalesce(func.sum(Product.cost_price), 0),
+            func.coalesce(func.sum(InventoryItem.on_hand_quantity), 0),
+            func.max(InventoryItem.updated_at),
+        )
+        .select_from(Product)
+        .outerjoin(InventoryItem, InventoryItem.product_id == Product.id)
+        .where(Product.source_namespace == source_namespace)
+    ).one()
+    sb_fp_conds = [StockBalance.source_namespace == source_namespace]
+    if loc_active and loc_db_ids:
+        sb_fp_conds.append(StockBalance.location_id.in_(loc_db_ids))
+    sb_fp_row = session.execute(
+        select(
+            func.count(StockBalance.id),
+            func.coalesce(func.sum(StockBalance.on_hand_quantity), 0),
+            func.coalesce(func.sum(StockBalance.reserved_quantity), 0),
+            func.max(StockBalance.updated_at),
+        ).where(*sb_fp_conds)
+    ).one()
+
+    published_ids = _load_published_product_ids(session, source_namespace=source_namespace)
+    media_ids = _load_products_with_media_ids(session, source_namespace=source_namespace)
+
+    branch_fp: tuple[object, ...] = (
+        int(sb_fp_row[0] or 0),
+        int(sb_fp_row[1] or 0),
+        int(sb_fp_row[2] or 0),
+        sb_fp_row[3].isoformat() if sb_fp_row[3] is not None else "",
+        len(published_ids),
+        len(media_ids),
+    )
+    if loc_active:
+        ils_sum = (
+            session.scalar(
+                select(func.coalesce(func.sum(InventoryLocationStock.quantity_on_hand), 0)).where(
+                    InventoryLocationStock.source_namespace == source_namespace,
+                    InventoryLocationStock.location.in_(loc_inv_names),
+                )
+            )
+            if loc_inv_names
+            else 0
+        )
+        branch_fp = (*branch_fp, int(ils_sum or 0))
+
+    summary_cache_key = (
+        source_namespace,
+        "retail_ns_summary_v2",
+        bool(can_view_cost),
+        loc_active,
+        loc_db_ids,
+        loc_inv_names,
+        int(fp_row[0] or 0),
+        fp_row[1].isoformat() if fp_row[1] is not None else "",
+        str(fp_row[2]),
+        str(fp_row[3]),
+        int(fp_row[4] or 0),
+        fp_row[5].isoformat() if fp_row[5] is not None else "",
+        branch_fp,
+    )
+    cached_summary = ADMIN_CATALOG_SUMMARY_CACHE.get(summary_cache_key)
+    if cached_summary is not None:
+        return cached_summary
+
     rows = session.execute(
         select(
             Product.id,
@@ -851,20 +1285,20 @@ def _load_namespace_summary(
             Product.cost_price,
             Product.reorder_point,
             qty_expr,
+            Product.unit,
+            Product.pack_spec,
         )
         .select_from(Product)
         .outerjoin(InventoryItem, InventoryItem.product_id == Product.id)
         .where(Product.source_namespace == source_namespace)
     ).all()
 
-    branch_stock_map: dict[int, int] | None = None
-    if loc_ctx is not None and loc_ctx.location_filter_active and rows:
-        branch_stock_map = _load_branch_stock_map(
-            session,
-            source_namespace=source_namespace,
-            product_ids=[int(r[0]) for r in rows],
-            loc_ctx=loc_ctx,
-        )
+    auth_stock_map, ledger_active = _load_authoritative_stock_map(
+        session,
+        source_namespace=source_namespace,
+        product_ids=[int(r[0]) for r in rows],
+        loc_ctx=loc_ctx,
+    )
 
     total_products = len(rows)
     active_count = 0
@@ -874,7 +1308,12 @@ def _load_namespace_summary(
     missing_price_count = 0
     missing_cost_count = 0
     attention_count = 0
+    published_online_count = 0
+    incomplete_info_count = 0
     total_on_hand_units = 0
+    total_sellable_units = 0
+    total_reserved_units = 0
+    total_non_sellable_units = 0
 
     retail_val = Decimal("0")
     cost_val = Decimal("0")
@@ -889,20 +1328,43 @@ def _load_namespace_summary(
     healthy_margin_count = 0
     high_margin_count = 0
 
-    for pid, status_val, selling_price, cost_price, reorder_point, raw_qty in rows:
-        qty = (
-            branch_stock_map.get(int(pid), 0)
-            if branch_stock_map is not None
-            else int(raw_qty or 0)
-        )
+    for pid, status_val, selling_price, cost_price, reorder_point, raw_qty, unit_val, pack_spec_val in rows:
+        pid_int = int(pid)
+        if auth_stock_map is not None:
+            st = auth_stock_map.get(pid_int)
+            qty = st.on_hand_quantity if st is not None else 0
+            avail_qty = st.available_quantity if st is not None else 0
+            res_qty = st.reserved_quantity if st is not None else 0
+            ns_qty = st.non_sellable_quantity if st is not None else 0
+        else:
+            qty = int(raw_qty or 0)
+            avail_qty = qty
+            res_qty = 0
+            ns_qty = 0
+
         total_on_hand_units += qty
+        total_sellable_units += avail_qty
+        total_reserved_units += res_qty
+        total_non_sellable_units += ns_qty
         if status_val == "ACTIVE":
             active_count += 1
+            if pid_int in published_ids:
+                published_online_count += 1
+            missing = _compute_missing_fields(
+                selling_price=selling_price,
+                cost_price=cost_price,
+                unit=unit_val,
+                pack_spec=pack_spec_val,
+                has_image=(pid_int in media_ids),
+                can_view_cost=can_view_cost,
+            )
+            if missing:
+                incomplete_info_count += 1
         elif status_val == "INACTIVE":
             inactive_count += 1
 
-        is_out = qty <= 0
-        is_low = qty > 0 and reorder_point is not None and qty <= reorder_point
+        is_out = avail_qty <= 0
+        is_low = avail_qty > 0 and reorder_point is not None and avail_qty <= reorder_point
         if is_out:
             out_of_stock_count += 1
         elif is_low:
@@ -968,7 +1430,13 @@ def _load_namespace_summary(
         missing_price_count=missing_price_count,
         missing_cost_count=missing_cost_count if can_view_cost else 0,
         attention_count=attention_count,
+        published_online_count=published_online_count,
+        incomplete_info_count=incomplete_info_count,
         total_on_hand_units=total_on_hand_units,
+        total_sellable_units=total_sellable_units,
+        total_reserved_units=total_reserved_units,
+        total_non_sellable_units=total_non_sellable_units,
+        stock_source_mode="STOCK_LEDGER" if ledger_active else "LEGACY_SNAPSHOT",
         total_inventory_retail_value=format_decimal_amount(retail_val) or "0",
         total_inventory_cost_value=(
             (format_decimal_amount(cost_val) or "0")
@@ -997,7 +1465,9 @@ def _load_namespace_summary(
         .order_by(ProductCategory.name.asc())
     )
     categories = [str(name) for name in session.execute(cat_stmt).scalars().all()]
-    return summary, categories
+    result_pair = (summary, categories)
+    ADMIN_CATALOG_SUMMARY_CACHE.set(summary_cache_key, result_pair)
+    return result_pair
 
 
 def _load_unmatched_sales_products(
@@ -1073,14 +1543,34 @@ def _build_product_filter_conditions(
 ):
     conditions = [Product.source_namespace == source_namespace]
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
-        conditions.append(
-            or_(
-                Product.external_product_id.ilike(pattern),
-                Product.product_name.ilike(pattern),
-                ProductCategory.name.ilike(pattern),
+        raw_clean = q.strip()
+        q_norm = normalize_vi(raw_clean)
+        q_tokens = q_norm.split()[:6] if q_norm else []
+        if q_tokens:
+            token_clauses = [
+                Product.search_text_normalized.like(f"%{escape_like(tok)}%", escape="\\")
+                for tok in q_tokens
+            ]
+            ilike_pat = f"%{escape_like(raw_clean)}%"
+            conditions.append(
+                or_(
+                    and_(Product.search_text_normalized.is_not(None), *token_clauses),
+                    Product.product_code.ilike(ilike_pat, escape="\\"),
+                    Product.external_product_id.ilike(ilike_pat, escape="\\"),
+                    Product.product_name.ilike(ilike_pat, escape="\\"),
+                    ProductCategory.name.ilike(ilike_pat, escape="\\"),
+                )
             )
-        )
+        else:
+            pattern = f"%{escape_like(raw_clean)}%"
+            conditions.append(
+                or_(
+                    Product.product_code.ilike(pattern, escape="\\"),
+                    Product.external_product_id.ilike(pattern, escape="\\"),
+                    Product.product_name.ilike(pattern, escape="\\"),
+                    ProductCategory.name.ilike(pattern, escape="\\"),
+                )
+            )
     if category and category.strip():
         matched_cat_ids = _resolve_category_and_descendant_ids(
             session,
@@ -1112,6 +1602,9 @@ def list_products(
     status_filter: ProductStatus | None = None,
     attention_only: bool = False,
     margin_band: MarginBandFilter = "ALL",
+    stock_level: StockLevelFilter = "ALL",
+    published_filter: PublishedOnlineFilter = "ALL",
+    incomplete: IncompleteProductFilter = "ALL",
     location_id: str | None = None,
     sort: ProductSortOption = "name_asc",
     page: int = 1,
@@ -1128,6 +1621,9 @@ def list_products(
 
     # Neutralize cost-derived filter/sort params for restricted callers (anti side-channel).
     effective_margin_band: MarginBandFilter = margin_band if can_view_cost else "ALL"
+    effective_incomplete: IncompleteProductFilter = (
+        "ALL" if (not can_view_cost and incomplete == "missing_cost") else incomplete
+    )
     effective_sort: ProductSortOption = sort
     if not can_view_cost and effective_sort in _COST_SENSITIVE_SORTS:
         effective_sort = "name_asc"
@@ -1141,15 +1637,37 @@ def list_products(
         attention_only=False,
     )
 
+    stock = load_branch_stock(session, source_namespace=source_namespace, scope=loc_ctx.scope)
+    stores_in_view = [
+        place for place in stock.stores if loc_ctx.location_db_ids is None or place.pk in loc_ctx.location_db_ids
+    ]
+
+    def _is_short(product_pk: int, minimum: int | None) -> bool:
+        return any(stock.is_short(product_pk, place, product_minimum=minimum) for place in stores_in_view)
+
+    def _is_high(product_pk: int, minimum: int | None) -> bool:
+        return any(
+            stock.at(product_pk, place)
+            > HIGH_STOCK_MULTIPLE * max(stock.minimums.get((product_pk, place.pk), 0), int(minimum or 0), 1)
+            for place in stores_in_view
+        )
+
+    ledger_active = _has_stock_ledger_rows(session, source_namespace=source_namespace)
+    stock_sort_active = effective_sort in ("stock_asc", "stock_desc")
     use_sql_fast_path = (
         not loc_ctx.location_filter_active
         and effective_margin_band == "ALL"
         and not attention_only
+        and stock_level == "ALL"
+        and published_filter == "ALL"
+        and effective_incomplete == "ALL"
         and effective_sort not in _COST_SENSITIVE_SORTS
+        and not (ledger_active and stock_sort_active)
     )
 
-    branch_stock_map: dict[int, int] | None = None
+    auth_stock_map: dict[int, AuthoritativeProductStock] | None = None
     period_stats_map: dict[str, ProductPeriodSalesStats] = {}
+    published_ids: set[int] = set()
     if use_sql_fast_path:
         base_join = (
             select(Product)
@@ -1167,7 +1685,11 @@ def list_products(
             ).scalar_one()
         )
         qty_expr = func.coalesce(InventoryItem.on_hand_quantity, 0)
-        if effective_sort == "name_desc":
+        if effective_sort == "code_asc":
+            order_by = (func.length(Product.product_code).asc(), Product.product_code.asc(), Product.id.asc())
+        elif effective_sort == "code_desc":
+            order_by = (func.length(Product.product_code).desc(), Product.product_code.desc(), Product.id.desc())
+        elif effective_sort == "name_desc":
             order_by = (Product.product_name.desc(), Product.id.desc())
         elif effective_sort == "updated_at_desc":
             order_by = (Product.updated_at.desc(), Product.id.desc())
@@ -1189,6 +1711,19 @@ def list_products(
         )
         rows = list(session.execute(stmt).scalars().unique().all())
         if rows:
+            page_pids = [row.id for row in rows]
+            if ledger_active:
+                auth_stock_map, _ = _load_authoritative_stock_map(
+                    session,
+                    source_namespace=source_namespace,
+                    product_ids=page_pids,
+                    loc_ctx=loc_ctx,
+                )
+            published_ids = _load_published_product_ids(
+                session,
+                source_namespace=source_namespace,
+                product_ids=page_pids,
+            )
             period_stats_map = _load_period_sales_stats_by_product(
                 session,
                 source_namespace=source_namespace,
@@ -1209,27 +1744,80 @@ def list_products(
             .unique()
             .all()
         )
-        if loc_ctx.location_filter_active and all_candidates:
-            branch_stock_map = _load_branch_stock_map(
+        all_pids = [p.id for p in all_candidates]
+        if all_pids:
+            auth_stock_map, _ = _load_authoritative_stock_map(
                 session,
                 source_namespace=source_namespace,
-                product_ids=[p.id for p in all_candidates],
+                product_ids=all_pids,
                 loc_ctx=loc_ctx,
             )
+            if published_filter != "ALL":
+                published_ids = _load_published_product_ids(
+                    session,
+                    source_namespace=source_namespace,
+                    product_ids=all_pids,
+                )
+        media_ids: set[int] = set()
+        if effective_incomplete in ("ANY", "missing_image") and all_pids:
+            media_ids = _load_products_with_media_ids(
+                session,
+                source_namespace=source_namespace,
+                product_ids=all_pids,
+            )
+
+        def _avail_qty_of(prod: Product) -> int:
+            if auth_stock_map is not None:
+                st = auth_stock_map.get(prod.id)
+                return st.available_quantity if st is not None else 0
+            return _resolve_stock_qty(prod)
 
         filtered: list[Product] = []
         for prod in all_candidates:
-            qty = (
-                branch_stock_map.get(prod.id, 0)
-                if branch_stock_map is not None
-                else _resolve_stock_qty(prod)
-            )
+            avail_qty = _avail_qty_of(prod)
+            if stock_level == "OUT_OF_STOCK" and avail_qty > 0:
+                continue
+            elif stock_level == "LOW_STOCK" and not (
+                avail_qty > 0 and prod.reorder_point is not None and avail_qty <= prod.reorder_point
+            ):
+                continue
+            elif stock_level == "IN_STOCK" and avail_qty <= 0:
+                continue
+            elif stock_level == "NEEDS_STOCK" and not _is_short(prod.id, prod.reorder_point):
+                continue
+            elif stock_level == "HIGH_STOCK" and not _is_high(prod.id, prod.reorder_point):
+                continue
+
+            if published_filter != "ALL":
+                is_pub = prod.status == "ACTIVE" and prod.id in published_ids
+                if published_filter == "PUBLISHED" and not is_pub:
+                    continue
+                if published_filter == "UNPUBLISHED" and is_pub:
+                    continue
+
+            if effective_incomplete != "ALL":
+                if status_filter is None and prod.status != "ACTIVE":
+                    continue
+                missing = _compute_missing_fields(
+                    selling_price=prod.selling_price,
+                    cost_price=prod.cost_price,
+                    unit=prod.unit,
+                    pack_spec=prod.pack_spec,
+                    has_image=(prod.id in media_ids),
+                    can_view_cost=can_view_cost,
+                )
+                if effective_incomplete == "ANY":
+                    if not missing:
+                        continue
+                elif effective_incomplete not in missing:
+                    continue
+
             if effective_margin_band != "ALL":
                 prof = compute_product_profitability(prod.selling_price, prod.cost_price)
                 if prof.margin_band != effective_margin_band:
                     continue
             if attention_only:
-                reasons = compute_attention_reasons(prod, qty, can_view_cost=can_view_cost)
+                reasons = compute_attention_reasons(prod, avail_qty, can_view_cost=can_view_cost)
                 if not reasons:
                     continue
             filtered.append(prod)
@@ -1242,14 +1830,11 @@ def list_products(
                 loc_ctx=loc_ctx,
             )
 
-        def _qty_of(prod: Product) -> int:
-            return (
-                branch_stock_map.get(prod.id, 0)
-                if branch_stock_map is not None
-                else _resolve_stock_qty(prod)
-            )
-
-        if effective_sort == "name_desc":
+        if effective_sort == "code_asc":
+            filtered.sort(key=lambda p: (len(p.product_code or ""), p.product_code or "", p.id))
+        elif effective_sort == "code_desc":
+            filtered.sort(key=lambda p: (len(p.product_code or ""), p.product_code or "", p.id), reverse=True)
+        elif effective_sort == "name_desc":
             filtered.sort(key=lambda p: (p.product_name.casefold(), p.id), reverse=True)
         elif effective_sort == "updated_at_desc":
             filtered.sort(key=lambda p: (p.updated_at, p.id), reverse=True)
@@ -1263,9 +1848,9 @@ def list_products(
                 )
             )
         elif effective_sort == "stock_asc":
-            filtered.sort(key=lambda p: (_qty_of(p), p.product_name.casefold(), p.id))
+            filtered.sort(key=lambda p: (_avail_qty_of(p), p.product_name.casefold(), p.id))
         elif effective_sort == "stock_desc":
-            filtered.sort(key=lambda p: (-_qty_of(p), p.product_name.casefold(), p.id))
+            filtered.sort(key=lambda p: (-_avail_qty_of(p), p.product_name.casefold(), p.id))
         elif effective_sort == "margin_desc":
             filtered.sort(
                 key=lambda p: (
@@ -1310,13 +1895,20 @@ def list_products(
         total = len(filtered)
         offset = (page - 1) * page_size
         rows = filtered[offset : offset + page_size]
-        if rows and not period_stats_map:
-            period_stats_map = _load_period_sales_stats_by_product(
-                session,
-                source_namespace=source_namespace,
-                external_product_ids=[row.external_product_id for row in rows],
-                loc_ctx=loc_ctx,
-            )
+        if rows:
+            if published_filter == "ALL":
+                published_ids = _load_published_product_ids(
+                    session,
+                    source_namespace=source_namespace,
+                    product_ids=[row.id for row in rows],
+                )
+            if not period_stats_map:
+                period_stats_map = _load_period_sales_stats_by_product(
+                    session,
+                    source_namespace=source_namespace,
+                    external_product_ids=[row.external_product_id for row in rows],
+                    loc_ctx=loc_ctx,
+                )
 
     _, category_meta, _ = _build_category_meta_map(
         session,
@@ -1324,6 +1916,7 @@ def list_products(
     )
     variant_counts: dict[int, int] = {}
     wac_by_product: dict[int, Decimal] = {}
+    primary_media_map: dict[int, tuple[str | None, str | None]] = {}
     if rows:
         product_ids = [row.id for row in rows]
         for pid, vcnt in session.execute(
@@ -1332,6 +1925,11 @@ def list_products(
             .group_by(ProductVariant.product_id)
         ).all():
             variant_counts[int(pid)] = int(vcnt or 0)
+        primary_media_map = load_primary_media_by_product(
+            session,
+            source_namespace=source_namespace,
+            product_ids=product_ids,
+        )
         if can_view_cost:
             wac_by_product = _load_verified_ledger_wac_by_product(
                 session,
@@ -1351,6 +1949,24 @@ def list_products(
         source_namespace=source_namespace,
     )
     total_pages = math.ceil(total / page_size) if total > 0 else 0
+    price_book = load_price_book(
+        session,
+        source_namespace=source_namespace,
+        product_ids=[row.id for row in rows],
+    )
+
+    on_sale = session.execute(
+        select(Product.id, Product.reorder_point).where(
+            Product.source_namespace == source_namespace, Product.status == "ACTIVE"
+        )
+    ).all()
+    summary = summary.model_copy(
+        update={
+            "store_sellable_units": sum(stock.at(pk, place) for pk, _ in on_sale for place in stores_in_view),
+            "central_sellable_units": sum(stock.at_central(pk) or 0 for pk, _ in on_sale) if stock.central else None,
+            "short_at_stores_count": sum(1 for pk, minimum in on_sale if _is_short(pk, minimum)),
+        }
+    )
 
     return ProductListResponse(
         total=total,
@@ -1359,21 +1975,37 @@ def list_products(
         total_pages=total_pages,
         summary=summary,
         categories=categories,
+        stores=[
+            ProductStoreOption(
+                location_id=place.location_id,
+                location_code=place.code,
+                location_name=place.name,
+                units=sum(stock.at(pk, place) for pk, _ in on_sale),
+                short_count=sum(
+                    1 for pk, minimum in on_sale if stock.is_short(pk, place, product_minimum=minimum)
+                ),
+            )
+            for place in stock.stores
+        ],
         unmatched_sales_count=unmatched_count,
         unmatched_sales_products=unmatched_items,
         items=[
             product_to_summary(
                 row,
+                branch_stock=stock,
+                current_price=_shown_price(price_book, row, loc_ctx),
                 category_meta=category_meta,
                 variants_count=variant_counts.get(row.id, 0),
                 can_view_cost=can_view_cost,
                 period_stats=period_stats_map.get(row.external_product_id),
                 verified_ledger_wac=wac_by_product.get(row.id),
-                override_on_hand_quantity=(
-                    branch_stock_map.get(row.id, 0)
-                    if branch_stock_map is not None
+                authoritative_stock=(
+                    auth_stock_map.get(row.id)
+                    if auth_stock_map is not None
                     else None
                 ),
+                is_published_online=(row.id in published_ids),
+                primary_media=primary_media_map.get(row.id),
             )
             for row in rows
         ],
@@ -1418,24 +2050,24 @@ def load_products_for_csv_export(
         .order_by(Product.external_product_id.asc(), Product.id.asc())
     )
     rows = list(session.execute(stmt).scalars().unique().all())
-    branch_stock_map = (
-        _load_branch_stock_map(
+    auth_stock_map, _ = (
+        _load_authoritative_stock_map(
             session,
             source_namespace=source_namespace,
             product_ids=[p.id for p in rows],
             loc_ctx=loc_ctx,
         )
-        if loc_ctx.location_filter_active and rows
-        else None
+        if rows
+        else (None, False)
     )
     if effective_margin_band != "ALL" or attention_only:
         filtered: list[Product] = []
         for prod in rows:
-            qty = (
-                branch_stock_map.get(prod.id, 0)
-                if branch_stock_map is not None
-                else _resolve_stock_qty(prod)
-            )
+            if auth_stock_map is not None:
+                st = auth_stock_map.get(prod.id)
+                qty = st.available_quantity if st is not None else 0
+            else:
+                qty = _resolve_stock_qty(prod)
             if effective_margin_band != "ALL":
                 prof = compute_product_profitability(prod.selling_price, prod.cost_price)
                 if prof.margin_band != effective_margin_band:
@@ -1453,7 +2085,7 @@ def load_products_for_csv_export(
     return rows, category_meta
 
 
-def _to_price_list_item_entry(
+def price_list_item_to_entry(
     item: ProductPriceListItem,
     *,
     price_list: ProductPriceList,
@@ -1471,9 +2103,11 @@ def _to_price_list_item_entry(
         location_id=location.public_id if location is not None else None,
         location_name=location.location_name if location is not None else None,
         product_id=product.public_id,
+        product_code=product.product_code,
         external_product_id=product.external_product_id,
         product_name=product.product_name,
         variant_id=variant.public_id if variant is not None else None,
+        variant_product_code=variant.product_code if variant is not None else None,
         variant_sku=variant.variant_sku if variant is not None else None,
         unit_price=format_decimal_amount(item.unit_price) or "0",
         currency=price_list.currency,
@@ -1507,6 +2141,7 @@ def get_product_detail(
     scope = loc_ctx.scope
     is_scoped_restricted = loc_ctx.is_scoped_restricted
 
+    ledger_active = _has_stock_ledger_rows(session, source_namespace=source_namespace)
     all_loc_rows = (
         session.execute(
             select(InventoryLocationStock)
@@ -1519,15 +2154,37 @@ def get_product_detail(
         .scalars()
         .all()
     )
+    all_sb_rows: list[tuple[StockBalance, OrgLocation]] = []
+    if ledger_active:
+        all_sb_rows = list(
+            session.execute(
+                select(StockBalance, OrgLocation)
+                .join(OrgLocation, OrgLocation.id == StockBalance.location_id)
+                .where(
+                    StockBalance.source_namespace == source_namespace,
+                    StockBalance.product_id == product.id,
+                )
+                .order_by(OrgLocation.is_system_unknown.asc(), OrgLocation.location_name.asc())
+            ).all()
+        )
+
     if loc_ctx.location_filter_active:
         allowed_inv_names = set(loc_ctx.inventory_location_names or ())
         loc_rows = [loc for loc in all_loc_rows if loc.location in allowed_inv_names]
-        if is_scoped_restricted and all_loc_rows and not loc_rows:
-            raise LocationAccessDeniedError(
-                "Sản phẩm không thuộc đơn vị/kho được cấp quyền cho tài khoản này."
-            )
+        allowed_loc_db_ids = set(loc_ctx.location_db_ids or ())
+        sb_rows = [pair for pair in all_sb_rows if pair[0].location_id in allowed_loc_db_ids]
+        if is_scoped_restricted:
+            if ledger_active and all_sb_rows and not sb_rows:
+                raise LocationAccessDeniedError(
+                    "Sản phẩm không thuộc đơn vị/kho được cấp quyền cho tài khoản này."
+                )
+            if not ledger_active and all_loc_rows and not loc_rows:
+                raise LocationAccessDeniedError(
+                    "Sản phẩm không thuộc đơn vị/kho được cấp quyền cho tài khoản này."
+                )
     else:
         loc_rows = all_loc_rows
+        sb_rows = all_sb_rows
 
     allowed_channels = (
         scope.allowed_sales_channels
@@ -1669,7 +2326,7 @@ def get_product_detail(
             if pl.scope_type == "CHANNEL" and allowed_ch_set is not None and pl.channel not in allowed_ch_set:
                 continue
         active_price_list_items.append(
-            _to_price_list_item_entry(
+            price_list_item_to_entry(
                 item,
                 price_list=pl,
                 product=product,
@@ -1678,18 +2335,77 @@ def get_product_detail(
             )
         )
 
-    location_stocks = [
-        ProductLocationStockItem(
-            location=loc.location,
-            snapshot_date=loc.snapshot_date,
-            quantity_on_hand=loc.quantity_on_hand,
-            reorder_level=loc.reorder_level,
-            unit=loc.unit,
-            currency=loc.currency,
-            updated_at=loc.updated_at,
+    if ledger_active:
+        from app.modules.inventory.lot_flow import LotStock, lot_stock_map
+
+        lots = lot_stock_map(
+            session,
+            source_namespace=source_namespace,
+            location_ids=[sb.location_id for sb, _ in sb_rows] if sb_rows else None,
+            product_ids=[product.id],
         )
-        for loc in loc_rows
-    ]
+        location_stocks = []
+        tot_oh = 0
+        tot_res = 0
+        tot_ns = 0
+        tot_avail = 0
+        tot_transit = 0
+        tot_po = 0
+        for sb, org_loc in sb_rows:
+            oh = max(0, int(sb.on_hand_quantity or 0))
+            res = max(0, int(sb.reserved_quantity or 0))
+            of_lots = lots.get((sb.location_id, product.id), LotStock())
+            ns_q = min(oh, of_lots.blocked)
+            avail = of_lots.sellable(oh, res)
+            out_tr = max(0, int(sb.outbound_in_transit_quantity or 0))
+            po_in = max(0, int(sb.pending_po_inbound_quantity or 0))
+            tot_oh += oh
+            tot_res += res
+            tot_ns += ns_q
+            tot_avail += avail
+            tot_transit += out_tr
+            tot_po += po_in
+            location_stocks.append(
+                ProductLocationStockItem(
+                    location_id=org_loc.public_id,
+                    location_code=org_loc.location_code,
+                    location=org_loc.location_name,
+                    snapshot_date=sb.cutover_snapshot_date or sb.updated_at.date(),
+                    quantity_on_hand=oh,
+                    reserved_quantity=res,
+                    non_sellable_quantity=ns_q,
+                    available_quantity=avail,
+                    in_transit_quantity=out_tr,
+                    pending_po_quantity=po_in,
+                    reorder_level=sb.reorder_level if sb.reorder_level is not None else product.reorder_point,
+                    unit=product.unit,
+                    currency=product.currency,
+                    updated_at=sb.updated_at,
+                )
+            )
+        detail_auth_stock: AuthoritativeProductStock | None = AuthoritativeProductStock(
+            on_hand_quantity=tot_oh,
+            reserved_quantity=tot_res,
+            non_sellable_quantity=tot_ns,
+            available_quantity=tot_avail,
+            in_transit_quantity=tot_transit,
+            pending_po_quantity=tot_po,
+        )
+    else:
+        location_stocks = [
+            ProductLocationStockItem(
+                location=loc.location,
+                snapshot_date=loc.snapshot_date,
+                quantity_on_hand=loc.quantity_on_hand,
+                available_quantity=loc.quantity_on_hand,
+                reorder_level=loc.reorder_level,
+                unit=loc.unit,
+                currency=loc.currency,
+                updated_at=loc.updated_at,
+            )
+            for loc in loc_rows
+        ]
+        detail_auth_stock = None
 
     _, category_meta, _ = _build_category_meta_map(
         session,
@@ -1706,26 +2422,34 @@ def get_product_detail(
         else None
     )
     override_qty: int | None = None
-    if loc_ctx.location_filter_active:
-        branch_map = _load_branch_stock_map(
-            session,
-            source_namespace=source_namespace,
-            product_ids=[product.id],
-            loc_ctx=loc_ctx,
-        )
-        override_qty = (
-            branch_map.get(product.id, 0)
-            if branch_map is not None
-            else sum(int(loc.quantity_on_hand) for loc in loc_rows)
-        )
+    if detail_auth_stock is None and loc_ctx.location_filter_active:
+        override_qty = sum(int(loc.quantity_on_hand) for loc in loc_rows)
+    primary_media_single = load_primary_media_by_product(
+        session,
+        source_namespace=source_namespace,
+        product_ids=[product.id],
+    ).get(product.id)
+    is_pub_single = product.id in _load_published_product_ids(
+        session,
+        source_namespace=source_namespace,
+        product_ids=[product.id],
+    )
+    price_book = load_price_book(session, source_namespace=source_namespace, product_ids=[product.id])
     summary_item = product_to_summary(
         product,
+        branch_stock=load_branch_stock(
+            session, source_namespace=source_namespace, scope=loc_ctx.scope, product_pks=[product.id]
+        ),
+        current_price=_shown_price(price_book, product, loc_ctx),
         category_meta=category_meta,
         variants_count=len(variants),
         can_view_cost=can_view_cost,
         period_stats=period_stats,
         verified_ledger_wac=wac_val,
         override_on_hand_quantity=override_qty,
+        authoritative_stock=detail_auth_stock,
+        is_published_online=is_pub_single,
+        primary_media=primary_media_single,
     )
 
     return ProductDetailResponse(
@@ -1799,7 +2523,7 @@ def list_price_lists(
             pl = pl_by_id[item.price_list_id]
             loc = loc_by_id.get(item.price_list_id)
             items_by_list.setdefault(pl.id, []).append(
-                _to_price_list_item_entry(
+                price_list_item_to_entry(
                     item,
                     price_list=pl,
                     product=prod,
@@ -1823,11 +2547,14 @@ def list_price_lists(
             items_count=len(items_by_list.get(pl.id, [])),
             items=items_by_list.get(pl.id, []),
             updated_at=pl.updated_at,
+            # Branch and channel lists outside the reader's scope were left out above.
+            can_change_prices=not (is_scoped_restricted and pl.scope_type == "GLOBAL"),
         )
         for pl, loc in visible_lists
     ]
     return PriceListCollectionResponse(
         source_namespace=source_namespace,
+        business_date=vietnam_today(),
         items=summaries,
         total=len(summaries),
     )
@@ -1896,115 +2623,32 @@ def resolve_effective_price(
         if loc_obj is None:
             raise LocationAccessDeniedError("Không tìm thấy đơn vị áp dụng bảng giá.")
 
-    variant_filter = (
-        or_(
-            ProductPriceListItem.variant_id == variant_obj.id,
-            ProductPriceListItem.variant_id.is_(None),
-        )
-        if variant_obj is not None
-        else ProductPriceListItem.variant_id.is_(None)
-    )
-    candidate_rows = session.execute(
-        select(ProductPriceListItem, ProductPriceList)
-        .join(ProductPriceList, ProductPriceList.id == ProductPriceListItem.price_list_id)
-        .where(
-            ProductPriceListItem.source_namespace == source_namespace,
-            ProductPriceListItem.product_id == product.id,
-            ProductPriceList.is_active.is_(True),
-            ProductPriceListItem.effective_from <= effective_on,
-            or_(
-                ProductPriceListItem.effective_to.is_(None),
-                ProductPriceListItem.effective_to >= effective_on,
-            ),
-            variant_filter,
-        )
-    ).all()
-
     clean_channel = channel.strip() if channel and channel.strip() else None
-
-    def _pick_best(scope_type: str) -> tuple[ProductPriceListItem, ProductPriceList] | None:
-        matches: list[tuple[int, ProductPriceListItem, ProductPriceList]] = []
-        for item, pl in candidate_rows:
-            if pl.scope_type != scope_type:
-                continue
-            if scope_type == "LOCATION":
-                if loc_obj is None or pl.location_id != loc_obj.id:
-                    continue
-            elif scope_type == "CHANNEL":
-                if clean_channel is None or pl.channel != clean_channel:
-                    continue
-            variant_priority = 0 if (variant_obj is not None and item.variant_id == variant_obj.id) else 1
-            matches.append((variant_priority, item, pl))
-        if not matches:
-            return None
-        matches.sort(key=lambda row: (row[0], -row[1].effective_from.toordinal(), -row[1].id))
-        return matches[0][1], matches[0][2]
-
-    for scope_name, source_label in (
-        ("LOCATION", "LOCATION_PRICE_LIST"),
-        ("CHANNEL", "CHANNEL_PRICE_LIST"),
-        ("GLOBAL", "GLOBAL_PRICE_LIST"),
-    ):
-        found = _pick_best(scope_name)
-        if found is not None:
-            item, pl = found
-            return EffectivePriceResponse(
-                product_id=product.public_id,
-                external_product_id=product.external_product_id,
-                variant_id=variant_obj.public_id if variant_obj is not None else None,
-                effective_on=effective_on,
-                channel=clean_channel,
-                location_id=loc_obj.public_id if loc_obj is not None else None,
-                resolved_price=format_decimal_amount(item.unit_price),
-                currency=pl.currency,
-                price_source=source_label,  # type: ignore[arg-type]
-                applied_price_list_name=pl.price_list_name,
-                effective_from=item.effective_from,
-                effective_to=item.effective_to,
-                historical_sales_preserved=True,
-            )
-
-    if variant_obj is not None and variant_obj.selling_price is not None:
-        return EffectivePriceResponse(
-            product_id=product.public_id,
-            external_product_id=product.external_product_id,
-            variant_id=variant_obj.public_id,
-            effective_on=effective_on,
-            channel=clean_channel,
-            location_id=loc_obj.public_id if loc_obj is not None else None,
-            resolved_price=format_decimal_amount(variant_obj.selling_price),
-            currency=variant_obj.currency,
-            price_source="VARIANT_BASE",
-            applied_price_list_name=None,
-            historical_sales_preserved=True,
-        )
-
-    if product.selling_price is not None:
-        return EffectivePriceResponse(
-            product_id=product.public_id,
-            external_product_id=product.external_product_id,
-            variant_id=variant_obj.public_id if variant_obj is not None else None,
-            effective_on=effective_on,
-            channel=clean_channel,
-            location_id=loc_obj.public_id if loc_obj is not None else None,
-            resolved_price=format_decimal_amount(product.selling_price),
-            currency=product.currency,
-            price_source="PRODUCT_BASE",
-            applied_price_list_name=None,
-            historical_sales_preserved=True,
-        )
-
+    price = load_price_book(
+        session,
+        source_namespace=source_namespace,
+        product_ids=[product.id],
+        effective_on=effective_on,
+    ).resolve(
+        product,
+        variant_obj,
+        location_db_id=loc_obj.id if loc_obj is not None else None,
+        channel=clean_channel,
+    )
     return EffectivePriceResponse(
         product_id=product.public_id,
+        product_code=product.product_code,
         external_product_id=product.external_product_id,
         variant_id=variant_obj.public_id if variant_obj is not None else None,
         effective_on=effective_on,
         channel=clean_channel,
         location_id=loc_obj.public_id if loc_obj is not None else None,
-        resolved_price=None,
-        currency=product.currency,
-        price_source="UNSET",
-        applied_price_list_name=None,
+        resolved_price=format_decimal_amount(price.amount),
+        currency=price.currency,
+        price_source=price.source,  # type: ignore[arg-type]
+        applied_price_list_name=price.list_name,
+        effective_from=price.effective_from,
+        effective_to=price.effective_to,
         historical_sales_preserved=True,
     )
 
@@ -2067,12 +2711,13 @@ def list_inventory(
 
     conditions = [Product.source_namespace == source_namespace]
     if q and q.strip():
-        pattern = f"%{q.strip()}%"
+        pattern = f"%{escape_like(q.strip())}%"
         conditions.append(
             or_(
-                Product.external_product_id.ilike(pattern),
-                Product.product_name.ilike(pattern),
-                ProductCategory.name.ilike(pattern),
+                Product.product_code.ilike(pattern, escape="\\"),
+                Product.external_product_id.ilike(pattern, escape="\\"),
+                Product.product_name.ilike(pattern, escape="\\"),
+                ProductCategory.name.ilike(pattern, escape="\\"),
             )
         )
     if category and category.strip():
@@ -2181,6 +2826,7 @@ def list_inventory(
         items.append(
             InventoryListItem(
                 product_id=row.public_id,
+                product_code=row.product_code,
                 external_product_id=row.external_product_id,
                 product_name=row.product_name,
                 category=row.category.name if row.category else "Chưa phân loại",
@@ -2253,6 +2899,7 @@ def list_inventory_history(
 
     return InventoryHistoryResponse(
         product_id=product.public_id,
+        product_code=product.product_code,
         external_product_id=product.external_product_id,
         product_name=product.product_name,
         on_hand_quantity=_resolve_stock_qty(product),

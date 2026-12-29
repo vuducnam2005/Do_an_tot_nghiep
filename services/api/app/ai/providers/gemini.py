@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 import importlib.util
+import json
 import os
 import re
 import threading
+import time
 from typing import Literal
 from urllib.parse import urlparse, urlunparse
 
@@ -28,6 +31,8 @@ DEFAULT_MAX_OUTPUT_TOKENS = 600
 DEFAULT_GATEWAY_TIMEOUT_SECONDS = 25.0
 # OpenAI-compatible gateways (e.g. 9router) need extra headroom for structured Vietnamese JSON & reasoning tokens.
 DEFAULT_GATEWAY_MAX_OUTPUT_TOKENS = 1200
+# A streamed answer may keep arriving long after the per-read timeout; this caps the whole answer.
+STREAM_TOTAL_SECONDS = 90.0
 _CTRL_OR_WS_RE = re.compile(r"[\x00-\x20\x7f]")
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "host.docker.internal"})
 
@@ -183,6 +188,17 @@ def read_provider_usage_telemetry(provider: object) -> ProviderUsageTelemetry:
         if isinstance(res, ProviderUsageTelemetry):
             return res
     return ProviderUsageTelemetry(usage_status="UNKNOWN")
+
+
+def _stream_delta_text(chunk: object) -> str:
+    """Text carried by one OpenAI-compatible stream chunk; empty for role, usage and closing chunks."""
+    if not isinstance(chunk, dict):
+        return ""
+    choices = chunk.get("choices")
+    first = choices[0] if isinstance(choices, list) and choices else None
+    delta = first.get("delta") if isinstance(first, dict) else None
+    content = delta.get("content") if isinstance(delta, dict) else None
+    return content if isinstance(content, str) else ""
 
 
 def _is_timeout_exception(exc: Exception) -> bool:
@@ -377,6 +393,127 @@ class GeminiProvider:
             f"Yêu cầu tới Google Gemini vượt quá thời gian chờ cho phép ({int(self._timeout_seconds)} giây)."
         )
 
+    def _require_ready(self) -> None:
+        if not self.is_configured:
+            raise AiProviderNotConfiguredError()
+        if not self.sdk_installed:
+            raise AiSdkMissingError()
+        if not self._generation_enabled:
+            raise AiGenerationDisabledError()
+
+    def stream_insight(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        *,
+        max_output_tokens: int | None = None,
+    ) -> Iterator[str]:
+        """Yield the answer piece by piece as the model writes it; closing the iterator stops the call."""
+        self._require_ready()
+        self._usage_local.last_usage = ProviderUsageTelemetry(usage_status="UNKNOWN")
+        budget = max_output_tokens if max_output_tokens and max_output_tokens > 0 else self._max_output_tokens
+        pieces = (
+            self._stream_via_gateway(system_prompt, user_prompt, budget)
+            if self._base_url
+            else self._stream_via_sdk(system_prompt, user_prompt, budget)
+        )
+        deadline = time.monotonic() + STREAM_TOTAL_SECONDS
+        received = False
+        try:
+            for piece in pieces:
+                if time.monotonic() > deadline:
+                    raise self._timeout_error()
+                if piece:
+                    received = True
+                    yield piece
+        except AppServiceError:
+            raise
+        except Exception as exc:
+            raise (
+                self._timeout_error() if _is_timeout_exception(exc) else AiProviderError()
+            ) from None
+        if not received:
+            raise AiInvalidResponseError()
+
+    def _stream_via_gateway(self, system_prompt: str, user_prompt: str, budget: int) -> Iterator[str]:
+        with httpx.Client(
+            timeout=self._timeout_seconds,
+            follow_redirects=False,
+            trust_env=not _is_loopback_gateway(self._base_url),
+            transport=self._http_transport,
+        ) as client, client.stream(
+            "POST",
+            f"{self._base_url}/chat/completions",
+            headers={
+                "Authorization": f"Bearer {self._api_key}",
+                "Content-Type": "application/json",
+                "Accept": "text/event-stream",
+            },
+            json={
+                "model": self._model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                "temperature": 0.2,
+                "max_tokens": budget,
+                "stream": True,
+                "stream_options": {"include_usage": True},
+            },
+        ) as response:
+            if response.status_code in (408, 504):
+                raise self._timeout_error()
+            if response.status_code >= 400:
+                raise AiProviderError()
+            for line in response.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    return
+                try:
+                    chunk = json.loads(data)
+                except ValueError:
+                    continue
+                if isinstance(chunk, dict) and chunk.get("error"):
+                    raise AiProviderError()
+                usage = _extract_openai_usage(chunk)
+                if usage.usage_status == "REPORTED":
+                    self._usage_local.last_usage = usage
+                yield _stream_delta_text(chunk)
+
+    def _stream_via_sdk(self, system_prompt: str, user_prompt: str, budget: int) -> Iterator[str]:
+        try:
+            from google import genai
+            from google.genai import types
+        except ModuleNotFoundError:
+            raise AiSdkMissingError() from None
+        http_options = types.HttpOptions(
+            timeout=int(self._timeout_seconds * 1000),
+            retry_options=types.HttpRetryOptions(attempts=1),
+        )
+        client = genai.Client(api_key=self._api_key, http_options=http_options)
+        try:
+            for chunk in client.models.generate_content_stream(
+                model=self._model,
+                contents=user_prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    temperature=0.2,
+                    max_output_tokens=budget,
+                    http_options=http_options,
+                ),
+            ):
+                usage = _extract_sdk_usage(chunk)
+                if usage.usage_status == "REPORTED":
+                    self._usage_local.last_usage = usage
+                text = getattr(chunk, "text", None)
+                yield text if isinstance(text, str) else ""
+        finally:
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
+
     def generate_insight(
         self,
         system_prompt: str,
@@ -385,15 +522,7 @@ class GeminiProvider:
         max_output_tokens: int | None = None,
     ) -> str:
         """Enforce kill switch, timeout, no-retry, output budget, and full error boundary."""
-        if not self.is_configured:
-            raise AiProviderNotConfiguredError()
-
-        if not self.sdk_installed:
-            raise AiSdkMissingError()
-
-        if not self._generation_enabled:
-            raise AiGenerationDisabledError()
-
+        self._require_ready()
         self._usage_local.last_usage = ProviderUsageTelemetry(usage_status="UNKNOWN")
 
         effective_max_tokens = (

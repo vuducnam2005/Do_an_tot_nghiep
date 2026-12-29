@@ -12,7 +12,6 @@ import {
   getPriorityMeta,
   getRiskFlagLabelVi,
   getRiskLevelMeta,
-  getServiceLevelZHintVi,
   getVersionChangeLabelVi,
   mapScopeModeLabelVi,
   mapServiceLevelShortVi,
@@ -63,9 +62,6 @@ test("replenishment Vietnamese status, eligibility, blocking, and risk labels co
     mapServiceLevelShortVi("SL_80"),
     mapServiceLevelShortVi("SL_90"),
     mapServiceLevelShortVi("SL_95"),
-    getServiceLevelZHintVi("SL_80"),
-    getServiceLevelZHintVi("SL_90"),
-    getServiceLevelZHintVi("SL_95"),
     getPlanStatusMeta("DRAFT").label,
     getPlanStatusMeta("PENDING_APPROVAL").label,
     getPlanStatusMeta("APPROVED").label,
@@ -101,7 +97,7 @@ test("replenishment Vietnamese status, eligibility, blocking, and risk labels co
     );
   }
 
-  assert.equal(mapServiceLevelShortVi("SL_80"), "Mức phục vụ 80% — Tiết kiệm vốn");
-  assert.equal(mapServiceLevelShortVi("SL_90"), "Mức phục vụ 90% — Tiêu chuẩn");
-  assert.equal(mapServiceLevelShortVi("SL_95"), "Mức phục vụ 95% — Ưu tiên đủ hàng");
+  assert.equal(mapServiceLevelShortVi("SL_80"), "Tiết kiệm 80%");
+  assert.equal(mapServiceLevelShortVi("SL_90"), "Cân bằng 90%");
+  assert.equal(mapServiceLevelShortVi("SL_95"), "Cao điểm 95%");
 });

@@ -6,11 +6,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
+from app.ai.providers.base import AiProvider
+from app.ai.router import get_ai_provider
 from app.core.config import Settings, get_settings
 from app.core.errors import ErrorResponse
 from app.db.session import session_scope
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.ops.key_data import OpsKeyDataResponse, get_ops_key_data
 from app.modules.ops.schemas import (
     OpsCompatContractResponse,
     OpsDeploymentEventItem,
@@ -21,12 +24,14 @@ from app.modules.ops.schemas import (
     OpsVerificationRunItem,
     RecordDeploymentEventRequest,
     RunLoadBaselineRequest,
+    StockReconciliationResponse,
 )
 from app.modules.ops.service import (
     flush_telemetry_snapshot,
     get_ops_compat_contract,
     get_ops_overview,
     get_ops_overview_summary,
+    get_stock_reconciliation_status,
     record_deployment_event,
     run_and_record_load_baseline,
     run_and_record_release_repro,
@@ -107,6 +112,42 @@ def get_ops_overview_summary_endpoint(
             current_user=current_user,
             app_state=request.app.state,
         )
+
+
+@ops_router.get(
+    "/key-data",
+    response_model=OpsKeyDataResponse,
+    summary="Chính sách đã ban hành và tiếp nhận, trợ lý AI và các thao tác quan trọng trong 30 ngày",
+)
+def get_ops_key_data_endpoint(
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("ops:view"))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    provider: Annotated[AiProvider, Depends(get_ai_provider)],
+) -> OpsKeyDataResponse:
+    response.headers.update(_NO_STORE)
+    with session_scope(settings) as session:
+        return get_ops_key_data(
+            session,
+            settings=settings,
+            current_user=current_user,
+            assistant_ready=provider.get_status().can_generate,
+        )
+
+
+@ops_router.get(
+    "/stock-reconciliation",
+    response_model=StockReconciliationResponse,
+    summary="Kết quả đối soát tồn kho gần nhất",
+)
+def get_stock_reconciliation_endpoint(
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("ops:view"))],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> StockReconciliationResponse:
+    response.headers.update(_NO_STORE)
+    with session_scope(settings) as session:
+        return get_stock_reconciliation_status(session, settings=settings, current_user=current_user)
 
 
 @ops_router.get(

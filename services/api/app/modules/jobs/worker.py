@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import json
 import logging
@@ -13,14 +13,16 @@ import time
 from typing import Callable
 
 from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.core.business_time import VIETNAM_TZ
 from app.core.config import Settings
-from app.core.errors import AuthNotConfiguredError, DatabaseUnavailableError
+from app.core.errors import AuthNotConfiguredError, DatabaseUnavailableError, GoldDatasetNotReadyError
 from app.data_pipeline.gold_manifest import resolve_safe_lakehouse_path
 from app.db.session import session_scope
 import app.ml.repository as forecast_repository
-from app.ml.scoped import run_scoped_forecast_suite
+from app.ml.scoped import ScopedForecastRepository, run_scoped_forecast_suite
 from app.ml.source import pin_active_snapshot
 from app.ml.training import run_training_pipeline
 from app.modules.analytics.models import ReportExportRun
@@ -42,8 +44,11 @@ from app.modules.analytics.reports_service import (
     ensure_user_can_access_report,
 )
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.inventory.models import StockBalance
+from app.modules.inventory.service import has_applied_cutover
 from app.modules.jobs.models import JobSchedule, PlatformJob
 from app.modules.jobs.service import get_system_or_owner_user
+from app.modules.ops.stock_reconciliation import run_stock_checks_read_only
 from app.modules.organization.access import resolve_user_location_scope_from_session
 from app.modules.organization.models import OrgLocation
 from app.modules.sales.profiles import resolve_sales_source_profile
@@ -53,6 +58,24 @@ from app.modules.sources.security import DnsResolverFn
 from app.modules.sources.service import trigger_rest_source_sync
 
 logger = logging.getLogger(__name__)
+# Quiet hours in Vietnam, before the shops open.
+DAILY_STOCK_CHECK_HOUR = 2
+ALERT_SCAN_EVERY_HOURS = 3
+# The automatic scan looks for shortages and surges only. A full scan stays the manager's button or schedule,
+# because the anomaly rule also marks a slow product that sold three units as critical.
+ALERT_SCAN_PARAMS = json.dumps({"only_rules": ["STOCKOUT_IMMINENT", "HIGH_DEMAND_SURGE"]})
+# After the stock check. Only the chain and the stores: they are what the forecast screen and the decisions open with.
+FORECAST_REFRESH_HOUR = 3
+FORECAST_REFRESH_PARAMS = json.dumps(
+    {
+        "mode": "scoped",
+        "scopes": ["overall", "category", "product", "location"],
+        "horizons": [7, 14, 30],
+        # Every product would take the night: the best earners are the ones people look up
+        "products_limit": 100,
+        "activate": True,
+    }
+)
 _SAFE_NS_RE = re.compile(r"[^a-zA-Z0-9._-]+")
 
 
@@ -75,6 +98,44 @@ def _atomic_write_bytes(target: Path, payload: bytes) -> None:
             tmp.unlink(missing_ok=True)
 
 
+def _has_own_schedule(session: Session, *, ns: str, job_type: str) -> bool:
+    """A schedule the admin set up decides the timing instead of the automatic one."""
+    return (
+        session.scalar(
+            select(JobSchedule.id)
+            .where(
+                JobSchedule.source_namespace == ns, JobSchedule.job_type == job_type, JobSchedule.is_enabled.is_(True)
+            )
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def _queue_once(session: Session, *, ns: str, job_type: str, target_ref: str, key: str, params_json: str) -> bool:
+    """Add an automatic job unless one with this key exists. A finished one may be out of the unique key's reach."""
+    if session.scalar(
+        select(PlatformJob.id).where(PlatformJob.source_namespace == ns, PlatformJob.idempotency_key == key).limit(1)
+    ):
+        return False
+    # Another API process may add the same key at the same moment; the unique key keeps one
+    return bool(
+        session.execute(
+            pg_insert(PlatformJob)
+            .values(
+                public_id=_gen_id("pjob"),
+                source_namespace=ns,
+                job_type=job_type,
+                trigger_type="SCHEDULED",
+                target_ref=target_ref,
+                params_json=params_json,
+                idempotency_key=key,
+            )
+            .on_conflict_do_nothing()
+        ).rowcount
+    )
+
+
 class PlatformJobWorker:
     """Durable background scheduler and leased job runner for platform capabilities."""
 
@@ -92,6 +153,9 @@ class PlatformJobWorker:
         self._wake_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.Lock()
+        self._stock_check_day: date | None = None
+        self._alert_scan_slot: str | None = None
+        self._forecast_refresh_day: date | None = None
 
     def start(self) -> None:
         settings = self._settings_provider()
@@ -121,14 +185,26 @@ class PlatformJobWorker:
         self._wake_event.set()
 
     def _run_loop(self) -> None:
+        idle_streak = 0
         while not self._stop_event.is_set():
             settings = self._settings_provider()
+            base_poll = max(0.25, float(settings.platform_job_poll_interval_seconds))
             if not settings.platform_job_worker_enabled or not settings.database_url.strip():
-                self._wake_event.wait(
-                    timeout=max(0.25, settings.platform_job_poll_interval_seconds)
-                )
+                self._wake_event.wait(timeout=min(5.0, base_poll * 4.0))
                 self._wake_event.clear()
                 continue
+
+            for enqueue, what in (
+                (self.enqueue_daily_stock_check, "daily stock check"),
+                (self.enqueue_alert_scan, "alert scan"),
+                (self.enqueue_forecast_refresh, "forecast refresh"),
+            ):
+                try:
+                    enqueue(settings)
+                except (AuthNotConfiguredError, DatabaseUnavailableError):
+                    pass
+                except Exception:
+                    logger.exception("Could not queue the %s", what)
 
             processed = False
             try:
@@ -139,11 +215,74 @@ class PlatformJobWorker:
                 logger.exception("Unexpected error in PlatformJobWorker loop")
                 processed = False
 
-            if not processed:
-                self._wake_event.wait(
-                    timeout=max(0.25, settings.platform_job_poll_interval_seconds)
-                )
+            if processed:
+                idle_streak = 0
+            else:
+                idle_streak = min(idle_streak + 1, 6)
+                wait_s = base_poll if base_poll < 0.3 else min(5.0, base_poll * (1.5 ** idle_streak))
+                self._wake_event.wait(timeout=wait_s)
                 self._wake_event.clear()
+
+    def enqueue_daily_stock_check(self, settings: Settings, *, now: datetime | None = None) -> bool:
+        """Queue one stock check per Vietnam day. A machine that was off overnight catches up when it starts."""
+        local_now = (now or _utc_now()).astimezone(VIETNAM_TZ)
+        if local_now.hour < DAILY_STOCK_CHECK_HOUR or self._stock_check_day == local_now.date():
+            return False
+        ns = resolve_sales_source_profile(settings, None).source_namespace
+        key = f"stock-check:{local_now.date().isoformat()}"
+        with session_scope(settings) as session:
+            # Without an opened stock ledger there is nothing to compare. A cancelled check stays cancelled for the day.
+            needed = has_applied_cutover(session, source_namespace=ns) and _queue_once(
+                session, ns=ns, job_type="STOCK_RECONCILIATION", target_ref="stock", key=key, params_json="{}"
+            )
+            session.commit()
+        self._stock_check_day = local_now.date()
+        return needed
+
+    def enqueue_alert_scan(self, settings: Settings, *, now: datetime | None = None) -> bool:
+        """Queue one alert scan every three hours, so the bell knows about shortages before anyone opens the page."""
+        local_now = (now or _utc_now()).astimezone(VIETNAM_TZ)
+        slot = f"{local_now.date().isoformat()}T{local_now.hour // ALERT_SCAN_EVERY_HOURS}"
+        if self._alert_scan_slot == slot:
+            return False
+        ns = resolve_sales_source_profile(settings, None).source_namespace
+        key = f"alert-scan:{slot}"
+        with session_scope(settings) as session:
+            # An empty shop has nothing to scan
+            has_stock = session.scalar(select(StockBalance.id).where(StockBalance.source_namespace == ns).limit(1))
+            queued = (
+                has_stock is not None
+                and not _has_own_schedule(session, ns=ns, job_type="ALERT_EVALUATION")
+                and _queue_once(
+                    session, ns=ns, job_type="ALERT_EVALUATION", target_ref="alerts", key=key,
+                    params_json=ALERT_SCAN_PARAMS,
+                )
+            )
+            session.commit()
+        self._alert_scan_slot = slot
+        return queued
+
+    def enqueue_forecast_refresh(self, settings: Settings, *, now: datetime | None = None) -> bool:
+        """Queue one forecast refresh per Vietnam day, and only when sales arrived since the forecast in use."""
+        local_now = (now or _utc_now()).astimezone(VIETNAM_TZ)
+        if local_now.hour < FORECAST_REFRESH_HOUR or self._forecast_refresh_day == local_now.date():
+            return False
+        ns = resolve_sales_source_profile(settings, None).source_namespace
+        try:
+            newest = pin_active_snapshot(settings).manifest.data_fingerprint
+        except (GoldDatasetNotReadyError, ValueError):
+            return False
+        in_use = ScopedForecastRepository(settings=settings).active_data_fingerprint()
+        queued = False
+        if in_use != newest:
+            with session_scope(settings) as session:
+                queued = not _has_own_schedule(session, ns=ns, job_type="ML_FORECAST_RETRAIN") and _queue_once(
+                    session, ns=ns, job_type="ML_FORECAST_RETRAIN", target_ref="forecast",
+                    key=f"forecast-refresh:{local_now.date().isoformat()}", params_json=FORECAST_REFRESH_PARAMS,
+                )
+                session.commit()
+        self._forecast_refresh_day = local_now.date()
+        return queued
 
     def dispatch_due_schedules(self, settings: Settings) -> int:
         """Enqueue due enabled schedules under FOR UPDATE SKIP LOCKED without overlap."""
@@ -360,6 +499,7 @@ class PlatformJobWorker:
                         compare_mode=pinned_filters.compare_mode,
                         stock_level=pinned_filters.stock_level,
                         status=pinned_filters.status,
+                        margin_band=pinned_filters.margin_band,
                         q=pinned_filters.q,
                         current_user=actor_user,
                     )
@@ -429,6 +569,8 @@ class PlatformJobWorker:
                         if isinstance(raw_prods, list)
                         else None
                     )
+                    raw_limit = params.get("products_limit")
+                    products_limit = raw_limit if isinstance(raw_limit, int) and raw_limit > 0 else None
                     raw_locs = params.get("location_ids")
                     parsed_locs = (
                         [str(x).strip() for x in raw_locs if isinstance(x, str) and str(x).strip()]
@@ -449,7 +591,8 @@ class PlatformJobWorker:
                             )
 
                     stage_as_candidate = bool(
-                        is_scheduled
+                        # The nightly refresh repeats the method already in use on newer sales, so it goes live
+                        (is_scheduled and params.get("activate") is not True)
                         or params.get("stage_as_candidate") is True
                         or params.get("require_review") is True
                     )
@@ -462,6 +605,7 @@ class PlatformJobWorker:
                         categories_filter=parsed_cats,
                         products_filter=parsed_prods,
                         locations_filter=parsed_locs,
+                        products_limit=products_limit,
                         activate_immediately=not stage_as_candidate,
                     )
                     suite_run_id_created = str(suite_res.get("suite_run_id") or "")
@@ -529,6 +673,7 @@ class PlatformJobWorker:
                         alert_session,
                         settings=settings,
                         source_namespace=profile.source_namespace,
+                        only_rules=params.get("only_rules") if isinstance(params, dict) else None,
                     )
                 summary = {
                     "evaluated_rules_count": eval_res.evaluated_rules_count,
@@ -538,6 +683,15 @@ class PlatformJobWorker:
                     "deduplicated_existing_count": eval_res.deduplicated_existing_count,
                     "suppressed_cooldown_count": eval_res.suppressed_cooldown_count,
                 }
+            elif job_type == "STOCK_RECONCILIATION":
+                with session_scope(settings) as scope_session:
+                    ns = resolve_sales_source_profile(settings, None).source_namespace
+                    stock_scope = resolve_user_location_scope_from_session(
+                        scope_session, current_user=actor_user, source_namespace=ns
+                    )
+                if stock_scope.enforced and not stock_scope.has_all_access:
+                    raise ValueError("Tài khoản giới hạn theo chi nhánh không được chạy đối soát tồn kho toàn chuỗi.")
+                summary = run_stock_checks_read_only(settings, source_namespace=ns)
             else:
                 raise ValueError(f"Unsupported job_type={job_type}")
 
@@ -637,6 +791,9 @@ class PlatformJobWorker:
                     export_pub_for_delivery = exp_run.public_id
 
                 fin_session.commit()
+            from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+            emit_realtime_pulse("org_ops", "decisions_alerts", "sales")
 
             if export_pub_for_delivery and report_recipients:
                 with session_scope(settings) as deliv_session:
@@ -777,6 +934,9 @@ class PlatformJobWorker:
                 sched.last_status = "CANCELLED"
                 sched.updated_at = now
         session.commit()
+        from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+        emit_realtime_pulse("org_ops", "decisions_alerts")
 
     def _handle_job_failure(
         self,
@@ -850,3 +1010,6 @@ class PlatformJobWorker:
                 sched.updated_at = now
 
             session.commit()
+        from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+        emit_realtime_pulse("org_ops", "decisions_alerts")

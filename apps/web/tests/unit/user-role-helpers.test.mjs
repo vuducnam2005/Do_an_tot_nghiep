@@ -3,9 +3,7 @@ import test from "node:test";
 import {
   generateTemporaryPassword,
   getRoleBadgeVariant,
-  getRoleDescription,
   getRoleLabel,
-  getRoleScopeSummary,
   isBranchScopedRole,
   USER_ROLE_OPTIONS,
   userHasPermission,
@@ -18,11 +16,8 @@ test("role labels and descriptions use plain Vietnamese without technical terms"
   assert.equal(isBranchScopedRole("admin"), false);
   for (const item of USER_ROLE_OPTIONS) {
     assert.ok(getRoleLabel(item.value).length > 0);
-    assert.ok(getRoleDescription(item.value).length > 0);
-    assert.ok(getRoleScopeSummary(item.value).length > 0);
     assert.ok(["default", "teal", "warning", "neutral"].includes(getRoleBadgeVariant(item.value)));
     assert.doesNotMatch(getRoleLabel(item.value), banned);
-    assert.doesNotMatch(getRoleDescription(item.value), banned);
   }
 });
 

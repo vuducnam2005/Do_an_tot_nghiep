@@ -59,6 +59,7 @@ import {
   parseScenarioInitialContextFromSearchParams,
   type ScenarioWorkspaceTab,
 } from "@/components/scenarios/scenario-helpers";
+import { getSalesChannelLabel } from "@/components/sales/sales-helpers";
 import { SimulationOptimizationPanels } from "@/components/scenarios/simulation-optimization-panels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -89,6 +90,7 @@ import {
   formatNumberVi,
 } from "@/lib/formatters/retail";
 import { formatUserFacingError } from "@/lib/plain-language";
+import { useRealtimeDomains } from "@/lib/realtime/system-pulse-client";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types/auth";
 import type {
@@ -114,6 +116,7 @@ export interface ScenariosViewProps {
   canShare: boolean;
   canPropose?: boolean;
   canUseAi: boolean;
+  canViewCost: boolean;
 }
 
 const SHARE_ROLE_LABELS: Record<UserRole, string> = {
@@ -140,6 +143,7 @@ export function ScenariosView({
   canShare,
   canPropose = false,
   canUseAi,
+  canViewCost,
 }: ScenariosViewProps) {
   const searchParams = useSearchParams();
   const initialCtx = useMemo(
@@ -228,6 +232,7 @@ export function ScenariosView({
     async (
       nextFilters: ScenarioScopeFilters,
       nextAssumptions: ScenarioAssumptionsInput,
+      options?: { silent?: boolean },
     ) => {
       if (!canSimulate) return;
       previewAbortRef.current?.abort();
@@ -236,8 +241,10 @@ export function ScenariosView({
       const seq = previewSeqRef.current + 1;
       previewSeqRef.current = seq;
 
-      setPreviewLoading(true);
-      setPreviewError("");
+      if (!options?.silent) {
+        setPreviewLoading(true);
+        setPreviewError("");
+      }
       try {
         const res = await previewWhatIfScenario(
           {
@@ -316,25 +323,34 @@ export function ScenariosView({
     [],
   );
 
-  const reloadWorkspace = useCallback(async () => {
-    setWsLoading(true);
-    setWsError("");
-    try {
-      const ws = await fetchScenariosWorkspace();
-      setWorkspace(ws);
-      return ws;
-    } catch (err) {
-      setWsError(
-        formatUserFacingError(
-          err,
-          "Không thể tải không gian mô phỏng phương án.",
-        ),
-      );
-      return null;
-    } finally {
-      setWsLoading(false);
-    }
-  }, []);
+  const reloadWorkspace = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!options?.silent) {
+        setWsLoading(true);
+        setWsError("");
+      }
+      try {
+        const ws = await fetchScenariosWorkspace();
+        setWorkspace(ws);
+        return ws;
+      } catch (err) {
+        if (!options?.silent) {
+          setWsError(
+            formatUserFacingError(
+              err,
+              "Không thể tải không gian mô phỏng phương án.",
+            ),
+          );
+        }
+        return null;
+      } finally {
+        if (!options?.silent) {
+          setWsLoading(false);
+        }
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!canView || initializedRef.current) return;
@@ -366,6 +382,35 @@ export function ScenariosView({
   const effectiveCanShare = workspace?.can_share ?? canShare;
   const effectiveCanUseAi = workspace?.can_use_ai_explain ?? canUseAi;
   const effectiveVolumePreview = computeEffectiveVolumePreview(assumptions);
+
+  useRealtimeDomains(
+    [
+      "sales",
+      "inventory",
+      "products_pricing",
+      "purchasing_finance",
+      "decisions_alerts",
+    ],
+    useCallback(() => {
+      if (!canView || saveBusy || shareBusy || compareBusy) return;
+      void reloadWorkspace({ silent: true });
+      if (!loadedScenario && effectiveCanSimulate && !explainBusy) {
+        void runPreview(filters, assumptions, { silent: true });
+      }
+    }, [
+      assumptions,
+      canView,
+      compareBusy,
+      effectiveCanSimulate,
+      explainBusy,
+      filters,
+      loadedScenario,
+      reloadWorkspace,
+      runPreview,
+      saveBusy,
+      shareBusy,
+    ]),
+  );
 
   const handleAssumptionUpdate = (patch: Partial<ScenarioAssumptionsInput>) => {
     setAssumptions((prev) => ({ ...prev, ...patch }));
@@ -691,11 +736,11 @@ export function ScenariosView({
       {/* Unified Single-Row Tab Bar + Snapshot Status + Reset Action */}
       <Card className="min-w-0 overflow-hidden">
         <CardContent className="space-y-2.5 p-3.5 sm:p-4">
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <div
               role="tablist"
               aria-label="Phân mục mô phỏng phương án"
-              className="flex min-w-0 items-center gap-1 overflow-x-auto pb-0.5"
+              className="flex min-w-0 max-w-full items-center gap-1 overflow-x-auto"
             >
               {(
                 [
@@ -862,6 +907,7 @@ export function ScenariosView({
           canShare={effectiveCanShare}
           canPropose={canPropose}
           canUseAi={effectiveCanUseAi}
+          canViewCost={canViewCost}
         />
       ) : null}
 
@@ -1053,7 +1099,7 @@ export function ScenariosView({
                       <option value="">Toàn bộ sản phẩm</option>
                       {(workspace?.filter_options.products ?? []).map((p) => (
                         <option key={p.product_id} value={p.product_id}>
-                          {p.product_name} ({p.product_id})
+                          {p.product_name}
                         </option>
                       ))}
                     </select>
@@ -1078,7 +1124,7 @@ export function ScenariosView({
                       <option value="">Tất cả kênh được phép</option>
                       {(workspace?.filter_options.channels ?? []).map((ch) => (
                         <option key={ch} value={ch}>
-                          {ch}
+                          {getSalesChannelLabel(ch)}
                         </option>
                       ))}
                     </select>
@@ -1573,7 +1619,7 @@ export function ScenariosView({
 
           {/* Right column: Simulation Results, Charts, Sensitivity, AI Explain */}
           <div className="space-y-5 lg:col-span-7">
-            {wsLoading || (previewLoading && !previewData) ? (
+            {(wsLoading && !workspace) || (previewLoading && !previewData) ? (
               <div className="space-y-4">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Skeleton className="h-28 rounded-xl" />
@@ -2550,7 +2596,7 @@ export function ScenariosView({
                           Phương án
                         </th>
                         <th scope="col" className="border-b border-border px-3 py-2.5">
-                          Giá / SL giả định
+                          Giá / số lượng giả định
                         </th>
                         <th scope="col" className="border-b border-border px-3 py-2.5 text-right">
                           Kỳ nền

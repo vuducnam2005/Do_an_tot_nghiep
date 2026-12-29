@@ -14,11 +14,13 @@ import os
 from pathlib import Path
 import secrets
 from typing import Callable, Iterable, Sequence
+import unicodedata
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.business_time import vietnam_date
 from app.core.config import Settings
 from app.core.errors import (
     InsufficientStockError,
@@ -26,12 +28,22 @@ from app.core.errors import (
     LocationAccessDeniedError,
     OperationalSaleConflictError,
     OperationalSaleNotFoundError,
+    SaleBackdateNotAllowedError,
 )
 from app.data_pipeline.config import PipelinePaths
 from app.data_pipeline.gold_manifest import resolve_safe_lakehouse_path
 from app.data_pipeline.schemas import LineageRecord
+from app.modules.audit.redaction import sanitize_audit_text
+from app.modules.audit.writer import record_central_audit_event
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.commerce.pack_photos import PhotoStatus
+from app.modules.commerce.reservation_service import (
+    compute_online_sellable_qty_map,
+)
+from app.modules.commerce.search_utils import invalidate_catalog_cache
+from app.modules.finance.cost_snapshots import add_sale_line_cost_snapshot_in_tx
+from app.modules.inventory.lot_flow import lot_stock_map, sellable_units
 from app.modules.inventory.models import StockBalance
 from app.modules.inventory.service import (
     _append_ledger_and_apply_balance,
@@ -39,6 +51,7 @@ from app.modules.inventory.service import (
     _sync_legacy_projections_for_products_in_tx,
     has_applied_cutover,
 )
+from app.modules.inventory.valuation import value_sale
 from app.modules.jobs.policy import enforce_and_advance_watermark
 from app.modules.organization.access import (
     UserLocationScope,
@@ -52,12 +65,16 @@ from app.modules.organization.models import (
 )
 from app.modules.organization.service import ensure_org_baseline_for_namespace
 from app.modules.products.models import Product, ProductVariant
+from app.modules.products.pricing import is_sold_in_base_unit, load_price_book, missing_price_message
+from app.modules.products.profitability import hide_cost_without_permission
 from app.modules.products.repository import (
+    load_primary_media_by_product,
     resolve_effective_price,
     resolve_product_by_identifier,
 )
 from app.modules.products.schemas import format_decimal_amount
 from app.modules.sales.models import (
+    OperationalSaleCollection,
     OperationalSaleEvent,
     OperationalSaleLine,
     OperationalSaleOrder,
@@ -65,7 +82,6 @@ from app.modules.sales.models import (
     SalesImportJob,
     SalesOrder,
     SalesOrderItem,
-    SalesPublishState,
 )
 from app.modules.sales.operational_schemas import (
     CancelOperationalSaleRequest,
@@ -85,13 +101,16 @@ from app.modules.sales.operational_schemas import (
     OperationalStoreOption,
     OperationalVariantOption,
     QuoteOperationalSaleRequest,
+    SaleCollectionView,
     UpdateOperationalSaleRequest,
 )
 from app.modules.sales.profiles import resolve_sales_source_profile
+from app.modules.sales.publication import queue_publication_in_tx
+from app.modules.sales.sale_money import OWED, PAYMENT_STATUS_NOW, SaleMoney, read_sale_money
 from app.modules.sales.schemas import format_decimal_vnd
 
 POLICY_NOTE_VI = (
-    "Đơn bán mới lưu nháp chưa trừ tồn; khi xác nhận chốt đơn mới xuất kho nguyên tử và xếp hàng cập nhật Tổng quan. "
+    "Đơn bán mới lưu nháp chưa trừ tồn kho; khi xác nhận chốt đơn mới xuất kho đồng bộ theo số dư sổ kho và xếp hàng cập nhật báo cáo. "
     "Nhập tệp CSV/Excel lịch sử được tách riêng và không tự động xuất lại tồn kho."
 )
 PAYMENT_DISCLAIMER_VI = (
@@ -109,7 +128,7 @@ def _gen_id(prefix: str) -> str:
 
 
 def _gen_sale_code(now: datetime) -> str:
-    return f"HDB-{now.strftime('%Y%m%d')}-{secrets.token_hex(3).upper()}"
+    return f"HDB-{vietnam_date(now):%Y%m%d}-{secrets.token_hex(3).upper()}"
 
 
 def _round_vnd_int(val: Decimal) -> Decimal:
@@ -310,6 +329,70 @@ class _ComputedSaleTotals:
     all_stock_sufficient: bool
 
 
+# What staff may take off a counter sale: every line discount and the order discount together.
+STAFF_DISCOUNT_PCT = Decimal("10")
+
+
+def _user_can_override_pos_price(current_user: AuthUserPublic | None) -> bool:
+    if current_user is None:
+        return True
+    if current_user.is_admin or current_user.role in ("admin", "manager", "branch_manager"):
+        return True
+    return "products:write" in (current_user.permissions or [])
+
+
+def _user_can_backdate_sale(current_user: AuthUserPublic) -> bool:
+    """Whoever may load past sales into the books may also date a counter sale in the past (managers and admins)."""
+    return "sales:import" in current_user.permissions
+
+
+def _check_sale_date(sale_date: date, *, now: datetime, reason: str | None, current_user: AuthUserPublic) -> str | None:
+    """Refuse a day the sale may not carry; returns the reason to record when the sale is backdated."""
+    today = vietnam_date(now)
+    if sale_date > today:
+        raise InvalidOperationalSaleError(
+            "Không thể xác nhận đơn cho ngày trong tương lai.", error_code="SALE_DATE_IN_FUTURE"
+        )
+    if sale_date == today:
+        return None
+    if not _user_can_backdate_sale(current_user):
+        raise SaleBackdateNotAllowedError()
+    if not reason:
+        raise InvalidOperationalSaleError("Vui lòng nhập lý do ghi lùi ngày.", error_code="BACKDATE_REASON_REQUIRED")
+    return sanitize_audit_text(reason)[0]
+
+
+def _names_a_customer(label: str | None) -> bool:
+    """False for the wording the system fills in by itself, and for text without a single letter."""
+    text_label = unicodedata.normalize("NFC", label or "").strip().casefold()
+    return (
+        any(ch.isalpha() for ch in text_label)
+        and text_label not in ("khách lẻ", "khách lẻ tại quầy")
+        and not text_label.startswith("khách mã ")
+    )
+
+
+def _pos_photo(
+    photos: dict[int, tuple[str | None, str | None]],
+    product: Product,
+    variant: ProductVariant | None = None,
+) -> tuple[str | None, PhotoStatus]:
+    """Photo of exactly what is being sold; the photo of one base unit is not used for a pack."""
+    media_id = photos.get(int(product.id), (None, None))[0]
+    if media_id is None or not is_sold_in_base_unit(product, variant):
+        return None, "WRONG_PACK" if int(product.id) in photos else "MISSING"
+    return f"/api/v1/products/media/{media_id}/thumb", "OK"
+
+
+def _assert_total_unchanged(expected: Decimal | None, actual: Decimal) -> None:
+    if expected is not None and expected != actual:
+        raise OperationalSaleConflictError(
+            f"Tổng tiền vừa đổi từ {int(expected):,} ₫ thành {int(actual):,} ₫ vì bảng giá đã cập nhật. "
+            "Vui lòng tính lại đơn rồi lưu lần nữa.".replace(",", "."),
+            error_code="PRICE_CHANGED",
+        )
+
+
 def _compute_operational_sale(
     session: Session,
     *,
@@ -328,7 +411,9 @@ def _compute_operational_sale(
     payment_status: str,
     cash_received_amount: Decimal | None,
     lines_input: Sequence[OperationalSaleLineInput],
+    current_user: AuthUserPublic | None = None,
 ) -> _ComputedSaleTotals:
+    can_override_price = _user_can_override_pos_price(current_user)
     seen_product_ids: set[int] = set()
     raw_lines: list[dict[str, object]] = []
 
@@ -344,7 +429,8 @@ def _compute_operational_sale(
             )
         if prod.id in seen_product_ids:
             raise InvalidOperationalSaleError(
-                f"Sản phẩm '{prod.product_name}' bị lặp lại nhiều dòng trong cùng đơn hàng; vui lòng gộp số lượng."
+                f"Sản phẩm '{prod.product_name}' đã có trong đơn; vui lòng gộp số lượng. "
+                "Nếu cần bán thêm quy cách khác của sản phẩm này, hãy lập đơn riêng."
             )
         seen_product_ids.add(prod.id)
 
@@ -392,13 +478,17 @@ def _compute_operational_sale(
         )
 
         if line_in.unit_price_override is not None:
+            if not can_override_price:
+                raise LocationAccessDeniedError(
+                    "Tài khoản thu ngân không có quyền sửa đơn giá bán trực tiếp; vui lòng liên hệ quản lý chi nhánh."
+                )
             unit_price = _round_vnd_int(line_in.unit_price_override)
             price_source = "MANUAL_OVERRIDE"
             applied_pl_name = eff_price.applied_price_list_name
         else:
             if catalog_price is None:
                 raise InvalidOperationalSaleError(
-                    f"Sản phẩm '{prod.product_name}' chưa có giá bán niêm yết; vui lòng thiết lập giá bán hoặc nhập đơn giá bán."
+                    f"{missing_price_message(prod, variant_obj)} Hãy thêm giá cho đúng quy cách này trong mục Sản phẩm."
                 )
             unit_price = catalog_price
             price_source = eff_price.price_source
@@ -411,12 +501,20 @@ def _compute_operational_sale(
         if line_in.line_discount_type == "NONE":
             line_disc_amt = Decimal("0")
         elif line_in.line_discount_type == "PERCENT":
+            if not can_override_price and line_in.line_discount_value > Decimal("10"):
+                raise LocationAccessDeniedError(
+                    "Nhân viên bán hàng chỉ được áp dụng chiết khấu dòng tối đa 10%; chiết khấu cao hơn cần quản lý xác nhận."
+                )
             line_disc_amt = _round_vnd_int(line_subtotal * line_in.line_discount_value / Decimal("100"))
         else:
             line_disc_amt = _round_vnd_int(line_in.line_discount_value)
             if line_disc_amt > line_subtotal:
                 raise InvalidOperationalSaleError(
                     f"Chiết khấu dòng của '{prod.product_name}' không được vượt quá thành tiền dòng ({format_decimal_vnd(line_subtotal)} VND)."
+                )
+            if not can_override_price and line_subtotal > Decimal("0") and (line_disc_amt * Decimal("100") > line_subtotal * Decimal("10")):
+                raise LocationAccessDeniedError(
+                    "Nhân viên bán hàng chỉ được áp dụng chiết khấu dòng tối đa 10% giá trị dòng."
                 )
 
         after_line_disc = line_subtotal - line_disc_amt
@@ -460,16 +558,15 @@ def _compute_operational_sale(
             }
         )
 
-    bal_rows = session.scalars(
-        select(StockBalance).where(
-            StockBalance.source_namespace == source_namespace,
-            StockBalance.location_id == loc.id,
-            StockBalance.product_id.in_(list(seen_product_ids)),
-        )
-    ).all()
+    qty_map = compute_online_sellable_qty_map(
+        session,
+        source_namespace=source_namespace,
+        location_ids=[int(loc.id)],
+        product_ids=list(seen_product_ids),
+    )
     sellable_by_pid = {
-        b.product_id: max(0, int(b.on_hand_quantity) - int(b.reserved_quantity))
-        for b in bal_rows
+        pid: qty_map.get((int(loc.id), int(pid)), 0)
+        for pid in seen_product_ids
     }
 
     subtotal_amount = sum((Decimal(r["line_subtotal_amount"]) for r in raw_lines), Decimal("0"))
@@ -483,14 +580,36 @@ def _compute_operational_sale(
             )
         order_discount_amount = Decimal("0")
     elif order_discount_type == "PERCENT":
+        if not can_override_price and order_discount_value > Decimal("10"):
+            raise LocationAccessDeniedError(
+                "Nhân viên bán hàng chỉ được áp dụng chiết khấu toàn đơn tối đa 10%; chiết khấu cao hơn cần quản lý xác nhận."
+            )
         order_discount_amount = _round_vnd_int(
             after_line_total * order_discount_value / Decimal("100")
         )
     else:
         order_discount_amount = _round_vnd_int(order_discount_value)
+        if not can_override_price and after_line_total > Decimal("0") and (order_discount_amount * Decimal("100") > after_line_total * Decimal("10")):
+            raise LocationAccessDeniedError(
+                "Nhân viên bán hàng chỉ được áp dụng chiết khấu toàn đơn tối đa 10% giá trị đơn hàng."
+            )
         if order_discount_amount > after_line_total:
             raise InvalidOperationalSaleError(
                 "Chiết khấu toàn đơn không được vượt quá tổng tiền hàng sau chiết khấu dòng."
+            )
+
+    if not can_override_price:
+        # Rounding alone may push a plain 10% a few dong over, so the ceiling is the larger of the two ways to round it.
+        ceiling = max(
+            _round_vnd_int(subtotal_amount * STAFF_DISCOUNT_PCT / 100),
+            sum((_round_vnd_int(Decimal(r["line_subtotal_amount"]) * STAFF_DISCOUNT_PCT / 100) for r in raw_lines), Decimal("0")),
+        )
+        given = line_discount_total + order_discount_amount
+        if given > ceiling:
+            said, allowed = (f"{int(amount):,}".replace(",", ".") for amount in (given, ceiling))
+            raise LocationAccessDeniedError(
+                f"Tổng chiết khấu của đơn là {said} ₫, vượt mức 10% giá trị hàng ({allowed} ₫) mà nhân viên được áp dụng. "
+                "Hãy giảm chiết khấu hoặc nhờ quản lý lập đơn."
             )
 
     # Allocate order_discount_amount proportionally with exact 1-VND reconciliation
@@ -621,7 +740,7 @@ def _compute_operational_sale(
 
 
 def _hash_create_payload(payload: CreateOperationalSaleRequest) -> str:
-    body = payload.model_dump(mode="json", exclude={"idempotency_key"})
+    body = payload.model_dump(mode="json", exclude={"idempotency_key", "expected_grand_total_amount"})
     serialized = json.dumps(body, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
@@ -646,47 +765,6 @@ def _hash_operational_sales_order(sale: OperationalSaleOrder, lines: Sequence[Op
     ).hexdigest()
 
 
-def _get_or_create_publish_state_locked(
-    session: Session,
-    *,
-    source_namespace: str,
-    currency: str,
-    data_classification: str,
-) -> SalesPublishState:
-    state = session.scalar(
-        select(SalesPublishState)
-        .where(
-            SalesPublishState.source_namespace == source_namespace,
-            SalesPublishState.currency == currency,
-            SalesPublishState.data_classification == data_classification,
-        )
-        .with_for_update()
-    )
-    if state is not None:
-        return state
-
-    session.execute(
-        text(
-            "INSERT INTO sales_publish_state "
-            "(source_namespace, currency, data_classification, data_version, published_version) "
-            "VALUES (:ns, :curr, :cls, 0, 0) "
-            "ON CONFLICT (source_namespace, currency, data_classification) DO NOTHING"
-        ),
-        {"ns": source_namespace, "curr": currency, "cls": data_classification},
-    )
-    state = session.scalar(
-        select(SalesPublishState)
-        .where(
-            SalesPublishState.source_namespace == source_namespace,
-            SalesPublishState.currency == currency,
-            SalesPublishState.data_classification == data_classification,
-        )
-        .with_for_update()
-    )
-    assert state is not None
-    return state
-
-
 def _effective_publish_info(
     sale: OperationalSaleOrder,
     linked_batch: SalesImportBatch | None,
@@ -704,6 +782,7 @@ def _effective_publish_info(
 def _sale_to_summary_item(
     sale: OperationalSaleOrder,
     *,
+    money: SaleMoney,
     loc: OrgLocation,
     actors: dict[int, str],
     linked_batch: SalesImportBatch | None,
@@ -740,7 +819,10 @@ def _sale_to_summary_item(
         tax_amount=format_decimal_vnd(sale.tax_amount),
         grand_total_amount=format_decimal_vnd(sale.grand_total_amount),
         payment_method=sale.payment_method,  # type: ignore[arg-type]
-        payment_status=sale.payment_status,  # type: ignore[arg-type]
+        payment_status=money.payment_status,  # type: ignore[arg-type]
+        collection_status=money.collection_status,  # type: ignore[arg-type]
+        collected_amount=format_decimal_vnd(money.collected),
+        outstanding_amount=format_decimal_vnd(money.owed),
         payment_execution_mode=sale.payment_execution_mode,  # type: ignore[arg-type]
         publish_status=pub_status,
         published_snapshot_id=snap_id,
@@ -754,6 +836,34 @@ def _sale_to_summary_item(
         stock_issued_at=sale.stock_issued_at,
         cancelled_at=sale.cancelled_at,
     )
+
+
+def _collection_views(session: Session, sale: OperationalSaleOrder) -> list[SaleCollectionView]:
+    """Receipts of this sale, newest first."""
+    rows = session.scalars(
+        select(OperationalSaleCollection)
+        .where(OperationalSaleCollection.operational_sale_id == sale.id)
+        .order_by(OperationalSaleCollection.id.desc())
+    ).all()
+    codes = {row.id: row.collection_code for row in rows}
+    reversed_ids = {row.reverses_id for row in rows}
+    actors = _resolve_user_names(session, [row.created_by_user_id for row in rows])
+    return [
+        SaleCollectionView(
+            collection_id=row.public_id,
+            collection_code=row.collection_code,
+            collected_on=row.collected_on,
+            amount=format_decimal_vnd(row.amount),
+            payment_method=row.payment_method,  # type: ignore[arg-type]
+            payment_ref=row.payment_ref,
+            note=row.note,
+            reverses_code=codes[row.reverses_id] if row.reverses_id is not None else None,
+            is_reversed=row.id in reversed_ids,
+            collected_by_display_name=actors.get(row.created_by_user_id, "Nhân viên"),
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
 
 
 def _load_sale_detail_response(
@@ -797,32 +907,31 @@ def _load_sale_detail_response(
 
     pids = [l.product_id for l in sale.lines]
     vids = [l.variant_id for l in sale.lines if l.variant_id is not None]
-    prod_pub_by_id = (
+    prod_rows_by_id = (
         {
-            p.id: p.public_id
+            p.id: p
             for p in session.scalars(select(Product).where(Product.id.in_(pids))).all()
         }
         if pids
         else {}
     )
-    var_pub_by_id = (
-        {
-            v.id: v.public_id
-            for v in session.scalars(select(ProductVariant).where(ProductVariant.id.in_(vids))).all()
-        }
+    prod_pub_by_id = {pid: p.public_id for pid, p in prod_rows_by_id.items()}
+    photos = load_primary_media_by_product(session, source_namespace=source_namespace, product_ids=pids)
+    variants_by_id = (
+        {v.id: v for v in session.scalars(select(ProductVariant).where(ProductVariant.id.in_(vids))).all()}
         if vids
         else {}
     )
     sellable_by_pid: dict[int, int] = {}
     if pids:
-        for b in session.scalars(
-            select(StockBalance).where(
-                StockBalance.source_namespace == source_namespace,
-                StockBalance.location_id == loc.id,
-                StockBalance.product_id.in_(pids),
-            )
-        ).all():
-            sellable_by_pid[b.product_id] = max(0, int(b.on_hand_quantity) - int(b.reserved_quantity))
+        qty_map = compute_online_sellable_qty_map(
+            session,
+            source_namespace=source_namespace,
+            location_ids=[int(loc.id)],
+            product_ids=[int(pid) for pid in pids],
+        )
+        for pid in pids:
+            sellable_by_pid[int(pid)] = qty_map.get((int(loc.id), int(pid)), 0)
 
     actor_ids: list[int | None] = [
         sale.created_by_user_id,
@@ -834,6 +943,7 @@ def _load_sale_detail_response(
 
     summary = _sale_to_summary_item(
         sale,
+        money=read_sale_money(session, [sale.id])[sale.id],
         loc=loc,
         actors=actors,
         linked_batch=linked_batch,
@@ -844,15 +954,21 @@ def _load_sale_detail_response(
     for l in sorted(sale.lines, key=lambda x: (x.line_number, x.id)):
         curr_sell = sellable_by_pid.get(l.product_id, 0)
         sufficient = True if sale.status != "DRAFT" else (curr_sell >= int(l.issued_base_qty))
+        prod_obj = prod_rows_by_id.get(l.product_id)
+        variant_obj = variants_by_id.get(l.variant_id) if l.variant_id is not None else None
+        thumb_url, thumb_status = _pos_photo(photos, prod_obj, variant_obj) if prod_obj is not None else (None, "MISSING")
         line_views.append(
             OperationalSaleLineView(
                 line_id=l.public_id,
                 line_number=int(l.line_number),
                 product_id=prod_pub_by_id.get(l.product_id, l.external_product_id_snapshot),
+                product_code=getattr(variant_obj or prod_obj, "product_code", None),
                 external_product_id_snapshot=l.external_product_id_snapshot,
                 product_name_snapshot=l.product_name_snapshot,
                 category_name_snapshot=l.category_name_snapshot,
-                variant_id=var_pub_by_id.get(l.variant_id) if l.variant_id is not None else None,
+                thumbnail_url=thumb_url,
+                photo_status=thumb_status,
+                variant_id=variant_obj.public_id if variant_obj is not None else None,
                 variant_sku_snapshot=l.variant_sku_snapshot,
                 selling_unit_snapshot=l.selling_unit_snapshot,
                 base_stock_unit_snapshot=l.base_stock_unit_snapshot,
@@ -917,8 +1033,10 @@ def _load_sale_detail_response(
         manual_payment_ref=sale.manual_payment_ref,
         note=sale.note,
         cancel_reason=sale.cancel_reason,
+        business_date=vietnam_date(_utc_now()),
         is_immutable=(sale.status == "CONFIRMED"),
         idempotent_replay=idempotent_replay,
+        collections=_collection_views(session, sale),
         lines=line_views,
         events=event_views,
     )
@@ -979,15 +1097,39 @@ def get_operational_sales_workspace(
 
     sellable_map: dict[tuple[int, int], int] = {}
     if locs and prods:
-        for b in session.scalars(
-            select(StockBalance).where(
-                StockBalance.source_namespace == ns,
-                StockBalance.location_id.in_([l.id for l in locs]),
-            )
-        ).all():
-            sellable_map[(b.product_id, b.location_id)] = max(
-                0, int(b.on_hand_quantity) - int(b.reserved_quantity)
-            )
+        qty_map = compute_online_sellable_qty_map(
+            session,
+            source_namespace=ns,
+            location_ids=[int(l.id) for l in locs],
+            product_ids=[int(p.id) for p in prods],
+        )
+        for (lid, pid), qty in qty_map.items():
+            sellable_map[(pid, lid)] = qty
+
+    photos = load_primary_media_by_product(
+        session,
+        source_namespace=ns,
+        product_ids=[int(p.id) for p in prods],
+    )
+    price_book = load_price_book(session, source_namespace=ns)
+    store_channels = [
+        (loc.id, loc.public_id, store.sales_channel) for loc, store in zip(locs, stores, strict=True)
+    ]
+
+    def _shown_prices(p: Product, v: ProductVariant | None = None) -> tuple[str | None, dict[str, str]]:
+        """Chain-wide price plus only the branches that sell at a different one."""
+
+        def _vnd(amount: Decimal | None) -> str | None:
+            return format_decimal_vnd(_round_vnd_int(amount)) if amount is not None else None
+
+        chain = _vnd(price_book.resolve(p, v).amount)
+        if not (price_book.locations(p) or price_book.channels(p)):
+            return chain, {}
+        local = {
+            loc_pub: _vnd(price_book.resolve(p, v, location_db_id=loc_id, channel=channel).amount)
+            for loc_id, loc_pub, channel in store_channels
+        }
+        return chain, {loc_pub: price for loc_pub, price in local.items() if price is not None and price != chain}
 
     product_options: list[OperationalCatalogProductOption] = []
     for p in prods:
@@ -997,36 +1139,40 @@ def get_operational_sales_workspace(
                 continue
             if v.unit_conversion_factor < Decimal("1") or v.unit_conversion_factor != v.unit_conversion_factor.to_integral_value():
                 continue
+            v_price, v_local_prices = _shown_prices(p, v)
             variant_opts.append(
                 OperationalVariantOption(
                     variant_id=v.public_id,
+                    product_code=v.product_code,
                     variant_sku=v.variant_sku,
                     variant_name=v.variant_name,
                     selling_unit=(v.selling_unit or p.unit or "đơn vị").strip() or "đơn vị",
                     unit_conversion_factor=int(v.unit_conversion_factor),
-                    selling_price=(
-                        format_decimal_vnd(_round_vnd_int(v.selling_price))
-                        if v.selling_price is not None
-                        else None
-                    ),
+                    selling_price=v_price,
+                    price_by_location=v_local_prices,
                 )
             )
         sell_by_loc = {
             loc_pub: sellable_map.get((p.id, loc_id), 0)
             for loc_id, loc_pub in loc_pub_by_id.items()
         }
+        p_price, p_local_prices = _shown_prices(p)
+        p_thumb, p_photo_status = _pos_photo(photos, p)
         product_options.append(
             OperationalCatalogProductOption(
                 product_id=p.public_id,
+                product_code=p.product_code,
                 external_product_id=p.external_product_id,
                 product_name=p.product_name,
                 category_name=p.category.name if p.category else "Chưa phân loại",
+                brand_name=p.brand_name,
+                barcode=p.barcode,
+                pack_spec=p.pack_spec,
+                thumbnail_url=p_thumb,
+                photo_status=p_photo_status,
                 base_unit=(p.unit or "đơn vị").strip() or "đơn vị",
-                base_selling_price=(
-                    format_decimal_vnd(_round_vnd_int(p.selling_price))
-                    if p.selling_price is not None
-                    else None
-                ),
+                base_selling_price=p_price,
+                price_by_location=p_local_prices,
                 sellable_by_location=sell_by_loc,
                 variants=variant_opts,
             )
@@ -1035,32 +1181,55 @@ def get_operational_sales_workspace(
     order_conds = [OperationalSaleOrder.source_namespace == ns]
     if scope.enforced and not scope.has_all_access:
         order_conds.append(OperationalSaleOrder.location_id.in_(scope.allowed_location_ids))
-    all_orders = session.scalars(select(OperationalSaleOrder).where(*order_conds)).all()
 
-    batch_ids = [o.linked_import_batch_id for o in all_orders if o.linked_import_batch_id is not None]
-    batches_by_id = (
-        {
-            b.id: b
-            for b in session.scalars(
-                select(SalesImportBatch).where(SalesImportBatch.id.in_(batch_ids))
-            ).all()
-        }
-        if batch_ids
-        else {}
-    )
+    status_agg_rows = session.execute(
+        select(
+            OperationalSaleOrder.status,
+            func.count(OperationalSaleOrder.id),
+            func.coalesce(func.sum(OperationalSaleOrder.net_revenue_amount), 0),
+            func.coalesce(func.sum(OperationalSaleOrder.grand_total_amount), 0),
+            func.coalesce(func.sum(OperationalSaleOrder.total_issued_base_qty), 0),
+        )
+        .where(*order_conds)
+        .group_by(OperationalSaleOrder.status)
+    ).all()
+    draft_cnt = 0
+    conf_cnt = 0
+    canc_cnt = 0
+    conf_net = Decimal("0")
+    conf_grand = Decimal("0")
+    issued_units = 0
+    for st, cnt, net_sum, grand_sum, qty_sum in status_agg_rows:
+        if st == "DRAFT":
+            draft_cnt = int(cnt or 0)
+        elif st == "CONFIRMED":
+            conf_cnt = int(cnt or 0)
+            conf_net = Decimal(net_sum or 0)
+            conf_grand = Decimal(grand_sum or 0)
+            issued_units = int(qty_sum or 0)
+        elif st == "CANCELLED":
+            canc_cnt = int(cnt or 0)
 
-    draft_cnt = sum(1 for o in all_orders if o.status == "DRAFT")
-    conf_orders = [o for o in all_orders if o.status == "CONFIRMED"]
-    canc_cnt = sum(1 for o in all_orders if o.status == "CANCELLED")
-    pub_pending_cnt = sum(
-        1
-        for o in conf_orders
-        if _effective_publish_info(o, batches_by_id.get(o.linked_import_batch_id or -1))[0]
-        in ("PENDING", "PUBLISHING", "FAILED_PUBLISH")
+    pub_pending_cnt = int(
+        session.scalar(
+            select(func.count(OperationalSaleOrder.id))
+            .outerjoin(
+                SalesImportBatch,
+                OperationalSaleOrder.linked_import_batch_id == SalesImportBatch.id,
+            )
+            .where(
+                *order_conds,
+                OperationalSaleOrder.status == "CONFIRMED",
+                or_(
+                    SalesImportBatch.id.is_(None),
+                    SalesImportBatch.publish_status.in_(
+                        ("NOT_STARTED", "PENDING", "PUBLISHING", "FAILED_PUBLISH")
+                    ),
+                ),
+            )
+        )
+        or 0
     )
-    conf_net = sum((Decimal(o.net_revenue_amount) for o in conf_orders), Decimal("0"))
-    conf_grand = sum((Decimal(o.grand_total_amount) for o in conf_orders), Decimal("0"))
-    issued_units = sum(int(o.total_issued_base_qty) for o in conf_orders)
 
     return OperationalSalesWorkspaceResponse(
         source_namespace=ns,
@@ -1070,12 +1239,14 @@ def get_operational_sales_workspace(
         stores=stores,
         products=product_options,
         draft_orders_count=draft_cnt,
-        confirmed_orders_count=len(conf_orders),
+        confirmed_orders_count=conf_cnt,
         cancelled_orders_count=canc_cnt,
         publish_pending_count=pub_pending_cnt,
         confirmed_net_revenue_vnd=format_decimal_vnd(conf_net),
         confirmed_grand_total_vnd=format_decimal_vnd(conf_grand),
         total_issued_base_units=issued_units,
+        can_override_price=_user_can_override_pos_price(current_user),
+        business_date=vietnam_date(_utc_now()),
         policy_note_vi=POLICY_NOTE_VI,
     )
 
@@ -1120,16 +1291,25 @@ def quote_operational_sale(
         payment_status=payload.payment_status,
         cash_received_amount=payload.cash_received_amount,
         lines_input=payload.lines,
+        current_user=current_user,
     )
 
+    quote_photos = load_primary_media_by_product(
+        session,
+        source_namespace=ns,
+        product_ids=[int(l.product.id) for l in comp.lines],
+    )
     line_views = [
         OperationalSaleLineView(
             line_id=f"quote_{l.line_number}",
             line_number=l.line_number,
             product_id=l.product.public_id,
+            product_code=(l.variant or l.product).product_code,
             external_product_id_snapshot=l.external_product_id_snapshot,
             product_name_snapshot=l.product_name_snapshot,
             category_name_snapshot=l.category_name_snapshot,
+            thumbnail_url=_pos_photo(quote_photos, l.product, l.variant)[0],
+            photo_status=_pos_photo(quote_photos, l.product, l.variant)[1],
             variant_id=l.variant.public_id if l.variant is not None else None,
             variant_sku_snapshot=l.variant_sku_snapshot,
             selling_unit_snapshot=l.selling_unit_snapshot,
@@ -1202,6 +1382,7 @@ def list_operational_sales(
     status_filter: str | None = None,
     location_id: str | None = None,
     payment_status: str | None = None,
+    owed_only: bool = False,
     q: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
@@ -1223,7 +1404,9 @@ def list_operational_sales(
     if status_filter and status_filter.strip():
         conds.append(OperationalSaleOrder.status == status_filter.strip().upper())
     if payment_status and payment_status.strip():
-        conds.append(OperationalSaleOrder.payment_status == payment_status.strip().upper())
+        conds.append(PAYMENT_STATUS_NOW == payment_status.strip().upper())
+    if owed_only:
+        conds.append(OWED > 0)
     if date_from is not None:
         conds.append(OperationalSaleOrder.sale_date >= date_from)
     if date_to is not None:
@@ -1251,9 +1434,9 @@ def list_operational_sales(
             )
         )
 
-    total = int(
-        session.scalar(select(func.count(OperationalSaleOrder.id)).where(*conds)) or 0
-    )
+    total, total_owed = session.execute(
+        select(func.count(OperationalSaleOrder.id), func.coalesce(func.sum(OWED), 0)).where(*conds)
+    ).one()
     offset = (page - 1) * page_size
     rows = session.execute(
         select(OperationalSaleOrder, OrgLocation)
@@ -1289,9 +1472,11 @@ def list_operational_sales(
         else {}
     )
 
+    money = read_sale_money(session, [s.id for s, _ in rows])
     items = [
         _sale_to_summary_item(
             s,
+            money=money[s.id],
             loc=loc,
             actors=actors,
             linked_batch=batches_by_id.get(s.linked_import_batch_id or -1),
@@ -1304,6 +1489,7 @@ def list_operational_sales(
     total_pages = math.ceil(total / page_size) if total > 0 else 0
     return OperationalSaleOrderListResponse(
         items=items,
+        total_outstanding_amount=format_decimal_vnd(Decimal(total_owed)),
         total=total,
         page=page,
         page_size=page_size,
@@ -1311,6 +1497,7 @@ def list_operational_sales(
     )
 
 
+@hide_cost_without_permission
 def get_operational_sale_detail(
     session: Session,
     *,
@@ -1391,7 +1578,9 @@ def create_operational_sale_draft(
         payment_status=payload.payment_status,
         cash_received_amount=payload.cash_received_amount,
         lines_input=payload.lines,
+        current_user=current_user,
     )
+    _assert_total_unchanged(payload.expected_grand_total_amount, comp.grand_total_amount)
 
     now = _utc_now()
     sale = OperationalSaleOrder(
@@ -1585,7 +1774,9 @@ def update_operational_sale_draft(
         payment_status=payload.payment_status,
         cash_received_amount=payload.cash_received_amount,
         lines_input=payload.lines,
+        current_user=current_user,
     )
+    _assert_total_unchanged(payload.expected_grand_total_amount, comp.grand_total_amount)
 
     now = _utc_now()
     sale.location_id = new_loc.id
@@ -1726,6 +1917,7 @@ def _write_operational_sale_bronze_artifact(
     return relpath, checksum, len(raw_bytes)
 
 
+@hide_cost_without_permission
 def confirm_operational_sale(
     session: Session,
     *,
@@ -1780,6 +1972,8 @@ def confirm_operational_sale(
             error_code="OPERATIONAL_SALE_CANCELLED",
         )
 
+    _check_sale_date(sale.sale_date, now=_utc_now(), reason=payload.backdate_reason, current_user=current_user)
+
     if not has_applied_cutover(session, source_namespace=ns):
         raise OperationalSaleConflictError(
             "Sổ kho chưa áp dụng Mở sổ đầu kỳ nên chưa thể xuất kho bán hàng.",
@@ -1814,6 +2008,12 @@ def confirm_operational_sale(
     else:
         eff_change_due = None
 
+    customer_label = payload.customer_display_label or sale.customer_display_label
+    if eff_payment_status == "UNPAID_MANUAL" and not _names_a_customer(customer_label):
+        raise InvalidOperationalSaleError(
+            "Vui lòng nhập tên khách hàng khi bán chưa thu tiền.", error_code="CUSTOMER_NAME_REQUIRED"
+        )
+
     # Validate late-arrival watermark for operational sale date
     enforce_and_advance_watermark(
         session,
@@ -1836,6 +2036,7 @@ def confirm_operational_sale(
     sale.sales_channel_snapshot = verified_channel
 
     now = _utc_now()
+    session.execute(text("SET LOCAL lock_timeout = '8s'"))
     ordered_lines = sorted(sale.lines, key=lambda l: (l.product_id, l.line_number))
     pairs = [(loc.id, l.product_id) for l in ordered_lines]
     locked_balances = _ensure_and_lock_balances(
@@ -1845,69 +2046,33 @@ def confirm_operational_sale(
         now=now,
     )
 
-    # Pre-check all lines first so error reporting is crisp and atomic
+    # Waiting for the locks may have crossed midnight: the moment written to the books is the one checked here.
+    now = _utc_now()
+    backdate_reason = _check_sale_date(
+        sale.sale_date, now=now, reason=payload.backdate_reason, current_user=current_user
+    )
+
+    # Check every line before anything is written, so a refusal leaves no trace.
+    today = vietnam_date(now)
+    lots = lot_stock_map(
+        session,
+        source_namespace=ns,
+        location_ids=[int(loc.id)],
+        product_ids=[int(l.product_id) for l in ordered_lines],
+        today=today,
+    )
     for line in ordered_lines:
-        bal = locked_balances[(loc.id, line.product_id)]
-        sellable = max(0, int(bal.on_hand_quantity) - int(bal.reserved_quantity))
+        sellable = sellable_units(locked_balances[(loc.id, line.product_id)], lots)
         if sellable < int(line.issued_base_qty):
             raise InsufficientStockError(
                 f"Tồn kho khả dụng của '{line.product_name_snapshot}' tại {loc.location_name} chỉ còn {sellable} {line.base_stock_unit_snapshot} (cần xuất {line.issued_base_qty})."
             )
 
+    cost_of_goods_by_line: dict[int, Decimal | None] = {}
     for line in ordered_lines:
         bal = locked_balances[(loc.id, line.product_id)]
-        before_on_hand = int(bal.on_hand_quantity)
-        before_verified_qty = int(bal.verified_costed_quantity or 0)
-        before_pool = Decimal(bal.verified_cost_pool_amount or Decimal("0.00"))
         issue_qty = int(line.issued_base_qty)
-
-        if before_verified_qty <= 0:
-            cost_status_at_issue = "UNVERIFIED_OPENING_ONLY"
-            ledger_cost_status = "UNVERIFIED_OPENING_COST"
-            unit_cost_base_4dp: Decimal | None = None
-            unit_cost_at_issue: Decimal | None = None
-            cogs_amt_at_issue: Decimal | None = None
-        elif int(bal.opening_quantity) == 0 and before_verified_qty >= before_on_hand:
-            cost_status_at_issue = "VERIFIED_WEIGHTED_AVG"
-            ledger_cost_status = "VERIFIED_RECEIPT_COST"
-            unit_cost_base_4dp = (before_pool / Decimal(before_verified_qty)).quantize(
-                Decimal("0.0001"), rounding=ROUND_HALF_UP
-            )
-            unit_cost_at_issue = unit_cost_base_4dp.quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
-            cogs_amt_at_issue = _round_vnd_int(unit_cost_base_4dp * Decimal(issue_qty))
-            deduct_vqty = min(issue_qty, before_verified_qty)
-            if deduct_vqty == before_verified_qty:
-                bal.verified_costed_quantity = 0
-                bal.verified_cost_pool_amount = Decimal("0.00")
-            else:
-                deduct_pool = min(
-                    before_pool,
-                    Decimal(cogs_amt_at_issue).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-                )
-                bal.verified_costed_quantity = before_verified_qty - deduct_vqty
-                bal.verified_cost_pool_amount = max(Decimal("0.00"), before_pool - deduct_pool)
-        else:
-            cost_status_at_issue = "PARTIAL_OPENING_UNVERIFIED"
-            ledger_cost_status = "UNVERIFIED_OPENING_COST"
-            unit_cost_base_4dp = None
-            unit_cost_at_issue = None
-            cogs_amt_at_issue = None
-            after_on_hand = before_on_hand - issue_qty
-            if after_on_hand < before_verified_qty:
-                wavg = (before_pool / Decimal(before_verified_qty)).quantize(
-                    Decimal("0.0001"), rounding=ROUND_HALF_UP
-                )
-                bal.verified_costed_quantity = max(0, after_on_hand)
-                bal.verified_cost_pool_amount = (
-                    Decimal("0.00")
-                    if after_on_hand <= 0
-                    else (wavg * Decimal(after_on_hand)).quantize(
-                        Decimal("0.01"), rounding=ROUND_HALF_UP
-                    )
-                )
-
+        costed = value_sale(bal, issue_qty)
         ledger_entry = _append_ledger_and_apply_balance(
             session,
             balance=bal,
@@ -1920,40 +2085,30 @@ def confirm_operational_sale(
             actor_user_id=current_user.id,
             occurred_at=now,
             idempotency_key=f"opso_issue:{sale.public_id}:{line.product_id}"[:64],
-            unit_cost=unit_cost_at_issue,
-            cost_basis_status=ledger_cost_status,
+            valuation=costed.stock,
         )
-        line.cost_basis_status_at_issue = cost_status_at_issue
-        line.verified_unit_cost_at_issue = unit_cost_at_issue
+        line.cost_basis_status_at_issue = costed.status
+        line.verified_unit_cost_at_issue = (
+            costed.stock.unit_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if costed.stock.unit_cost is not None
+            else None
+        )
+        cost_of_goods_by_line[line.id] = costed.cost_of_goods
         line.ledger_entry_public_id = ledger_entry.public_id
 
-        from app.modules.finance.models import SaleLineCostSnapshot
-
-        session.add(
-            SaleLineCostSnapshot(
-                public_id=_gen_id("fscs"),
-                source_namespace=ns,
-                operational_sale_id=sale.id,
-                operational_sale_line_id=line.id,
-                location_id=loc.id,
-                product_id=line.product_id,
-                valuation_method="WEIGHTED_AVERAGE_AT_ISSUE",
-                cost_basis_status=cost_status_at_issue,
-                quantity_sold_snapshot=int(line.quantity_sold),
-                issued_base_qty=issue_qty,
-                unit_cost_base_at_issue=unit_cost_base_4dp,
-                cogs_amount_at_issue=cogs_amt_at_issue,
-                returned_qty_sold=0,
-                returned_base_qty=0,
-                restocked_base_qty=0,
-                damaged_base_qty=0,
-                reversed_net_revenue_amount=Decimal("0"),
-                reversed_tax_amount=Decimal("0"),
-                restocked_cogs_reversed_amount=Decimal("0") if cogs_amt_at_issue is not None else None,
-                damaged_return_cost_amount=Decimal("0") if cogs_amt_at_issue is not None else None,
-                created_at=now,
-                updated_at=now,
-            )
+        add_sale_line_cost_snapshot_in_tx(
+            session,
+            source_namespace=ns,
+            location_id=loc.id,
+            product_id=line.product_id,
+            quantity_sold=int(line.quantity_sold),
+            issued_base_qty=issue_qty,
+            cost_status=costed.status,
+            unit_cost=costed.stock.unit_cost,
+            cost_of_goods=costed.cost_of_goods,
+            ledger_entry_public_id=ledger_entry.public_id,
+            operational_sale_id=sale.id,
+            operational_sale_line_id=line.id,
         )
 
     _sync_legacy_projections_for_products_in_tx(
@@ -2054,9 +2209,7 @@ def confirm_operational_sale(
             item_unit_cost: Decimal | None = Decimal(line.verified_unit_cost_at_issue).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
-            item_cogs: Decimal | None = _round_vnd_int(
-                item_unit_cost * Decimal(line.issued_base_qty)
-            )
+            item_cogs: Decimal | None = cost_of_goods_by_line[line.id]
             item_profit: Decimal | None = Decimal(line.line_net_revenue_amount) - item_cogs
             item_cost_basis = "VERIFIED_LEDGER_WAC"
         elif line.product_id in prod_catalog_costs:
@@ -2087,33 +2240,10 @@ def confirm_operational_sale(
             )
         )
 
-    pub_state = _get_or_create_publish_state_locked(
-        session,
-        source_namespace=ns,
-        currency=sale.currency,
-        data_classification=profile.data_classification,
-    )
-    pub_state.data_version += 1
-    pub_state.updated_at = now
-    watermark = pub_state.data_version
-    op_batch.snapshot_watermark = watermark
-
-    pub_job = SalesImportJob(
-        public_id=_gen_id("job"),
-        batch_id=op_batch.id,
-        job_type="PUBLISH_ONLY",
-        status="QUEUED",
-        checkpoint="DB_COMMITTED",
-        attempt_count=0,
-        max_attempts=3,
-        snapshot_watermark=watermark,
-        created_at=now,
-        db_committed_at=now,
-        updated_at=now,
-    )
-    session.add(pub_job)
+    queue_publication_in_tx(session, batch=op_batch, now=now)
 
     sale.status = "CONFIRMED"
+    sale.customer_display_label = customer_label
     sale.payment_method = eff_payment_method
     sale.payment_status = eff_payment_status
     sale.cash_received_amount = eff_cash_recv
@@ -2144,6 +2274,36 @@ def confirm_operational_sale(
             data_classification=profile.data_classification,
         )
 
+    summary = (
+        f"Đã xác nhận đơn {sale.sale_code}, xuất kho {sale.total_issued_base_qty} đơn vị tại {loc.location_name} "
+        "và xếp hàng cập nhật số liệu Tổng quan."
+    )
+    if backdate_reason is not None:
+        summary = f"Ghi lùi ngày bán về {sale.sale_date:%d/%m/%Y}. Lý do: {backdate_reason}. {summary}"[:500]
+        record_central_audit_event(
+            session,
+            source_namespace=ns,
+            event_domain="OPERATIONS",
+            event_action="SALE_BACKDATED",
+            severity="WARNING",
+            actor_user_id=current_user.id,
+            actor_username=current_user.username,
+            actor_role=current_user.role,
+            location_id=loc.id,
+            target_type="OPERATIONAL_SALE",
+            target_id=sale.sale_code,
+            summary_vi=f"Ghi lùi ngày bán của đơn {sale.sale_code} về {sale.sale_date:%d/%m/%Y}.",
+            details={
+                "sale_date": sale.sale_date.isoformat(),
+                "business_date": today.isoformat(),
+                "business_timezone": "Asia/Ho_Chi_Minh",
+                "confirmed_at": now.isoformat(),
+                "from_status": "DRAFT",
+                "to_status": "CONFIRMED",
+                "reason": backdate_reason,
+            },
+            now=now,
+        )
     session.add(
         OperationalSaleEvent(
             public_id=_gen_id("opse"),
@@ -2152,16 +2312,17 @@ def confirm_operational_sale(
             event_type="CONFIRMED_AND_ISSUED",
             from_status="DRAFT",
             to_status="CONFIRMED",
-            summary_vi=(
-                f"Đã xác nhận đơn {sale.sale_code}, xuất kho {sale.total_issued_base_qty} đơn vị tại {loc.location_name} "
-                "và xếp hàng cập nhật số liệu Tổng quan."
-            ),
+            summary_vi=summary,
             actor_user_id=current_user.id,
             created_at=now,
         )
     )
 
     session.commit()
+    invalidate_catalog_cache(ns)
+    from app.modules.analytics.live_today import notify_live_sale_recorded
+
+    notify_live_sale_recorded(ns)
     session.expire_all()
 
     if wake_worker is not None:
@@ -2245,6 +2406,7 @@ def cancel_operational_sale(
     )
 
 
+@hide_cost_without_permission
 def request_operational_sale_publish(
     session: Session,
     *,
@@ -2389,7 +2551,7 @@ def get_operational_sale_receipt(
         )
     )
     stock_note = (
-        f"Đã xuất kho {detail.total_issued_base_qty} đơn vị hàng hóa tại {detail.location_name}."
+        f"Đã xuất kho {len(detail.lines)} mặt hàng tại {detail.location_name}."
         if is_official
         else "Chứng từ chưa chốt xuất kho; tồn kho vật lý chưa thay đổi."
     )
@@ -2428,6 +2590,9 @@ def get_operational_sale_receipt(
         grand_total_amount=detail.grand_total_amount,
         payment_method=detail.payment_method,
         payment_status=detail.payment_status,
+        collection_status=detail.collection_status,
+        collected_amount=detail.collected_amount,
+        outstanding_amount=detail.outstanding_amount,
         cash_received_amount=detail.cash_received_amount,
         change_due_amount=detail.change_due_amount,
         manual_payment_ref=detail.manual_payment_ref,

@@ -182,6 +182,8 @@ class CreateDecisionProposalRequest(BaseModel):
     assignee_user_id: int | None = Field(default=None, ge=1)
     due_date: date | None = None
     submit_immediately: bool = True
+    approve_immediately: bool = False
+    create_operational_task: bool = False
     proposed_purchase_quantity: float | int | str | None = None
 
     @field_validator("title", "action_summary_vi")
@@ -494,12 +496,19 @@ class DecisionProposalSummaryItem(BaseModel):
     decided_at: datetime | None = None
     decision_reason: str | None = None
     due_date: date | None = None
+    source_alert_target_key: str | None = None
+    category: str | None = None
+    external_product_id: str | None = None
     linked_scenario_id: str | None = None
+    linked_scenario_name: str | None = None
     linked_target_id: str | None = None
+    linked_target_title: str | None = None
     linked_task_id: str | None = None
+    linked_task_title: str | None = None
     linked_task_status: str | None = None
     action_executed_at: datetime | None = None
     has_outcome: bool = False
+    execution_status: DecisionExecutionStatus | None = None
     outcome_verdict: DecisionOutcomeVerdict | None = None
     outcome_evaluated_at: datetime | None = None
     created_at: datetime

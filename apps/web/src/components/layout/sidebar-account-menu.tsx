@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Loader2, LogOut, UserCog } from "lucide-react";
 import { UserAvatar } from "@/components/account/user-avatar";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { cn } from "@/lib/utils";
 import type { AuthUserPublic } from "@/types/auth";
 
@@ -86,8 +87,7 @@ export function SidebarAccountMenu({
   const pendingFocusIndexRef = useRef<0 | 1 | null>(null);
   const shouldRestoreFocusRef = useRef(false);
 
-  const isOnAccountPage =
-    pathname === "/account" || pathname.startsWith("/account/");
+  const isOnAccountPage = pathname === "/settings";
 
   const closeMenu = useCallback((restoreFocus: boolean) => {
     shouldRestoreFocusRef.current = restoreFocus;
@@ -219,7 +219,7 @@ export function SidebarAccountMenu({
   const handleOpenAccountPage = () => {
     closeMenu(false);
     onNavigate?.();
-    router.push("/account");
+    router.push("/settings?tab=profile");
   };
 
   const handleTriggerLogout = () => {
@@ -257,53 +257,59 @@ export function SidebarAccountMenu({
         </div>
       ) : null}
 
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        aria-label={`Tài khoản ${user.display_name}`}
-        title={user.display_name}
-        data-testid="sidebar-account-menu-trigger"
-        onClick={() => {
-          if (open) {
-            closeMenu(false);
-          } else {
-            openMenu(null);
-          }
-        }}
-        onKeyDown={handleTriggerKeyDown}
-        className={cn(
-          "group flex w-full cursor-pointer items-center rounded-lg text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-          collapsed
-            ? "mx-auto h-10 w-10 justify-center p-0"
-            : isMobileDrawer
-              ? "min-h-[44px] gap-2.5 px-2 py-2"
-              : "gap-2.5 px-2 py-1.5",
-          open
-            ? "bg-white/[0.12] text-white ring-1 ring-white/15"
-            : isOnAccountPage
-              ? "bg-white/[0.08] text-white"
-              : "text-[#E8F0F8] hover:bg-white/[0.07] hover:text-white",
-        )}
-      >
-        <UserAvatar
-          displayName={user.display_name}
-          username={user.username}
-          avatarUrl={user.avatar_url}
-          size="sm"
-          tone="dark"
-        />
-        {!collapsed ? (
-          <span
-            data-testid="sidebar-account-display-name"
-            className="min-w-0 flex-1 truncate text-[13px] leading-5 font-medium text-white"
-          >
-            {user.display_name}
-          </span>
+      <div className="flex items-center gap-2">
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          aria-label={`Tài khoản ${user.display_name}`}
+          title={user.display_name}
+          data-testid="sidebar-account-menu-trigger"
+          onClick={() => {
+            if (open) {
+              closeMenu(false);
+            } else {
+              openMenu(null);
+            }
+          }}
+          onKeyDown={handleTriggerKeyDown}
+          className={cn(
+            "group flex w-full min-w-0 cursor-pointer items-center rounded-lg text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+            collapsed
+              ? "mx-auto h-10 w-10 justify-center p-0"
+              : isMobileDrawer
+                ? "min-h-[44px] gap-2.5 px-2 py-2"
+                : "gap-2.5 px-2 py-1.5",
+            open
+              ? "bg-white/[0.12] text-white ring-1 ring-white/15"
+              : isOnAccountPage
+                ? "bg-white/[0.08] text-white"
+                : "text-[#E8F0F8] hover:bg-white/[0.07] hover:text-white",
+          )}
+        >
+          <UserAvatar
+            displayName={user.display_name}
+            username={user.username}
+            avatarUrl={user.avatar_url}
+            size="sm"
+            tone="dark"
+          />
+          {!collapsed ? (
+            <span
+              data-testid="sidebar-account-display-name"
+              className="min-w-0 flex-1 truncate text-[13px] leading-5 font-medium text-white"
+            >
+              {user.display_name}
+            </span>
+          ) : null}
+        </button>
+        {/* The header has no room for this switch on a phone */}
+        {isMobileDrawer ? (
+          <ThemeToggle className="h-11 w-11 border-white/15 bg-white/[0.07] text-white hover:bg-white/15" />
         ) : null}
-      </button>
+      </div>
 
       {open && coords && typeof document !== "undefined"
         ? createPortal(
@@ -347,7 +353,7 @@ export function SidebarAccountMenu({
                   className="h-4 w-4 shrink-0 text-text-secondary"
                   aria-hidden="true"
                 />
-                <span className="truncate">Quản lý tài khoản</span>
+                <span className="truncate">Hồ sơ của tôi</span>
               </button>
 
               <div

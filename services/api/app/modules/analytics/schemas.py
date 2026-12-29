@@ -55,6 +55,8 @@ class TopProductItem(BaseModel):
     category: str
     units_sold: int = Field(ge=0)
     revenue: int = Field(ge=0, description="Total product revenue in VND")
+    returned_revenue: int | None = Field(default=None, description="Hàng khách trả trong kỳ; trống khi chưa có số liệu")
+    net_revenue: int | None = Field(default=None, description="Doanh thu gộp trừ hàng trả; có thể âm")
     total_cogs: int | None = None
     total_gross_profit: int | None = None
     gross_margin_pct: float | None = None
@@ -73,6 +75,8 @@ class DashboardSummaryResponse(BaseModel):
     currency: Literal["VND"] = "VND"
     date_range: DateRange | None = None
     total_revenue: int = Field(ge=0, description="Sum of quantity * unit_price in VND")
+    returned_revenue: int | None = Field(default=None, description="Hàng khách trả trong kỳ; trống khi chưa có số liệu")
+    net_revenue: int | None = Field(default=None, description="Doanh thu gộp trừ hàng trả; có thể âm")
     total_orders: int = Field(ge=0, description="Count of unique order_id values")
     total_units_sold: int = Field(ge=0, description="Sum of quantity across all line items")
     total_records: int = Field(ge=0, description="Number of valid line-item records")
@@ -84,6 +88,8 @@ class RevenueTrendPoint(BaseModel):
 
     date: date
     revenue: int = Field(ge=0, description="Daily revenue in VND")
+    returned_revenue: int | None = Field(default=None, description="Hàng khách trả trong kỳ; trống khi chưa có số liệu")
+    net_revenue: int | None = Field(default=None, description="Doanh thu gộp trừ hàng trả; có thể âm")
     orders_count: int = Field(ge=0)
     units_sold: int = Field(ge=0)
     total_cogs: int | None = None
@@ -110,6 +116,8 @@ class CategoryBreakdownItem(BaseModel):
 
     category: str
     revenue: int = Field(ge=0)
+    returned_revenue: int | None = Field(default=None, description="Hàng khách trả trong kỳ; trống khi chưa có số liệu")
+    net_revenue: int | None = Field(default=None, description="Doanh thu gộp trừ hàng trả; có thể âm")
     units_sold: int = Field(ge=0)
     orders_count: int = Field(ge=0)
     product_count: int = Field(ge=0)
@@ -125,6 +133,8 @@ class ChannelBreakdownItem(BaseModel):
 
     channel: str
     revenue: int = Field(ge=0)
+    returned_revenue: int | None = Field(default=None, description="Hàng khách trả trong kỳ; trống khi chưa có số liệu")
+    net_revenue: int | None = Field(default=None, description="Doanh thu gộp trừ hàng trả; có thể âm")
     units_sold: int = Field(ge=0)
     orders_count: int = Field(ge=0)
     share_percent: float = Field(ge=0.0, le=100.0)
@@ -162,12 +172,16 @@ class BusinessAnalyticsResponse(BaseModel):
     available_channels: list[str] = Field(default_factory=list)
     applied_filters: BusinessAnalyticsFilterState
     total_revenue: int = Field(ge=0)
+    returned_revenue: int | None = Field(default=None, description="Hàng khách trả trong kỳ; trống khi chưa có số liệu")
+    net_revenue: int | None = Field(default=None, description="Doanh thu gộp trừ hàng trả; có thể âm")
     total_orders: int = Field(ge=0)
     total_units_sold: int = Field(ge=0)
     total_records: int = Field(ge=0)
     average_order_value: int = Field(ge=0)
     total_cogs: int | None = None
     total_gross_profit: int | None = None
+    cogs_after_returns: int | None = None
+    gross_profit_after_returns: int | None = None
     gross_margin_pct: float | None = None
     cost_coverage_pct: float | None = None
     daily_trend: list[RevenueTrendPoint]

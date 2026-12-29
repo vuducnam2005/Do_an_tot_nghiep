@@ -1,4 +1,4 @@
-"""Focused tests for redesigned Executive Dashboard APIs & multi-sheet executive_overview Excel report."""
+"""The two management workbooks (whole chain, one store): figures, permissions and the look of every sheet."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 import pytest
 
 from app.core.config import Settings, get_settings
@@ -17,7 +18,7 @@ from app.data_pipeline.config import PipelinePaths
 from app.data_pipeline.ingestion.bronze import ingest_csv_to_bronze
 from app.data_pipeline.transformation.silver import transform_bronze_to_silver
 from app.main import app
-from app.modules.analytics import executive_xlsx_builder as exec_builder
+from app.modules.analytics import key_report
 from app.modules.analytics.xlsx_writer import XLSX_MEDIA_TYPE
 from app.modules.auth.dependencies import require_business_user
 from app.modules.auth.schemas import AuthUserPublic, ROLE_PERMISSIONS
@@ -217,23 +218,21 @@ def test_executive_overview_preview_xlsx_reconciliation_and_edge_cases(tmp_path:
             info = _inspect_xlsx_zip(r_xlsx.content)
             sheet_names = info["sheet_names"]
             assert isinstance(sheet_names, list)
-            assert "Tổng quan" in sheet_names
-            assert "Xu hướng" in sheet_names
-            assert "Sản phẩm" in sheet_names
-            assert "Nhóm hàng" in sheet_names
-            assert "Chi nhánh" in sheet_names
-            assert "Tồn kho & hạn dùng" in sheet_names
-            assert "Việc ưu tiên" in sheet_names
-            assert "Thông tin báo cáo" in sheet_names
+            # No database in this fixture: no stock or decisions, so those sheets are left out and renumbered
+            assert sheet_names == [
+                "01. Tổng quan điều hành",
+                "02. Hiệu suất chi nhánh",
+                "03. Doanh thu & Lãi lỗ kỳ",
+                "04. Mặt hàng & Biên lãi",
+                "05. Thông tin đối chiếu",
+            ]
 
-            # Editable native Excel charts must exist (Overview trend + structure + Trend line + Category bar)
-            assert len(info["chart_files"]) >= 4, f"Expected >=4 native charts, got {info['chart_files']}"
+            assert info["chart_files"], "The first sheet carries a chart that Excel can edit"
             assert info["formula_errors"] == []
             assert info["formulas_missing_cache"] == []
             assert info["untrusted_formulas"] == []
 
-            # Verify Sản phẩm sheet specifics
-            prod_cells = info["sheets_data"]["Sản phẩm"]  # type: ignore[index]
+            prod_cells = info["sheets_data"]["04. Mặt hàng & Biên lãi"]  # type: ignore[index]
             cell_values = [c["value"] for c in prod_cells if c["value"] is not None]
             # Leading-zero SKU preserved strictly as text "00123"
             sku_cells = [c for c in prod_cells if c["value"] == "00123"]
@@ -242,21 +241,27 @@ def test_executive_overview_preview_xlsx_reconciliation_and_edge_cases(tmp_path:
             assert any(str(v).startswith("'=") and "Trà Sữa Lỗ Vốn" in str(v) for v in cell_values)
             assert any(str(v).startswith("'+") and "Bánh Quy Chưa Có Giá Vốn" in str(v) for v in cell_values)
             # Distinct orders NOT summed from per-product rows
-            assert any("Không cộng dồn" in str(v) for v in cell_values)
+            assert any("không cộng dồn" in str(v) for v in cell_values)
+            assert any(c["value"] == str(ov["total_orders"]) and c["formula"] is None for c in prod_cells)
             # Negative gross profit preserved (P-NEG: rev 300,000 - cogs 450,000 = -150,000)
             assert any(c["type"] == "n" and c["value"] == "-150000" for c in prod_cells)
             # Total revenue reconciles 1-to-1 with Dashboard (1,980,000 VND)
             expected_rev = str(ov["total_revenue"])
             assert any(c["value"] == expected_rev for c in prod_cells)
-            # Missing cost row (P-NOCOST) MUST leave COGS/GP cells empty, NOT 0
+            # Missing cost row (P-NOCOST) MUST leave COGS/GP/Margin cells empty, NOT 0
             nocost_row_num = next(
                 c["ref"][1:] for c in prod_cells if c["value"] == "P-NOCOST"
             )
+            prod_header_cols = {
+                str(c["value"]): c["ref"][0]
+                for c in prod_cells
+                if c["ref"][1:] == "5" and c["value"] is not None
+            }
             nocost_row_cells = {c["ref"][0]: c for c in prod_cells if c["ref"][1:] == nocost_row_num}
-            # Columns K (COGS), L (GP), M (Margin) should not contain numeric 0
-            for col_letter in ("K", "L", "M"):
+            for cost_hdr in ("Giá vốn hàng bán", "Lãi gộp / Lỗ gộp", "Biên lãi gộp"):
+                col_letter = prod_header_cols[cost_hdr]
                 cell = nocost_row_cells.get(col_letter)
-                assert cell is None or cell["value"] is None, f"Missing cost cell {col_letter}{nocost_row_num} must be blank, got {cell}"
+                assert cell is None or cell["value"] is None, f"Missing cost cell {cost_hdr} ({col_letter}{nocost_row_num}) must be blank, got {cell}"
     finally:
         app.dependency_overrides = prev_overrides
 
@@ -283,21 +288,21 @@ def test_executive_rbac_strips_cost_branch_inventory_for_viewer_and_overview_cos
             assert all(p["total_cogs"] is None and p["total_gross_profit"] is None for p in ov["product_breakdown"])
             assert all(c["total_cogs"] is None and c["total_gross_profit"] is None for c in ov["category_breakdown"])
 
-            # 2) executive_overview XLSX omits Chi nhánh, Tồn kho & hạn dùng, and all cost columns
+            # 2) the workbook has no cost or profit wording anywhere, not even in its sheet names
             r_xlsx = client.get(
                 "/api/v1/reports/export.xlsx",
                 params={"report_type": "executive_overview", "start_date": "2026-02-01", "end_date": "2026-02-15"},
             )
             assert r_xlsx.status_code == 200, r_xlsx.text
             info = _inspect_xlsx_zip(r_xlsx.content)
-            sheet_names = info["sheet_names"]
-            assert "Chi nhánh" not in sheet_names
-            assert "Tồn kho & hạn dùng" not in sheet_names
-            assert "Tổng quan" in sheet_names
-            assert "Sản phẩm" in sheet_names
-            # Ensure no COGS / gross profit column headers leaked on Sản phẩm or Nhóm hàng
-            prod_strings = [str(c["value"]) for c in info["sheets_data"]["Sản phẩm"] if c["value"]]  # type: ignore[index]
-            assert not any("Giá vốn" in s or "Lãi gộp" in s for s in prod_strings)
+            assert info["sheet_names"] == [
+                "01. Tổng quan điều hành",
+                "02. Hiệu suất chi nhánh",
+                "03. Doanh thu theo kỳ",
+                "04. Mặt hàng bán ra",
+                "05. Thông tin đối chiếu",
+            ]
+            assert_no_cost_wording(info["shared_strings"])  # type: ignore[arg-type]
             assert info["formula_errors"] == []
     finally:
         app.dependency_overrides = prev_overrides
@@ -326,7 +331,7 @@ def test_executive_overview_empty_range_and_row_limit_guard(
             assert info_empty["formula_errors"] == []
 
             # Row limit exceeded -> explicit 422, never silent Top-N truncation
-            monkeypatch.setattr(exec_builder, "MAX_EXECUTIVE_PRODUCT_ROWS", 2)
+            monkeypatch.setattr(key_report, "MAX_REPORT_PRODUCT_ROWS", 2)
             r_limit = client.get(
                 "/api/v1/reports/export.xlsx",
                 params={
@@ -351,81 +356,119 @@ from tests.test_business_advisor_and_lots import (  # noqa: E402, F401
 )
 
 
-def test_executive_overview_pg_scoped_branch_isolation_lots_and_advisor_filters(
-    isolated_env: dict,  # noqa: F811
-) -> None:
+CHAIN_SHEETS = [
+    "01. Tổng quan điều hành",
+    "02. Hiệu suất chi nhánh",
+    "03. Doanh thu & Lãi lỗ kỳ",
+    "04. Mặt hàng & Biên lãi",
+    "05. Tồn kho Cơ sở & Kho tổng",
+    "06. Dự báo & Quyết định",
+    "07. Thông tin đối chiếu",
+]
+BRANCH_SHEETS = [
+    "01. Tổng quan cơ sở",
+    "02. Doanh thu theo ngày",
+    "03. Mặt hàng & Lãi lỗ cơ sở",
+    "04. Tồn kho cơ sở & Kho tổng",
+    "05. Việc cần quyết định",
+    "06. Thông tin đối chiếu",
+]
+_TOTAL = "TỔNG CỘNG / BÌNH QUÂN"
+
+
+def assert_no_cost_wording(texts: list[str]) -> None:
+    """Product names may say "vốn" (one fixture product does); nothing the report itself writes may."""
+    own = [t for t in texts if not t.startswith("'")]
+    assert not [t for t in own if any(word in t.lower() for word in ("giá vốn", "lãi", "lợi nhuận"))]
+
+
+def export_workbook(client: TestClient, headers: dict[str, str], **params: str) -> bytes:
+    res = client.get(
+        "/api/v1/reports/export.xlsx", params={"report_type": "executive_overview", **params}, headers=headers
+    )
+    assert res.status_code == 200, res.text
+    info = _inspect_xlsx_zip(res.content)
+    assert info["formula_errors"] == [] and info["formulas_missing_cache"] == []
+    return res.content
+
+
+def header_row(ws) -> int:
+    """The row of white bold titles above the sheet's main table."""
+    return next(row for row in range(4, 9) if ws.cell(row, 1).value == "STT")
+
+
+def column_of(ws, title: str) -> int:
+    header = header_row(ws)
+    return next(cell.column for cell in ws[header] if cell.value == title)
+
+
+def check_look(raw: bytes, expected_sheets: list[str], place: str) -> dict:
+    """Every rule a director would notice when the file opens: banner, header, alignment, formats, widths, totals."""
+    book = load_workbook(io.BytesIO(raw))
+    assert book.sheetnames == expected_sheets
+    for ws in book:
+        widths = {
+            column: size.width
+            for size in ws.column_dimensions.values()
+            for column in range(size.min, size.max + 1)  # neighbours of equal width are stored as one group
+        }
+        assert ws["A1"].fill.fgColor.rgb == "FF102A43" and ws["A1"].font.sz == 15 and ws["A1"].font.b
+        assert ws["A1"].font.color.rgb == "FFFFFFFF"
+        assert ws["A2"].fill.fgColor.rgb == "FF1B3A5C"
+        for part in (place, "Kỳ dữ liệu:", "Người xuất:", "(GMT+7)"):
+            assert part in ws["A2"].value, ws.title
+        assert ws.page_setup.orientation == "landscape" and str(ws.page_setup.paperSize) == "9"
+        assert ws.sheet_properties.pageSetUpPr.fitToPage and str(ws.page_setup.fitToHeight) == "0"
+        for row in ws.iter_rows():
+            for cell in row:
+                number = cell.number_format
+                if isinstance(cell.value, bool) or not isinstance(cell.value, (int, float)) or cell.data_type == "f":
+                    continue
+                if number.endswith("%") or "0.0%" in number:
+                    assert abs(cell.value) <= 20, f"{ws.title}!{cell.coordinate} is not a ratio: {cell.value}"
+                if "₫" in number:
+                    assert number == '#,##0 "₫"'
+                    size = sum(widths[column] for column in _covered_columns(ws, cell))
+                    assert size >= 17, f"{ws.title}!{cell.coordinate} is too narrow for a large amount: {size}"
+    for ws in book.worksheets[1:-1]:
+        if ws.title.startswith(("05. Việc", "06. Dự báo")):
+            continue
+        header = header_row(ws)
+        assert ws.freeze_panes and ws.freeze_panes.endswith(str(header + 1)), ws.title
+        assert ws.auto_filter.ref, ws.title
+        assert 28 <= ws.row_dimensions[header].height <= 32
+        for cell in ws[header]:
+            if cell.value:
+                assert cell.fill.fgColor.rgb == "FF102A43" and cell.font.b and cell.font.color.rgb == "FFFFFFFF"
+                assert cell.alignment.vertical == "center"
+        first = ws[header + 1]
+        assert first[0].alignment.horizontal == "center"
+        assert first[0].border.left.style == first[0].border.bottom.style == "thin"
+        total = next(row for row in range(header + 1, ws.max_row + 1) if ws.cell(row, 1).value == _TOTAL)
+        assert ws.cell(total, 1).fill.fgColor.rgb == "FFEBF2FF" and ws.cell(total, 1).font.b
+        assert ws.cell(total, 1).border.top.style == "thin" and ws.cell(total, 1).border.bottom.style == "double"
+        if total > header + 2:
+            fills = {ws.cell(row, 1).fill.fgColor.rgb for row in (header + 1, header + 2)}
+            assert fills == {"FFFFFFFF", "FFF8FAFC"}
+    return {ws.title: ws for ws in book}
+
+
+def _covered_columns(ws, cell) -> list[int]:
+    for area in ws.merged_cells.ranges:
+        if cell.coordinate in area:
+            return list(range(area.min_col, area.max_col + 1))
+    return [cell.column]
+
+
+def test_advisor_overview_filters_by_product(isolated_env: dict) -> None:  # noqa: F811
     client = _make_pg_client(isolated_env["settings"])
-    h_admin = {"Authorization": f"Bearer {isolated_env['tok_admin']}"}
-    h_bm_a = {"Authorization": f"Bearer {isolated_env['tok_bm_a']}"}
-    h_viewer = {"Authorization": f"Bearer {isolated_env['tok_viewer']}"}
-
-    # 1) SCOPED branch manager cannot export unauthorized Branch B (403)
-    r_denied = client.get(
-        "/api/v1/reports/export.xlsx",
-        params={"report_type": "executive_overview", "location_id": isolated_env["loc_b_pub"]},
-        headers=h_bm_a,
-    )
-    assert r_denied.status_code == 403, f"Expected 403 for unauthorized branch, got {r_denied.status_code}: {r_denied.text}"
-
-    # 2) SCOPED branch manager exporting Branch A succeeds and NEVER leaks Branch B
-    r_bm_ok = client.get(
-        "/api/v1/reports/export.xlsx",
-        params={"report_type": "executive_overview", "location_id": isolated_env["loc_a_pub"]},
-        headers=h_bm_a,
-    )
-    assert r_bm_ok.status_code == 200, r_bm_ok.text
-    bm_info = _inspect_xlsx_zip(r_bm_ok.content)
-    assert bm_info["formula_errors"] == []
-    assert not any("Chi nhánh B" in s for s in bm_info["shared_strings"])  # type: ignore[union-attr]
-
-    # 3) Admin full workbook includes real lots, expiry dates, priority actions, and zero errors
-    r_adm = client.get(
-        "/api/v1/reports/export.xlsx",
-        params={"report_type": "executive_overview", "compare_mode": "previous_period"},
-        headers=h_admin,
-    )
-    assert r_adm.status_code == 200, r_adm.text
-    adm_info = _inspect_xlsx_zip(r_adm.content)
-    assert adm_info["formula_errors"] == []
-    assert adm_info["formulas_missing_cache"] == []
-    assert set(adm_info["sheet_names"]) == {  # type: ignore[arg-type]
-        "Tổng quan",
-        "Xu hướng",
-        "Sản phẩm",
-        "Nhóm hàng",
-        "Chi nhánh",
-        "Tồn kho & hạn dùng",
-        "Việc ưu tiên",
-        "Thông tin báo cáo",
-    }
-    inv_cells = adm_info["sheets_data"]["Tồn kho & hạn dùng"]  # type: ignore[index]
-    assert any("SKU-BEST" == c["value"] for c in inv_cells)
-
-    # 4) Viewer has org:view & inventory:view, but lacks finance:view_cost -> ZERO cost/profit columns on any business sheet
-    r_vw = client.get(
-        "/api/v1/reports/export.xlsx",
-        params={"report_type": "executive_overview"},
-        headers=h_viewer,
-    )
-    assert r_vw.status_code == 200, r_vw.text
-    vw_info = _inspect_xlsx_zip(r_vw.content)
-    assert vw_info["formula_errors"] == []
-    for biz_sheet in ("Tổng quan", "Xu hướng", "Sản phẩm", "Nhóm hàng", "Chi nhánh", "Tồn kho & hạn dùng", "Việc ưu tiên"):
-        if biz_sheet in vw_info["sheets_data"]:  # type: ignore[operator]
-            vals = [str(c["value"]) for c in vw_info["sheets_data"][biz_sheet] if c["value"]]  # type: ignore[index]
-            assert not any("Giá vốn" in v or "Lãi gộp" in v or "LÃI GỘP" in v for v in vals), (
-                f"Cost/profit leaked into viewer sheet {biz_sheet}: {vals}"
-            )
-
-    # 5) advisor/overview supports channel & product_id filters and returns slow_or_declining_products
-    r_adv = client.get(
+    res = client.get(
         "/api/v1/advisor/overview",
         params={"period_days": 30, "product_id": "SKU-BEST"},
-        headers=h_admin,
+        headers={"Authorization": f"Bearer {isolated_env['tok_admin']}"},
     )
-    assert r_adv.status_code == 200, r_adv.text
-    adv = r_adv.json()
+    assert res.status_code == 200, res.text
+    adv = res.json()
     assert all(p["product_id"] == "SKU-BEST" for p in adv["top_products"])
     assert isinstance(adv["slow_or_declining_products"], list)
     assert isinstance(adv["channel_mix"], list)
-

@@ -151,7 +151,7 @@ def test_source_change_during_training_preserves_previous_pointer(refresh_source
     def change_source(*args, **kwargs):
         result = original(*args, **kwargs)
         path = PipelinePaths.from_settings(settings).published_gold_manifest_path
-        d = json.loads(path.read_text(encoding="utf-8")); d["snapshot_id"] = "changed_snapshot"
+        d = json.loads(path.read_text(encoding="utf-8")); d.update(snapshot_id="changed_snapshot", data_fingerprint="changed_sales")
         path.write_text(json.dumps(d), encoding="utf-8")
         return result
     monkeypatch.setattr(training, "calibrate_prediction_intervals", change_source)
@@ -163,6 +163,37 @@ def test_source_change_during_training_preserves_previous_pointer(refresh_source
     for read in (repo.get_latest_forecast, repo.get_evaluation_detail):
         with pytest.raises(ForecastSourceMismatchError):
             read()
+
+
+def test_republishing_the_same_sales_keeps_the_forecast(refresh_source, tmp_path):
+    """A publish that only adds returns gives new snapshot ids; the sales the model learned from did not change."""
+    settings, before, _ = refresh_source
+    _train(refresh_source)
+    trained_on = snapshot_identity(before)
+    paths = PipelinePaths.from_settings(settings)
+    source = tmp_path / "all.csv"
+
+    def publish(version):
+        bronze = ingest_csv_to_bronze(source_path=source, paths=paths)
+        silver = transform_bronze_to_silver(bronze=bronze, paths=paths, max_rejection_rate=0)
+        build_and_publish_gold(bronze=bronze, silver=silver, paths=paths, source_namespace="default_retail", source_origin="postgresql_sales", snapshot_id=f"republished_{version}", snapshot_version=version)
+
+    publish(2)
+    now = snapshot_identity(pin_active_snapshot(settings))
+    assert now["snapshot_id"] != trained_on["snapshot_id"]
+    assert now["data_fingerprint"] == trained_on["data_fingerprint"]
+    repo = ForecastRepository(settings=settings)
+    status = repo.get_status()
+    assert (status.status, status.data_readiness) == ("READY", DataReadinessStatus.READY)
+    assert repo.get_latest_forecast().model_id == repo.get_evaluation_detail().model_id
+    overview = build_recommendations_overview(resolve_analytics_repository(settings), settings=settings)
+    assert overview.forecast_context.status == "READY"
+
+    # One more sale is different sales data: the old forecast must stop being served.
+    with source.open("a", encoding="utf-8") as fh:
+        fh.write(f"O-new,{date(2026, 4, 10)},P1,Product,Category,1,100,POS,VND\n")
+    publish(3)
+    assert ForecastRepository(settings=settings).get_status().status == "SOURCE_MISMATCH"
 
 
 def test_failed_activation_keeps_old_pointer(refresh_source, monkeypatch):
@@ -232,7 +263,7 @@ def test_decision_scope_and_snapshot_consistency(refresh_source):
     repo = resolve_analytics_repository(settings)
     repo.get_business_analytics()
     path = PipelinePaths.from_settings(settings).published_gold_manifest_path
-    d = json.loads(path.read_text(encoding="utf-8")); d["snapshot_id"] = "changed"
+    d = json.loads(path.read_text(encoding="utf-8")); d.update(snapshot_id="changed", data_fingerprint="changed_sales")
     path.write_text(json.dumps(d), encoding="utf-8")
     assert build_recommendations_overview(repo, settings=settings).forecast_context.status == "SOURCE_MISMATCH"
 
@@ -262,7 +293,7 @@ def test_assistant_receives_only_matching_overall_forecast(refresh_source, auth_
                 assert response.status_code == 200
                 assert response.json()["grounded_metrics"]["forecast_summary"] is None
             path = PipelinePaths.from_settings(settings).published_gold_manifest_path
-            d = json.loads(path.read_text(encoding="utf-8")); d["snapshot_id"] = "changed"
+            d = json.loads(path.read_text(encoding="utf-8")); d.update(snapshot_id="changed", data_fingerprint="changed_sales")
             path.write_text(json.dumps(d), encoding="utf-8")
             response = client.post("/api/v1/ai/insights", json={"question": "Doanh thu sắp tới?"})
             assert response.status_code == 200

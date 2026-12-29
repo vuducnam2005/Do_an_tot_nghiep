@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Hashable
 from datetime import date
 from functools import lru_cache
 from pathlib import Path
@@ -45,7 +46,31 @@ from app.modules.analytics.service import (
     build_revenue_trend,
     load_sales_records,
 )
+from app.modules.commerce.search_utils import CatalogSearchCache
+from app.modules.analytics.returns import NO_RETURNS, ReturnedGoods, after_returns, query_returns, total_returns
 from app.modules.metrics.registry import compute_average_order_value_int
+
+# Callers blank cost fields in what they get, so entries are copied on the way in and out.
+_GOLD_ANALYTICS_CACHE = CatalogSearchCache(max_entries=160, ttl_seconds=60.0)
+
+
+def _snapshot_cache_fingerprint(snapshot: ResolvedGoldSnapshot) -> tuple[object, ...]:
+    try:
+        sum_mtime = snapshot.summary_parquet.stat().st_mtime_ns
+    except OSError:
+        sum_mtime = 0
+    sil = snapshot.silver_valid_parquet
+    try:
+        sil_mtime = sil.stat().st_mtime_ns if (sil is not None and sil.is_file()) else 0
+    except OSError:
+        sil_mtime = 0
+    return (
+        snapshot.summary_parquet.as_posix(),
+        sum_mtime,
+        sil_mtime,
+        snapshot.manifest.data_fingerprint,
+        snapshot.manifest.published_at.isoformat(),
+    )
 
 
 @lru_cache(maxsize=64)
@@ -67,15 +92,18 @@ def _probe_silver_direct_location_ids_cached(
             return False
         probe = conn.execute(
             f"""
-            SELECT COUNT(*) FROM (
-                SELECT 1 FROM read_parquet({lit})
-                WHERE location_id IS NOT NULL
-                  AND TRIM(CAST(location_id AS VARCHAR)) <> ''
-                LIMIT 1
-            )
+            SELECT
+                COUNT(*) AS total_rows,
+                COUNT(CASE WHEN location_id IS NOT NULL AND TRIM(CAST(location_id AS VARCHAR)) <> '' THEN 1 END) AS loc_rows
+            FROM read_parquet({lit})
             """
         ).fetchone()
-        return bool(probe and int(probe[0]) > 0)
+        if not probe:
+            return False
+        total_rows, loc_rows = int(probe[0]), int(probe[1])
+        # Empty reset snapshots with a physical location_id column still use direct location scoping
+        # rather than failing scoped branch users with a legacy channel-mapping 422 error.
+        return loc_rows > 0 or total_rows == 0
     except Exception:  # noqa: BLE001
         return False
     finally:
@@ -137,6 +165,16 @@ def _source_label_for(classification: DataClassification) -> str:
 
 def _sql_literal(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _take_off_returns(
+    row: TopProductItem | RevenueTrendPoint | CategoryBreakdownItem | ChannelBreakdownItem,
+    returned: dict[Hashable, ReturnedGoods] | None,
+    key: Hashable,
+) -> None:
+    if returned is not None:
+        row.returned_revenue = returned.get(key, NO_RETURNS).revenue
+        row.net_revenue = row.revenue - row.returned_revenue
 
 
 def _validate_date_range(start_date: date | None, end_date: date | None) -> None:
@@ -420,6 +458,10 @@ class GoldDuckDbAnalyticsRepository:
 
     def get_summary(self, top_limit: int = 5) -> DashboardSummaryResponse:
         snapshot = self._load_snapshot()
+        cache_key = (*_snapshot_cache_fingerprint(snapshot), "summary", int(top_limit))
+        cached = _GOLD_ANALYTICS_CACHE.get(cache_key)
+        if cached is not None:
+            return cached.model_copy(deep=True)
         manifest = snapshot.manifest
         summary_parquet = snapshot.summary_parquet
         product_parquet = snapshot.product_parquet
@@ -477,7 +519,15 @@ class GoldDuckDbAnalyticsRepository:
             else None
         )
 
-        return DashboardSummaryResponse(
+        by_product = query_returns(snapshot.returns_parquet, group_by="product")
+        for item in top_products:
+            _take_off_returns(item, by_product, item.product_id)
+        totals = after_returns(
+            total_returns(snapshot.returns_parquet), revenue=int(total_rev), cost_covered_revenue=0, cogs=None
+        )
+        result = DashboardSummaryResponse(
+            returned_revenue=totals.returned_revenue,
+            net_revenue=totals.net_revenue,
             data_mode=manifest.data_classification,
             is_demo=manifest.data_classification != "REAL_DATA",
             source_label=_source_label_for(manifest.data_classification),
@@ -491,9 +541,15 @@ class GoldDuckDbAnalyticsRepository:
             total_records=int(total_recs),
             top_products=top_products,
         )
+        _GOLD_ANALYTICS_CACHE.set(cache_key, result.model_copy(deep=True))
+        return result
 
     def get_revenue_trend(self, days: int | None = None) -> RevenueTrendResponse:
         snapshot = self._load_snapshot()
+        cache_key = (*_snapshot_cache_fingerprint(snapshot), "trend", days)
+        cached = _GOLD_ANALYTICS_CACHE.get(cache_key)
+        if cached is not None:
+            return cached.model_copy(deep=True)
         manifest = snapshot.manifest
         daily_parquet = snapshot.daily_parquet
         conn = duckdb.connect(":memory:")
@@ -540,7 +596,11 @@ class GoldDuckDbAnalyticsRepository:
             else None
         )
 
-        return RevenueTrendResponse(
+        by_day = query_returns(snapshot.returns_parquet, group_by="day")
+        for point in points:
+            _take_off_returns(point, by_day, point.date)
+
+        trend_res = RevenueTrendResponse(
             data_mode=manifest.data_classification,
             is_demo=manifest.data_classification != "REAL_DATA",
             source_label=_source_label_for(manifest.data_classification),
@@ -550,6 +610,8 @@ class GoldDuckDbAnalyticsRepository:
             date_range=date_range,
             points=points,
         )
+        _GOLD_ANALYTICS_CACHE.set(cache_key, trend_res.model_copy(deep=True))
+        return trend_res
 
     def get_business_analytics(
         self,
@@ -575,6 +637,21 @@ class GoldDuckDbAnalyticsRepository:
         normalized_product_id = _normalize_filter_text(product_id)
         normalized_channel = _normalize_filter_text(channel)
         normalized_location_id = _normalize_filter_text(location_id)
+        ba_cache_key = (
+            *_snapshot_cache_fingerprint(snapshot),
+            "business_analytics",
+            start_date.isoformat() if start_date else None,
+            end_date.isoformat() if end_date else None,
+            normalized_cat,
+            normalized_product_id,
+            normalized_channel,
+            normalized_location_id,
+            tuple(sorted(allowed_channels)) if allowed_channels is not None else None,
+            tuple(sorted(allowed_location_ids)) if allowed_location_ids is not None else None,
+        )
+        cached_ba = _GOLD_ANALYTICS_CACHE.get(ba_cache_key)
+        if cached_ba is not None:
+            return cached_ba.model_copy(deep=True)
 
         conn = duckdb.connect(":memory:")
         try:
@@ -826,12 +903,10 @@ class GoldDuckDbAnalyticsRepository:
                 total_orders = int(full_orders)
                 total_units = int(full_qty)
                 total_recs = int(full_recs)
+                cov_rev_int = int(full_covered_rev) if full_covered_rev is not None else 0
                 total_cogs = int(full_cogs) if full_cogs is not None else None
                 total_gross_profit = int(full_profit) if full_profit is not None else None
-                gross_margin_pct = _calc_margin(
-                    total_gross_profit,
-                    int(full_covered_rev) if full_covered_rev is not None else 0,
-                )
+                gross_margin_pct = _calc_margin(total_gross_profit, cov_rev_int)
                 cost_coverage_pct = float(full_cov_pct) if summary_has_profit else None
 
                 category_breakdown = [
@@ -1124,7 +1199,37 @@ class GoldDuckDbAnalyticsRepository:
             for idx, r in enumerate(prod_rows, start=1)
         ]
 
-        return BusinessAnalyticsResponse(
+        filters = {
+            "start_date": start_date,
+            "end_date": end_date,
+            "category": normalized_cat,
+            "product_id": normalized_product_id,
+            "channel": normalized_channel,
+            "location_id": normalized_location_id if has_direct_location_ids else None,
+            "allowed_location_ids": allowed_location_ids if has_direct_location_ids else None,
+            "allowed_channels": None if has_direct_location_ids else allowed_channels,
+        }
+        for rows, group, key in (
+            (daily_trend, "day", "date"),
+            (category_breakdown, "category", "category"),
+            (channel_breakdown, "channel", "channel"),
+            (product_breakdown, "product", "product_id"),
+        ):
+            returned = query_returns(snapshot.returns_parquet, group_by=group, **filters)
+            for row in rows:
+                _take_off_returns(row, returned, getattr(row, key))
+        totals = after_returns(
+            total_returns(snapshot.returns_parquet, **filters),
+            revenue=total_rev,
+            cost_covered_revenue=cov_rev_int,
+            cogs=total_cogs,
+        )
+
+        ba_res = BusinessAnalyticsResponse(
+            returned_revenue=totals.returned_revenue,
+            net_revenue=totals.net_revenue,
+            cogs_after_returns=totals.cogs_after_returns,
+            gross_profit_after_returns=totals.gross_profit_after_returns,
             source_fingerprint=manifest.data_fingerprint,
             data_mode=manifest.data_classification,
             is_demo=manifest.data_classification != "REAL_DATA",
@@ -1158,6 +1263,8 @@ class GoldDuckDbAnalyticsRepository:
             channel_breakdown=channel_breakdown,
             product_breakdown=product_breakdown,
         )
+        _GOLD_ANALYTICS_CACHE.set(ba_cache_key, ba_res.model_copy(deep=True))
+        return ba_res
 
 
 def resolve_analytics_repository(settings: Settings) -> AnalyticsDataRepository:

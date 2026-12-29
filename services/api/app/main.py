@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import gc
 import secrets
 import time
 from typing import Annotated
@@ -53,6 +54,8 @@ from app.modules.product_recommender.router import product_recommender_router
 from app.modules.experiments.router import experiments_router
 from app.modules.quality.router import quality_router
 from app.modules.recommendations.decision_router import decisions_router
+from app.modules.recommendations.policy_router import policy_board_router
+from app.modules.recommendations.policy_warmer import PolicyBoardWarmer, note_visit
 from app.modules.recommendations.router import recommendations_router
 from app.modules.sales.router import sales_router
 from app.modules.payments.router import payments_router
@@ -63,6 +66,8 @@ from app.modules.commerce.public_router import storefront_public_router
 from app.modules.commerce.webhook_router import commerce_webhook_router
 from app.modules.cskh.customer_router import cskh_customer_router
 from app.modules.cskh.staff_router import cskh_staff_router
+from app.modules.realtime.pulse_engine import emit_realtime_pulse_for_http_mutation
+from app.modules.realtime.router import realtime_router, storefront_realtime_router
 from app.modules.sales.worker import SalesImportWorker
 from app.modules.scenarios.router import scenarios_router
 from app.modules.simulation.router import simulation_router
@@ -71,6 +76,19 @@ from app.modules.tenant.context import enforce_request_tenant_headers
 from app.modules.tenant.router import tenant_router
 from app.modules.tenant.saas_router import billing_webhook_router, saas_router
 from app.modules.mobile.router import mobile_router
+
+
+def _settle_garbage_collector() -> None:
+    """Stop re-scanning what never goes away.
+
+    Reading the stock of the whole chain creates tens of thousands of short-lived objects, which made Python scan
+    everything the application had loaded several times per request (a third of a second each).
+    """
+    if gc.get_freeze_count():
+        return
+    gc.collect()
+    gc.freeze()
+    gc.set_threshold(50_000, 20, 50)
 
 
 @asynccontextmanager
@@ -86,16 +104,23 @@ async def _app_lifespan(application: FastAPI) -> AsyncIterator[None]:
         _resolve_runtime_settings,
         wake_sales_worker=worker.wake,
     )
-    commerce_worker = CommerceOutboxWorker(_resolve_runtime_settings)
+    commerce_worker = CommerceOutboxWorker(
+        _resolve_runtime_settings,
+        wake_sales_worker=worker.wake,
+    )
+    policy_warmer = PolicyBoardWarmer(_resolve_runtime_settings)
     application.state.sales_worker = worker
     application.state.platform_worker = platform_worker
     application.state.commerce_worker = commerce_worker
     worker.start()
     platform_worker.start()
     commerce_worker.start()
+    _settle_garbage_collector()
+    policy_warmer.start()
     try:
         yield
     finally:
+        policy_warmer.stop(timeout=5.0)
         commerce_worker.stop(timeout=5.0)
         platform_worker.stop(timeout=5.0)
         worker.stop(timeout=5.0)
@@ -135,9 +160,20 @@ def create_app() -> FastAPI:
     async def ops_observability_middleware(request: Request, call_next) -> Response:
         req_id = sanitize_request_id(request.headers.get("x-request-id")) or f"req_{secrets.token_hex(8)}"
         t0 = time.perf_counter()
-        response = await call_next(request)
-        duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         path = request.url.path
+        from_a_person = path.startswith("/api/")
+        if from_a_person:
+            note_visit()
+        response = await call_next(request)
+        if from_a_person:
+            note_visit()
+        if (
+            request.method in ("POST", "PUT", "PATCH", "DELETE")
+            and 200 <= response.status_code < 300
+            and path.startswith("/api/v1/")
+        ):
+            emit_realtime_pulse_for_http_mutation(path)
+        duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         GLOBAL_OPS_TELEMETRY.record(
             path=path,
             status_code=response.status_code,
@@ -256,15 +292,18 @@ def create_app() -> FastAPI:
     application.include_router(alerts_router)
     application.include_router(recommendations_router)
     application.include_router(decisions_router)
+    application.include_router(policy_board_router)
     application.include_router(scenarios_router)
     application.include_router(simulation_router)
     application.include_router(sales_router)
     application.include_router(payments_router)
     application.include_router(storefront_public_router)
+    application.include_router(storefront_realtime_router)
     application.include_router(commerce_webhook_router)
     application.include_router(commerce_admin_router)
     application.include_router(cskh_customer_router)
     application.include_router(cskh_staff_router)
+    application.include_router(realtime_router)
     application.include_router(sources_router)
     application.include_router(jobs_router)
     application.include_router(products_router)

@@ -756,3 +756,182 @@ Người dùng chọn làm theo video VNPAY và xác nhận chưa có merchant, 
   3. Bảo toàn toàn bộ tích hợp `VNPAY` v2.1.0 (PAY/IPN/QueryDr/Refund) và ranh giới `SEPAY_ENABLED=false` để kích hoạt lại chỉ bằng cấu hình khi có thông tin merchant chính thức. Chặn chuyển âm thầm giữa `VNPAY` `PENDING` và chuyển khoản thủ công (`409`).
   4. Khách bấm `"Tôi đã chuyển khoản"` chỉ chuyển `CUSTOMER_REPORTED` (`payment_status=PENDING`), không trừ kho, không kéo dài `reservation_expires_at` và không ghi nhận doanh thu. Chỉ nhân viên có `commerce_payments:reconcile` đúng chi nhánh mới được xác minh sao kê (`FOR UPDATE`, unique index `uq_com_btr_ns_bank_tx_ref`, ghi `central_audit_events` `event_domain='APPROVAL'`). Hoàn tiền chuyển khoản thủ công tách kênh riêng (`APPROVED_PENDING_MANUAL_PAYOUT`), tuyệt đối không gọi API hoàn tiền VNPAY.
 - **Lý do:** Đáp ứng yêu cầu nhận chuyển khoản thực tế ngay bằng đúng ảnh QR do chủ cửa hàng cung cấp, kiểm soát rủi ro giả mạo/trùng lặp/vượt quyền và không phải viết lại luồng đặt hàng khi bật thanh toán tự động sau này.
+
+## ADR-V5-07: Một lớp giá vốn cho mọi lần nhập, xuất kho (`ODOO-W1-03`, 2026-12-22)
+
+- **Bối cảnh:** Bán tại quầy trừ quỹ giá vốn nhưng bán online thì không, nên lần bán sau tính sai giá vốn. Trả hàng nhà cung cấp trừ quỹ theo giá trên phiếu nhận, nên có lúc kho hết hàng mà vẫn còn tiền.
+- **Quyết định:**
+  1. Giữ phương pháp **bình quân gia quyền** đang dùng, không chuyển sang FIFO.
+  2. Mọi phép tính giá vốn nằm trong `inventory/valuation.py`. Chỉ `_append_ledger_and_apply_balance` được thay đổi quỹ, cùng lúc với số lượng và dòng sổ kho.
+  3. Dùng chung bảng `sale_line_cost_snapshots` cho đơn tại quầy và đơn online. Mỗi dòng trỏ đúng một chứng từ gốc. Không tạo đơn quầy giả cho đơn online.
+  4. Hàng trả nhà cung cấp rời kho theo **giá bình quân hiện tại**, nhà cung cấp hoàn theo **giá trên phiếu nhận**. Chênh lệch được ghi vào dòng sổ kho và phiếu trả, kèm người thực hiện và lý do.
+  5. Khách trả hàng thì nhập lại đúng giá vốn đã xuất. Trả nhiều lần thì các phần cộng lại bằng đúng tổng ban đầu.
+  6. Hàng chưa có giá vốn xuất trước, và dòng bán đó ghi "chưa đủ dữ liệu", không ghi 0.
+  7. Giá vốn bị bỏ khỏi phản hồi API khi tài khoản không có `finance:view_cost`.
+  8. Phương án mô phỏng tính theo lợi nhuận không được trả về cho tài khoản thiếu quyền này, kể cả khi được chia sẻ. Số tiền vốn ghi trong câu chữ phải đi qua `cost_note` để che được khi đọc.
+- **Phương án đã loại:** trừ quỹ theo giá phiếu nhận rồi chặn ở 0 (mất dấu phần chênh); điền giá hiện tại cho đơn cũ (không có căn cứ); bảng riêng cho đơn online (hai nơi cùng giữ một loại dữ liệu).
+- **Đánh đổi:** chênh lệch khi trả nhà cung cấp mới được ghi nhận, chưa đưa vào báo cáo lợi nhuận.
+- **Nguồn đối chiếu:** Odoo 20.0, [`stock_move.py`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock_account/models/stock_move.py#L247-L256) và [`product.py`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock_account/models/product.py#L378).
+
+## ADR-V5-08: Lưu lệnh hoàn tiền trước khi gọi cổng thanh toán (`ODOO-W1-06`, 2026-12-22)
+
+- **Bối cảnh:** Lệnh hoàn được lưu sau khi gọi VNPAY, trong cùng một giao dịch cơ sở dữ liệu. Mất phản hồi thì mất luôn lệnh, dù tiền có thể đã đi.
+- **Quyết định:**
+  1. Dịch vụ hoàn tiền (`commerce/refund_service.py`) tự quản lý giao dịch cơ sở dữ liệu. Nơi gọi không truyền phiên vào, để không ai gọi nó giữa một giao dịch lớn hơn.
+  2. Commit lệnh, commit dấu "đã gửi", rồi mới gọi mạng. Không giữ khóa trong lúc chờ cổng.
+  3. Mỗi lệnh gửi nhiều nhất một lần. Kết quả không rõ là một trạng thái riêng, không phải thất bại, và vẫn giữ hạn mức.
+  4. Chỉ câu trả lời đã xác thực hoặc người có quyền kèm chứng từ mới kết thúc được lệnh.
+  5. Thứ tự khóa: đơn → yêu cầu trả hàng → lệnh hoàn.
+- **Phương án đã loại:** tự gửi lại sau một thời gian (VNPAY không hứa bỏ qua lệnh trùng); tự kết luận từ tra cứu giao dịch gốc (câu trả lời không chỉ ra lệnh hoàn nào); chuyển cho tiến trình nền gửi (thêm một nơi có thể gửi trùng mà không giảm phần chưa rõ).
+- **Đánh đổi:** lệnh chưa rõ kết quả cần người đối chiếu.
+- **Nguồn đối chiếu:** Odoo 20.0, [`_refund`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/payment/models/payment_transaction.py#L828-L850).
+
+## ADR-V5-09: Giữ hàng theo nơi hàng đang đứng, xuất kho lúc bàn giao (`ODOO-W2-01`, 2026-12-23)
+
+- **Bối cảnh:** Đơn điều chuyển và đặt trước hoàn tất mà kho không giảm (ON-03). Lịch hẹn, thanh toán và phiếu chuyển chặn lẫn nhau (ON-04). Hai hình thức này phải đóng từ W1-01.
+- **Quyết định:**
+  1. Dùng bảng giữ hàng sẵn có. Mỗi dòng giữ gắn với cửa hàng nơi hàng đang đứng; xuất phiếu chuyển thì phần giữ kết thúc, nhận phiếu thì giữ lại tại nơi nhận, đều trong giao dịch của phiếu.
+  2. Đơn điều chuyển và đặt trước xuất kho khi xác nhận mã nhận hàng. Nhận tại quầy và giao hàng vẫn xuất khi thu đủ tiền như trước.
+  3. Phiếu chuyển chỉ có một nơi ghi là `create_transfer_in_tx`, giữ nguyên kiểm tra quyền của W1-11.
+  4. Khách đồng ý lịch thì mới mở thanh toán. Mỗi đơn một lịch đang mở, có chỉ mục duy nhất ở cơ sở dữ liệu.
+  5. Phiếu nhập mua và phiếu nhận chuyển kho giữ hàng cho đơn đang chờ trước khi ai khác lấy được.
+  6. Thứ tự khóa: đơn theo mã tăng dần → phiếu → số tồn.
+- **Phương án đã loại:** xuất kho khi thu tiền (hàng còn ở nơi khác hoặc chưa có); coi phiếu chuyển là bán (sai kho và doanh thu); bỏ kiểm tra số đang giữ để phiếu đi qua (khách khác mất hàng).
+- **Đánh đổi:** hàng của đơn đã trả tiền có thể bị giữ lâu nếu khách không đến; phải có người xử lý đơn quá hạn nhận.
+- **Nguồn đối chiếu:** Odoo 20.0, [`stock_move.py`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock/models/stock_move.py#L2141).
+
+## ADR-V5-10: Tính tiền của đơn ở một nơi, mỗi khoản lệch cần một quyết định (`ODOO-W2-02`, 2026-12-23)
+
+- **Bối cảnh:** Đơn thiếu, thừa hoặc hoàn một phần không có bước tiếp theo (ON-07). Đóng ngoại lệ bằng ghi chú không đổi trạng thái đơn, và mỗi màn tự hiểu "đã trả tiền" theo một cách.
+- **Quyết định:**
+  1. `commerce/order_money.py` là nơi duy nhất trả lời: còn thiếu bao nhiêu, phải trả lại bao nhiêu, hàng có được đi tiếp không. Các câu trả lời tính từ số tiền, không từ nhãn trạng thái hay ngoại lệ còn mở.
+  2. Người có quyền đối soát chọn một trong ba việc: nhận đơn và giao, chờ khách chuyển bù, hủy đơn và hoàn tiền. Mỗi việc có trạng thái đích, lý do, người làm và nhật ký kiểm toán.
+  3. Đơn đã xác nhận mà còn khoản phải trả lại vẫn được chuẩn bị và giao, miễn cửa hàng còn giữ tiền của đơn.
+  4. Tiền thừa hoặc đến muộn không tự xác nhận đơn. Đơn khách đã hủy không mở lại được.
+  5. Xác nhận đơn, dù do tiền vừa đủ hay do người quyết định, đi qua cùng một hàm `confirm_fully_paid_order_in_tx`.
+- **Phương án đã loại:** tự xác nhận khi nhận thừa (chưa ai xem khoản thừa); bỏ qua khoản thiếu nhỏ (chưa có mức được duyệt); thêm trạng thái mới vào cơ sở dữ liệu (tính được từ số tiền nên không cần).
+- **Đánh đổi:** đơn thừa tiền cần một thao tác của nhân viên trước khi chuẩn bị hàng.
+- **Khác Odoo:** Odoo tự xác nhận khi tổng đã trả đạt mức yêu cầu. Ở đây trả vừa đủ thì tự xác nhận, trả thừa thì chờ nhân viên.
+- **Nguồn đối chiếu:** Odoo 20.0, [`_check_amount_and_confirm_order`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/sale/models/payment_transaction.py#L119-L140).
+
+## ADR-V5-11: Đơn tại quầy giữ nguyên, tiền trả sau là phiếu thu riêng (`ODOO-W2-03`, 2026-12-24)
+
+- **Bối cảnh:** Đơn bán "Chưa thu tiền" đã xác nhận thì không ghi được lần trả sau (POS-02). Xác nhận lại bị từ chối vì đơn đã chốt, và phiếu chốt ca vẫn đòi đủ tiền của đơn chưa thu.
+- **Quyết định:**
+  1. Mỗi lần thu là một dòng mới trong `operational_sale_collections`. Đơn bán, kho, giá vốn và doanh thu không đổi. Ghi nhầm thì lập phiếu đảo âm đúng số tiền, không sửa và không xóa phiếu cũ.
+  2. `sales/sale_money.py` là nơi duy nhất tính số còn nợ: tổng đơn, trừ hàng đã trả lại, trừ tiền đã thu, cộng tiền đã hoàn. Danh sách, chi tiết, phiếu in, trả hàng và chốt ca đều hỏi nơi này hoặc dùng cùng các dòng phiếu.
+  3. Hàng khách trả lại trừ vào khoản nợ trước. Chỉ phần tiền đã thu vượt giá trị hàng khách giữ mới được hoàn.
+  4. Thu, đảo, trả hàng và hoàn tiền đều khóa dòng đơn bán, nên không thu trùng hoặc hoàn vượt khi làm cùng lúc.
+  5. Phiếu chốt ca đối chiếu với "số tiền phải có trong ngày": doanh thu thuần, trừ đơn bán chưa thu, cộng nợ thu được trong ngày, cộng phần hàng trả chỉ trừ vào nợ.
+  6. Đơn chưa thu tiền chỉ chốt được khi có tên khách (người dùng chốt 2026-12-24). Kiểm tra lúc chốt đơn, vì đơn nháp chưa phát sinh nợ.
+- **Phương án đã loại:** sửa `payment_status` của đơn đã xác nhận (mất dấu lần thu, ngày thu và người thu); xóa phiếu ghi nhầm (mất dấu tiền); thêm sổ công nợ khách hàng đầy đủ (chưa có nhu cầu và chưa có hạn mức được duyệt).
+- **Đánh đổi:** `payment_status` lưu trong bảng là trạng thái lúc bán; trạng thái hiện tại phải tính từ phiếu. Báo cáo viết SQL riêng phải dùng biểu thức trong `sale_money.py`.
+- **Khác Odoo:** Odoo gắn khoản trả sau với phiên bán hàng và sổ kế toán. Hệ thống này chưa có kế toán, nên chỉ giữ chứng từ thu.
+- **Nguồn đối chiếu:** Odoo 20.0, [`add_payment`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/point_of_sale/models/pos_order.py#L1035-L1039).
+
+## ADR-V5-12: Giá theo ngày chỉ đổi được từ hôm nay trở đi (`ODOO-W2-05`, 2026-12-24)
+
+- **Bối cảnh:** Bảng giá chỉ có thao tác thêm (PR-02). Giá cũ không có ngày kết thúc thì chặn mọi giá mới, và không có cách nào dừng nó.
+- **Quyết định:**
+  1. Có hai thao tác: "Thay giá từ ngày" và "Ngừng áp dụng từ ngày". Cả hai đóng giá cũ vào hôm trước, trong cùng một giao dịch với giá mới.
+  2. Giá của ngày đã qua giữ nguyên. Hôm nay được tính theo giờ Việt Nam trên máy chủ, và là ngày sớm nhất được đổi. Nhờ vậy đơn ghi lùi ngày vẫn lấy đúng giá của ngày bán.
+  3. Giá chưa có ngày nào đã qua (bắt đầu hôm nay hoặc sau này) mà bị thay hoặc ngừng ngay từ ngày bắt đầu thì được bỏ khỏi bảng giá. Mức giá, lý do và người làm vẫn nằm trong `product_price_audits`.
+  4. Quyền đổi giá giống quyền thêm giá. Người bị giới hạn theo cửa hàng không đổi được giá toàn hệ thống; giao diện ẩn nút theo `can_change_prices` và máy chủ vẫn kiểm tra lại.
+- **Phương án đã loại:** thêm cột "đã rút" cho giá bị bỏ (khi quay về bản cũ, mã cũ sẽ coi giá đó còn hiệu lực); cho sửa trực tiếp ngày và giá (mất dấu giá cũ, đổi được giá của ngày đã bán); tự khôi phục giá cũ khi giá mới hết hạn (không ai chốt mức giá sẽ quay về).
+- **Đánh đổi:** giá mới có ngày kết thúc thì hết ngày đó không tự quay về giá cũ; màn hình có nhắc điều này.
+- **Khác Odoo:** Odoo cho sửa tự do ngày bắt đầu và kết thúc của dòng giá, chỉ kiểm tra bắt đầu trước kết thúc. Ở đây ngày đã qua bị khóa, và phải có lý do.
+- **Nguồn đối chiếu:** Odoo 20.0, [`date_start`, `date_end`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/product/models/product_pricelist_item.py#L35-L41), [`_check_date_range`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/product/models/product_pricelist_item.py#L382-L390).
+
+## ADR-V5-13: Đơn vị gốc đã dùng thì chỉ đổi tên, không đổi quy cách (`ODOO-W2-06`, 2026-12-24)
+
+- **Bối cảnh:** Đổi "Gói" thành "Thùng" khi còn 99 gói vẫn thành công, và 99 gói được hiểu là 99 thùng (PR-03).
+- **Quyết định:**
+  1. Sản phẩm đã có tồn kho hoặc giao dịch thì phải xác nhận "1 đơn vị cũ bằng đúng 1 đơn vị mới" và ghi lý do. Thiếu xác nhận trả `409 UNIT_CHANGE_NEEDS_CONFIRMATION`.
+  2. Lời xác nhận gửi kèm tên đơn vị cũ mà người dùng nhìn thấy. Nếu người khác vừa đổi trước, xác nhận đó không còn giá trị.
+  3. `change_base_unit` trong `products/service.py` là nơi duy nhất đổi đơn vị gốc của sản phẩm đã có. Màn Sản phẩm và API Quản trị Website đều gọi hàm này.
+  4. Quy cách bán 1:1, điều khoản nhà cung cấp và tồn hiện tại theo cửa hàng được đổi tên theo trong cùng giao dịch. Quy cách 1:1 còn mang tên cũ sẽ bị coi là quy cách khác và mất giá.
+  5. Đơn bán, phiếu nhập, phiếu trả và ảnh chụp tồn cũ giữ tên đơn vị lúc lập. Không quy đổi số lượng, giá hay giá vốn.
+  6. Không cần xác nhận khi sản phẩm chưa dùng, khi điền đơn vị đang trống, hoặc khi chỉ đổi chữ hoa và khoảng trắng.
+- **Phương án đã loại:** khóa hẳn (không sửa được lỗi gõ sai); tự quy đổi số tồn theo hệ số (sai giá vốn, lô và chứng từ cũ); tự đoán lỗi chính tả (không phân biệt được "Gói" và "Hộp").
+- **Đánh đổi:** hệ thống tin lời xác nhận của người đổi. Riêng tên trùng với một quy cách lớn hơn đang bán thì luôn bị từ chối.
+- **Khác Odoo:** Odoo cảnh báo rồi đổi tên trên cả chứng từ cũ. Ở đây chứng từ cũ không đổi, và phải có lý do.
+- **Nguồn đối chiếu:** Odoo 20.0, [`_update_uom`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock/models/product.py#L779-L802), [`_onchange_uom_id`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/product/models/product_template.py#L698-L708).
+
+## ADR-V5-14: Đối soát kho hằng ngày chỉ đọc và báo (`ODOO-W3-01`, 2026-12-24)
+
+- **Bối cảnh:** Đối soát cũ chỉ kiểm tra điều cơ sở dữ liệu đã bảo đảm. Script cộng sổ kho phải chạy tay (INV-07).
+- **Quyết định:**
+  1. Bốn phép kiểm trong `ops/stock_reconciliation.py` chạy bằng `PlatformJobWorker` sẵn có, loại tác vụ `STOCK_RECONCILIATION`. Không thêm dịch vụ hay bộ lập lịch mới.
+  2. Bộ chạy nền tự xếp một tác vụ cho mỗi ngày Việt Nam, sau 2 giờ sáng. Khóa `stock-check:<ngày>` bảo đảm một ngày chỉ có một lần, kể cả khi nhiều tiến trình cùng chạy.
+  3. Giao dịch đối soát là chỉ đọc ở mức cơ sở dữ liệu, giới hạn 60 giây mỗi câu lệnh. Kết quả lưu ở `platform_jobs.result_summary_json`.
+  4. Đơn được so theo từng sản phẩm, không chỉ theo tổng số lượng.
+- **Phương án đã loại:** thêm vào lịch do người dùng tạo (quên bật thì không ai biết); tự sửa số lệch (che mất nguyên nhân); bảng kết quả riêng (chưa cần).
+- **Đánh đổi:** chỉ nhìn thấy khi mở màn Hệ thống & Dữ liệu nền; chưa gửi vào hộp thư cảnh báo.
+- **Nguồn đối chiếu:** Odoo 20.0, [`_quant_tasks`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock/models/stock_quant.py#L1265-L1268), [`_clean_reservations`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock/models/stock_quant.py#L1182-L1215).
+
+## ADR-V5-15: Tệp chốt tồn cần giờ đếm khi hàng đã đi, và lỗi kiểm tra thì từ chối (`ODOO-W3-02`, 2026-12-24)
+
+- **Bối cảnh:** Tệp chốt tồn ghi đè số lượng nên xóa mất lượt bán sau lúc đếm (RISK-01). Vài chỗ kiểm tra quyền và kho bắt mọi lỗi rồi cho qua (RISK-02).
+- **Quyết định:**
+  1. Nếu có hàng nhập, xuất hoặc bán từ ngày chốt đến nay thì phải có `counted_at`. Tồn mới là số đếm cộng trừ các giao dịch sau giờ đó, tính từ sổ kho sau khi đã khóa tồn.
+  2. Kiểm kê hoặc điều chỉnh tay sau giờ đếm thì từ chối, vì không biết hàng có thật sự di chuyển hay không.
+  3. Kiểm tra quyền, vùng dữ liệu doanh nghiệp và lô hàng không được bắt lỗi chung rồi đi tiếp.
+- **Phương án đã loại:** cho chọn "lấy theo tệp" (dễ bấm nhầm và mất lượt bán); coi ngày chốt là cuối ngày (sai khi nhập tệp trong ngày); thêm cột giờ vào tệp mẫu (đổi mẫu đang dùng).
+- **Đánh đổi:** tệp có nhiều ngày chốt mà hàng đã di chuyển thì phải tách mỗi ngày một tệp.
+- **Nguồn đối chiếu:** Odoo 20.0, [`action_apply_inventory`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock/models/stock_quant.py#L473-L488), [`stock.inventory.conflict`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock/wizard/stock_inventory_conflict.py#L16-L24).
+
+## ADR-V5-16: Doanh thu thuần là số chính, giá vốn hàng cũ khai theo chứng từ, nhân viên giảm tổng cộng 10% (`ODOO-W3-03`, 2026-12-24)
+
+- **Bối cảnh:** Màn hình hiện doanh thu gộp là số chính (DATA-03). Mặt hàng có tồn mở sổ không bao giờ đủ giá vốn (DATA-04). Nhân viên cộng dồn được 19% giảm giá (POS-03). Chủ nghiệp vụ đã chốt cả ba ngày 2026-12-24.
+- **Quyết định:**
+  1. Thẻ chính là doanh thu thuần, lãi gộp đi cùng cũng tính sau trả hàng. Tăng trưởng và dự báo giữ tổng doanh thu để so được với chuỗi số liệu cũ.
+  2. Đơn bán đủ giá vốn khi toàn bộ hàng đang tồn có giá, không còn xét số tồn mở sổ.
+  3. Giá khai vào quỹ giá vốn bằng bút toán `COST_DECLARATION` số lượng 0. Phiếu là chỉ ghi thêm; hủy phiếu tạo bút toán ngược và chỉ được khi chưa có giao dịch nào sau đó.
+  4. Hệ thống không tự đề xuất giá. Đơn đã bán không được tính lại.
+  5. Trần giảm giá là số lớn hơn giữa 10% tổng tiền và tổng 10% từng dòng, để việc làm tròn không chặn nhầm mức 10% đúng.
+- **Phương án đã loại:** lấy giá danh mục làm giá vốn (đoán số); coi hàng cũ có giá 0 (thổi phồng lãi); sửa thẳng quỹ giá vốn (mất dấu).
+- **Bổ sung, khai bằng tệp (2026-12-24):** Đọc tệp chỉ tạo ra danh sách phiếu khai bình thường, không ghi gì. Trình duyệt gửi danh sách đó thành từng phần tối đa 100 phiếu, máy chủ kiểm tra lại từng phiếu. Không ghi cả tệp trong một giao dịch, vì như vậy tồn của toàn chuỗi bị khóa trong lúc ghi. Mỗi phiếu có khóa chống lặp riêng nên gửi lại không ghi hai lần.
+- **Đánh đổi:** có phiếu khai rồi thì không hạ migration được; khai nhầm bằng tệp phải hủy từng mặt hàng.
+- **Nguồn đối chiếu:** Odoo 20.0, [`product.value`](https://github.com/odoo/odoo/blob/5bfc0abd80aaeb2bc1b2c6639da3fbc22db927b9/addons/stock_account/models/product_value.py#L4-L30).
+
+## ADR-V5-17: Một bảng quyết định cho mọi màn, duyệt chỉ tạo phiếu nháp (`UI-DECISION-CORE`, 2026-12-25)
+
+- **Bối cảnh:** Dự báo, cảnh báo, đề xuất nhập hàng và hồ sơ quyết định nằm ở các màn riêng. Người quản lý phải tự ghép lại mới biết cần làm gì.
+- **Quyết định:**
+  1. Backend ghép tồn, bán, dự báo, hạn dùng và biên lãi thành một dòng cho mỗi mặt hàng ở mỗi chi nhánh. Hỗ trợ quyết định, Tổng quan, Dự báo và chuông thông báo cùng đọc bảng này.
+  2. Duyệt dùng lại luồng kế hoạch bổ sung và hồ sơ đề xuất đã có, không thêm bảng dữ liệu và không có migration.
+  3. Lượt quét tự động chỉ xét sắp hết hàng và nhu cầu tăng vọt.
+  4. Kế hoạch lưu lại giữ mọi dòng cần đặt, và tối đa 300 dòng thiếu thông tin cùng 300 dòng đủ hàng. Số tổng vẫn tính trên toàn bộ. Trước đó một kế hoạch toàn chuỗi ghi 33.000 dòng và quá giờ chờ.
+- **Phương án đã loại:** tính số cần bù ngay trên trình duyệt (dễ lệch với phiếu); tự tạo đơn mua khi có cảnh báo (trái yêu cầu phải có người duyệt).
+- **Đánh đổi:** bảng được giữ trong bộ nhớ 5 phút, nên lần mở đầu tiên chậm hơn các lần sau. "Làm mới dẫn chứng" chỉ cập nhật những dòng đã lưu.
+
+## ADR-V5-18: Mỗi màn một câu hỏi của chủ cửa hàng, duyệt là gửi luôn cho quản lý cơ sở (`DECISION-FIRST`, 2026-12-26)
+
+- **Bối cảnh:** Màn hình có nhiều chỉ số kỹ thuật (chất lượng dữ liệu, sai số mô hình, nhật ký hệ thống) mà chủ cửa hàng không dùng để quyết định. Duyệt một đề xuất xong vẫn phải tự nhắn cho quản lý cơ sở.
+- **Quyết định:**
+  1. Bỏ khỏi giao diện các màn và chỉ số không dẫn tới một quyết định. Phần kỹ thuật còn cần thì nằm ở `/ops`, chỉ cho người có quyền.
+  2. Chính sách nội bộ là bản ghi riêng có người nhận, trạng thái đã xem và đã xác nhận, không phải tin nhắn thường. Duyệt thẻ quyết định và gửi chính sách nằm trong cùng một giao dịch.
+  3. Báo cáo tải về chỉ còn hai tệp Excel điều hành, dựng trên máy chủ.
+  4. Địa chỉ API mà không màn hình nào gọi thì đóng ở lớp trung gian của web, còn hàm trên máy chủ được giữ.
+- **Phương án đã loại:** gửi chính sách bằng tin nhắn thường (không biết ai đã xác nhận); xóa hẳn API cũ (ứng dụng di động dự kiến còn dùng chung).
+- **Đánh đổi:** một số thao tác ít dùng không còn nút trên web: thả cảm xúc, ghim và chuyển tiếp tin nhắn, sửa quy cách sản phẩm, nhập tệp tồn và lô, mẫu báo cáo và gửi báo cáo qua thư, mục tiêu kinh doanh, bộ lọc đã lưu, bố cục Tổng quan tự sắp.
+
+## ADR-V5-19: Lễ hội Tết 3D bằng CSS 3D và Canvas 2D, không thêm thư viện 3D (`TET-3D-FESTIVAL`, 2026-12-29)
+
+- **Bối cảnh:** Cửa hàng cần không khí Tết có chiều sâu mà vẫn dùng được trên điện thoại.
+- **Quyết định:**
+  1. Vật thể bấm được (bao lì xì, đèn lồng, đồng hồ, thẻ) dùng CSS 3D. Hạt rơi và pháo hoa dùng Canvas 2D với hình vẽ sẵn, tính phối cảnh bằng hàm thuần có test.
+  2. Khách chọn Xuân 3D (mặc định) hoặc Tối giản, lưu ở trình duyệt. Chế độ Tuyết 3D đã bỏ theo yêu cầu người dùng ngày 2026-12-29.
+  3. Lì xì chỉ trả voucher mà API cho phép nhận.
+- **Phương án đã loại:** `three` và `@react-three/fiber` (đặc tả cấm, tải nặng); một canvas 3D phủ toàn trang (mất khả năng dùng bàn phím); vẽ hoa trong Web Worker (đo ngày 2026-12-29: cuộn trang chậm đi vì nghẽn ở GPU, không ở luồng chính).
+  4. Phần nền lớn và đứng yên được vẽ thành một lớp đục. Chỉ vật nhỏ mới chuyển động, vì lớp lớn trong suốt và góc bo cắt cả khối là thứ tốn GPU nhất.
+- **Đánh đổi:** một phong bao có nhiều lớp HTML, nên sân khấu lì xì chỉ tải khi khách mở.
+
+## ADR-V5-20: Hoạt cảnh nặng dựng sẵn thành dáng, không vẽ trực tiếp trên máy khách (`TET-GOAT`, 2026-12-29)
+
+- **Bối cảnh:** người dùng muốn một con vật giống thật chuyển động mà máy người xem không lag. Card của máy chủ không vẽ thay màn hình của khách được.
+- **Đã thử và bỏ:** phim H.264 có độ trong suốt. Phim 40 hình/giây lệch nhịp màn hình, rớt hình khi máy bận, và vị trí phải chỉnh giật để đuổi theo.
+- **Quyết định:** dựng sẵn từng dáng thành ảnh WebP, giải mã một lần lên GPU, chọn dáng theo cùng đồng hồ với đường chạy (Web Animations). Một đoạn WebGL nhỏ trộn hai dáng kề nhau. Không thêm thư viện 3D, giữ ADR-V5-19.
+- **Màn che kín trang thì trang phải dừng vẽ:** thành phần nào tự vẽ (phim, canvas, đồng hồ) dùng `lib/page-in-sight.ts` thay cho `document.visibilityState`.
+- **Hệ quả:** hoạt cảnh thêm 1,3 đến 2,1 MB, chỉ tải khi mở Hái Lộc, và giữ khoảng 130 MB bộ nhớ GPU ở cỡ máy tính (60 MB ở điện thoại) cho tới khi đóng.
+- **Không khí cửa hàng:** chỉ còn Xuân 3D. Tuyết 3D và Tối giản đã bỏ theo yêu cầu người dùng, thay phần chọn chế độ trong ADR-V5-19.

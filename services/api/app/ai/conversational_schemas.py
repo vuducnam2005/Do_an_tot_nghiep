@@ -41,6 +41,11 @@ AssistantToolId = Literal[
     "query_causal_impact_overview",
     "query_profitability_overview",
     "analyze_business_health",
+    "query_open_decisions",
+    "query_live_sales_and_products_snapshot",
+    "query_live_inventory_and_product_lookup",
+    "query_purchasing_and_cashflow_overview",
+    "query_online_orders_reviews_and_cskh",
 ]
 
 AssistantToolCallStatus = Literal[

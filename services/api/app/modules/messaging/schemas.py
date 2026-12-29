@@ -36,6 +36,7 @@ BusinessCardType = Literal[
     "DAILY_CLOSING",
     "REPORT_EXPORT",
     "ALERT_TASK",
+    "POLICY_DIRECTIVE",
 ]
 AttachmentFileKind = Literal["IMAGE", "PDF", "SPREADSHEET", "DOCUMENT"]
 DeliveryState = Literal["SAVED", "DELIVERED", "READ"]

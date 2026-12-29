@@ -267,8 +267,8 @@ class PurchaseOrder(Base):
             name="ck_purchase_orders_over_receipt_policy",
         ),
         CheckConstraint(
-            "payment_settlement_status IN ('UNTRACKED_NO_AP_SCOPE')",
-            name="ck_purchase_orders_payment_untracked",
+            "payment_settlement_status IN ('UNPAID', 'PARTIALLY_PAID', 'PAID', 'UNTRACKED_NO_AP_SCOPE')",
+            name="ck_purchase_orders_payment_settlement_status",
         ),
         CheckConstraint(
             "payment_terms_days_snapshot >= 0 AND payment_terms_days_snapshot <= 365",
@@ -566,8 +566,13 @@ class GoodsReceipt(Base):
             name="ck_goods_receipts_cost_nonneg",
         ),
         CheckConstraint(
-            "payment_settlement_status IN ('UNTRACKED_NO_AP_SCOPE')",
-            name="ck_goods_receipts_payment_untracked",
+            "payment_settlement_status IN ('UNPAID', 'PARTIALLY_PAID', 'PAID', 'UNTRACKED_NO_AP_SCOPE')",
+            name="ck_goods_receipts_payment_settlement_status",
+        ),
+        CheckConstraint("paid_amount_vnd >= 0", name="ck_goods_receipts_paid_nonneg"),
+        CheckConstraint(
+            "returned_credit_amount_vnd >= 0",
+            name="ck_goods_receipts_returned_credit_nonneg",
         ),
         Index("ix_goods_receipts_ns_po_recv", "source_namespace", "purchase_order_id", "received_at"),
         Index("ix_goods_receipts_ns_loc_recv", "source_namespace", "destination_location_id", "received_at"),
@@ -613,6 +618,19 @@ class GoodsReceipt(Base):
         default="UNTRACKED_NO_AP_SCOPE",
         server_default=sa.text("'UNTRACKED_NO_AP_SCOPE'"),
     )
+    paid_amount_vnd: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+        server_default=sa.text("0"),
+    )
+    returned_credit_amount_vnd: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2),
+        nullable=False,
+        default=Decimal("0.00"),
+        server_default=sa.text("0"),
+    )
+    payment_due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     note: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -643,6 +661,11 @@ class GoodsReceipt(Base):
     vendor_returns: Mapped[list[PurchaseVendorReturn]] = relationship(
         back_populates="goods_receipt",
         order_by="PurchaseVendorReturn.returned_at.desc(), PurchaseVendorReturn.id.desc()",
+    )
+    disbursements: Mapped[list[SupplierPaymentDisbursement]] = relationship(
+        back_populates="goods_receipt",
+        cascade="all, delete-orphan",
+        order_by="SupplierPaymentDisbursement.paid_at.desc(), SupplierPaymentDisbursement.id.desc()",
     )
 
 
@@ -828,7 +851,7 @@ class PurchaseVendorReturn(Base):
 
 
 class PurchaseVendorReturnLine(Base):
-    """Per-product line returned to supplier at original verified receipt cost."""
+    """Per-product line returned to a supplier: receipt price credited, and stock value that really left."""
 
     __tablename__ = "purchase_vendor_return_lines"
     __table_args__ = (
@@ -857,6 +880,9 @@ class PurchaseVendorReturnLine(Base):
     return_base_qty: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_cost_base: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
     reversed_cost_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    # NULL only on returns posted before migration 20261231_0064.
+    inventory_value_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    cost_difference_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     line_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
     ledger_entry_public_id: Mapped[str] = mapped_column(String(32), nullable=False)
 
@@ -947,3 +973,91 @@ class PurchaseCostSnapshot(Base):
         default=_utc_now,
         server_default=sa.func.now(),
     )
+
+
+class SupplierPaymentDisbursement(Base):
+    """Cash outflow voucher paid to a supplier (Phiếu Chi Nhà Cung Cấp) or refund received back."""
+
+    __tablename__ = "supplier_payment_disbursements"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_namespace",
+            "disbursement_code",
+            name="uq_spay_ns_code",
+        ),
+        Index(
+            "uq_spay_ns_idemp",
+            "source_namespace",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=sa.text("idempotency_key IS NOT NULL"),
+        ),
+        CheckConstraint(
+            "entry_type IN ('DISBURSEMENT', 'VENDOR_REFUND')",
+            name="ck_spay_entry_type",
+        ),
+        CheckConstraint(
+            "payment_method IN ('BANK_TRANSFER', 'CASH')",
+            name="ck_spay_payment_method",
+        ),
+        CheckConstraint("amount_vnd > 0", name="ck_spay_amount_pos"),
+        Index("ix_spay_ns_paid_at", "source_namespace", "paid_at"),
+        Index("ix_spay_ns_loc_paid_at", "source_namespace", "location_id", "paid_at"),
+        Index("ix_spay_grn_id", "goods_receipt_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    public_id: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)
+    source_namespace: Mapped[str] = mapped_column(String(64), nullable=False)
+    disbursement_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    supplier_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("suppliers.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    goods_receipt_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("goods_receipts.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    purchase_order_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("purchase_orders.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    location_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("org_locations.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    entry_type: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="DISBURSEMENT",
+    )
+    payment_method: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="BANK_TRANSFER",
+    )
+    amount_vnd: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    reference_note: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    paid_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utc_now,
+    )
+    recorded_by_user_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("auth_users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=_utc_now,
+        server_default=sa.func.now(),
+    )
+
+    goods_receipt: Mapped[GoodsReceipt | None] = relationship(back_populates="disbursements")

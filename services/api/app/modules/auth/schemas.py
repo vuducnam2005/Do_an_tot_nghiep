@@ -35,6 +35,7 @@ SCOPED_MANAGER_REVOKED_PERMISSIONS: frozenset[str] = frozenset(
         "sources:manage",
         "jobs:manage",
         "lakehouse:manage",
+        "data_quality:manage",
         "assistant:manage",
         "messages:broadcast",
         "website_admin:manage_chain",
@@ -647,6 +648,15 @@ class AuthSessionListResponse(BaseModel):
 
     items: list[AuthSessionItem]
     total: int = Field(ge=0)
+
+
+class DeletedUserResponse(BaseModel):
+    """The account that was deleted, by the name it had."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: int
+    username: str
 
 
 class RevokeSessionsResponse(BaseModel):

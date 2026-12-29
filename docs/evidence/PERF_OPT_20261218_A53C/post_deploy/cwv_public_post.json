@@ -1,0 +1,1728 @@
+{
+  "measured_at": "2026-12-18T14:07:40.676Z",
+  "edge_ip": "104.21.68.245",
+  "storefront_desktop": [
+    {
+      "run": 1,
+      "cache_state": "cold",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/",
+      "content_ready_ms": 1900,
+      "ttfb_ms": 179.7,
+      "dcl_ms": 479,
+      "load_event_ms": 738.6,
+      "doc_transfer_bytes": 54934,
+      "doc_decoded_bytes": 54634,
+      "lcp_ms": 972,
+      "cls": 0.0055,
+      "inp_equiv_ms": 0,
+      "resource_count": 94,
+      "total_transfer_bytes": 3245944,
+      "total_decoded_bytes": 3941880,
+      "by_type": {
+        "link": {
+          "count": 14,
+          "transferBytes": 244612,
+          "decodedBytes": 333788
+        },
+        "script": {
+          "count": 19,
+          "transferBytes": 228918,
+          "decodedBytes": 757688
+        },
+        "css": {
+          "count": 5,
+          "transferBytes": 37024,
+          "decodedBytes": 35524
+        },
+        "img": {
+          "count": 30,
+          "transferBytes": 365148,
+          "decodedBytes": 356148
+        },
+        "fetch": {
+          "count": 23,
+          "transferBytes": 43056,
+          "decodedBytes": 132171
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 566,
+          "decodedBytes": 541
+        },
+        "video": {
+          "count": 1,
+          "transferBytes": 2271686,
+          "decodedBytes": 2271386
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 302.4,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 136.1,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/homepage-feed?location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 468.4,
+          "transfer": 8755
+        },
+        {
+          "path": "/api/storefront/media/cmed_c88d141ea6edb00ce73b/thumb",
+          "duration_ms": 164.7,
+          "transfer": 11910
+        },
+        {
+          "path": "/api/storefront/media/cmed_013c5b90315f05b15d9e/thumb",
+          "duration_ms": 186.4,
+          "transfer": 11984
+        },
+        {
+          "path": "/api/storefront/media/cmed_3d1215f979d1f75895ec/thumb",
+          "duration_ms": 190.2,
+          "transfer": 13626
+        },
+        {
+          "path": "/api/storefront/media/cmed_347296cd40ad642be512/thumb",
+          "duration_ms": 192.3,
+          "transfer": 15590
+        },
+        {
+          "path": "/api/storefront/media/cmed_283973fc1e76b11e7ea0/thumb",
+          "duration_ms": 201.2,
+          "transfer": 6872
+        },
+        {
+          "path": "/api/storefront/media/cmed_e2cfe82864f262374b85/thumb",
+          "duration_ms": 187.5,
+          "transfer": 16598
+        },
+        {
+          "path": "/api/storefront/media/cmed_a50ee773ac8efc6128f6/thumb",
+          "duration_ms": 199.6,
+          "transfer": 10412
+        },
+        {
+          "path": "/api/storefront/media/cmed_0f846bc0da759aceb333/thumb",
+          "duration_ms": 200.1,
+          "transfer": 12300
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/",
+      "content_ready_ms": 511,
+      "ttfb_ms": 122.3,
+      "dcl_ms": 173.4,
+      "load_event_ms": 179.4,
+      "doc_transfer_bytes": 54934,
+      "doc_decoded_bytes": 54634,
+      "lcp_ms": 232,
+      "cls": 0.0055,
+      "inp_equiv_ms": 0,
+      "resource_count": 94,
+      "total_transfer_bytes": 97990,
+      "total_decoded_bytes": 3941880,
+      "by_type": {
+        "link": {
+          "count": 14,
+          "transferBytes": 0,
+          "decodedBytes": 333788
+        },
+        "script": {
+          "count": 19,
+          "transferBytes": 0,
+          "decodedBytes": 757688
+        },
+        "img": {
+          "count": 30,
+          "transferBytes": 0,
+          "decodedBytes": 356148
+        },
+        "css": {
+          "count": 5,
+          "transferBytes": 0,
+          "decodedBytes": 35524
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 23,
+          "transferBytes": 43056,
+          "decodedBytes": 132171
+        },
+        "video": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 2271386
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 97.3,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 93.4,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/homepage-feed?location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 92.2,
+          "transfer": 8755
+        },
+        {
+          "path": "/api/storefront/media/cmed_013c5b90315f05b15d9e/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_3d1215f979d1f75895ec/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_c88d141ea6edb00ce73b/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_347296cd40ad642be512/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_283973fc1e76b11e7ea0/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_e2cfe82864f262374b85/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_a50ee773ac8efc6128f6/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_0f846bc0da759aceb333/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/",
+      "content_ready_ms": 480,
+      "ttfb_ms": 86.7,
+      "dcl_ms": 124.2,
+      "load_event_ms": 129.8,
+      "doc_transfer_bytes": 54934,
+      "doc_decoded_bytes": 54634,
+      "lcp_ms": 184,
+      "cls": 0.0055,
+      "inp_equiv_ms": 0,
+      "resource_count": 94,
+      "total_transfer_bytes": 97990,
+      "total_decoded_bytes": 3941880,
+      "by_type": {
+        "link": {
+          "count": 14,
+          "transferBytes": 0,
+          "decodedBytes": 333788
+        },
+        "script": {
+          "count": 19,
+          "transferBytes": 0,
+          "decodedBytes": 757688
+        },
+        "img": {
+          "count": 30,
+          "transferBytes": 0,
+          "decodedBytes": 356148
+        },
+        "css": {
+          "count": 5,
+          "transferBytes": 0,
+          "decodedBytes": 35524
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 23,
+          "transferBytes": 43056,
+          "decodedBytes": 132171
+        },
+        "video": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 2271386
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 144.9,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 142.5,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/homepage-feed?location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 85.8,
+          "transfer": 8755
+        },
+        {
+          "path": "/api/storefront/media/cmed_013c5b90315f05b15d9e/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_3d1215f979d1f75895ec/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_c88d141ea6edb00ce73b/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_347296cd40ad642be512/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_283973fc1e76b11e7ea0/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_e2cfe82864f262374b85/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_a50ee773ac8efc6128f6/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_0f846bc0da759aceb333/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        }
+      ]
+    },
+    {
+      "run": 4,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/",
+      "content_ready_ms": 370,
+      "ttfb_ms": 82.7,
+      "dcl_ms": 121.4,
+      "load_event_ms": 126.9,
+      "doc_transfer_bytes": 54934,
+      "doc_decoded_bytes": 54634,
+      "lcp_ms": 164,
+      "cls": 0.0055,
+      "inp_equiv_ms": 0,
+      "resource_count": 94,
+      "total_transfer_bytes": 97990,
+      "total_decoded_bytes": 3941880,
+      "by_type": {
+        "link": {
+          "count": 14,
+          "transferBytes": 0,
+          "decodedBytes": 333788
+        },
+        "script": {
+          "count": 19,
+          "transferBytes": 0,
+          "decodedBytes": 757688
+        },
+        "img": {
+          "count": 30,
+          "transferBytes": 0,
+          "decodedBytes": 356148
+        },
+        "css": {
+          "count": 5,
+          "transferBytes": 0,
+          "decodedBytes": 35524
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 23,
+          "transferBytes": 43056,
+          "decodedBytes": 132171
+        },
+        "video": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 2271386
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 84.8,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 90,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/homepage-feed?location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 91.9,
+          "transfer": 8755
+        },
+        {
+          "path": "/api/storefront/media/cmed_013c5b90315f05b15d9e/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_3d1215f979d1f75895ec/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_c88d141ea6edb00ce73b/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_347296cd40ad642be512/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_283973fc1e76b11e7ea0/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_e2cfe82864f262374b85/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_a50ee773ac8efc6128f6/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_0f846bc0da759aceb333/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        }
+      ]
+    }
+  ],
+  "storefront_mobile": [
+    {
+      "run": 1,
+      "cache_state": "cold",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/",
+      "content_ready_ms": 3422,
+      "ttfb_ms": 259.4,
+      "dcl_ms": 996.8,
+      "load_event_ms": 2496.6,
+      "doc_transfer_bytes": 54934,
+      "doc_decoded_bytes": 54634,
+      "lcp_ms": 1488,
+      "cls": 0.0367,
+      "inp_equiv_ms": 0,
+      "resource_count": 48,
+      "total_transfer_bytes": 625818,
+      "total_decoded_bytes": 1205980,
+      "by_type": {
+        "link": {
+          "count": 14,
+          "transferBytes": 244612,
+          "decodedBytes": 333788
+        },
+        "script": {
+          "count": 11,
+          "transferBytes": 183160,
+          "decodedBytes": 607641
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 29540,
+          "decodedBytes": 28340
+        },
+        "img": {
+          "count": 5,
+          "transferBytes": 88092,
+          "decodedBytes": 86592
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 566,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 12,
+          "transferBytes": 24914,
+          "decodedBytes": 94444
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 335.6,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 803.6,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/homepage-feed?location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 291.7,
+          "transfer": 8755
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/",
+      "content_ready_ms": 1274,
+      "ttfb_ms": 306.3,
+      "dcl_ms": 427.2,
+      "load_event_ms": 427.5,
+      "doc_transfer_bytes": 54934,
+      "doc_decoded_bytes": 54634,
+      "lcp_ms": 384,
+      "cls": 0,
+      "inp_equiv_ms": 0,
+      "resource_count": 62,
+      "total_transfer_bytes": 171885,
+      "total_decoded_bytes": 1358711,
+      "by_type": {
+        "link": {
+          "count": 14,
+          "transferBytes": 0,
+          "decodedBytes": 333788
+        },
+        "script": {
+          "count": 13,
+          "transferBytes": 11321,
+          "decodedBytes": 645483
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 0,
+          "decodedBytes": 28340
+        },
+        "img": {
+          "count": 16,
+          "transferBytes": 79930,
+          "decodedBytes": 200072
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 13,
+          "transferBytes": 25700,
+          "decodedBytes": 95853
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 266.7,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 260.3,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/homepage-feed?location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 334.9,
+          "transfer": 8755
+        },
+        {
+          "path": "/api/storefront/media/cmed_013c5b90315f05b15d9e/thumb",
+          "duration_ms": 617.5,
+          "transfer": 11984
+        },
+        {
+          "path": "/api/storefront/media/cmed_c88d141ea6edb00ce73b/thumb",
+          "duration_ms": 684.1,
+          "transfer": 11910
+        },
+        {
+          "path": "/api/storefront/media/cmed_3d1215f979d1f75895ec/thumb",
+          "duration_ms": 709.2,
+          "transfer": 13626
+        },
+        {
+          "path": "/api/storefront/media/cmed_347296cd40ad642be512/thumb",
+          "duration_ms": 727.7,
+          "transfer": 15590
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/",
+      "content_ready_ms": 1370,
+      "ttfb_ms": 264.4,
+      "dcl_ms": 511.7,
+      "load_event_ms": 533.3,
+      "doc_transfer_bytes": 54934,
+      "doc_decoded_bytes": 54634,
+      "lcp_ms": 552,
+      "cls": 0,
+      "inp_equiv_ms": 0,
+      "resource_count": 62,
+      "total_transfer_bytes": 80634,
+      "total_decoded_bytes": 1358711,
+      "by_type": {
+        "link": {
+          "count": 14,
+          "transferBytes": 0,
+          "decodedBytes": 333788
+        },
+        "script": {
+          "count": 13,
+          "transferBytes": 0,
+          "decodedBytes": 645483
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 0,
+          "decodedBytes": 28340
+        },
+        "img": {
+          "count": 16,
+          "transferBytes": 0,
+          "decodedBytes": 200072
+        },
+        "fetch": {
+          "count": 13,
+          "transferBytes": 25700,
+          "decodedBytes": 95853
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 541
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 215.2,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 205.5,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/homepage-feed?location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 206.7,
+          "transfer": 8755
+        },
+        {
+          "path": "/api/storefront/media/cmed_013c5b90315f05b15d9e/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_3d1215f979d1f75895ec/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_c88d141ea6edb00ce73b/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_347296cd40ad642be512/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        }
+      ]
+    },
+    {
+      "run": 4,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/",
+      "content_ready_ms": 1240,
+      "ttfb_ms": 191.8,
+      "dcl_ms": 399.6,
+      "load_event_ms": 399.9,
+      "doc_transfer_bytes": 54934,
+      "doc_decoded_bytes": 54634,
+      "lcp_ms": 340,
+      "cls": 0,
+      "inp_equiv_ms": 0,
+      "resource_count": 62,
+      "total_transfer_bytes": 80634,
+      "total_decoded_bytes": 1358711,
+      "by_type": {
+        "link": {
+          "count": 14,
+          "transferBytes": 0,
+          "decodedBytes": 333788
+        },
+        "script": {
+          "count": 13,
+          "transferBytes": 0,
+          "decodedBytes": 645483
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 0,
+          "decodedBytes": 28340
+        },
+        "img": {
+          "count": 16,
+          "transferBytes": 0,
+          "decodedBytes": 200072
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 13,
+          "transferBytes": 25700,
+          "decodedBytes": 95853
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 186.1,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 187.3,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/homepage-feed?location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 207.4,
+          "transfer": 8755
+        },
+        {
+          "path": "/api/storefront/media/cmed_013c5b90315f05b15d9e/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_3d1215f979d1f75895ec/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_c88d141ea6edb00ce73b/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_347296cd40ad642be512/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        }
+      ]
+    }
+  ],
+  "storefront_search_nuoc_5x": [
+    {
+      "sample": 1,
+      "query": "nước",
+      "keystroke_to_visible_ms": 22,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 2,
+      "query": "nước",
+      "keystroke_to_visible_ms": 11.4,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 3,
+      "query": "nước",
+      "keystroke_to_visible_ms": 10.4,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 4,
+      "query": "nước",
+      "keystroke_to_visible_ms": 12.4,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 5,
+      "query": "nước",
+      "keystroke_to_visible_ms": 8.7,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    }
+  ],
+  "storefront_search_keywords": [
+    {
+      "sample": 1,
+      "query": "nước",
+      "keystroke_to_visible_ms": 12.7,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 2,
+      "query": "nuoc",
+      "keystroke_to_visible_ms": 11.4,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 3,
+      "query": "sữa",
+      "keystroke_to_visible_ms": 9.3,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 4,
+      "query": "sua",
+      "keystroke_to_visible_ms": 9.7,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 5,
+      "query": "gạo",
+      "keystroke_to_visible_ms": 7.2,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 6,
+      "query": "gao",
+      "keystroke_to_visible_ms": 8.5,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 7,
+      "query": "Vinamilk",
+      "keystroke_to_visible_ms": 11.2,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 8,
+      "query": "DA22-P-0001",
+      "keystroke_to_visible_ms": 13.1,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 9,
+      "query": "500ml",
+      "keystroke_to_visible_ms": 13.8,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 10,
+      "query": "lốc 6",
+      "keystroke_to_visible_ms": 12.2,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 11,
+      "query": "bộ 4",
+      "keystroke_to_visible_ms": 16.2,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    },
+    {
+      "sample": 12,
+      "query": "khongcoketqua999xyz",
+      "keystroke_to_visible_ms": 12.8,
+      "keystroke_to_req_start_ms": null,
+      "api_ttfb_ms": null,
+      "api_network_ms": null,
+      "api_transfer_bytes": 0,
+      "api_decoded_bytes": 0,
+      "option_count": 0,
+      "extra_resources_triggered": 0,
+      "rsc_prefetch_count": 0,
+      "thumb_request_count": 0,
+      "inp_equiv_ms": 0
+    }
+  ],
+  "storefront_catalog_pages": [
+    {
+      "run": 1,
+      "cache_state": "cold",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/products?q=n%C6%B0%E1%BB%9Bc",
+      "content_ready_ms": 2085,
+      "ttfb_ms": 223,
+      "dcl_ms": 727.5,
+      "load_event_ms": 1130.7,
+      "doc_transfer_bytes": 33036,
+      "doc_decoded_bytes": 32736,
+      "lcp_ms": 1888,
+      "cls": 0.0995,
+      "inp_equiv_ms": 0,
+      "resource_count": 79,
+      "total_transfer_bytes": 663508,
+      "total_decoded_bytes": 1328169,
+      "by_type": {
+        "link": {
+          "count": 13,
+          "transferBytes": 116596,
+          "decodedBytes": 206072
+        },
+        "script": {
+          "count": 19,
+          "transferBytes": 228918,
+          "decodedBytes": 757688
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 29560,
+          "decodedBytes": 28360
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 566,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 21,
+          "transferBytes": 36610,
+          "decodedBytes": 90550
+        },
+        "img": {
+          "count": 20,
+          "transferBytes": 218222,
+          "decodedBytes": 212222
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 153.8,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 149.2,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/catalog?page=1&page_size=20&sort_by=featured&q=n%C6%B0%E1%BB%9Bc&location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 248.8,
+          "transfer": 3881
+        },
+        {
+          "path": "/api/storefront/media/cmed_3aac22bfb37e8637b9a7/thumb",
+          "duration_ms": 218.8,
+          "transfer": 13922
+        },
+        {
+          "path": "/api/storefront/media/cmed_283973fc1e76b11e7ea0/thumb",
+          "duration_ms": 340.6,
+          "transfer": 6872
+        },
+        {
+          "path": "/api/storefront/media/cmed_77c52292e15d2fe3dc01/thumb",
+          "duration_ms": 341.6,
+          "transfer": 6086
+        },
+        {
+          "path": "/api/storefront/media/cmed_d31fcf835b7bcac51c8d/thumb",
+          "duration_ms": 351.5,
+          "transfer": 7966
+        },
+        {
+          "path": "/api/storefront/media/cmed_0b50827482f65d3bc04e/thumb",
+          "duration_ms": 371.8,
+          "transfer": 5682
+        },
+        {
+          "path": "/api/storefront/media/cmed_55e2429eda21413ddfcb/thumb",
+          "duration_ms": 403.9,
+          "transfer": 17540
+        },
+        {
+          "path": "/api/storefront/media/cmed_339c428346763a075a69/thumb",
+          "duration_ms": 404,
+          "transfer": 17846
+        },
+        {
+          "path": "/api/storefront/media/cmed_38c312cab9ae9713e56c/thumb",
+          "duration_ms": 367.5,
+          "transfer": 9002
+        },
+        {
+          "path": "/api/storefront/media/cmed_70a65cf14bcea64ed92f/thumb",
+          "duration_ms": 390.4,
+          "transfer": 10518
+        },
+        {
+          "path": "/api/storefront/media/cmed_1f6becf9ed236bd9fefd/thumb",
+          "duration_ms": 401.3,
+          "transfer": 11888
+        },
+        {
+          "path": "/api/storefront/media/cmed_dbfc3e2c83af47c04d95/thumb",
+          "duration_ms": 393.6,
+          "transfer": 9196
+        },
+        {
+          "path": "/api/storefront/media/cmed_8148e0ee99ac05c8711a/thumb",
+          "duration_ms": 393.7,
+          "transfer": 10220
+        },
+        {
+          "path": "/api/storefront/media/cmed_e4b96a5454e3c9273c81/thumb",
+          "duration_ms": 404.9,
+          "transfer": 14246
+        },
+        {
+          "path": "/api/storefront/media/cmed_3297b76ac82d5866dcb6/thumb",
+          "duration_ms": 405,
+          "transfer": 12868
+        },
+        {
+          "path": "/api/storefront/media/cmed_2c72716725343f843876/thumb",
+          "duration_ms": 407,
+          "transfer": 22170
+        },
+        {
+          "path": "/api/storefront/media/cmed_279ec5986367b663d79c/thumb",
+          "duration_ms": 340.4,
+          "transfer": 6808
+        },
+        {
+          "path": "/api/storefront/media/cmed_a5979b6688efbb8657a4/thumb",
+          "duration_ms": 375.7,
+          "transfer": 4972
+        },
+        {
+          "path": "/api/storefront/media/cmed_69ebb70e76de5b5803b3/thumb",
+          "duration_ms": 398.9,
+          "transfer": 8798
+        },
+        {
+          "path": "/api/storefront/media/cmed_f541196b355d2006b412/thumb",
+          "duration_ms": 400.6,
+          "transfer": 9348
+        },
+        {
+          "path": "/api/storefront/media/cmed_c473f4914f324ff181d2/thumb",
+          "duration_ms": 400.9,
+          "transfer": 12274
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/products?q=n%C6%B0%E1%BB%9Bc",
+      "content_ready_ms": 1102,
+      "ttfb_ms": 219.2,
+      "dcl_ms": 247.2,
+      "load_event_ms": 250,
+      "doc_transfer_bytes": 33036,
+      "doc_decoded_bytes": 32736,
+      "lcp_ms": 744,
+      "cls": 0.0995,
+      "inp_equiv_ms": 0,
+      "resource_count": 79,
+      "total_transfer_bytes": 69646,
+      "total_decoded_bytes": 1328169,
+      "by_type": {
+        "link": {
+          "count": 13,
+          "transferBytes": 0,
+          "decodedBytes": 206072
+        },
+        "script": {
+          "count": 19,
+          "transferBytes": 0,
+          "decodedBytes": 757688
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 0,
+          "decodedBytes": 28360
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 21,
+          "transferBytes": 36610,
+          "decodedBytes": 90550
+        },
+        "img": {
+          "count": 20,
+          "transferBytes": 0,
+          "decodedBytes": 212222
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 198.3,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 196.8,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/catalog?page=1&page_size=20&sort_by=featured&q=n%C6%B0%E1%BB%9Bc&location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 198.9,
+          "transfer": 3881
+        },
+        {
+          "path": "/api/storefront/media/cmed_3aac22bfb37e8637b9a7/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_283973fc1e76b11e7ea0/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_77c52292e15d2fe3dc01/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_339c428346763a075a69/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_55e2429eda21413ddfcb/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_0b50827482f65d3bc04e/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_d31fcf835b7bcac51c8d/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_38c312cab9ae9713e56c/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_1f6becf9ed236bd9fefd/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_70a65cf14bcea64ed92f/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_3297b76ac82d5866dcb6/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_dbfc3e2c83af47c04d95/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_2c72716725343f843876/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_e4b96a5454e3c9273c81/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_8148e0ee99ac05c8711a/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_279ec5986367b663d79c/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_69ebb70e76de5b5803b3/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_f541196b355d2006b412/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_a5979b6688efbb8657a4/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_c473f4914f324ff181d2/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://shop.ducnamdev.site/products?q=n%C6%B0%E1%BB%9Bc",
+      "content_ready_ms": 1147,
+      "ttfb_ms": 257.3,
+      "dcl_ms": 288.4,
+      "load_event_ms": 295.7,
+      "doc_transfer_bytes": 33036,
+      "doc_decoded_bytes": 32736,
+      "lcp_ms": 792,
+      "cls": 0.0995,
+      "inp_equiv_ms": 0,
+      "resource_count": 79,
+      "total_transfer_bytes": 69646,
+      "total_decoded_bytes": 1328169,
+      "by_type": {
+        "link": {
+          "count": 13,
+          "transferBytes": 0,
+          "decodedBytes": 206072
+        },
+        "script": {
+          "count": 19,
+          "transferBytes": 0,
+          "decodedBytes": 757688
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 0,
+          "decodedBytes": 28360
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 541
+        },
+        "fetch": {
+          "count": 21,
+          "transferBytes": 36610,
+          "decodedBytes": 90550
+        },
+        "img": {
+          "count": 20,
+          "transferBytes": 0,
+          "decodedBytes": 212222
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/storefront/stores",
+          "duration_ms": 228.7,
+          "transfer": 1200
+        },
+        {
+          "path": "/api/storefront/session",
+          "duration_ms": 228.3,
+          "transfer": 359
+        },
+        {
+          "path": "/api/storefront/catalog?page=1&page_size=20&sort_by=featured&q=n%C6%B0%E1%BB%9Bc&location_id=loc_a6b22ac68a443ebf",
+          "duration_ms": 193.1,
+          "transfer": 3881
+        },
+        {
+          "path": "/api/storefront/media/cmed_3aac22bfb37e8637b9a7/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_283973fc1e76b11e7ea0/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_77c52292e15d2fe3dc01/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_339c428346763a075a69/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_55e2429eda21413ddfcb/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_0b50827482f65d3bc04e/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_d31fcf835b7bcac51c8d/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_38c312cab9ae9713e56c/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_1f6becf9ed236bd9fefd/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_70a65cf14bcea64ed92f/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_3297b76ac82d5866dcb6/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_dbfc3e2c83af47c04d95/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_2c72716725343f843876/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_e4b96a5454e3c9273c81/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_8148e0ee99ac05c8711a/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_279ec5986367b663d79c/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_69ebb70e76de5b5803b3/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_f541196b355d2006b412/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_a5979b6688efbb8657a4/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        },
+        {
+          "path": "/api/storefront/media/cmed_c473f4914f324ff181d2/thumb",
+          "duration_ms": 0,
+          "transfer": 0
+        }
+      ]
+    }
+  ],
+  "retail_login_unauth": [
+    {
+      "run": 1,
+      "cache_state": "cold",
+      "status": 200,
+      "final_url": "https://retail.ducnamdev.site/login",
+      "content_ready_ms": 461,
+      "ttfb_ms": 135.1,
+      "dcl_ms": 327.8,
+      "load_event_ms": 453.1,
+      "doc_transfer_bytes": 55746,
+      "doc_decoded_bytes": 55446,
+      "lcp_ms": 408,
+      "cls": 0.0172,
+      "inp_equiv_ms": 0,
+      "resource_count": 26,
+      "total_transfer_bytes": 362347,
+      "total_decoded_bytes": 927837,
+      "by_type": {
+        "link": {
+          "count": 11,
+          "transferBytes": 107029,
+          "decodedBytes": 255861
+        },
+        "script": {
+          "count": 8,
+          "transferBytes": 168622,
+          "decodedBytes": 586729
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 29580,
+          "decodedBytes": 28380
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 844,
+          "decodedBytes": 1035
+        },
+        "fetch": {
+          "count": 1,
+          "transferBytes": 526,
+          "decodedBytes": 386
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/v1/auth/public-options",
+          "duration_ms": 122.2,
+          "transfer": 526
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://retail.ducnamdev.site/login",
+      "content_ready_ms": 171,
+      "ttfb_ms": 114,
+      "dcl_ms": 140.1,
+      "load_event_ms": 146.3,
+      "doc_transfer_bytes": 55746,
+      "doc_decoded_bytes": 55446,
+      "lcp_ms": 176,
+      "cls": 0.0172,
+      "inp_equiv_ms": 0,
+      "resource_count": 26,
+      "total_transfer_bytes": 56272,
+      "total_decoded_bytes": 927837,
+      "by_type": {
+        "link": {
+          "count": 11,
+          "transferBytes": 0,
+          "decodedBytes": 255861
+        },
+        "script": {
+          "count": 8,
+          "transferBytes": 0,
+          "decodedBytes": 586729
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 0,
+          "decodedBytes": 28380
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 1035
+        },
+        "fetch": {
+          "count": 1,
+          "transferBytes": 526,
+          "decodedBytes": 386
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/v1/auth/public-options",
+          "duration_ms": 88.5,
+          "transfer": 526
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "cache_state": "warm",
+      "status": 200,
+      "final_url": "https://retail.ducnamdev.site/login",
+      "content_ready_ms": 153,
+      "ttfb_ms": 100.9,
+      "dcl_ms": 122,
+      "load_event_ms": 125.4,
+      "doc_transfer_bytes": 55746,
+      "doc_decoded_bytes": 55446,
+      "lcp_ms": 148,
+      "cls": 0.0172,
+      "inp_equiv_ms": 0,
+      "resource_count": 26,
+      "total_transfer_bytes": 56272,
+      "total_decoded_bytes": 927837,
+      "by_type": {
+        "link": {
+          "count": 11,
+          "transferBytes": 0,
+          "decodedBytes": 255861
+        },
+        "script": {
+          "count": 8,
+          "transferBytes": 0,
+          "decodedBytes": 586729
+        },
+        "css": {
+          "count": 4,
+          "transferBytes": 0,
+          "decodedBytes": 28380
+        },
+        "other": {
+          "count": 1,
+          "transferBytes": 0,
+          "decodedBytes": 1035
+        },
+        "fetch": {
+          "count": 1,
+          "transferBytes": 526,
+          "decodedBytes": 386
+        }
+      },
+      "api_calls": [
+        {
+          "path": "/api/v1/auth/public-options",
+          "duration_ms": 82.4,
+          "transfer": 526
+        }
+      ]
+    }
+  ],
+  "retail_dashboard_guard": {
+    "final_url": "https://retail.ducnamdev.site/login",
+    "redirected_to_login": true,
+    "total_ms": 2102
+  },
+  "summaries": {
+    "nuoc_5x_visible_median_ms": 11.4,
+    "nuoc_5x_visible_p95_ms": 22,
+    "nuoc_5x_api_median_ms": null,
+    "nuoc_5x_api_p95_ms": null,
+    "keywords_12_visible_median_ms": 11.8,
+    "keywords_12_visible_p95_ms": 16.2,
+    "desktop_cold_ttfb_ms": 179.7,
+    "desktop_cold_lcp_ms": 972,
+    "desktop_cold_cls": 0.0055,
+    "desktop_cold_transfer_bytes": 3245944,
+    "desktop_warm_median_lcp_ms": 184,
+    "mobile_cold_ttfb_ms": 259.4,
+    "mobile_cold_lcp_ms": 1488,
+    "mobile_cold_cls": 0.0367,
+    "mobile_cold_transfer_bytes": 625818,
+    "retail_login_cold_lcp_ms": 408,
+    "retail_login_warm_median_lcp_ms": 162
+  }
+}

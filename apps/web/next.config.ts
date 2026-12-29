@@ -10,9 +10,11 @@ const cspHeader = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
+  "img-src 'self' blob: data: https://tiles.openfreemap.org",
+  "font-src 'self' data: https://tiles.openfreemap.org",
+  "connect-src 'self' https://tiles.openfreemap.org",
+  "worker-src 'self' blob:",
+  "child-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -38,6 +40,23 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
+  async redirects() {
+    // These screens became one centre; links in older messages keep working.
+    return [
+      {
+        source: "/branch-ops",
+        has: [{ type: "query", key: "tab", value: "staff" }],
+        destination: "/settings?tab=users",
+        permanent: false,
+      },
+      { source: "/branch-ops", destination: "/ops", permanent: false },
+      ...["/audit", "/jobs", "/sources", "/lakehouse"].map((source) => ({
+        source,
+        destination: "/ops",
+        permanent: false,
+      })),
+    ];
+  },
   async headers() {
     return [
       {

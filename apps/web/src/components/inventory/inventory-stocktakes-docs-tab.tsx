@@ -18,7 +18,10 @@ import {
   getCutoverStatusMeta,
   getStocktakeStatusMeta,
 } from "@/components/inventory/inventory-helpers";
+import { InventoryProductCombobox } from "@/components/inventory/inventory-product-combobox";
+import { StocktakeConflictPanel } from "@/components/inventory/stocktake-conflict-panel";
 import { Badge } from "@/components/ui/badge";
+import { Pager } from "@/components/ui/pager";
 import { Button } from "@/components/ui/button";
 import { createClientActionKey } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,6 +30,7 @@ import {
   applyOpeningCutover,
   createStockAdjustmentDoc,
   createStocktakeSession,
+  fetchStocktakeDetail,
   postStocktakeSession,
   reverseStockAdjustmentDoc,
   stageOpeningCutover,
@@ -36,13 +40,18 @@ import {
   formatDateVi,
   formatNumberVi,
 } from "@/lib/formatters/retail";
-import { formatUserFacingError } from "@/lib/plain-language";
+import {
+  formatUserFacingError,
+  sanitizeBusinessNote,
+} from "@/lib/plain-language";
 import type {
   CutoverResponse,
   StockAdjustmentDocItem,
   StockBalanceRow,
   StockLocationOption,
   StockReconcileResponse,
+  StocktakeConflict,
+  StocktakeConflictResolution,
   StocktakeSessionItem,
 } from "@/types/inventory";
 
@@ -57,6 +66,8 @@ interface InventoryStocktakesDocsTabProps {
   reconcileData: StockReconcileResponse | null;
   onRefreshAll: () => Promise<void>;
 }
+
+const DOC_PAGE_SIZE = 10;
 
 export function InventoryStocktakesDocsTab({
   canAdjust,
@@ -76,6 +87,7 @@ export function InventoryStocktakesDocsTab({
         b.external_product_id,
         {
           external_product_id: b.external_product_id,
+          product_code: b.product_code,
           product_name: b.product_name,
         },
       ]),
@@ -105,11 +117,17 @@ export function InventoryStocktakesDocsTab({
   const [docReason, setDocReason] = useState("");
   const [showDocForm, setShowDocForm] = useState(false);
 
-  const [driftConflictId, setDriftConflictId] = useState<string | null>(null);
+  const [openConflict, setOpenConflict] = useState<{
+    stocktakeId: string;
+    data: StocktakeConflict;
+    problem: string | null;
+  } | null>(null);
   const [reverseDocTarget, setReverseDocTarget] =
     useState<StockAdjustmentDocItem | null>(null);
   const [reverseReason, setReverseReason] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
+  const [docPage, setDocPage] = useState(1);
   const [feedback, setFeedback] = useState<{
     kind: "success" | "error";
     text: string;
@@ -172,29 +190,47 @@ export function InventoryStocktakesDocsTab({
 
   const handlePostStocktake = async (
     stocktakeId: string,
-    refreshIfChanged: boolean,
+    choice?: StocktakeConflictResolution,
   ) => {
     if (!canAdjust) return;
     setBusyKey(`post-stk-${stocktakeId}`);
     setFeedback(null);
     try {
       const posted = await postStocktakeSession(stocktakeId, {
-        refresh_book_if_changed: refreshIfChanged,
+        ...(choice && openConflict
+          ? { conflict_resolution: choice, conflict_token: openConflict.data.token }
+          : {}),
         idempotency_key: createClientActionKey("ui_stk"),
       });
-      setDriftConflictId(null);
+      setOpenConflict(null);
       await onRefreshAll();
       setFeedback({
         kind: "success",
-        text: `Đã chốt sổ phiên kiểm kê ${posted.stocktake_code}.`,
+        text: `Đã chốt sổ phiên kiểm kê ${posted.stocktake_code}.${
+          choice === "KEEP_DIFFERENCE"
+            ? " Đã giữ chênh lệch lúc đếm."
+            : choice === "KEEP_COUNT"
+              ? " Tồn kho lấy theo số đếm."
+              : ""
+        }`,
       });
     } catch (error) {
       if (
         error instanceof ApiClientError &&
-        error.errorCode === "STOCKTAKE_BOOK_CHANGED"
+        (error.errorCode === "STOCKTAKE_BOOK_CHANGED" ||
+          error.errorCode === "STOCKTAKE_DIFFERENCE_NOT_APPLICABLE")
       ) {
-        setDriftConflictId(stocktakeId);
+        const latest = await fetchStocktakeDetail(stocktakeId).catch(() => null);
+        if (latest?.conflict) {
+          setOpenConflict({
+            stocktakeId,
+            data: latest.conflict,
+            problem: choice ? formatUserFacingError(error) : null,
+          });
+          return;
+        }
       }
+      setOpenConflict(null);
       setFeedback({
         kind: "error",
         text: formatUserFacingError(
@@ -373,12 +409,8 @@ export function InventoryStocktakesDocsTab({
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-on-surface">
               <ClipboardCheck className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>Kiểm kê thực tế &amp; chốt chênh lệch</span>
+              <span>Phiên kiểm kê</span>
             </h2>
-            <p className="text-xs text-text-secondary">
-              Hệ thống kiểm tra tồn sổ sách tại thời điểm chốt; nếu có phát sinh
-              xen giữa sẽ yêu cầu làm mới tồn trước khi ghi sổ.
-            </p>
           </div>
           {canAdjust ? (
             <Button
@@ -418,26 +450,17 @@ export function InventoryStocktakesDocsTab({
                   </select>
                 </label>
 
-                <label className="block text-xs">
+                <div className="block text-xs">
                   <span className="font-medium text-text-secondary">
                     Sản phẩm kiểm đếm
                   </span>
-                  <select
+                  <InventoryProductCombobox
                     value={effectiveStkProd}
-                    onChange={(e) => setStkProdRef(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-on-surface"
-                    data-testid="stocktake-product-select"
-                  >
-                    {distinctProducts.map((p) => (
-                      <option
-                        key={p.external_product_id}
-                        value={p.external_product_id}
-                      >
-                        {p.product_name} ({p.external_product_id})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    onChange={setStkProdRef}
+                    initialOptions={distinctProducts}
+                    testId="stocktake-product-select"
+                  />
+                </div>
 
                 <label className="block text-xs">
                   <span className="font-medium text-text-secondary">
@@ -473,6 +496,10 @@ export function InventoryStocktakesDocsTab({
                   </Button>
                 </div>
 
+                <p className="text-xs text-text-secondary md:col-span-4">
+                  Lưu phiếu ngay khi đếm xong, vì hệ thống lấy số tồn sổ sách tại lúc lưu.
+                </p>
+
                 <label className="block text-xs md:col-span-4">
                   <span className="font-medium text-text-secondary">Ghi chú</span>
                   <input
@@ -496,7 +523,9 @@ export function InventoryStocktakesDocsTab({
           <div className="space-y-2.5" data-testid="stocktakes-list">
             {stocktakes.map((stk) => {
               const stMeta = getStocktakeStatusMeta(stk.status);
-              const showDriftRetry = driftConflictId === stk.stocktake_id;
+              const conflict =
+                openConflict?.stocktakeId === stk.stocktake_id ? openConflict : null;
+              const isPosting = busyKey === `post-stk-${stk.stocktake_id}`;
               return (
                 <Card
                   key={stk.stocktake_id}
@@ -513,59 +542,81 @@ export function InventoryStocktakesDocsTab({
                           {stk.location_name}
                         </span>
                       </div>
-                      {canAdjust && stk.status === "DRAFT" ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={busyKey === `post-stk-${stk.stocktake_id}`}
-                            onClick={() =>
-                              void handlePostStocktake(stk.stocktake_id, false)
-                            }
-                            data-testid={`post-stocktake-${stk.stocktake_code}`}
-                          >
-                            Chốt sổ kiểm kê
-                          </Button>
-                          {showDriftRetry ? (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={
-                                busyKey === `post-stk-${stk.stocktake_id}`
-                              }
-                              onClick={() =>
-                                void handlePostStocktake(stk.stocktake_id, true)
-                              }
-                              data-testid={`refresh-post-stocktake-${stk.stocktake_code}`}
-                            >
-                              Làm mới tồn &amp; chốt lại
-                            </Button>
-                          ) : null}
-                        </div>
+                      {canAdjust && stk.status === "DRAFT" && !conflict ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={isPosting}
+                          onClick={() => void handlePostStocktake(stk.stocktake_id)}
+                          data-testid={`post-stocktake-${stk.stocktake_code}`}
+                        >
+                          {isPosting ? "Đang chốt sổ..." : "Chốt sổ kiểm kê"}
+                        </Button>
                       ) : null}
                     </div>
 
-                    <div className="divide-y divide-border rounded-lg border border-border bg-surface-subtle/40">
-                      {stk.lines.map((line) => (
-                        <div
-                          key={line.product_id}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5"
-                        >
-                          <span className="font-medium text-on-surface">
-                            {line.product_name} ({line.external_product_id})
-                          </span>
-                          <span className="text-text-secondary tabular-nums">
-                            Sổ sách: {formatNumberVi(line.book_quantity)} · Thực
-                            đếm: {formatNumberVi(line.counted_quantity)} · Chênh
-                            lệch:{" "}
-                            <strong className="text-on-surface">
-                              {formatSignedDeltaVi(line.variance_quantity)}
-                            </strong>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    {conflict ? (
+                      <StocktakeConflictPanel
+                        key={conflict.data.token}
+                        id={`stocktake-conflict-${stk.stocktake_code}`}
+                        conflict={conflict.data}
+                        problem={conflict.problem}
+                        busy={isPosting}
+                        onConfirm={(choice) =>
+                          void handlePostStocktake(stk.stocktake_id, choice)
+                        }
+                        onClose={() => setOpenConflict(null)}
+                      />
+                    ) : null}
+
+                    {(() => {
+                      const isExpanded = Boolean(expandedCards[stk.stocktake_id]);
+                      const visibleLines = isExpanded ? stk.lines : stk.lines.slice(0, 8);
+                      const hiddenCount = Math.max(0, stk.lines.length - visibleLines.length);
+                      return (
+                        <>
+                          <div className="divide-y divide-border rounded-lg border border-border bg-surface-subtle/40">
+                            {visibleLines.map((line) => (
+                              <div
+                                key={line.product_id}
+                                className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5"
+                              >
+                                <span className="font-medium text-on-surface">
+                                  {line.product_name}{" "}
+                                  <span className="font-mono text-[11px] font-semibold text-primary">
+                                    ({line.product_code || line.external_product_id})
+                                  </span>
+                                </span>
+                                <span className="text-text-secondary tabular-nums">
+                                  Sổ sách: {formatNumberVi(line.book_quantity)} · Thực
+                                  đếm: {formatNumberVi(line.counted_quantity)} · Chênh
+                                  lệch:{" "}
+                                  <strong className="text-on-surface">
+                                    {formatSignedDeltaVi(line.variance_quantity)}
+                                  </strong>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                          {stk.lines.length > 8 ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedCards((prev) => ({
+                                  ...prev,
+                                  [stk.stocktake_id]: !isExpanded,
+                                }))
+                              }
+                              className="cursor-pointer text-xs font-semibold text-primary hover:underline"
+                            >
+                              {isExpanded
+                                ? "Thu gọn danh sách dòng"
+                                : `Xem thêm ${formatNumberVi(hiddenCount)} mặt hàng`}
+                            </button>
+                          ) : null}
+                        </>
+                      );
+                    })()}
                   </CardContent>
                 </Card>
               );
@@ -580,12 +631,8 @@ export function InventoryStocktakesDocsTab({
           <div>
             <h2 className="flex items-center gap-2 text-base font-semibold text-on-surface">
               <FileWarning className="h-4 w-4 text-warning-text" aria-hidden="true" />
-              <span>Chứng từ hủy hỏng, xử lý chênh lệch &amp; đảo bút toán</span>
+              <span>Chứng từ điều chỉnh</span>
             </h2>
-            <p className="text-xs text-text-secondary">
-              Mọi chứng từ chỉ ghi bổ sung; sai sót được xử lý bằng chứng từ đảo
-              độc lập và không cho phép đảo trùng hai lần.
-            </p>
           </div>
           {canAdjust ? (
             <Button
@@ -647,24 +694,15 @@ export function InventoryStocktakesDocsTab({
                   </select>
                 </label>
 
-                <label className="block text-xs">
+                <div className="block text-xs">
                   <span className="font-medium text-text-secondary">Sản phẩm</span>
-                  <select
+                  <InventoryProductCombobox
                     value={effectiveDocProd}
-                    onChange={(e) => setDocProdRef(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-on-surface"
-                    data-testid="doc-product-select"
-                  >
-                    {distinctProducts.map((p) => (
-                      <option
-                        key={p.external_product_id}
-                        value={p.external_product_id}
-                      >
-                        {p.product_name} ({p.external_product_id})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    onChange={setDocProdRef}
+                    initialOptions={distinctProducts}
+                    testId="doc-product-select"
+                  />
+                </div>
 
                 <label className="block text-xs">
                   <span className="font-medium text-text-secondary">
@@ -772,7 +810,7 @@ export function InventoryStocktakesDocsTab({
           </p>
         ) : (
           <div className="space-y-2.5" data-testid="docs-list">
-            {documents.map((doc) => {
+            {documents.slice((docPage - 1) * DOC_PAGE_SIZE, docPage * DOC_PAGE_SIZE).map((doc) => {
               const dtMeta = getAdjustmentDocTypeMeta(doc.doc_type);
               const dsMeta = getAdjustmentDocStatusMeta(doc.status);
               const canReverse =
@@ -809,10 +847,12 @@ export function InventoryStocktakesDocsTab({
                         </Button>
                       ) : null}
                     </div>
-                    <p className="text-text-secondary">{doc.reason}</p>
+                    <p className="text-text-secondary">
+                      {sanitizeBusinessNote(doc.reason)}
+                    </p>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-text-muted">
                       <div className="flex flex-wrap gap-3 tabular-nums">
-                        {doc.lines.map((l) => (
+                        {(expandedCards[doc.doc_id] || doc.lines.length <= 2 ? doc.lines : []).map((l) => (
                           <span key={l.product_id}>
                             {l.product_name}:{" "}
                             <strong className="text-on-surface">
@@ -822,6 +862,22 @@ export function InventoryStocktakesDocsTab({
                             {formatNumberVi(l.quantity_after)})
                           </span>
                         ))}
+                        {doc.lines.length > 2 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedCards((prev) => ({
+                                ...prev,
+                                [doc.doc_id]: !prev[doc.doc_id],
+                              }))
+                            }
+                            className="cursor-pointer font-semibold text-primary hover:underline"
+                          >
+                            {expandedCards[doc.doc_id]
+                              ? "Thu gọn"
+                              : `Xem ${formatNumberVi(doc.lines.length)} mặt hàng`}
+                          </button>
+                        ) : null}
                       </div>
                       <span className="tabular-nums">
                         {doc.created_by_display_name} ·{" "}
@@ -832,6 +888,11 @@ export function InventoryStocktakesDocsTab({
                 </Card>
               );
             })}
+            <Pager
+              page={docPage}
+              pages={Math.ceil(documents.length / DOC_PAGE_SIZE)}
+              onPage={setDocPage}
+            />
           </div>
         )}
       </section>
@@ -846,12 +907,8 @@ export function InventoryStocktakesDocsTab({
                   className="h-4 w-4 text-secondary"
                   aria-hidden="true"
                 />
-                <span>Mở sổ đầu kỳ &amp; đối soát sổ kho toàn hệ thống</span>
+                <span>Mở sổ đầu kỳ và đối soát</span>
               </CardTitle>
-              <p className="mt-1 text-xs text-text-secondary">
-                Mở sổ dùng số chụp tồn kho đã xác minh, không trừ lùi doanh số
-                lịch sử quá khứ và tách rõ phần chưa xác định đơn vị.
-              </p>
             </div>
             {canAdjust && isSystemScope ? (
               <div className="flex flex-wrap items-center gap-2">

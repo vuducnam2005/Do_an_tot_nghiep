@@ -21,14 +21,24 @@ import { createClientActionKey } from "@/lib/utils";
 import {
   formatDecimalVnd,
   getCostBasisAtIssueLabel,
+  getCustomerNameProblem,
   getManualPaymentMethodLabel,
-  getManualPaymentStatusMeta,
   getNextPollDelayMs,
   getOperationalPublishStatusMeta,
   getOperationalSaleStatusMeta,
   getPriceSourceLabel,
+  getSaleCollectionMeta,
+  getSaleDateProblem,
+  getSaleDateState,
+  getTypedCustomerName,
   isOperationalSalePublishTerminal,
+  readCustomerNameProblem,
+  readSaleDateProblem,
+  type SaleDateProblem,
 } from "@/components/sales/sales-helpers";
+import { CustomerNameField } from "@/components/sales/customer-name-field";
+import { SaleCollectionsSection } from "@/components/sales/sale-collections-section";
+import { SaleDateNotice } from "@/components/sales/sale-date-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,6 +63,7 @@ import type {
 interface OperationalSaleDrawerProps {
   saleId: string | null;
   canOperate: boolean;
+  canBackdate: boolean;
   onClose: () => void;
   onEditDraft: (detail: OperationalSaleOrderDetail) => void;
   onOpenReceipt: (saleId: string) => void;
@@ -63,6 +74,7 @@ interface OperationalSaleDrawerProps {
 export function OperationalSaleDrawer({
   saleId,
   canOperate,
+  canBackdate,
   onClose,
   onEditDraft,
   onOpenReceipt,
@@ -84,6 +96,11 @@ export function OperationalSaleDrawer({
     useState<ManualPaymentStatus>("PAID_MANUAL");
   const [checkoutCashReceived, setCheckoutCashReceived] = useState("");
   const [checkoutPayRef, setCheckoutPayRef] = useState("");
+  const [customerName, setCustomerName] = useState("");
+  const [nameProblem, setNameProblem] = useState<string | null>(null);
+
+  const [backdateReason, setBackdateReason] = useState("");
+  const [dateProblem, setDateProblem] = useState<SaleDateProblem | null>(null);
 
   const [showCancelBox, setShowCancelBox] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
@@ -104,6 +121,8 @@ export function OperationalSaleDrawer({
     setCheckoutPayStatus(d.payment_status);
     setCheckoutCashReceived(d.cash_received_amount ?? "");
     setCheckoutPayRef(d.manual_payment_ref ?? "");
+    setCustomerName(getTypedCustomerName(d.customer_display_label));
+    setNameProblem(null);
   }, []);
 
   const pollUntilPublished = useCallback(
@@ -142,6 +161,8 @@ export function OperationalSaleDrawer({
       setActionFeedback(null);
       setShowCancelBox(false);
       setCancelReason("");
+      setBackdateReason("");
+      setDateProblem(null);
       confirmIdemRef.current = null;
       try {
         const res = await fetchOperationalSaleDetail(targetId, signal);
@@ -200,8 +221,39 @@ export function OperationalSaleDrawer({
     return null;
   }
 
+  const saleDateState = detail
+    ? getSaleDateState(detail.sale_date, detail.business_date, canBackdate)
+    : "today";
+
+  const showDateProblem = (problem: SaleDateProblem) => {
+    setDateProblem(problem);
+    window.setTimeout(() => {
+      document
+        .getElementById(
+          problem.field === "reason" ? "drawer-sale-date-reason" : "drawer-sale-date-status",
+        )
+        ?.focus();
+    }, 50);
+  };
+
+  const showNameProblem = (message: string) => {
+    setNameProblem(message);
+    document.getElementById("drawer-customer-name")?.focus();
+  };
+
   const handleConfirm = async () => {
     if (!detail || !canOperate || actionBusy) {
+      return;
+    }
+    const problem = getSaleDateProblem(saleDateState, backdateReason);
+    if (problem) {
+      showDateProblem(problem);
+      return;
+    }
+    setDateProblem(null);
+    const missingName = getCustomerNameProblem(checkoutPayStatus, customerName);
+    if (missingName) {
+      showNameProblem(missingName);
       return;
     }
     if (!confirmIdemRef.current) {
@@ -219,12 +271,15 @@ export function OperationalSaleDrawer({
             ? checkoutCashReceived.trim()
             : null,
         manual_payment_ref: checkoutPayRef.trim() || null,
+        customer_display_label:
+          checkoutPayStatus === "UNPAID_MANUAL" ? customerName.trim() : null,
+        backdate_reason: saleDateState === "allowed" ? backdateReason.trim() : null,
       });
       setDetail(updated);
       syncCheckoutFields(updated);
       setActionFeedback({
         tone: "success",
-        message: `Đã chốt đơn ${updated.sale_code} và xuất kho ${formatNumberVi(updated.total_issued_base_qty)} đơn vị thành công.`,
+        message: `Đã chốt đơn ${updated.sale_code} và xuất kho ${formatNumberVi(updated.total_items_count)} mặt hàng thành công.`,
       });
       onOrderChanged(updated);
       if (updated.publish_status === "PUBLISHED") {
@@ -233,6 +288,18 @@ export function OperationalSaleDrawer({
         pollUntilPublished(updated.sale_id, 0);
       }
     } catch (error) {
+      const refusedDate = readSaleDateProblem(error);
+      if (refusedDate) {
+        // The day may have changed while this draft was open; ask again which day it is.
+        await fetchOperationalSaleDetail(detail.sale_id).then(setDetail, () => undefined);
+        showDateProblem(refusedDate);
+        return;
+      }
+      const refusedName = readCustomerNameProblem(error);
+      if (refusedName) {
+        showNameProblem(refusedName);
+        return;
+      }
       setActionFeedback({
         tone: "danger",
         message: formatUserFacingError(
@@ -399,8 +466,8 @@ export function OperationalSaleDrawer({
                 <Badge variant={getOperationalSaleStatusMeta(detail.status).variant}>
                   {getOperationalSaleStatusMeta(detail.status).label}
                 </Badge>
-                <Badge variant={getManualPaymentStatusMeta(detail.payment_status).variant}>
-                  {getManualPaymentStatusMeta(detail.payment_status).label}
+                <Badge variant={getSaleCollectionMeta(detail).variant}>
+                  {getSaleCollectionMeta(detail).label}
                 </Badge>
                 {detail.status === "CONFIRMED" ? (
                   <>
@@ -411,7 +478,7 @@ export function OperationalSaleDrawer({
                     </Badge>
                     <Badge variant="neutral">
                       <Lock className="h-3 w-3" aria-hidden="true" />
-                      <span>Chứng từ bất biến</span>
+                      <span>Đã chốt — điều chỉnh qua phiếu trả hàng</span>
                     </Badge>
                   </>
                 ) : null}
@@ -489,10 +556,10 @@ export function OperationalSaleDrawer({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <p className="text-xs font-semibold text-on-surface">
-                        Chốt đơn &amp; xuất kho nguyên tử
+                        Xác nhận đơn &amp; xuất kho ngay
                       </p>
                       <p className="text-[11px] text-text-secondary">
-                        Đơn nháp hiện chưa trừ tồn. Khi xác nhận, hệ thống khóa tồn kho cửa hàng, trừ tồn khả dụng và cập nhật Tổng quan.
+                        Đơn nháp chưa trừ tồn kho và chưa tính doanh thu. Khi xác nhận, hệ thống kiểm tra lại tồn khả dụng tại chi nhánh, trừ kho và xếp hàng cập nhật báo cáo.
                       </p>
                     </div>
                     <Button
@@ -507,6 +574,22 @@ export function OperationalSaleDrawer({
                       <span>Sửa đơn nháp</span>
                     </Button>
                   </div>
+
+                  <SaleDateNotice
+                    id="drawer-sale-date"
+                    state={saleDateState}
+                    saleDate={detail.sale_date}
+                    businessDate={detail.business_date}
+                    reason={backdateReason}
+                    onReasonChange={(value) => {
+                      setBackdateReason(value);
+                      setDateProblem(null);
+                    }}
+                    problem={dateProblem}
+                    fixLabel="Sửa ngày bán"
+                    onFix={() => onEditDraft(detail)}
+                    disabled={actionBusy !== null}
+                  />
 
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <div>
@@ -540,9 +623,10 @@ export function OperationalSaleDrawer({
                       </label>
                       <select
                         value={checkoutPayStatus}
-                        onChange={(e) =>
-                          setCheckoutPayStatus(e.target.value as ManualPaymentStatus)
-                        }
+                        onChange={(e) => {
+                          setCheckoutPayStatus(e.target.value as ManualPaymentStatus);
+                          setNameProblem(null);
+                        }}
                         className="h-9 w-full rounded-lg border border-border-strong bg-surface px-2.5 text-xs text-on-surface"
                         data-testid="drawer-checkout-status"
                       >
@@ -550,6 +634,19 @@ export function OperationalSaleDrawer({
                         <option value="UNPAID_MANUAL">Chưa thu tiền</option>
                       </select>
                     </div>
+
+                    {checkoutPayStatus === "UNPAID_MANUAL" ? (
+                      <CustomerNameField
+                        id="drawer-customer-name"
+                        value={customerName}
+                        onChange={(value) => {
+                          setCustomerName(value);
+                          setNameProblem(null);
+                        }}
+                        required
+                        problem={nameProblem}
+                      />
+                    ) : null}
 
                     {checkoutMethod === "CASH_MANUAL" ? (
                       <div>
@@ -609,7 +706,7 @@ export function OperationalSaleDrawer({
                       <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                       <span>
                         {actionBusy === "confirm"
-                          ? "Đang chốt & xuất kho..."
+                          ? "Đang kiểm tra & chốt đơn..."
                           : "Xác nhận & xuất kho"}
                       </span>
                     </Button>
@@ -653,6 +750,18 @@ export function OperationalSaleDrawer({
                 </div>
               ) : null}
 
+              <SaleCollectionsSection
+                key={`${detail.sale_id}:${detail.outstanding_amount}:${detail.collections.length}`}
+                sale={detail}
+                canCollect={canOperate}
+                canReverse={canBackdate}
+                onChanged={(next, message) => {
+                  setDetail(next);
+                  setActionFeedback({ tone: "success", message });
+                  onOrderChanged(next);
+                }}
+              />
+
               {/* Cross-Module Links for CONFIRMED */}
               {detail.status === "CONFIRMED" ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-neutral p-3.5 text-xs">
@@ -661,7 +770,7 @@ export function OperationalSaleDrawer({
                       Liên kết sổ kho &amp; báo cáo Tổng quan
                     </p>
                     <p className="text-text-secondary">
-                      Đã xuất {formatNumberVi(detail.total_issued_base_qty)} đơn vị tại{" "}
+                      Đã xuất {formatNumberVi(detail.total_items_count)} mặt hàng tại{" "}
                       {detail.location_name}.
                     </p>
                   </div>
@@ -715,7 +824,7 @@ export function OperationalSaleDrawer({
                     <thead className="bg-neutral font-semibold text-text-secondary">
                       <tr className="border-b border-border">
                         <th className="px-3 py-2.5">Mặt hàng &amp; nguồn giá</th>
-                        <th className="px-2.5 py-2.5 text-right">SL bán / Xuất</th>
+                        <th className="px-2.5 py-2.5 text-right">Số lượng bán / xuất</th>
                         <th className="px-2.5 py-2.5 text-right">Đơn giá</th>
                         <th className="px-2.5 py-2.5 text-right">Giảm giá</th>
                         <th className="px-3 py-2.5 text-right">Doanh thu thuần</th>
@@ -729,26 +838,45 @@ export function OperationalSaleDrawer({
                         return (
                           <tr key={line.line_id}>
                             <td className="px-3 py-2.5">
-                              <p className="font-medium text-on-surface">
-                                {line.product_name_snapshot}
-                              </p>
-                              <p className="text-[11px] text-text-muted">
-                                Mã: <span className="font-mono">{line.external_product_id_snapshot}</span>
-                                {" · "}
-                                {getPriceSourceLabel(line.price_source_snapshot)}
-                                {line.applied_price_list_name_snapshot
-                                  ? ` (${line.applied_price_list_name_snapshot})`
-                                  : ""}
-                              </p>
-                              <p className="mt-0.5 text-[11px] text-text-secondary">
-                                {detail.status === "CONFIRMED"
-                                  ? `${getCostBasisAtIssueLabel(line.cost_basis_status_at_issue)}${
-                                      line.verified_unit_cost_at_issue
-                                        ? ` (${formatDecimalVnd(Math.round(Number(line.verified_unit_cost_at_issue)).toString())}/${line.base_stock_unit_snapshot})`
-                                        : ""
-                                    }`
-                                  : `Tồn khả dụng hiện tại: ${formatNumberVi(line.current_sellable_base_qty ?? 0)} ${line.base_stock_unit_snapshot}`}
-                              </p>
+                              <div className="flex items-start gap-2.5">
+                                {line.thumbnail_url ? (
+                                  /* eslint-disable-next-line @next/next/no-img-element */
+                                  <img
+                                    src={line.thumbnail_url}
+                                    alt={line.product_name_snapshot}
+                                    loading="lazy"
+                                    className="h-8 w-8 shrink-0 rounded-md border border-border object-cover bg-neutral"
+                                  />
+                                ) : null}
+                                <div className="min-w-0">
+                                  <p className="font-medium text-on-surface">
+                                    {line.product_name_snapshot}
+                                  </p>
+                                  <p className="text-[11px] text-text-muted">
+                                    {line.product_code ? (
+                                      <>
+                                        <span className="font-mono font-semibold text-primary">
+                                          {line.product_code}
+                                        </span>
+                                        {" · "}
+                                      </>
+                                    ) : null}
+                                    {getPriceSourceLabel(line.price_source_snapshot)}
+                                    {line.applied_price_list_name_snapshot
+                                      ? ` (${line.applied_price_list_name_snapshot})`
+                                      : ""}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] text-text-secondary">
+                                    {detail.status === "CONFIRMED"
+                                      ? `${getCostBasisAtIssueLabel(line.cost_basis_status_at_issue)}${
+                                          line.verified_unit_cost_at_issue
+                                            ? ` (${formatDecimalVnd(Math.round(Number(line.verified_unit_cost_at_issue)).toString())}/${line.base_stock_unit_snapshot})`
+                                            : ""
+                                        }`
+                                      : `Tồn khả dụng hiện tại: ${formatNumberVi(line.current_sellable_base_qty ?? 0)} ${line.base_stock_unit_snapshot}`}
+                                  </p>
+                                </div>
+                              </div>
                             </td>
                             <td className="px-2.5 py-2.5 text-right tabular-nums whitespace-nowrap">
                               <p className="font-medium text-on-surface">

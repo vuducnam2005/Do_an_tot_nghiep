@@ -151,6 +151,8 @@ def _create_user_token(
             "display_name": f"Nhân sự {username}",
             "role": role,
             "temporary_password": temp_pw,
+            # Head-office accounts are named as such: without this a new account sees no store at all
+            "location_access_mode": "ALL_LOCATIONS",
         },
     )
     assert created.status_code == 201

@@ -35,6 +35,17 @@ def snapshot_identity(snapshot: ResolvedGoldSnapshot) -> dict:
     }
 
 
+# Change on every publish, even when the sales are the same (the daily file also carries the publish id).
+_PUBLISH_ONLY_KEYS = {"gold_run_id", "snapshot_id", "snapshot_version", "daily_revenue_sha256"}
+
+
+def is_same_sales(a: dict, b: dict) -> bool:
+    """True when two publishes hold the same sales, for example one that only added returns."""
+    return {k: v for k, v in a.items() if k not in _PUBLISH_ONLY_KEYS} == {
+        k: v for k, v in b.items() if k not in _PUBLISH_ONLY_KEYS
+    }
+
+
 def pin_active_snapshot(settings: Settings) -> ResolvedGoldSnapshot:
     snapshot = load_active_gold_snapshot(PipelinePaths.from_settings(settings), verify_checksums=True)
     if snapshot.version_dir is None or not snapshot.manifest.data_fingerprint:

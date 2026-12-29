@@ -1,0 +1,34 @@
+{
+  "session_id": "PERF_OPT_20261218_A53C",
+  "release": "20261218-perf-opt",
+  "measured_on": "server-pc (retail_ai_api full FastAPI HTTP stack)",
+  "csrf_guards": {
+    "retail_bff_post_without_origin_status": 403,
+    "storefront_bff_post_without_origin_status": 403
+  },
+  "endpoints": {
+    "retail_products_nuoc_cold": { "status": 200, "x_response_time_ms": 592.7, "bytes": 30064, "total": 615 },
+    "retail_products_nuoc_no_accent_warm": { "status": 200, "x_response_time_ms": 51.76, "bytes": 30064, "total": 615 },
+    "website_admin_products_nuoc_cold": { "status": 200, "x_response_time_ms": 139.84, "bytes": 62572, "total": 615 },
+    "website_admin_products_nuoc_warm": { "status": 200, "x_response_time_ms": 45.26, "bytes": 62572, "total": 615 },
+    "website_admin_media_audit": { "status": 200, "x_response_time_ms": 172.56, "bytes": 154884, "dup_groups": 50 },
+    "analytics_overview_cold": { "status": 200, "x_response_time_ms": 47.22, "bytes": 800 },
+    "analytics_overview_warm": { "status": 200, "x_response_time_ms": 15.01, "bytes": 800 },
+    "org_branch_performance_cold": { "status": 200, "x_response_time_ms": 81.95, "bytes": 825 },
+    "org_branch_performance_warm": { "status": 200, "x_response_time_ms": 33.93, "bytes": 825 },
+    "advisor_overview": { "status": 200, "x_response_time_ms": 3589.29, "bytes": 18422 },
+    "inventory_balances_nuoc": { "status": 200, "x_response_time_ms": 1939.53, "bytes": 19037, "total": 3714 },
+    "maps_autocomplete_13_pho_xo_cold": {
+      "status": 200,
+      "x_response_time_ms": 1076.56,
+      "bytes": 2045,
+      "top_display": "Số 13 Phố Xốm, Phường Phú Lương, Quận Hà Đông, Thành phố Hà Nội"
+    },
+    "maps_autocomplete_13_pho_xo_warm": {
+      "status": 200,
+      "x_response_time_ms": 8.47,
+      "bytes": 2045,
+      "top_display": "Số 13 Phố Xốm, Phường Phú Lương, Quận Hà Đông, Thành phố Hà Nội"
+    }
+  }
+}

@@ -276,6 +276,8 @@ class DeepAnalyticsScopeTotals(BaseModel):
     """Same-scope non-duplicated totals reconciled across breakdowns."""
 
     total_revenue: int = Field(ge=0)
+    returned_revenue: int | None = Field(default=None, ge=0)
+    net_revenue: int | None = None
     distinct_orders: int = Field(ge=0)
     total_units_sold: int = Field(ge=0)
     total_records: int = Field(ge=0)

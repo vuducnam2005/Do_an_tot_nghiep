@@ -342,3 +342,18 @@ def require_customer(
         raise AuthenticationRequiredError("Vui lòng đăng nhập tài khoản khách hàng để tiếp tục.")
     with session_scope(settings) as session:
         return verify_customer_token(session, raw_token=tok)
+
+
+def get_optional_customer(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CustomerPrincipal | None:
+    """Return authenticated customer principal if a valid storefront bearer token is present, else None."""
+    tok = extract_customer_bearer(request)
+    if not tok:
+        return None
+    try:
+        with session_scope(settings) as session:
+            return verify_customer_token(session, raw_token=tok)
+    except AuthenticationRequiredError:
+        return None

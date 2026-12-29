@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path as FastApiPath, Query, Request, Response, status
 
@@ -94,6 +94,8 @@ def get_report_preview(
     status: Annotated[ReportProductStatusFilter, Query(description="Trạng thái sản phẩm")] = "ALL",
     margin_band: Annotated[ReportMarginBandFilter, Query(description="Phân nhóm biên lợi nhuận")] = "ALL",
     q: Annotated[str | None, Query(max_length=100, description="Tìm theo mã hoặc tên sản phẩm")] = None,
+    sort_by: Annotated[str | None, Query(max_length=64, description="Cột sắp xếp theo danh sách cho phép")] = None,
+    sort_dir: Annotated[Literal["asc", "desc"], Query(description="Chiều sắp xếp: asc | desc")] = "desc",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
     include_all_rows: Annotated[bool, Query(description="Trả đủ toàn bộ kết quả sau lọc để chuẩn bị in")] = False,
@@ -116,6 +118,8 @@ def get_report_preview(
         status=status,
         margin_band=margin_band,
         q=q,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
         page=page,
         page_size=page_size,
         include_all_rows=include_all_rows,
@@ -147,6 +151,8 @@ def export_report_csv(
     status: Annotated[ReportProductStatusFilter, Query()] = "ALL",
     margin_band: Annotated[ReportMarginBandFilter, Query()] = "ALL",
     q: Annotated[str | None, Query(max_length=100)] = None,
+    sort_by: Annotated[str | None, Query(max_length=64)] = None,
+    sort_dir: Annotated[Literal["asc", "desc"], Query()] = "desc",
     expected_snapshot_token: Annotated[
         str | None,
         Query(max_length=128, description="Mã phiên bản dữ liệu từ bản xem trước để đối chiếu trước khi tải"),
@@ -173,6 +179,8 @@ def export_report_csv(
         status=status,
         margin_band=margin_band,
         q=q,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
         expected_snapshot_token=expected_snapshot_token,
         current_user=current_user,
     )
@@ -228,6 +236,8 @@ def export_report_xlsx(
     status: Annotated[ReportProductStatusFilter, Query()] = "ALL",
     margin_band: Annotated[ReportMarginBandFilter, Query()] = "ALL",
     q: Annotated[str | None, Query(max_length=100)] = None,
+    sort_by: Annotated[str | None, Query(max_length=64)] = None,
+    sort_dir: Annotated[Literal["asc", "desc"], Query()] = "desc",
     expected_snapshot_token: Annotated[
         str | None,
         Query(max_length=128, description="Mã phiên bản dữ liệu từ bản xem trước để đối chiếu trước khi tải"),
@@ -254,6 +264,8 @@ def export_report_xlsx(
         status=status,
         margin_band=margin_band,
         q=q,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
         expected_snapshot_token=expected_snapshot_token,
         current_user=current_user,
     )

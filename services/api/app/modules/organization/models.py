@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 import sqlalchemy as sa
 from sqlalchemy import (
@@ -12,6 +13,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     UniqueConstraint,
 )
@@ -105,6 +107,14 @@ class OrgLocation(Base):
             "status IN ('ACTIVE', 'INACTIVE', 'ARCHIVED')",
             name="ck_org_locations_status",
         ),
+        CheckConstraint(
+            "geo_verification_status IN ('UNVERIFIED', 'PENDING_VERIFICATION', 'VERIFIED', 'MANUAL_REVIEW_REQUIRED', 'PENDING_VIETMAP_VERIFICATION', 'VERIFIED_VIETMAP')",
+            name="ck_org_locations_geo_status",
+        ),
+        CheckConstraint(
+            "(latitude IS NULL AND longitude IS NULL) OR (latitude IS NOT NULL AND longitude IS NOT NULL AND latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)",
+            name="ck_org_locations_coords_valid",
+        ),
         Index("ix_org_locations_ns_status", "source_namespace", "status"),
     )
 
@@ -122,6 +132,28 @@ class OrgLocation(Base):
     )
     region_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    normalized_address: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    ward_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    district_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    city_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7), nullable=True)
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 7), nullable=True)
+    vietmap_ref_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    geo_verification_status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default="UNVERIFIED",
+        server_default=sa.text("'UNVERIFIED'"),
+    )
+    geo_verification_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    geo_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    geo_match_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    is_project_configured_proposal: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=sa.text("false"),
+    )
     timezone: Mapped[str] = mapped_column(
         String(64),
         nullable=False,

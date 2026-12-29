@@ -11,10 +11,11 @@ import math
 import secrets
 from typing import Iterable, Sequence
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.business_time import vietnam_date
 from app.core.config import Settings
 from app.core.errors import (
     FinanceConflictError,
@@ -24,6 +25,9 @@ from app.core.errors import (
 )
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.commerce.models import CommerceOrder
+from app.modules.commerce.search_utils import invalidate_catalog_cache
+from app.modules.finance.cost_snapshots import add_sale_line_cost_snapshot_in_tx
 from app.modules.finance.models import (
     SaleLineCostSnapshot,
     SalesCustomerReturn,
@@ -57,6 +61,7 @@ from app.modules.finance.schemas import (
 )
 from app.modules.inventory.models import StockBalance
 from app.modules.inventory.schemas import DashboardProfitOverviewBlock
+from app.modules.inventory.lot_flow import take_back_in_tx
 from app.modules.inventory.service import (
     _append_ledger_and_apply_balance,
     _compute_cost_coverage_status,
@@ -64,6 +69,7 @@ from app.modules.inventory.service import (
     _sync_legacy_projections_for_products_in_tx,
     has_applied_cutover,
 )
+from app.modules.inventory.valuation import cumulative_share, value_customer_return
 from app.modules.organization.access import (
     UserLocationScope,
     assert_location_id_permitted,
@@ -71,7 +77,8 @@ from app.modules.organization.access import (
 )
 from app.modules.organization.models import OrgChannelLocationMapping, OrgLocation
 from app.modules.organization.service import ensure_org_baseline_for_namespace
-from app.modules.products.models import Product
+from app.modules.products.models import Product, ProductCategory
+from app.modules.products.profitability import hide_cost_without_permission
 from app.modules.products.schemas import format_decimal_amount
 from app.modules.sales.models import (
     OperationalSaleEvent,
@@ -80,7 +87,10 @@ from app.modules.sales.models import (
     SalesOrder,
     SalesOrderItem,
 )
+from app.modules.sales.repository import ONLINE_ORDER_CHANNELS
 from app.modules.sales.profiles import resolve_sales_source_profile
+from app.modules.sales.publication import queue_return_publication_in_tx
+from app.modules.sales.sale_money import read_sale_money, refundable_for_return
 
 ACCOUNTING_SCOPE_NOTE_VI = (
     "Chỉ số trình bày là lợi nhuận gộp vận hành trước chi phí quản lý, bán hàng và tài chính; "
@@ -91,7 +101,7 @@ ACCOUNTING_SCOPE_NOTE_VI = (
 
 OPENING_VALUATION_NOTE_VI = (
     "Số lượng tồn kho từ mốc mở sổ đầu kỳ chưa có chứng từ giá vốn nhập ban đầu nên giá trị tồn mở sổ "
-    "được đánh dấu chưa xác định; hệ thống chỉ cộng giá trị quỹ hàng đã có phiếu nhập xác thực và không tự dùng giá danh mục hiện hành làm giá vốn lịch sử."
+    "được đánh dấu chưa xác định. Hệ thống chỉ cộng giá trị hàng có phiếu nhập hoặc phiếu khai giá vốn theo chứng từ, và không tự dùng giá danh mục hiện hành làm giá vốn lịch sử."
 )
 
 
@@ -179,51 +189,28 @@ def _ensure_sale_line_cost_snapshot_in_tx(
     if snap is not None:
         return snap
 
-    if line.cost_basis_status_at_issue == "VERIFIED_WEIGHTED_AVG" and line.verified_unit_cost_at_issue is not None:
-        unit_cost = Decimal(line.verified_unit_cost_at_issue).quantize(
-            Decimal("0.0001"), rounding=ROUND_HALF_UP
-        )
-        cogs_amt: Decimal | None = _round_vnd_int(unit_cost * Decimal(line.issued_base_qty))
-        status_code = "VERIFIED_WEIGHTED_AVG"
-        restock_rev: Decimal | None = Decimal("0")
-        damaged_cost: Decimal | None = Decimal("0")
-    else:
-        status_code = (
-            line.cost_basis_status_at_issue
-            if line.cost_basis_status_at_issue in ("PARTIAL_OPENING_UNVERIFIED", "UNVERIFIED_OPENING_ONLY")
-            else "UNVERIFIED_OPENING_ONLY"
-        )
-        unit_cost = None
-        cogs_amt = None
-        restock_rev = None
-        damaged_cost = None
-
-    now = _utc_now()
-    snap = SaleLineCostSnapshot(
-        public_id=_gen_id("fscs"),
+    # Sales posted before cost snapshots existed: rebuild one from the cost stored on the line itself.
+    unit_cost = cogs_amt = None
+    status_code = line.cost_basis_status_at_issue
+    if status_code == "VERIFIED_WEIGHTED_AVG" and line.verified_unit_cost_at_issue is not None:
+        unit_cost = Decimal(line.verified_unit_cost_at_issue).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        cogs_amt = _round_vnd_int(unit_cost * Decimal(line.issued_base_qty))
+    elif status_code != "PARTIAL_OPENING_UNVERIFIED":
+        status_code = "UNVERIFIED_OPENING_ONLY"
+    snap = add_sale_line_cost_snapshot_in_tx(
+        session,
         source_namespace=sale.source_namespace,
-        operational_sale_id=sale.id,
-        operational_sale_line_id=line.id,
         location_id=sale.location_id,
         product_id=line.product_id,
-        valuation_method="WEIGHTED_AVERAGE_AT_ISSUE",
-        cost_basis_status=status_code,
-        quantity_sold_snapshot=int(line.quantity_sold),
+        quantity_sold=int(line.quantity_sold),
         issued_base_qty=int(line.issued_base_qty),
-        unit_cost_base_at_issue=unit_cost,
-        cogs_amount_at_issue=cogs_amt,
-        returned_qty_sold=0,
-        returned_base_qty=0,
-        restocked_base_qty=0,
-        damaged_base_qty=0,
-        reversed_net_revenue_amount=Decimal("0"),
-        reversed_tax_amount=Decimal("0"),
-        restocked_cogs_reversed_amount=restock_rev,
-        damaged_return_cost_amount=damaged_cost,
-        created_at=now,
-        updated_at=now,
+        cost_status=status_code,
+        unit_cost=unit_cost,
+        cost_of_goods=cogs_amt,
+        ledger_entry_public_id=line.ledger_entry_public_id,
+        operational_sale_id=sale.id,
+        operational_sale_line_id=line.id,
     )
-    session.add(snap)
     session.flush()
     return snap
 
@@ -264,6 +251,8 @@ class _ComputedCustomerReturn:
     effective_refund_amount: Decimal
     effective_refund_method: CustomerRefundMethod
     effective_refund_status: CustomerRefundStatus
+    debt_reduction_amount: Decimal
+    outstanding_after_amount: Decimal
     has_unverified_cost_lines: bool
     verified_restocked_cogs_reversed_amount: Decimal | None
     verified_damaged_cost_amount: Decimal | None
@@ -308,7 +297,7 @@ def _compute_customer_return(
             error_code="SALE_NOT_RETURNABLE",
         )
 
-    eff_date = return_date_in or max(sale.sale_date, _utc_now().date())
+    eff_date = return_date_in or max(sale.sale_date, vietnam_date(_utc_now()))
     if eff_date < sale.sale_date:
         raise InvalidFinanceOperationError(
             f"Ngày khách trả hàng ({eff_date.isoformat()}) không được nhỏ hơn ngày bán hàng gốc ({sale.sale_date.isoformat()})."
@@ -380,13 +369,9 @@ def _compute_customer_return(
             and snap.cogs_amount_at_issue is not None
             and prev_cost is not None
         ):
-            if next_qty == sold_total:
-                cum_cost = Decimal(snap.cogs_amount_at_issue)
-            else:
-                cum_cost = _round_vnd_int(
-                    Decimal(snap.cogs_amount_at_issue) * Decimal(next_qty) / Decimal(sold_total)
-                )
-            orig_cost_amt: Decimal | None = max(Decimal("0"), cum_cost - prev_cost)
+            orig_cost_amt: Decimal | None = cumulative_share(
+                Decimal(snap.cogs_amount_at_issue), sold_total, prev_qty, q_sold
+            )
             orig_unit_cost: Decimal | None = Decimal(snap.unit_cost_base_at_issue)
             if req_line.item_condition == "RESTOCKABLE":
                 restock_cogs: Decimal | None = orig_cost_amt
@@ -394,7 +379,7 @@ def _compute_customer_return(
             else:
                 restock_cogs = Decimal("0")
                 damaged_cost = orig_cost_amt
-            next_cost_state: Decimal | None = cum_cost
+            next_cost_state: Decimal | None = prev_cost + orig_cost_amt
         else:
             orig_cost_amt = None
             orig_unit_cost = None
@@ -427,22 +412,26 @@ def _compute_customer_return(
     tot_rev_tax = sum((l.reversed_tax_amount for l in computed_lines), Decimal("0"))
     max_refundable = tot_rev_net + tot_rev_tax
 
-    already_refunded = Decimal(
-        session.scalar(
-            select(func.coalesce(func.sum(SalesCustomerReturn.refund_amount), 0)).where(
-                SalesCustomerReturn.operational_sale_id == sale.id
-            )
-        )
-        or 0
+    money = read_sale_money(session, [sale.id])[sale.id]
+    allowed_ceiling = refundable_for_return(
+        total=Decimal(sale.grand_total_amount),
+        collected=money.collected,
+        returned=money.returned + max_refundable,
+        refunded=money.refunded,
+        value=max_refundable,
     )
 
-    if sale.payment_status == "UNPAID_MANUAL":
+    if sale.payment_status == "UNPAID_MANUAL" and allowed_ceiling == 0:
         if refund_amount_in is not None and refund_amount_in > Decimal("0"):
             raise FinanceConflictError(
-                "Đơn bán gốc đang ở trạng thái chưa thu tiền nên không thể chi hoàn tiền lớn hơn 0 VND.",
+                (
+                    "Đơn bán gốc đang ở trạng thái chưa thu tiền nên không thể chi hoàn tiền lớn hơn 0 VND."
+                    if money.collected == 0
+                    else f"Khách còn nợ {format_decimal_vnd(money.owed)} VND nên giá trị hàng trả được trừ vào khoản nợ, không chi hoàn tiền."
+                ),
                 error_code="OVER_REFUND_BLOCKED",
             )
-        if refund_status_in == "REFUNDED_MANUAL":
+        if refund_status_in == "REFUNDED_MANUAL" and money.collected == 0:
             raise FinanceConflictError(
                 "Đơn bán gốc chưa thu tiền nên không được đánh dấu đã chi hoàn tiền.",
                 error_code="OVER_REFUND_BLOCKED",
@@ -451,8 +440,6 @@ def _compute_customer_return(
         eff_refund_status: CustomerRefundStatus = "NO_REFUND_UNPAID_ORDER"
         eff_refund_method: CustomerRefundMethod = "NONE_UNPAID_ORDER"
     else:
-        order_rem_refundable = max(Decimal("0"), Decimal(sale.grand_total_amount) - already_refunded)
-        allowed_ceiling = min(max_refundable, order_rem_refundable)
         if refund_amount_in is not None:
             eff_refund_amt = _round_vnd_int(refund_amount_in)
             if eff_refund_amt > allowed_ceiling:
@@ -479,6 +466,20 @@ def _compute_customer_return(
             else "CASH_MANUAL"
         )
         eff_refund_method = refund_method_in or default_method
+
+    owed_after = (
+        max(
+            Decimal("0"),
+            Decimal(sale.grand_total_amount)
+            - money.returned
+            - max_refundable
+            - money.collected
+            + money.refunded
+            + eff_refund_amt,
+        )
+        if money.owed > 0
+        else Decimal("0")
+    )
 
     has_unverified = any(l.original_cost_basis_status != "VERIFIED_WEIGHTED_AVG" for l in computed_lines)
     has_any_verified = any(l.original_cost_basis_status == "VERIFIED_WEIGHTED_AVG" for l in computed_lines)
@@ -519,12 +520,15 @@ def _compute_customer_return(
         effective_refund_amount=eff_refund_amt,
         effective_refund_method=eff_refund_method,
         effective_refund_status=eff_refund_status,
+        debt_reduction_amount=money.owed - owed_after,
+        outstanding_after_amount=owed_after,
         has_unverified_cost_lines=has_unverified,
         verified_restocked_cogs_reversed_amount=ver_restock_sum,
         verified_damaged_cost_amount=ver_damaged_sum,
     )
 
 
+@hide_cost_without_permission
 def list_returnable_sales(
     session: Session,
     *,
@@ -614,14 +618,12 @@ def list_returnable_sales(
         ).all():
             ret_stats_by_sale[int(sid)] = (int(rcnt or 0), Decimal(rsum or 0))
 
+    money_by_sale = read_sale_money(session, sale_ids)
     out_items: list[ReturnableSaleOrderItem] = []
     for sale, loc in rows:
         rcnt, refunded_amt = ret_stats_by_sale.get(sale.id, (0, Decimal("0")))
-        rem_order_ref = (
-            Decimal("0")
-            if sale.payment_status == "UNPAID_MANUAL"
-            else max(Decimal("0"), Decimal(sale.grand_total_amount) - refunded_amt)
-        )
+        money = money_by_sale[sale.id]
+        rem_order_ref = max(Decimal("0"), money.collected - refunded_amt)
         line_views: list[ReturnableSaleLineItem] = []
         any_rem = False
         for ln in sorted(sale.lines, key=lambda x: (x.line_number, x.id)):
@@ -698,12 +700,13 @@ def list_returnable_sales(
                 customer_display_label=sale.customer_display_label or "Khách lẻ tại quầy",
                 currency=sale.currency,
                 payment_method=sale.payment_method,
-                payment_status=sale.payment_status,  # type: ignore[arg-type]
+                payment_status=money.payment_status,  # type: ignore[arg-type]
                 net_revenue_amount=format_decimal_vnd(sale.net_revenue_amount),
                 tax_amount=format_decimal_vnd(sale.tax_amount),
                 grand_total_amount=format_decimal_vnd(sale.grand_total_amount),
                 already_refunded_amount=format_decimal_vnd(refunded_amt),
                 remaining_order_refundable_amount=format_decimal_vnd(rem_order_ref),
+                outstanding_amount=format_decimal_vnd(money.owed),
                 returns_count=rcnt,
                 has_remaining_returnable_qty=any_rem,
                 lines=line_views,
@@ -713,6 +716,7 @@ def list_returnable_sales(
     return ReturnableSalesListResponse(items=out_items, total=len(out_items))
 
 
+@hide_cost_without_permission
 def quote_customer_return(
     session: Session,
     *,
@@ -754,6 +758,8 @@ def quote_customer_return(
         effective_refund_amount=format_decimal_vnd(comp.effective_refund_amount),
         effective_refund_method=comp.effective_refund_method,
         effective_refund_status=comp.effective_refund_status,
+        debt_reduction_amount=format_decimal_vnd(comp.debt_reduction_amount),
+        outstanding_after_amount=format_decimal_vnd(comp.outstanding_after_amount),
         refund_execution_mode="MANUAL_RECORD_ONLY_NO_LIVE_BANK",
         has_unverified_cost_lines=comp.has_unverified_cost_lines,
         verified_restocked_cogs_reversed_amount=(
@@ -803,6 +809,41 @@ def quote_customer_return(
     )
 
 
+def _online_sales_of(session: Session, returns: Iterable[SalesCustomerReturn]) -> dict[int, tuple[CommerceOrder, date]]:
+    """Online order and its sale date for each return that belongs to one, keyed by online order id."""
+    ids = {r.commerce_order_id for r in returns if r.commerce_order_id is not None}
+    if not ids:
+        return {}
+    return {
+        int(order.id): (order, sold_on)
+        for order, sold_on in session.execute(
+            select(CommerceOrder, SalesOrder.order_date)
+            .join(SalesOrder, SalesOrder.id == CommerceOrder.synced_sales_order_id)
+            .where(CommerceOrder.id.in_(ids))
+        )
+    }
+
+
+def _return_origin(
+    ret: SalesCustomerReturn, counter_sale: OperationalSaleOrder | None, online: dict[int, tuple[CommerceOrder, date]]
+) -> dict[str, object]:
+    if counter_sale is not None:
+        return {
+            "sale_id": counter_sale.public_id,
+            "sale_code": counter_sale.sale_code,
+            "sale_date": counter_sale.sale_date,
+            "customer_display_label": counter_sale.customer_display_label or "Khách lẻ tại quầy",
+        }
+    order, sold_on = online[int(ret.commerce_order_id or 0)]
+    return {
+        "sale_origin": "ONLINE",
+        "online_order_id": order.public_id,
+        "sale_code": order.order_code,
+        "sale_date": sold_on,
+        "customer_display_label": "Khách mua trực tuyến",
+    }
+
+
 def _load_return_detail(
     session: Session,
     *,
@@ -832,10 +873,9 @@ def _load_return_detail(
     if scope.enforced and not scope.has_all_access:
         assert_location_id_permitted(scope, loc.public_id)
 
-    sale = session.get(OperationalSaleOrder, ret.operational_sale_id)
-    assert sale is not None
+    sale = session.get(OperationalSaleOrder, ret.operational_sale_id) if ret.operational_sale_id else None
 
-    sale_line_ids = {l.operational_sale_line_id for l in ret.lines}
+    sale_line_ids = {l.operational_sale_line_id for l in ret.lines if l.operational_sale_line_id is not None}
     sline_pub_by_id = (
         {
             sl.id: sl.public_id
@@ -861,14 +901,11 @@ def _load_return_detail(
         return_id=ret.public_id,
         return_code=ret.return_code,
         status="POSTED",
-        sale_id=sale.public_id,
-        sale_code=sale.sale_code,
-        sale_date=sale.sale_date,
+        **_return_origin(ret, sale, _online_sales_of(session, [ret])),  # type: ignore[arg-type]
         return_date=ret.return_date,
         location_id=loc.public_id,
         location_code=loc.location_code,
         location_name=loc.location_name,
-        customer_display_label=sale.customer_display_label or "Khách lẻ tại quầy",
         currency=ret.currency,
         return_reason_category=ret.return_reason_category,  # type: ignore[arg-type]
         return_reason=ret.return_reason,
@@ -877,6 +914,7 @@ def _load_return_detail(
         total_returned_base_qty=int(ret.total_returned_base_qty),
         total_restocked_base_qty=int(ret.total_restocked_base_qty),
         total_damaged_base_qty=int(ret.total_damaged_base_qty),
+        total_not_returned_base_qty=int(ret.total_not_returned_base_qty),
         reversed_net_revenue_amount=format_decimal_vnd(ret.reversed_net_revenue_amount),
         reversed_tax_amount=format_decimal_vnd(ret.reversed_tax_amount),
         max_refundable_amount=format_decimal_vnd(ret.max_refundable_amount),
@@ -907,7 +945,7 @@ def _load_return_detail(
         lines=[
             CustomerReturnLineView(
                 return_line_id=l.public_id,
-                sale_line_id=sline_pub_by_id.get(l.operational_sale_line_id, ""),
+                sale_line_id=sline_pub_by_id.get(l.operational_sale_line_id),
                 product_id=prod_pub_by_id.get(l.product_id, l.external_product_id_snapshot),
                 external_product_id_snapshot=l.external_product_id_snapshot,
                 product_name_snapshot=l.product_name_snapshot,
@@ -947,6 +985,7 @@ def _load_return_detail(
     )
 
 
+@hide_cost_without_permission
 def create_customer_return(
     session: Session,
     *,
@@ -1085,18 +1124,6 @@ def create_customer_return(
                     Decimal(snap.restocked_cogs_reversed_amount or 0)
                     + cl.restocked_cogs_reversed_amount
                 )
-                bal.verified_costed_quantity = (
-                    int(bal.verified_costed_quantity or 0) + cl.return_base_qty
-                )
-                bal.verified_cost_pool_amount = (
-                    Decimal(bal.verified_cost_pool_amount or Decimal("0.00"))
-                    + Decimal(cl.restocked_cogs_reversed_amount).quantize(
-                        Decimal("0.01"), rounding=ROUND_HALF_UP
-                    )
-                )
-                if bal.latest_verified_unit_cost is None:
-                    bal.latest_verified_unit_cost = cl.original_unit_cost_base
-
             restock_entry = _append_ledger_and_apply_balance(
                 session,
                 balance=bal,
@@ -1112,8 +1139,18 @@ def create_customer_return(
                 actor_user_id=current_user.id,
                 occurred_at=now,
                 idempotency_key=f"cret_rst:{ret.public_id}:{idx}"[:64],
-                unit_cost=ledger_unit_cost,
-                cost_basis_status=ledger_cost_status,
+                valuation=value_customer_return(
+                    cl.return_base_qty, cl.original_unit_cost_base, cl.restocked_cogs_reversed_amount
+                ),
+            )
+            take_back_in_tx(
+                session,
+                balance=bal,
+                entry=restock_entry,
+                sale_id=comp.sale.public_id,
+                damaged=False,
+                actor_user_id=current_user.id,
+                now=now,
             )
             restock_pub_id = restock_entry.public_id
             restocked_pids.add(cl.sale_line.product_id)
@@ -1157,6 +1194,7 @@ def create_customer_return(
                 actor_user_id=current_user.id,
                 occurred_at=now,
                 idempotency_key=f"cret_dmgout:{ret.public_id}:{idx}"[:64],
+                lots_out=[],  # the same units that just came in; no lot on the shelf changes
                 unit_cost=ledger_unit_cost,
                 cost_basis_status=ledger_cost_status,
             )
@@ -1220,6 +1258,16 @@ def create_customer_return(
         )
     )
 
+    profile = resolve_sales_source_profile(settings, None)
+    queue_return_publication_in_tx(
+        session,
+        profile=profile,
+        customer_return=ret,
+        data_classification=profile.data_classification,
+        actor_user_id=current_user.id,
+        now=now,
+    )
+
     try:
         session.commit()
     except IntegrityError as exc:
@@ -1251,6 +1299,10 @@ def create_customer_return(
             "Không thể ghi sổ phiếu trả hàng do xung đột đồng thời; vui lòng thử lại."
         ) from exc
 
+    invalidate_catalog_cache(ns)
+    from app.modules.analytics.live_today import notify_live_sale_recorded
+
+    notify_live_sale_recorded(ns)
     session.expire_all()
     return (
         _load_return_detail(
@@ -1264,6 +1316,7 @@ def create_customer_return(
     )
 
 
+@hide_cost_without_permission
 def get_customer_return_detail(
     session: Session,
     *,
@@ -1281,6 +1334,7 @@ def get_customer_return_detail(
     )
 
 
+@hide_cost_without_permission
 def list_customer_returns(
     session: Session,
     *,
@@ -1316,7 +1370,7 @@ def list_customer_returns(
 
     if refund_status and refund_status.strip():
         conds.append(SalesCustomerReturn.refund_status == refund_status.strip().upper())
-    if item_condition and item_condition.strip() in ("RESTOCKABLE", "DAMAGED"):
+    if item_condition and item_condition.strip() in ("RESTOCKABLE", "DAMAGED", "NOT_RETURNED"):
         cond_ex = (
             select(SalesCustomerReturnLine.id)
             .where(
@@ -1350,6 +1404,7 @@ def list_customer_returns(
             or_(
                 SalesCustomerReturn.return_code.ilike(pat, escape="\\"),
                 OperationalSaleOrder.sale_code.ilike(pat, escape="\\"),
+                CommerceOrder.order_code.ilike(pat, escape="\\"),
                 line_ex,
             )
         )
@@ -1358,7 +1413,8 @@ def list_customer_returns(
         session.scalar(
             select(func.count(SalesCustomerReturn.id))
             .select_from(SalesCustomerReturn)
-            .join(OperationalSaleOrder, OperationalSaleOrder.id == SalesCustomerReturn.operational_sale_id)
+            .outerjoin(OperationalSaleOrder, OperationalSaleOrder.id == SalesCustomerReturn.operational_sale_id)
+            .outerjoin(CommerceOrder, CommerceOrder.id == SalesCustomerReturn.commerce_order_id)
             .where(*conds)
         )
         or 0
@@ -1366,7 +1422,8 @@ def list_customer_returns(
     offset = (page - 1) * page_size
     rows = session.execute(
         select(SalesCustomerReturn, OperationalSaleOrder, OrgLocation)
-        .join(OperationalSaleOrder, OperationalSaleOrder.id == SalesCustomerReturn.operational_sale_id)
+        .outerjoin(OperationalSaleOrder, OperationalSaleOrder.id == SalesCustomerReturn.operational_sale_id)
+        .outerjoin(CommerceOrder, CommerceOrder.id == SalesCustomerReturn.commerce_order_id)
         .join(OrgLocation, OrgLocation.id == SalesCustomerReturn.location_id)
         .where(*conds)
         .order_by(SalesCustomerReturn.return_date.desc(), SalesCustomerReturn.id.desc())
@@ -1378,19 +1435,17 @@ def list_customer_returns(
         session,
         [uid for r, _, _ in rows for uid in (r.created_by_user_id, r.refunded_by_user_id)],
     )
+    online = _online_sales_of(session, [r for r, _, _ in rows])
     items = [
         CustomerReturnSummaryItem(
             return_id=r.public_id,
             return_code=r.return_code,
             status="POSTED",
-            sale_id=s.public_id,
-            sale_code=s.sale_code,
-            sale_date=s.sale_date,
+            **_return_origin(r, s, online),  # type: ignore[arg-type]
             return_date=r.return_date,
             location_id=loc.public_id,
             location_code=loc.location_code,
             location_name=loc.location_name,
-            customer_display_label=s.customer_display_label or "Khách lẻ tại quầy",
             currency=r.currency,
             return_reason_category=r.return_reason_category,  # type: ignore[arg-type]
             return_reason=r.return_reason,
@@ -1399,6 +1454,7 @@ def list_customer_returns(
             total_returned_base_qty=int(r.total_returned_base_qty),
             total_restocked_base_qty=int(r.total_restocked_base_qty),
             total_damaged_base_qty=int(r.total_damaged_base_qty),
+            total_not_returned_base_qty=int(r.total_not_returned_base_qty),
             reversed_net_revenue_amount=format_decimal_vnd(r.reversed_net_revenue_amount),
             reversed_tax_amount=format_decimal_vnd(r.reversed_tax_amount),
             max_refundable_amount=format_decimal_vnd(r.max_refundable_amount),
@@ -1436,6 +1492,7 @@ def list_customer_returns(
     )
 
 
+@hide_cost_without_permission
 def update_customer_return_refund(
     session: Session,
     *,
@@ -1465,6 +1522,11 @@ def update_customer_return_refund(
     if scope.enforced and not scope.has_all_access:
         assert_location_id_permitted(scope, loc.public_id)
 
+    if ret.operational_sale_id is None:
+        raise FinanceConflictError(
+            "Đây là hàng trả của đơn trực tuyến. Hãy hoàn tiền ngay trên đơn đó để số tiền không bị ghi hai lần.",
+            error_code="REFUND_ON_ONLINE_ORDER",
+        )
     if ret.refund_status == "NO_REFUND_UNPAID_ORDER":
         raise FinanceConflictError(
             "Phiếu trả hàng của đơn chưa thu tiền không phát sinh giao dịch hoàn tiền.",
@@ -1486,19 +1548,16 @@ def update_customer_return_refund(
             error_code="REFUND_ALREADY_SETTLED",
         )
 
-    sale = session.get(OperationalSaleOrder, ret.operational_sale_id)
+    sale = session.get(OperationalSaleOrder, ret.operational_sale_id, with_for_update=True)
     assert sale is not None
-    other_refunded = Decimal(
-        session.scalar(
-            select(func.coalesce(func.sum(SalesCustomerReturn.refund_amount), 0)).where(
-                SalesCustomerReturn.operational_sale_id == sale.id,
-                SalesCustomerReturn.id != ret.id,
-            )
-        )
-        or 0
+    money = read_sale_money(session, [sale.id])[sale.id]
+    allowed_ceiling = refundable_for_return(
+        total=Decimal(sale.grand_total_amount),
+        collected=money.collected,
+        returned=money.returned,
+        refunded=money.refunded - Decimal(ret.refund_amount),
+        value=Decimal(ret.max_refundable_amount),
     )
-    order_rem = max(Decimal("0"), Decimal(sale.grand_total_amount) - other_refunded)
-    allowed_ceiling = min(Decimal(ret.max_refundable_amount), order_rem)
 
     next_amt = (
         _round_vnd_int(payload.refund_amount)
@@ -1571,6 +1630,7 @@ def _margin_pct(profit: Decimal | None, net_rev: Decimal) -> float | None:
     return round(float((profit / net_rev) * Decimal("100")), 2)
 
 
+@hide_cost_without_permission
 def get_profitability_report(
     session: Session,
     *,
@@ -1702,25 +1762,31 @@ def get_profitability_report(
     if filter_ext_sku is not None:
         hist_conds.append(SalesOrderItem.product_id == filter_ext_sku)
 
-    include_hist = True
+    # Online orders carry their own branch and, when the ledger knew it, their own cost; imported rows only a channel.
+    is_online = SalesOrder.channel.in_(ONLINE_ORDER_CHANNELS)
+    wanted_locations: set[int] | None = None
     if filter_loc is not None:
-        matching_chans = [ch for ch, lid in loc_id_by_channel.items() if lid == filter_loc.id]
-        if not matching_chans:
-            include_hist = False
-        else:
-            hist_conds.append(SalesOrder.channel.in_(matching_chans))
+        wanted_locations = {int(filter_loc.id)}
     elif scope.enforced and not scope.has_all_access:
-        allowed_set = set(scope.allowed_location_ids)
-        matching_chans = [ch for ch, lid in loc_id_by_channel.items() if lid in allowed_set]
-        if not matching_chans:
-            include_hist = False
-        else:
-            hist_conds.append(SalesOrder.channel.in_(matching_chans))
+        wanted_locations = set(scope.allowed_location_ids)
+    if wanted_locations is not None:
+        matching_chans = [ch for ch, lid in loc_id_by_channel.items() if lid in wanted_locations]
+        hist_conds.append(
+            or_(
+                and_(is_online, SalesOrder.location_id.in_(wanted_locations)),
+                and_(~is_online, SalesOrder.channel.in_(matching_chans)),
+            )
+        )
 
     # Aggregate historical CSV rows in SQL for speed (even across 41,136 orders in <20ms!)
-    hist_by_key: list[tuple[date, str, str, str, str, int, Decimal, int]] = []
+    hist_by_key: list[tuple[date, str, int | None, Decimal | None, str, str, str, int, Decimal, int]] = []
     hist_distinct_orders = 0
-    if include_hist:
+    if wanted_locations is None or wanted_locations:
+        # One row never mixes lines with a recorded cost and lines without one.
+        cost_known = and_(
+            is_online, SalesOrderItem.cost_basis_source == "VERIFIED_LEDGER_WAC", SalesOrderItem.line_cogs.is_not(None)
+        )
+        own_location = case((is_online, SalesOrder.location_id), else_=None)
         cat_sql_conds = list(hist_conds)
         if cat_norm is not None:
             cat_sql_conds.append(func.lower(SalesOrderItem.category) == category.strip().lower())  # type: ignore[union-attr]
@@ -1734,10 +1800,13 @@ def get_profitability_report(
             )
             or 0
         )
-        for odate, chan, ext_pid, pname, cname, qty_sum, rev_sum, line_cnt in session.execute(
+        for odate, chan, lid, known, cogs_sum, ext_pid, pname, cname, qty_sum, rev_sum, line_cnt in session.execute(
             select(
                 SalesOrder.order_date,
                 SalesOrder.channel,
+                own_location.label("own_location"),
+                cost_known.label("cost_known"),
+                func.sum(SalesOrderItem.line_cogs),
                 SalesOrderItem.product_id,
                 func.max(SalesOrderItem.product_name),
                 SalesOrderItem.category,
@@ -1750,6 +1819,8 @@ def get_profitability_report(
             .group_by(
                 SalesOrder.order_date,
                 SalesOrder.channel,
+                text("own_location"),
+                text("cost_known"),
                 SalesOrderItem.product_id,
                 SalesOrderItem.category,
             )
@@ -1758,6 +1829,8 @@ def get_profitability_report(
                 (
                     odate,
                     str(chan),
+                    int(lid) if lid is not None else None,
+                    Decimal(cogs_sum) if known else None,
                     str(ext_pid),
                     str(pname or ext_pid),
                     str(cname or "Chưa phân loại"),
@@ -1791,6 +1864,9 @@ def get_profitability_report(
     ver_damaged_cost = Decimal("0")
 
     unver_op_rev = Decimal("0")
+    online_gross_rev = Decimal("0")
+    unver_online_rev = Decimal("0")
+    returnable_units_total = 0
 
     # Per-product, per-category, per-location, per-day buckets
     prod_acc: dict[str, dict[str, object]] = {}
@@ -1809,6 +1885,7 @@ def get_profitability_report(
                 "category": cname,
                 "sold": 0,
                 "op_sold": 0,
+                "returnable": 0,
                 "ret_u": 0,
                 "rst_u": 0,
                 "dmg_u": 0,
@@ -1853,6 +1930,7 @@ def get_profitability_report(
                 "location_name": loc_obj.location_name if loc_obj else "Chưa ánh xạ cửa hàng",
                 "sold": 0,
                 "op_sold": 0,
+                "returnable": 0,
                 "ret_u": 0,
                 "gross_rev": Decimal("0"),
                 "ret_rev": Decimal("0"),
@@ -1893,6 +1971,7 @@ def get_profitability_report(
         op_gross_rev += l_rev
         sold_units_total += l_qty
         op_sold_units_total += l_qty
+        returnable_units_total += l_qty
 
         if snap is not None:
             is_ver = snap.cost_basis_status == "VERIFIED_WEIGHTED_AVG" and snap.cogs_amount_at_issue is not None
@@ -1919,11 +1998,13 @@ def get_profitability_report(
 
         pb["sold"] = int(pb["sold"]) + l_qty  # type: ignore[arg-type]
         pb["op_sold"] = int(pb["op_sold"]) + l_qty  # type: ignore[arg-type]
+        pb["returnable"] = int(pb["returnable"]) + l_qty  # type: ignore[arg-type]
         pb["gross_rev"] = Decimal(pb["gross_rev"]) + l_rev  # type: ignore[arg-type]
         cb["sold"] = int(cb["sold"]) + l_qty  # type: ignore[arg-type]
         cb["net_rev"] = Decimal(cb["net_rev"]) + l_rev  # type: ignore[arg-type]
         lb["sold"] = int(lb["sold"]) + l_qty  # type: ignore[arg-type]
         lb["op_sold"] = int(lb["op_sold"]) + l_qty  # type: ignore[arg-type]
+        lb["returnable"] = int(lb["returnable"]) + l_qty  # type: ignore[arg-type]
         lb["gross_rev"] = Decimal(lb["gross_rev"]) + l_rev  # type: ignore[arg-type]
         db["gross_rev"] = Decimal(db["gross_rev"]) + l_rev  # type: ignore[arg-type]
 
@@ -1965,7 +2046,7 @@ def get_profitability_report(
         ret_units_total += r_qty
         if rline.item_condition == "RESTOCKABLE":
             restock_units_total += r_qty
-        else:
+        elif rline.item_condition == "DAMAGED":
             damaged_units_total += r_qty
 
         pb = _get_prod_bucket(
@@ -1980,7 +2061,7 @@ def get_profitability_report(
         pb["ret_u"] = int(pb["ret_u"]) + r_qty  # type: ignore[arg-type]
         if rline.item_condition == "RESTOCKABLE":
             pb["rst_u"] = int(pb["rst_u"]) + r_qty  # type: ignore[arg-type]
-        else:
+        elif rline.item_condition == "DAMAGED":
             pb["dmg_u"] = int(pb["dmg_u"]) + r_qty  # type: ignore[arg-type]
         pb["ret_rev"] = Decimal(pb["ret_rev"]) + r_rev  # type: ignore[arg-type]
         cb["ret_u"] = int(cb["ret_u"]) + r_qty  # type: ignore[arg-type]
@@ -2007,24 +2088,50 @@ def get_profitability_report(
             if int(db["ver_cnt"]) == 0:  # type: ignore[arg-type]
                 db["ver_cnt"] = 1
         else:
-            unver_op_rev -= r_rev
+            if ret_doc.operational_sale_id is None:
+                unver_online_rev -= r_rev
+            else:
+                unver_op_rev -= r_rev
             pb["unver_net_rev"] = Decimal(pb["unver_net_rev"]) - r_rev  # type: ignore[arg-type]
             cb["unver_net_rev"] = Decimal(cb["unver_net_rev"]) - r_rev  # type: ignore[arg-type]
             lb["unver_net_rev"] = Decimal(lb["unver_net_rev"]) - r_rev  # type: ignore[arg-type]
             if int(db["unver_cnt"]) == 0:  # type: ignore[arg-type]
                 db["unver_cnt"] = 1
 
-    # Process Historical CSV Aggregates
-    for odate, chan, ext_pid, pname, cname, qty_sum, rev_sum, line_cnt in hist_by_key:
-        hist_rev += rev_sum
+    # Process online orders and historical CSV aggregates
+    for odate, chan, own_lid, cogs_sum, ext_pid, pname, cname, qty_sum, rev_sum, line_cnt in hist_by_key:
         sold_units_total += qty_sum
-        unverified_lines_cnt += line_cnt
-
         pb = _get_prod_bucket(ext_pid, pname, cname)
         cb = _get_cat_bucket(cname)
-        mapped_lid = loc_id_by_channel.get(chan, unknown_loc_id)
-        lb = _get_loc_bucket(mapped_lid)
+        lb = _get_loc_bucket(own_lid if own_lid is not None else loc_id_by_channel.get(chan, unknown_loc_id))
         db = _get_day_bucket(odate)
+
+        if chan in ONLINE_ORDER_CHANNELS:
+            online_gross_rev += rev_sum
+            returnable_units_total += qty_sum
+            pb["returnable"] = int(pb["returnable"]) + qty_sum  # type: ignore[arg-type]
+            lb["returnable"] = int(lb["returnable"]) + qty_sum  # type: ignore[arg-type]
+        else:
+            hist_rev += rev_sum
+        if cogs_sum is not None:
+            verified_lines_cnt += line_cnt
+            ver_gross_rev += rev_sum
+            ver_gross_cogs += cogs_sum
+            pb["sold"] = int(pb["sold"]) + qty_sum  # type: ignore[arg-type]
+            pb["gross_rev"] = Decimal(pb["gross_rev"]) + rev_sum  # type: ignore[arg-type]
+            cb["sold"] = int(cb["sold"]) + qty_sum  # type: ignore[arg-type]
+            cb["net_rev"] = Decimal(cb["net_rev"]) + rev_sum  # type: ignore[arg-type]
+            lb["sold"] = int(lb["sold"]) + qty_sum  # type: ignore[arg-type]
+            lb["gross_rev"] = Decimal(lb["gross_rev"]) + rev_sum  # type: ignore[arg-type]
+            db["gross_rev"] = Decimal(db["gross_rev"]) + rev_sum  # type: ignore[arg-type]
+            for bucket in (pb, cb, lb, db):
+                bucket["ver_cnt"] = int(bucket["ver_cnt"]) + line_cnt  # type: ignore[arg-type]
+                bucket["ver_net_rev"] = Decimal(bucket["ver_net_rev"]) + rev_sum  # type: ignore[arg-type]
+                bucket["ver_cogs_issued"] = Decimal(bucket["ver_cogs_issued"]) + cogs_sum  # type: ignore[arg-type]
+            continue
+        unverified_lines_cnt += line_cnt
+        if chan in ONLINE_ORDER_CHANNELS:
+            unver_online_rev += rev_sum
 
         pb["sold"] = int(pb["sold"]) + qty_sum  # type: ignore[arg-type]
         pb["gross_rev"] = Decimal(pb["gross_rev"]) + rev_sum  # type: ignore[arg-type]
@@ -2044,10 +2151,10 @@ def get_profitability_report(
         db["gross_rev"] = Decimal(db["gross_rev"]) + rev_sum  # type: ignore[arg-type]
         db["unver_cnt"] = int(db["unver_cnt"]) + line_cnt  # type: ignore[arg-type]
 
-    gross_sales_rev = op_gross_rev + hist_rev
+    gross_sales_rev = op_gross_rev + online_gross_rev + hist_rev
     net_rev_after_returns = gross_sales_rev - ret_rev
     ver_net_rev = ver_gross_rev - ver_ret_rev
-    unver_net_rev = unver_op_rev + hist_rev
+    unver_net_rev = unver_op_rev + unver_online_rev + hist_rev
 
     has_any_activity = bool(op_order_ids or ret_doc_ids or hist_distinct_orders > 0)
     cov_status = _derive_coverage_status(
@@ -2074,8 +2181,8 @@ def get_profitability_report(
     tot_gm_pct = ver_gm_pct if cov_status == "FULL_VERIFIED" else None
 
     ret_rate_u = (
-        round((ret_units_total / op_sold_units_total) * 100.0, 2)
-        if op_sold_units_total > 0
+        round((ret_units_total / returnable_units_total) * 100.0, 2)
+        if returnable_units_total > 0
         else None
     )
     ret_rate_rev = (
@@ -2111,6 +2218,7 @@ def get_profitability_report(
             ProductProfitabilityRow(
                 product_id=str(b["product_id"]),
                 external_product_id=str(b["external_product_id"]),
+                product_code=getattr(prod_by_ext.get(str(b["external_product_id"])), "product_code", None),
                 product_name=str(b["product_name"]),
                 category=str(b["category"]),
                 sold_base_units=int(b["sold"]),  # type: ignore[arg-type]
@@ -2119,7 +2227,7 @@ def get_profitability_report(
                 restocked_base_units=int(b["rst_u"]),  # type: ignore[arg-type]
                 damaged_base_units=int(b["dmg_u"]),  # type: ignore[arg-type]
                 return_rate_units_pct=(
-                    round((p_retu / p_opsold) * 100.0, 2) if p_opsold > 0 else None
+                    round((p_retu / int(b["returnable"])) * 100.0, 2) if int(b["returnable"]) > 0 else None  # type: ignore[arg-type]
                 ),
                 gross_sales_revenue_vnd=format_decimal_vnd(p_gross),
                 customer_returns_revenue_vnd=format_decimal_vnd(p_ret),
@@ -2216,7 +2324,6 @@ def get_profitability_report(
             else None
         )
         l_vgp = (l_ver - l_vcogs) if l_vcogs is not None else None
-        l_opsold = int(b["op_sold"])  # type: ignore[arg-type]
         l_retu = int(b["ret_u"])  # type: ignore[arg-type]
         loc_rows_out.append(
             LocationProfitabilityRow(
@@ -2226,7 +2333,7 @@ def get_profitability_report(
                 sold_base_units=int(b["sold"]),  # type: ignore[arg-type]
                 returned_base_units=l_retu,
                 return_rate_units_pct=(
-                    round((l_retu / l_opsold) * 100.0, 2) if l_opsold > 0 else None
+                    round((l_retu / int(b["returnable"])) * 100.0, 2) if int(b["returnable"]) > 0 else None  # type: ignore[arg-type]
                 ),
                 gross_sales_revenue_vnd=format_decimal_vnd(l_gross),
                 customer_returns_revenue_vnd=format_decimal_vnd(l_ret),
@@ -2313,6 +2420,7 @@ def get_profitability_report(
         overall_return_rate_revenue_pct=ret_rate_rev,
         gross_sales_revenue_vnd=format_decimal_vnd(gross_sales_rev),
         operational_gross_sales_revenue_vnd=format_decimal_vnd(op_gross_rev),
+        online_gross_sales_revenue_vnd=format_decimal_vnd(online_gross_rev),
         historical_import_revenue_vnd=format_decimal_vnd(hist_rev),
         customer_returns_revenue_vnd=format_decimal_vnd(ret_rev),
         net_revenue_after_returns_vnd=format_decimal_vnd(net_rev_after_returns),
@@ -2390,6 +2498,10 @@ def compute_dashboard_profit_overview(
     )
 
 
+COVERAGE_ROWS_RETURNED = 120
+
+
+@hide_cost_without_permission
 def get_inventory_valuation_coverage(
     session: Session,
     *,
@@ -2419,18 +2531,43 @@ def get_inventory_valuation_coverage(
             assert_location_id_permitted(scope, loc.public_id)
         conds.append(StockBalance.location_id == loc.id)
 
-    rows = (
-        session.execute(
-            select(StockBalance, Product, OrgLocation)
-            .join(Product, Product.id == StockBalance.product_id)
-            .join(OrgLocation, OrgLocation.id == StockBalance.location_id)
-            .options(joinedload(Product.category))
-            .where(*conds)
-            .order_by(OrgLocation.location_name.asc(), Product.product_name.asc())
-        )
-        .unique()
-        .all()
+    # Every balance is counted but only the first rows are sent back, so plain columns are enough.
+    # Names are ranked once per product and place: sorting every balance by text is what takes the time.
+    place_order = (
+        select(OrgLocation.id, func.rank().over(order_by=OrgLocation.location_name).label("position"))
+        .where(OrgLocation.source_namespace == ns)
+        .subquery()
     )
+    product_order = (
+        select(Product.id, func.rank().over(order_by=Product.product_name).label("position"))
+        .where(Product.source_namespace == ns)
+        .subquery()
+    )
+    rows = session.execute(
+        select(
+            StockBalance.on_hand_quantity,
+            StockBalance.opening_quantity,
+            StockBalance.verified_costed_quantity,
+            StockBalance.verified_cost_pool_amount,
+            OrgLocation.public_id.label("location_public_id"),
+            OrgLocation.location_code,
+            OrgLocation.location_name,
+            Product.public_id.label("product_public_id"),
+            Product.external_product_id,
+            Product.product_code,
+            Product.product_name,
+            Product.unit,
+            Product.cost_price,
+            ProductCategory.name.label("category_name"),
+        )
+        .join(Product, Product.id == StockBalance.product_id)
+        .join(OrgLocation, OrgLocation.id == StockBalance.location_id)
+        .join(place_order, place_order.c.id == StockBalance.location_id)
+        .join(product_order, product_order.c.id == StockBalance.product_id)
+        .outerjoin(ProductCategory, ProductCategory.id == Product.category_id)
+        .where(*conds)
+        .order_by(place_order.c.position, product_order.c.position, StockBalance.id)
+    ).all()
 
     cat_norm = category.strip().casefold() if category and category.strip() else None
     q_norm = q.strip().casefold() if q and q.strip() else None
@@ -2443,18 +2580,20 @@ def get_inventory_valuation_coverage(
     tot_unver_units = 0
     tot_ver_pool = Decimal("0.00")
 
+    pairs = 0
     items: list[StockValuationCoverageRow] = []
-    for bal, prod, loc in rows:
-        cname = prod.category.name if prod.category else "Chưa phân loại"
+    for bal in rows:
+        cname = bal.category_name or "Chưa phân loại"
         if cat_norm and cname.casefold() != cat_norm:
             continue
         if q_norm and not (
-            q_norm in prod.external_product_id.casefold()
-            or q_norm in prod.product_name.casefold()
-            or q_norm in loc.location_name.casefold()
-            or q_norm in loc.location_code.casefold()
+            q_norm in bal.external_product_id.casefold()
+            or q_norm in bal.product_name.casefold()
+            or q_norm in bal.location_name.casefold()
+            or q_norm in bal.location_code.casefold()
         ):
             continue
+        pairs += 1
 
         on_hand = int(bal.on_hand_quantity)
         ver_raw = int(bal.verified_costed_quantity or 0)
@@ -2470,27 +2609,30 @@ def get_inventory_valuation_coverage(
             opening_only_cnt += 1
 
         pool_amt = Decimal(bal.verified_cost_pool_amount or Decimal("0.00"))
+        tot_on_hand += on_hand
+        tot_ver_units += ver_eff
+        tot_unver_units += unver_u
+        tot_ver_pool += pool_amt
+        if len(items) >= COVERAGE_ROWS_RETURNED:
+            continue
+
         wavg = (
             (pool_amt / Decimal(ver_raw)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             if ver_raw > 0
             else None
         )
         pool_vnd = _round_vnd_int(pool_amt)
-        tot_on_hand += on_hand
-        tot_ver_units += ver_eff
-        tot_unver_units += unver_u
-        tot_ver_pool += pool_amt
-
         items.append(
             StockValuationCoverageRow(
-                location_id=loc.public_id,
-                location_code=loc.location_code,
-                location_name=loc.location_name,
-                product_id=prod.public_id,
-                external_product_id=prod.external_product_id,
-                product_name=prod.product_name,
+                location_id=bal.location_public_id,
+                location_code=bal.location_code,
+                location_name=bal.location_name,
+                product_id=bal.product_public_id,
+                external_product_id=bal.external_product_id,
+                product_code=bal.product_code,
+                product_name=bal.product_name,
                 category=cname,
-                base_unit=prod.unit,
+                base_unit=bal.unit,
                 on_hand_quantity=on_hand,
                 opening_quantity=int(bal.opening_quantity),
                 verified_costed_quantity=ver_eff,
@@ -2501,7 +2643,7 @@ def get_inventory_valuation_coverage(
                 total_inventory_value_vnd=(
                     format_decimal_vnd(pool_vnd) if unver_u == 0 else None
                 ),
-                reference_catalog_cost=format_decimal_amount(prod.cost_price),
+                reference_catalog_cost=format_decimal_amount(bal.cost_price),
             )
         )
 
@@ -2517,7 +2659,7 @@ def get_inventory_valuation_coverage(
         valuation_method="WEIGHTED_AVERAGE_AT_ISSUE",
         opening_valuation_status="UNVERIFIED_OPENING_COST_UNKNOWN",
         opening_valuation_note_vi=OPENING_VALUATION_NOTE_VI,
-        total_pairs_count=len(items),
+        total_pairs_count=pairs,
         full_verified_pairs_count=full_cnt,
         partial_unverified_pairs_count=partial_cnt,
         opening_only_unverified_pairs_count=opening_only_cnt,
@@ -2527,5 +2669,5 @@ def get_inventory_valuation_coverage(
         unit_cost_coverage_pct=unit_cov_pct,
         verified_inventory_value_vnd=ver_pool_total_vnd,
         total_inventory_value_vnd=tot_inv_val_vnd,
-        items=items[:120],
+        items=items,
     )

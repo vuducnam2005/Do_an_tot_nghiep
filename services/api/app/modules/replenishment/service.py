@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
@@ -9,6 +10,7 @@ import hashlib
 import json
 import math
 import secrets
+import threading
 from typing import Any, Iterable
 
 import duckdb
@@ -18,6 +20,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.business_time import vietnam_date
 from app.core.config import Settings
 from app.core.errors import (
     GoldDatasetNotReadyError,
@@ -32,12 +35,15 @@ from app.ml.scoped_schemas import ScopedForecastResponse
 from app.ml.source import pin_active_snapshot
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.inventory.lot_flow import lot_stock_map, sellable_units
 from app.modules.inventory.models import (
     StockBalance,
     StockCutoverRun,
     StockTransfer,
     StockTransferLine,
 )
+from app.modules.messaging.directive_sources import issue_for_plan
+from app.modules.messaging.realtime import notify_messaging_subscribers
 from app.modules.organization.access import (
     UserLocationScope,
     assert_location_id_permitted,
@@ -50,6 +56,7 @@ from app.modules.organization.models import (
 )
 from app.modules.organization.service import ensure_org_baseline_for_namespace
 from app.modules.products.models import Product
+from app.modules.products.profitability import cost_note, hide_cost_without_permission
 from app.modules.products.schemas import format_decimal_amount
 from app.modules.purchasing.models import (
     PurchaseOrder,
@@ -91,6 +98,8 @@ from app.modules.replenishment.schemas import (
     GeneratedPurchaseOrderDraftSummary,
     GeneratedTransferDraftSummary,
     PriorityTierCode,
+    REFERENCE_SHORTFALL_NOTE_VI,
+    ReferenceShortfallBasis,
     RejectReplenishmentPlanRequest,
     ReplenishmentBlockingReason,
     ReplenishmentComputationResult,
@@ -214,6 +223,12 @@ class _ForecastSignal:
     is_intermittent: bool
 
 
+_LINE_GROUP_BY_STATUS = {
+    "ABSTAINED_MISSING_INPUTS": "missing",
+    "SUFFICIENT_INVENTORY_POSITION": "enough",
+}
+
+
 @dataclass
 class _DraftCandidate:
     dest_loc: OrgLocation
@@ -258,6 +273,8 @@ class _DraftCandidate:
     risk_level: RiskLevelCode = "LOW"
     risk_flags: list[ReplenishmentRiskFlag] | None = None
     explanation_vi: str = ""
+    reference_shortfall_units: int | None = None
+    reference_shortfall_basis: ReferenceShortfallBasis | None = None
 
 
 def _build_policy_assumptions(
@@ -392,6 +409,13 @@ def _forecast_store_sku_quantity_causal(
     )
 
 
+_STORE_FORECAST_CACHE_LOCK = threading.Lock()
+_STORE_FORECAST_CACHE_MAX = 24
+_STORE_FORECAST_CACHE: OrderedDict[
+    tuple[Any, ...], tuple[dict[tuple[int, str], _ForecastSignal], set[int]]
+] = OrderedDict()
+
+
 def _load_forecast_context(
     session: Session,
     *,
@@ -401,23 +425,28 @@ def _load_forecast_context(
     horizon: ReplenishmentHorizonDays,
     locations_by_id: dict[int, OrgLocation],
     verified_channels_by_loc_id: dict[int, tuple[str, ...]],
+    external_product_id: str | None = None,
 ) -> tuple[
     str | None,
     str | None,
     str | None,
     dict[tuple[int, str], _ForecastSignal],
     dict[str, _ForecastSignal],
-    date | None,
+    set[int],
 ]:
-    """Load snapshot identity and strictly same-scope QUANTITY forecasts (UNITS only, zero revenue usage)."""
+    """Load snapshot identity and strictly same-scope QUANTITY forecasts (UNITS only, zero revenue usage).
+
+    A sale belongs to the location recorded on it. Only sales without one fall back to the verified channel mapping.
+    The last element is the set of locations whose sales carry their own location.
+    """
     scoped_svc = ScopedForecastRepository(settings=settings)
-    loaded_suite = scoped_svc._load_verified_suite()
+    loaded_suite = scoped_svc.load_verified_suite()
     suite_run_id = loaded_suite[1].get("suite_run_id") if loaded_suite is not None else None
 
     try:
         snapshot = pin_active_snapshot(settings)
     except (GoldDatasetNotReadyError, ValueError):
-        return None, None, suite_run_id, {}, {}, None
+        return None, None, suite_run_id, {}, {}, set()
 
     snap_id = snapshot.manifest.snapshot_id or snapshot.manifest.gold_run_id
     snap_fp = snapshot.manifest.data_fingerprint
@@ -502,7 +531,7 @@ def _load_forecast_context(
 
     # 2. Store-SKU same-scope quantity forecasts from Silver valid_sales.parquet (ONLY quantity column read!)
     store_signals: dict[tuple[int, str], _ForecastSignal] = {}
-    store_max_date: date | None = None
+    direct_loc_ids: set[int] = set()
     if snapshot.silver_valid_parquet is not None and snapshot.silver_valid_parquet.is_file():
         closed_global: set[date] = set()
         closed_by_loc: dict[int, set[date]] = {}
@@ -517,6 +546,25 @@ def _load_forecast_context(
             else:
                 closed_by_loc.setdefault(int(cday.location_id), set()).add(cday.calendar_date)
 
+        # The forecasts only change with the snapshot, the calendar or the location mapping, not with stock
+        cache_key = (
+            str(snapshot.silver_valid_parquet),
+            snapshot.silver_valid_parquet.stat().st_mtime_ns,
+            snap_fp,
+            int(horizon),
+            external_product_id,
+            tuple(sorted((loc_id, loc.public_id) for loc_id, loc in locations_by_id.items())),
+            tuple(sorted(verified_channels_by_loc_id.items())),
+            frozenset(closed_global),
+            tuple(sorted((loc_id, frozenset(days)) for loc_id, days in closed_by_loc.items())),
+        )
+        with _STORE_FORECAST_CACHE_LOCK:
+            cached = _STORE_FORECAST_CACHE.get(cache_key)
+            if cached is not None:
+                _STORE_FORECAST_CACHE.move_to_end(cache_key)
+        if cached is not None:
+            return snap_id, snap_fp, suite_run_id, cached[0], chain_signals, cached[1]
+
         con = duckdb.connect(":memory:")
         try:
             daily_bounds = con.execute(
@@ -526,35 +574,59 @@ def _load_forecast_context(
             if daily_bounds and daily_bounds[0] and daily_bounds[1]:
                 store_start: date = daily_bounds[0]
                 store_end: date = daily_bounds[1]
-                store_max_date = store_end
                 span = (store_end - store_start).days + 1
                 all_dates = np.array(
                     [store_start + timedelta(days=i) for i in range(span)],
                     dtype=object,
                 )
 
+                silver_cols = {
+                    str(col[0])
+                    for col in con.execute(
+                        "DESCRIBE SELECT * FROM read_parquet(?)", [str(snapshot.silver_valid_parquet)]
+                    ).fetchall()
+                }
+                loc_expr = (
+                    "COALESCE(TRIM(CAST(location_id AS VARCHAR)), '')" if "location_id" in silver_cols else "''"
+                )
+                pid_filter = "AND TRIM(CAST(product_id AS VARCHAR)) = ?" if external_product_id else ""
                 chan_sku_df = con.execute(
-                    """
+                    f"""
                     SELECT
-                        TRIM(CAST(channel AS VARCHAR)) AS channel,
+                        {loc_expr} AS location_id,
+                        COALESCE(TRIM(CAST(channel AS VARCHAR)), '') AS channel,
                         TRIM(CAST(product_id AS VARCHAR)) AS product_id,
                         CAST(order_date AS DATE) AS date,
                         CAST(COALESCE(SUM(quantity), 0) AS BIGINT) AS quantity
                     FROM read_parquet(?)
-                    WHERE channel IS NOT NULL AND TRIM(CAST(channel AS VARCHAR)) <> ''
-                      AND product_id IS NOT NULL AND TRIM(CAST(product_id AS VARCHAR)) <> ''
-                    GROUP BY 1, 2, 3
-                    ORDER BY 1 ASC, 2 ASC, 3 ASC
+                    WHERE product_id IS NOT NULL AND TRIM(CAST(product_id AS VARCHAR)) <> ''
+                      {pid_filter}
+                    GROUP BY 1, 2, 3, 4
+                    ORDER BY 1 ASC, 2 ASC, 3 ASC, 4 ASC
                     """,
-                    [str(snapshot.silver_valid_parquet)],
+                    [str(snapshot.silver_valid_parquet)] + ([external_product_id] if external_product_id else []),
                 ).df()
+                direct_pubs = {
+                    str(row[0])
+                    for row in con.execute(
+                        f"SELECT DISTINCT {loc_expr} FROM read_parquet(?)", [str(snapshot.silver_valid_parquet)]
+                    ).fetchall()
+                    if row[0]
+                }
+                direct_loc_ids = {
+                    loc_id for loc_id, loc in locations_by_id.items() if loc.public_id in direct_pubs
+                }
 
                 if not chan_sku_df.empty:
                     chan_sku_df["date"] = pd.to_datetime(chan_sku_df["date"]).dt.date
-                    for loc_id, chans in verified_channels_by_loc_id.items():
-                        if not chans or loc_id not in locations_by_id:
+                    for loc_id, loc in locations_by_id.items():
+                        chans = verified_channels_by_loc_id.get(loc_id, ())
+                        if not chans and loc_id not in direct_loc_ids:
                             continue
-                        loc_sub = chan_sku_df[chan_sku_df["channel"].isin(chans)]
+                        loc_sub = chan_sku_df[
+                            (chan_sku_df["location_id"] == loc.public_id)
+                            | ((chan_sku_df["location_id"] == "") & chan_sku_df["channel"].isin(chans))
+                        ]
                         if loc_sub.empty:
                             continue
 
@@ -628,7 +700,12 @@ def _load_forecast_context(
         finally:
             con.close()
 
-    return snap_id, snap_fp, suite_run_id, store_signals, chain_signals, store_max_date
+        with _STORE_FORECAST_CACHE_LOCK:
+            _STORE_FORECAST_CACHE[cache_key] = (store_signals, direct_loc_ids)
+            while len(_STORE_FORECAST_CACHE) > _STORE_FORECAST_CACHE_MAX:
+                _STORE_FORECAST_CACHE.popitem(last=False)
+
+    return snap_id, snap_fp, suite_run_id, store_signals, chain_signals, direct_loc_ids
 
 
 def _compute_protection_demand(signal: _ForecastSignal, protection_days: int) -> float:
@@ -758,10 +835,22 @@ def compute_replenishment_evaluation(
     settings: Settings,
     current_user: AuthUserPublic,
     payload: ReplenishmentPolicyRequest,
+    skip_lines_without_evidence: bool = False,
+    ensure_baseline: bool = True,
+    lines_per_group: int | None = None,
 ) -> ReplenishmentComputationResult:
-    """Pure read-only replenishment & transfer-vs-buy computation (zero DB mutations)."""
+    """Pure read-only replenishment & transfer-vs-buy computation (zero DB mutations).
+
+    `skip_lines_without_evidence` leaves out the lines that have neither a usable forecast nor a stock below its
+    threshold, so a whole-chain read does not build tens of thousands of lines that say nothing.
+    `ensure_baseline=False` is for a caller inside its own transaction: creating the branch baseline commits, which
+    would release the caller's locks halfway.
+    `lines_per_group` returns only the first lines of each group (to order, missing inputs, enough stock); the totals
+    still describe everything in scope. A whole chain would otherwise be 100 MB of lines.
+    """
     ns = resolve_sales_source_profile(settings, None).source_namespace
-    ensure_org_baseline_for_namespace(session, source_namespace=ns, settings=settings)
+    if ensure_baseline:
+        ensure_org_baseline_for_namespace(session, source_namespace=ns, settings=settings)
     scope = resolve_user_location_scope_from_session(
         session, current_user=current_user, source_namespace=ns
     )
@@ -798,7 +887,8 @@ def compute_replenishment_evaluation(
             )
         ]
 
-    # Permitted donor locations (never leak balances outside UserLocationScope!)
+    # A branch account may ask the central warehouse for goods, so that surplus counts as a source.
+    # Every other store outside its scope stays out.
     donor_locs = [
         l
         for l in all_locs
@@ -807,6 +897,7 @@ def compute_replenishment_evaluation(
             not scope.enforced
             or scope.has_all_access
             or l.id in scope.allowed_location_ids
+            or l.location_type == "WAREHOUSE"
         )
     ]
 
@@ -854,11 +945,23 @@ def compute_replenishment_evaluation(
         ]
 
     # Stock balances across all relevant locations (eval + donor, or all locations in CHAIN_SKU)
-    balances_by_pair: dict[tuple[int, int], StockBalance] = {}
-    chain_balances_by_pid: dict[int, list[StockBalance]] = {}
+    balances_by_pair: dict[tuple[int, int], Any] = {}
+    chain_balances_by_pid: dict[int, list[Any]] = {}
+    blocked_lots = lot_stock_map(session, source_namespace=ns)
     if cutover_applied:
-        for b in session.scalars(
-            select(StockBalance).where(StockBalance.source_namespace == ns)
+        # Plain columns: a whole-chain read touches tens of thousands of balances and changes none of them
+        for b in session.execute(
+            select(
+                StockBalance.location_id,
+                StockBalance.product_id,
+                StockBalance.on_hand_quantity,
+                StockBalance.reserved_quantity,
+                StockBalance.reorder_level,
+                StockBalance.inbound_in_transit_quantity,
+                StockBalance.pending_po_inbound_quantity,
+                StockBalance.verified_costed_quantity,
+                StockBalance.verified_cost_pool_amount,
+            ).where(StockBalance.source_namespace == ns)
         ).all():
             balances_by_pair[(int(b.location_id), int(b.product_id))] = b
             loc_obj = locs_by_id.get(int(b.location_id))
@@ -866,7 +969,7 @@ def compute_replenishment_evaluation(
                 chain_balances_by_pid.setdefault(int(b.product_id), []).append(b)
 
     # Reconcile open POs & separate DRAFT/SUBMITTED POs (zero double counting!)
-    today_utc = _utc_now().date()
+    today_utc = vietnam_date(_utc_now())
     confirmed_po_by_pair: dict[tuple[int, int], int] = {}
     draft_po_by_pair: dict[tuple[int, int], int] = {}
     overdue_po_pairs: set[tuple[int, int]] = set()
@@ -935,7 +1038,7 @@ def compute_replenishment_evaluation(
         if pid_int not in best_term_by_pid:
             best_term_by_pid[pid_int] = (term, sup)
 
-    snap_id, snap_fp, suite_run_id, store_fc_map, chain_fc_map, _ = _load_forecast_context(
+    snap_id, snap_fp, suite_run_id, store_fc_map, chain_fc_map, direct_loc_ids = _load_forecast_context(
         session,
         settings=settings,
         source_namespace=ns,
@@ -943,29 +1046,68 @@ def compute_replenishment_evaluation(
         horizon=payload.review_horizon_days,
         locations_by_id=locs_by_id,
         verified_channels_by_loc_id=verified_chans_tuple,
+        external_product_id=(
+            all_prods[0].external_product_id if payload.product_id and len(all_prods) == 1 else None
+        ),
     )
 
     z_dec = SERVICE_LEVEL_Z_FACTORS[payload.target_service_level]
     z_float = float(z_dec)
 
+    # Read from the products once: the loops below visit every product at every location
+    facts = [
+        (
+            prod,
+            int(prod.id),
+            prod.external_product_id,
+            prod.status == "ACTIVE",
+            prod.category.name if prod.category else "Chưa phân loại",
+            prod.unit or "Đơn vị",
+            int(prod.reorder_point or 0),
+        )
+        for prod in all_prods
+    ]
+
+    def no_forecast(
+        scope_kind: ForecastScopeKind, reason: ReplenishmentBlockingReason, *, is_intermittent: bool = False
+    ) -> _ForecastSignal:
+        return _ForecastSignal(
+            ready=False,
+            scope_kind=scope_kind,
+            blocking_reason=reason,
+            model_type=None,
+            horizon_days=payload.review_horizon_days,
+            step_forecasts=(),
+            window_total_units=None,
+            daily_rate=None,
+            daily_sd=None,
+            wape_pct=None,
+            is_intermittent=is_intermittent,
+        )
+
+    no_chain_forecast = no_forecast("PRODUCT_CHAIN_QUANTITY", "FORECAST_NOT_READY_OR_MISMATCH")
+    no_channel = no_forecast("UNAVAILABLE", "MISSING_VERIFIED_LOCATION_MAPPING")
+    no_history = no_forecast("STORE_PRODUCT_QUANTITY", "INSUFFICIENT_QUANTITY_FORECAST_HISTORY", is_intermittent=True)
+
     # Precompute donor protection thresholds & free surplus per (donor_loc_id, product_id)
     donor_surplus: dict[tuple[int, int], int] = {}
     if cutover_applied and payload.scope_mode == "LOCATION" and payload.allow_internal_transfer_before_buy:
         for dloc in donor_locs:
-            for prod in all_prods:
-                if prod.status != "ACTIVE":
+            donor_pk = int(dloc.id)
+            for _, pid_int, external_id, active, _, _, reorder_point in facts:
+                if not active:
                     continue
-                b = balances_by_pair.get((int(dloc.id), int(prod.id)))
+                b = balances_by_pair.get((donor_pk, pid_int))
                 if b is None:
                     continue
-                sellable_d = max(0, int(b.on_hand_quantity) - int(b.reserved_quantity))
-                draft_out_d = draft_trf_out_by_pair.get((int(dloc.id), int(prod.id)), 0)
+                sellable_d = sellable_units(b, blocked_lots)
+                draft_out_d = draft_trf_out_by_pair.get((donor_pk, pid_int), 0)
                 net_avail_d = max(0, sellable_d - draft_out_d)
                 if net_avail_d <= 0:
                     continue
 
-                fc_d = store_fc_map.get((int(dloc.id), prod.external_product_id))
-                term_pair = best_term_by_pid.get(int(prod.id))
+                fc_d = store_fc_map.get((donor_pk, external_id))
+                term_pair = best_term_by_pid.get(pid_int)
                 lead_d = int(term_pair[0].lead_time_days) if term_pair else INTERNAL_TRANSFER_LEAD_TIME_DAYS
                 prot_d = int(payload.review_horizon_days) + lead_d
                 if fc_d is not None and fc_d.ready:
@@ -980,24 +1122,20 @@ def compute_replenishment_evaluation(
                     )
                 else:
                     # Warehouse or unmapped store: protect explicit reorder_level / reorder_point floor
-                    keep_d = max(int(b.reorder_level or 0), int(prod.reorder_point or 0))
+                    keep_d = max(int(b.reorder_level or 0), reorder_point)
                 surplus_d = max(0, net_avail_d - keep_d)
                 if surplus_d > 0:
-                    donor_surplus[(int(dloc.id), int(prod.id))] = surplus_d
+                    donor_surplus[(donor_pk, pid_int)] = surplus_d
 
     candidates: list[_DraftCandidate] = []
     for dest_loc in eval_locs:
-        for prod in all_prods:
-            cat_name = prod.category.name if prod.category else "Chưa phân loại"
-            base_unit = prod.unit or "Đơn vị"
-            pid_int = int(prod.id)
-            loc_int = int(dest_loc.id)
-
+        loc_int = int(dest_loc.id)
+        for prod, pid_int, external_id, active, cat_name, base_unit, reorder_point in facts:
             if payload.scope_mode == "CHAIN_SKU":
                 bals = chain_balances_by_pid.get(pid_int, [])
                 on_hand = sum(int(x.on_hand_quantity) for x in bals)
                 reserved = sum(int(x.reserved_quantity) for x in bals)
-                sellable = max(0, on_hand - reserved)
+                sellable = sum(sellable_units(x, blocked_lots) for x in bals)
                 # Note: at chain level, internal in-transit between own locations IS already owned in transit,
                 # counted once via inbound_in_transit_quantity (never added to source on_hand since dispatch deducted it!)
                 in_transit = sum(int(x.inbound_in_transit_quantity) for x in bals)
@@ -1022,7 +1160,7 @@ def compute_replenishment_evaluation(
                 bal = balances_by_pair.get((loc_int, pid_int))
                 on_hand = int(bal.on_hand_quantity) if bal else 0
                 reserved = int(bal.reserved_quantity) if bal else 0
-                sellable = max(0, on_hand - reserved)
+                sellable = sellable_units(bal, blocked_lots)
                 in_transit = int(bal.inbound_in_transit_quantity) if bal else 0
                 conf_po = confirmed_po_by_pair.get(
                     (loc_int, pid_int),
@@ -1050,64 +1188,29 @@ def compute_replenishment_evaluation(
             blocking: list[ReplenishmentBlockingReason] = []
             if not cutover_applied:
                 blocking.append("STOCK_LEDGER_NOT_APPLIED")
-            if prod.status != "ACTIVE":
+            if not active:
                 blocking.append("PRODUCT_INACTIVE")
             if dest_loc.is_system_unknown:
                 blocking.append("UNKNOWN_SYSTEM_LOCATION")
 
             # Resolve same-scope quantity forecast
             if payload.scope_mode == "CHAIN_SKU":
-                fc_sig = chain_fc_map.get(prod.external_product_id)
-                if fc_sig is None:
-                    fc_sig = _ForecastSignal(
-                        ready=False,
-                        scope_kind="PRODUCT_CHAIN_QUANTITY",
-                        blocking_reason="FORECAST_NOT_READY_OR_MISMATCH",
-                        model_type=None,
-                        horizon_days=payload.review_horizon_days,
-                        step_forecasts=(),
-                        window_total_units=None,
-                        daily_rate=None,
-                        daily_sd=None,
-                        wape_pct=None,
-                        is_intermittent=False,
-                    )
+                fc_sig = chain_fc_map.get(external_id, no_chain_forecast)
                 if not fc_sig.ready and fc_sig.blocking_reason:
                     blocking.append(fc_sig.blocking_reason)
             else:
-                if loc_int not in verified_chans_tuple:
-                    fc_sig = _ForecastSignal(
-                        ready=False,
-                        scope_kind="UNAVAILABLE",
-                        blocking_reason="MISSING_VERIFIED_LOCATION_MAPPING",
-                        model_type=None,
-                        horizon_days=payload.review_horizon_days,
-                        step_forecasts=(),
-                        window_total_units=None,
-                        daily_rate=None,
-                        daily_sd=None,
-                        wape_pct=None,
-                        is_intermittent=False,
-                    )
+                if loc_int not in verified_chans_tuple and loc_int not in direct_loc_ids:
+                    fc_sig = no_channel
                     blocking.append("MISSING_VERIFIED_LOCATION_MAPPING")
                 else:
-                    fc_sig = store_fc_map.get((loc_int, prod.external_product_id))
-                    if fc_sig is None:
-                        fc_sig = _ForecastSignal(
-                            ready=False,
-                            scope_kind="STORE_PRODUCT_QUANTITY",
-                            blocking_reason="INSUFFICIENT_QUANTITY_FORECAST_HISTORY",
-                            model_type=None,
-                            horizon_days=payload.review_horizon_days,
-                            step_forecasts=(),
-                            window_total_units=None,
-                            daily_rate=None,
-                            daily_sd=None,
-                            wape_pct=None,
-                            is_intermittent=True,
-                        )
+                    fc_sig = store_fc_map.get((loc_int, external_id), no_history)
                     if not fc_sig.ready and fc_sig.blocking_reason:
                         blocking.append(fc_sig.blocking_reason)
+
+            if skip_lines_without_evidence and blocking and payload.scope_mode == "LOCATION":
+                floor = max(int(bal.reorder_level or 0), reorder_point) if bal is not None else 0
+                if inv_pos >= floor:
+                    continue
 
             term_pair = best_term_by_pid.get(pid_int)
             term = term_pair[0] if term_pair else None
@@ -1163,6 +1266,12 @@ def compute_replenishment_evaluation(
                 cand.priority_tier = p_tier
                 cand.risk_level = r_lvl
                 cand.risk_flags = r_flags
+                # A place that never held this item has no shortage of it
+                if payload.scope_mode == "LOCATION" and bal is not None and active:
+                    threshold = max(int(bal.reorder_level or 0), reorder_point)
+                    if threshold > inv_pos:
+                        cand.reference_shortfall_units = threshold - inv_pos
+                        cand.reference_shortfall_basis = "STOCK_THRESHOLD"
                 reasons_txt = "; ".join(_BlockingReasonLabelVi(b) for b in blocking)
                 cand.explanation_vi = (
                     f"Chưa đề xuất số lượng bổ sung do {reasons_txt}. "
@@ -1246,7 +1355,11 @@ def compute_replenishment_evaluation(
 
             rem_buy_base = raw_shortage - trf_qty
             if rem_buy_base > 0 and term is None:
-                # Missing supplier terms for external buy -> strict abstain, do NOT fabricate quantity!
+                # No supplier terms: state how much is still missing as a reference, never as an order quantity.
+                cand.reference_shortfall_units = rem_buy_base
+                cand.reference_shortfall_basis = "FORECAST_DEMAND"
+            if rem_buy_base > 0 and term is None and trf_qty == 0:
+                # Nothing can be moved or ordered yet -> strict abstain, do NOT fabricate quantity!
                 cand.eligibility_status = "ABSTAINED_MISSING_INPUTS"
                 cand.blocking_reasons.append("MISSING_SUPPLIER_TERMS")
                 cand.lead_time_days = None
@@ -1288,8 +1401,8 @@ def compute_replenishment_evaluation(
                 cand.donor_surplus_before = tentative_donor_surplus_before
 
             cand.suggested_transfer_base_qty = trf_qty
-            if rem_buy_base > 0:
-                assert term is not None and sup is not None
+            if rem_buy_base > 0 and term is not None:
+                assert sup is not None
                 conv = int(term.unit_conversion_factor)
                 moq_p = int(term.moq_purchase_units)
                 mult_p = int(term.order_multiple_purchase_units)
@@ -1427,6 +1540,11 @@ def compute_replenishment_evaluation(
             parts.append(
                 f"Ưu tiên điều chuyển nội bộ {c.suggested_transfer_base_qty} {c.base_unit} từ {c.donor_loc.location_name} (dư khả dụng {c.donor_surplus_before} {c.base_unit})."
             )
+        if c.reference_shortfall_units:
+            parts.append(
+                f"Sau điều chuyển còn thiếu ước tính {c.reference_shortfall_units} {c.base_unit}; "
+                "cần cấu hình điều khoản nhà cung cấp để chốt quy cách đặt hàng."
+            )
         if c.eligibility_status == "BUDGET_DEFERRED":
             parts.append(
                 f"Nhu cầu đặt mua {c.unconstrained_buy_purchase_qty} {c.term.purchase_unit if c.term else c.base_unit} tạm hoãn do vượt trần ngân sách khả dụng."
@@ -1434,7 +1552,8 @@ def compute_replenishment_evaluation(
         elif (c.suggested_buy_purchase_qty or 0) > 0 and c.term is not None and c.supplier is not None:
             parts.append(
                 f"Đặt mua {c.suggested_buy_purchase_qty} {c.term.purchase_unit} ({c.suggested_buy_base_qty} {c.base_unit}) từ {c.supplier.supplier_name} "
-                f"(tối thiểu {c.term.moq_purchase_units}, bội số {c.term.order_multiple_purchase_units}, làm tròn cộng thêm {c.rounding_uplift_base_qty} {c.base_unit}, ước tính {_fmt_vnd_int(c.estimated_buy_cost_vnd or 0)} VND)."
+                f"(tối thiểu {c.term.moq_purchase_units}, bội số {c.term.order_multiple_purchase_units}, làm tròn cộng thêm {c.rounding_uplift_base_qty} {c.base_unit}) "
+                f"{cost_note(f'ước tính {_fmt_vnd_int(c.estimated_buy_cost_vnd or 0)} VND')}."
             )
             if (
                 c.unconstrained_buy_purchase_qty is not None
@@ -1473,6 +1592,7 @@ def compute_replenishment_evaluation(
     suff_cnt = 0
     abst_cnt = 0
     bdef_cnt = 0
+    shown: dict[str, int] = {}
 
     for c in candidates:
         if c.eligibility_status in ("RECOMMENDED_BUY", "RECOMMENDED_TRANSFER", "RECOMMENDED_MIXED"):
@@ -1490,6 +1610,12 @@ def compute_replenishment_evaluation(
             abst_cnt += 1
         elif c.eligibility_status == "BUDGET_DEFERRED":
             bdef_cnt += 1
+
+        if lines_per_group is not None:
+            group = _LINE_GROUP_BY_STATUS.get(c.eligibility_status, "todo")
+            if shown.get(group, 0) >= lines_per_group:
+                continue
+            shown[group] = shown.get(group, 0) + 1
 
         eff_cost_str = (
             _fmt_vnd_int(c.estimated_buy_cost_vnd)
@@ -1575,6 +1701,11 @@ def compute_replenishment_evaluation(
                 risk_level=c.risk_level,
                 risk_flags=list(c.risk_flags or []),
                 explanation_vi=c.explanation_vi,
+                reference_shortfall_units=c.reference_shortfall_units,
+                reference_shortfall_basis=c.reference_shortfall_basis,
+                reference_shortfall_note_vi=(
+                    REFERENCE_SHORTFALL_NOTE_VI if c.reference_shortfall_units else None
+                ),
             )
         )
 
@@ -1609,7 +1740,7 @@ def compute_replenishment_evaluation(
         forecast_suite_run_id=suite_run_id,
         assumptions=assumptions,
         double_count_guards=guards,
-        evaluated_lines_count=len(out_lines),
+        evaluated_lines_count=len(candidates),
         actionable_lines_count=act_cnt,
         transfer_recommended_lines_count=trf_cnt,
         buy_recommended_lines_count=buy_cnt,
@@ -1624,6 +1755,24 @@ def compute_replenishment_evaluation(
         budget_utilization_pct=budget_util_pct,
         lines=out_lines,
     )
+
+
+def _lines_to_save(lines: list[ReplenishmentEvaluatedLine], *, without_order: int = 300) -> list[ReplenishmentEvaluatedLine]:
+    """Every line to order or move, and enough of the others to show what was looked at.
+
+    A whole chain has tens of thousands of lines with nothing to order. Writing them all took minutes;
+    the plan's own counts still cover every line.
+    """
+    kept: list[ReplenishmentEvaluatedLine] = []
+    seen: dict[str, int] = {}
+    for line in lines:
+        status = line.eligibility_status
+        if status in ("ABSTAINED_MISSING_INPUTS", "SUFFICIENT_INVENTORY_POSITION"):
+            seen[status] = seen.get(status, 0) + 1
+            if seen[status] > without_order:
+                continue
+        kept.append(line)
+    return kept
 
 
 def _hash_create_plan(payload: CreateReplenishmentPlanRequest) -> str:
@@ -2055,6 +2204,7 @@ def _load_plan_full(
     return plan
 
 
+@hide_cost_without_permission
 def get_replenishment_workspace(
     session: Session,
     *,
@@ -2151,7 +2301,7 @@ def get_replenishment_workspace(
     except Exception:
         pass
 
-    suite_loaded = ScopedForecastRepository(settings=settings)._load_verified_suite()
+    suite_loaded = ScopedForecastRepository(settings=settings).load_verified_suite()
     suite_id = suite_loaded[1].get("suite_run_id") if suite_loaded is not None else None
 
     plan_conds = [ReplenishmentPlan.source_namespace == ns]
@@ -2194,6 +2344,7 @@ def get_replenishment_workspace(
     )
 
 
+@hide_cost_without_permission
 def get_replenishment_overview_summary(
     session: Session,
     *,
@@ -2306,9 +2457,11 @@ def create_replenishment_plan(
     settings: Settings,
     current_user: AuthUserPublic,
     payload: CreateReplenishmentPlanRequest,
+    commit: bool = True,
 ) -> tuple[ReplenishmentPlanDetailResponse, bool]:
     ns = resolve_sales_source_profile(settings, None).source_namespace
-    ensure_org_baseline_for_namespace(session, source_namespace=ns, settings=settings)
+    if commit:
+        ensure_org_baseline_for_namespace(session, source_namespace=ns, settings=settings)
     scope = resolve_user_location_scope_from_session(
         session, current_user=current_user, source_namespace=ns
     )
@@ -2362,6 +2515,7 @@ def create_replenishment_plan(
             include_open_drafts_in_position=payload.include_open_drafts_in_position,
             allow_internal_transfer_before_buy=payload.allow_internal_transfer_before_buy,
         ),
+        ensure_baseline=commit,
     )
 
     if payload.submit_immediately and comp.actionable_lines_count == 0:
@@ -2433,7 +2587,8 @@ def create_replenishment_plan(
     session.add(plan)
     session.flush()
 
-    for idx, ln in enumerate(comp.lines, start=1):
+    saved_lines = _lines_to_save(comp.lines)
+    for idx, ln in enumerate(saved_lines, start=1):
         dloc = locs_by_pub[ln.destination_location_id]
         prod = prods_by_pub[ln.product_id]
         sup = sups_by_pub.get(ln.supplier_id) if ln.supplier_id else None
@@ -2546,7 +2701,7 @@ def create_replenishment_plan(
                 ensure_ascii=False,
             ),
             lines_snapshot_json=json.dumps(
-                [l.model_dump(mode="json") for l in comp.lines],
+                [l.model_dump(mode="json") for l in saved_lines],
                 ensure_ascii=False,
             ),
             change_note="Khởi tạo kế hoạch bổ sung và phân bổ hàng v1",
@@ -2571,7 +2726,10 @@ def create_replenishment_plan(
     )
 
     try:
-        session.commit()
+        if commit:
+            session.commit()
+        else:
+            session.flush()
     except IntegrityError as exc:
         session.rollback()
         if payload.idempotency_key:
@@ -2600,6 +2758,7 @@ def create_replenishment_plan(
     return _serialize_plan_detail(session, settings=settings, plan=created_full), False
 
 
+@hide_cost_without_permission
 def list_replenishment_plans(
     session: Session,
     *,
@@ -2730,6 +2889,7 @@ def list_replenishment_plans(
     )
 
 
+@hide_cost_without_permission
 def get_replenishment_plan_detail(
     session: Session,
     *,
@@ -2757,6 +2917,7 @@ def adjust_replenishment_plan(
     current_user: AuthUserPublic,
     plan_id: str,
     payload: AdjustReplenishmentPlanRequest,
+    commit: bool = True,
 ) -> ReplenishmentPlanDetailResponse:
     """Create a new immutable version (v2, v3, ...) from manager adjustments or active snapshot refresh."""
     ns = resolve_sales_source_profile(settings, None).source_namespace
@@ -3075,7 +3236,10 @@ def adjust_replenishment_plan(
             created_at=now,
         )
     )
-    session.commit()
+    if commit:
+        session.commit()
+    else:
+        session.flush()
     session.expire_all()
     reloaded = _load_plan_full(session, source_namespace=ns, plan_public_id=plan.public_id)
     return _serialize_plan_detail(session, settings=settings, plan=reloaded)
@@ -3197,9 +3361,10 @@ def _create_drafts_in_tx(
             key = (int(ln.donor_location_id), int(ln.product_id))
             req_by_donor_prod[key] = req_by_donor_prod.get(key, 0) + int(eff_trf or 0)
 
+        blocked_lots = lot_stock_map(session, source_namespace=ns, product_ids=[pid for _, pid in req_by_donor_prod])
         for (d_lid, pid), req_q in req_by_donor_prod.items():
             bal = locked_donor_bals.get((d_lid, pid))
-            sellable_now = max(0, int(bal.on_hand_quantity) - int(bal.reserved_quantity)) if bal else 0
+            sellable_now = sellable_units(bal, blocked_lots)
             if req_q > sellable_now:
                 dloc = locs_by_id.get(d_lid)
                 raise ReplenishmentConflictError(
@@ -3262,7 +3427,7 @@ def _create_drafts_in_tx(
                 (int(ln.destination_location_id), int(ln.supplier_id)), []
             ).append(ln)
 
-        order_dt = now.date()
+        order_dt = vietnam_date(now)
         for (dst_lid, sup_id), grp_lines in sorted(po_groups.items()):
             sup = session.get(Supplier, sup_id)
             if sup is None or sup.status != "ACTIVE":
@@ -3388,6 +3553,7 @@ def approve_replenishment_plan(
     current_user: AuthUserPublic,
     plan_id: str,
     payload: ApproveReplenishmentPlanRequest,
+    commit: bool = True,
 ) -> tuple[ReplenishmentPlanDetailResponse, bool]:
     ns = resolve_sales_source_profile(settings, None).source_namespace
     scope = resolve_user_location_scope_from_session(
@@ -3461,7 +3627,7 @@ def approve_replenishment_plan(
             summary=(
                 f"Liên kết từ kế hoạch {plan.plan_code} (v{plan.current_version}): "
                 f"điều chuyển {plan.recommended_transfer_base_qty} đơn vị, đặt mua {plan.recommended_buy_base_qty} đơn vị "
-                f"({_fmt_vnd_int(plan.estimated_total_buy_cost_vnd)} VND)."
+                f"{cost_note(f'{_fmt_vnd_int(plan.estimated_total_buy_cost_vnd)} VND')}."
             ),
             proposal_type="STOCK_REPLENISHMENT_ADVISORY",
             status="APPROVED",
@@ -3577,8 +3743,14 @@ def approve_replenishment_plan(
             note=payload.decision_reason,
             now=now,
         )
+    session.flush()
+    issue_for_plan(session, ns=ns, actor=current_user, plan=plan)
 
-    session.commit()
+    if commit:
+        session.commit()
+        notify_messaging_subscribers()
+    else:
+        session.flush()
     session.expire_all()
     reloaded = _load_plan_full(session, source_namespace=ns, plan_public_id=plan.public_id)
     return _serialize_plan_detail(session, settings=settings, plan=reloaded), False
@@ -3779,6 +3951,7 @@ def evaluate_replenishment_outcome(
     )
 
     stockout_pairs = 0
+    blocked_lots = lot_stock_map(session, source_namespace=ns)
     for lid, pid in dest_prod_pairs:
         bal = session.scalar(
             select(StockBalance).where(
@@ -3787,7 +3960,7 @@ def evaluate_replenishment_outcome(
                 StockBalance.product_id == pid,
             )
         )
-        if bal is None or (int(bal.on_hand_quantity) - int(bal.reserved_quantity)) <= 0:
+        if sellable_units(bal, blocked_lots) <= 0:
             stockout_pairs += 1
 
     anchor_dt = (plan.decided_at or plan.created_at).date()

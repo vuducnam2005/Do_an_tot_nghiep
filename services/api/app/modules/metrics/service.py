@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from calendar import monthrange
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -17,6 +17,14 @@ from app.modules.analytics.repository import (
     _source_label_for,
     _sql_literal,
 )
+from app.modules.analytics.returns import (
+    NO_RETURNS,
+    AfterReturns,
+    ReturnedGoods,
+    after_returns,
+    query_returns,
+    total_returns,
+)
 from app.modules.analytics.schemas import DateRange
 from app.modules.analytics.service import SalesRecord, load_sales_records
 from app.modules.metrics.registry import (
@@ -28,6 +36,7 @@ from app.modules.metrics.registry import (
     list_metric_definitions,
 )
 from app.modules.metrics.schemas import (
+    AFTER_RETURNS_METRIC_IDS,
     ComparisonStatus,
     MetricCompareMode,
     MetricComparisonResult,
@@ -58,6 +67,8 @@ class SalesAggregateTotals:
     gross_profit: int | None = None
     gross_margin_pct: float | None = None
     cost_coverage_pct: float | None = None
+    cost_covered_revenue: int = 0
+    after_returns: AfterReturns = AfterReturns()
 
 
 @dataclass(frozen=True)
@@ -79,6 +90,7 @@ class _ResolvedMetricSource:
     has_channel_column: bool
     has_direct_location_ids: bool = False
     has_cost_columns: bool = False
+    returns_parquet: Path | None = None
 
 
 def _resolve_source(repository: AnalyticsDataRepository) -> _ResolvedMetricSource:
@@ -102,14 +114,15 @@ def _resolve_source(repository: AnalyticsDataRepository) -> _ResolvedMetricSourc
             if "location_id" in cols:
                 loc_probe = conn.execute(
                     f"""
-                    SELECT COUNT(*) FROM (
-                        SELECT 1 FROM read_parquet({silver_lit})
-                        WHERE location_id IS NOT NULL AND TRIM(CAST(location_id AS VARCHAR)) <> ''
-                        LIMIT 1
-                    )
+                    SELECT
+                        COUNT(*) AS total_rows,
+                        COUNT(CASE WHEN location_id IS NOT NULL AND TRIM(CAST(location_id AS VARCHAR)) <> '' THEN 1 END) AS loc_rows
+                    FROM read_parquet({silver_lit})
                     """
                 ).fetchone()
-                has_direct_loc = bool(loc_probe and int(loc_probe[0]) > 0)
+                has_direct_loc = bool(
+                    loc_probe and (int(loc_probe[1]) > 0 or int(loc_probe[0]) == 0)
+                )
             bounds = conn.execute(
                 f"SELECT MIN(order_date), MAX(order_date) FROM read_parquet({silver_lit})"
             ).fetchone()
@@ -155,6 +168,7 @@ def _resolve_source(repository: AnalyticsDataRepository) -> _ResolvedMetricSourc
             has_channel_column=has_channel,
             has_direct_location_ids=has_direct_loc,
             has_cost_columns=has_cost_cols,
+            returns_parquet=snapshot.returns_parquet,
         )
 
     if isinstance(repository, CsvDemoAnalyticsRepository):
@@ -226,6 +240,7 @@ def _aggregate_silver_slice(
     allowed_location_ids: tuple[str, ...] | None = None,
     has_direct_location_ids: bool = False,
     has_cost_columns: bool = False,
+    returns_parquet: Path | None = None,
 ) -> SalesAggregateTotals:
     conditions = ["1 = 1"]
     params: list[object] = []
@@ -316,6 +331,23 @@ def _aggregate_silver_slice(
         gross_profit=profit,
         gross_margin_pct=margin,
         cost_coverage_pct=cov_pct,
+        cost_covered_revenue=cov_rev,
+        after_returns=after_returns(
+            total_returns(
+                returns_parquet,
+                start_date=start_date,
+                end_date=end_date,
+                category=category,
+                product_id=product_id,
+                channel=channel,
+                location_id=location_id if has_direct_location_ids else None,
+                allowed_location_ids=allowed_location_ids if has_direct_location_ids else None,
+                allowed_channels=None if has_direct_location_ids else allowed_channels,
+            ),
+            revenue=rev,
+            cost_covered_revenue=cov_rev,
+            cogs=cogs,
+        ),
     )
 
 
@@ -520,6 +552,26 @@ def _query_series(
                 0,
             )
 
+    # A bucket with returns only is still a point: its net revenue is negative.
+    returns_by_bucket = query_returns(
+        source.returns_parquet,
+        group_by=grain,
+        start_date=filters.start_date,
+        end_date=filters.end_date,
+        category=filters.category,
+        product_id=filters.product_id,
+        channel=filters.channel,
+        location_id=filters.location_id if source.has_direct_location_ids else None,
+        allowed_location_ids=allowed_location_ids if source.has_direct_location_ids else None,
+        allowed_channels=None if source.has_direct_location_ids else allowed_channels,
+    )
+    if returns_by_bucket and not set(AFTER_RETURNS_METRIC_IDS).isdisjoint(metric_ids):
+        for returned_on in returns_by_bucket:
+            raw_buckets.setdefault(returned_on, (0, 0, 0, None, None, 0))
+
+    def _returned(bucket: date) -> ReturnedGoods | None:
+        return None if returns_by_bucket is None else returns_by_bucket.get(bucket, NO_RETURNS)
+
     def _build_values(
         rev: int,
         orders: int,
@@ -527,6 +579,7 @@ def _query_series(
         cogs: int | None,
         profit: int | None,
         cov_rev: int,
+        returned: ReturnedGoods | None,
     ) -> dict[MetricId, int | float | None]:
         aov, _ = compute_average_order_value_nullable(rev, orders)
         margin = round(profit * 100.0 / cov_rev, 2) if (profit is not None and cov_rev > 0) else None
@@ -544,6 +597,7 @@ def _query_series(
             "gross_profit": profit,
             "gross_margin_pct": margin,
             "cost_coverage_pct": cov_pct,
+            **asdict(after_returns(returned, revenue=rev, cost_covered_revenue=cov_rev, cogs=cogs)),
         }
         return {mid: all_vals[mid] for mid in metric_ids}
 
@@ -567,7 +621,7 @@ def _query_series(
                     bucket_start=cursor,
                     bucket_end=cursor,
                     label=cursor.isoformat(),
-                    values=_build_values(rev, orders, units, cogs, profit, cov_rev),
+                    values=_build_values(rev, orders, units, cogs, profit, cov_rev, _returned(cursor)),
                     is_missing_day=is_missing,
                 )
             )
@@ -582,7 +636,7 @@ def _query_series(
                 bucket_start=b_start,
                 bucket_end=b_end,
                 label=label,
-                values=_build_values(rev, orders, units, cogs, profit, cov_rev),
+                values=_build_values(rev, orders, units, cogs, profit, cov_rev, _returned(b_start)),
                 is_missing_day=False,
             )
         )
@@ -633,6 +687,8 @@ def _metric_value_from_totals(totals: SalesAggregateTotals, metric_id: MetricId)
         return totals.gross_margin_pct
     if metric_id == "cost_coverage_pct":
         return totals.cost_coverage_pct
+    if metric_id in AFTER_RETURNS_METRIC_IDS:
+        return getattr(totals.after_returns, metric_id)
     return totals.average_order_value
 
 
@@ -678,7 +734,7 @@ def _build_comparison_for_metric(
         )
 
     assert comp_totals is not None
-    if comp_totals.total_records == 0:
+    if comp_totals.total_records == 0 and metric_id not in AFTER_RETURNS_METRIC_IDS:
         prev_val: int | float | None = 0 if metric_id != "average_order_value" else None
         comp_status: ComparisonStatus = (
             "ZERO_DENOMINATOR"
@@ -793,6 +849,7 @@ def execute_metric_query(
             allowed_location_ids=allowed_location_ids,
             has_direct_location_ids=source.has_direct_location_ids,
             has_cost_columns=source.has_cost_columns,
+            returns_parquet=source.returns_parquet,
         )
     elif source.csv_records is not None:
         totals = _aggregate_csv_slice(
@@ -853,6 +910,7 @@ def execute_metric_query(
                     allowed_location_ids=allowed_location_ids,
                     has_direct_location_ids=source.has_direct_location_ids,
                     has_cost_columns=source.has_cost_columns,
+                    returns_parquet=source.returns_parquet,
                 )
             elif source.csv_records is not None:
                 comp_totals = _aggregate_csv_slice(
@@ -873,7 +931,9 @@ def execute_metric_query(
         if cur_val is None:
             if mid in ("average_order_value", "gross_margin_pct"):
                 null_reason = "ZERO_DENOMINATOR"
-            elif mid in ("total_cogs", "gross_profit"):
+            elif mid in AFTER_RETURNS_METRIC_IDS and totals.after_returns.returned_revenue is None:
+                null_reason = "RETURNS_UNAVAILABLE"
+            elif mid in ("total_cogs", "gross_profit", "cogs_after_returns", "gross_profit_after_returns"):
                 null_reason = "COST_UNAVAILABLE"
         comparison = (
             _build_comparison_for_metric(
@@ -943,6 +1003,7 @@ def execute_metric_query(
         gross_profit=totals.gross_profit,
         gross_margin_pct=totals.gross_margin_pct,
         cost_coverage_pct=totals.cost_coverage_pct,
+        after_returns=totals.after_returns,
         currency=source.currency,
         period_start=resolved_period.start_date if resolved_period else None,
         period_end=resolved_period.end_date if resolved_period else None,

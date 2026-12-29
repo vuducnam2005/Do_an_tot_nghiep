@@ -146,6 +146,20 @@ class BranchDailyClosing(Base):
     )
     pos_cash_revenue_vnd: Mapped[Decimal | None] = mapped_column(Numeric(18, 0), nullable=True)
     pos_non_cash_revenue_vnd: Mapped[Decimal | None] = mapped_column(Numeric(18, 0), nullable=True)
+    pos_unpaid_revenue_vnd: Mapped[Decimal] = mapped_column(
+        Numeric(18, 0), nullable=False, default=Decimal("0"), server_default=sa.text("0")
+    )
+    debt_returns_vnd: Mapped[Decimal] = mapped_column(
+        Numeric(18, 0), nullable=False, default=Decimal("0"), server_default=sa.text("0")
+    )
+    debt_collected_cash_vnd: Mapped[Decimal] = mapped_column(
+        Numeric(18, 0), nullable=False, default=Decimal("0"), server_default=sa.text("0")
+    )
+    debt_collected_non_cash_vnd: Mapped[Decimal] = mapped_column(
+        Numeric(18, 0), nullable=False, default=Decimal("0"), server_default=sa.text("0")
+    )
+    # Empty on closings saved before receipts existed: their difference was taken against the net revenue.
+    expected_receipts_vnd: Mapped[Decimal | None] = mapped_column(Numeric(18, 0), nullable=True)
     pos_orders_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

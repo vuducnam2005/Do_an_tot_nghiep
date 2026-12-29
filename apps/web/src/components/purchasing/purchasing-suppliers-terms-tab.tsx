@@ -10,7 +10,11 @@ import {
   createSupplier,
   createSupplierTerm,
 } from "@/lib/api/client";
-import { formatCurrency, formatNumberVi } from "@/lib/formatters/retail";
+import {
+  formatCostVnd,
+  formatCurrency,
+  formatNumberVi,
+} from "@/lib/formatters/retail";
 import { formatUserFacingError } from "@/lib/plain-language";
 import type {
   PurchasingProductOption,
@@ -357,7 +361,7 @@ export function PurchasingSuppliersTermsTab({
                       key={p.product_id}
                       value={p.external_product_id}
                     >
-                      {p.product_name} ({p.external_product_id})
+                      {p.product_name} ({p.product_code || p.external_product_id})
                     </option>
                   ))}
                 </select>
@@ -503,7 +507,7 @@ export function PurchasingSuppliersTermsTab({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-on-surface">
-                      {t.product_name} ({t.external_product_id})
+                      {t.product_name} ({t.product_code || t.external_product_id})
                     </span>
                     {t.is_preferred ? (
                       <Badge variant="teal">
@@ -522,11 +526,11 @@ export function PurchasingSuppliersTermsTab({
                 </div>
                 <div className="text-right font-mono tabular-nums whitespace-nowrap">
                   <p className="font-semibold text-on-surface">
-                    {formatCurrency(Number(t.contract_unit_price), "VND")}/
+                    {formatCostVnd(t.contract_unit_price)}/
                     {t.purchase_unit}
                   </p>
                   <p className="text-[11px] text-text-muted">
-                    {formatCurrency(Number(t.contract_base_unit_cost), "VND")}/
+                    {formatCostVnd(t.contract_base_unit_cost)}/
                     {t.base_stock_unit}
                   </p>
                 </div>

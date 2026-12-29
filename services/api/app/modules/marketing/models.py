@@ -8,6 +8,7 @@ from decimal import Decimal
 import sqlalchemy as sa
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -115,7 +116,7 @@ class MarketingCampaign(Base):
             name="ck_mkt_campaigns_target_scope_mode",
         ),
         CheckConstraint(
-            "exposure_channel IN ('IN_STORE_SIGNAGE', 'POS_CASHIER_PROMPT', 'MEMBER_LOOKUP_MANUAL', 'RESEARCH_OBSERVED')",
+            "exposure_channel IN ('IN_STORE_SIGNAGE', 'POS_CASHIER_PROMPT', 'MEMBER_LOOKUP_MANUAL', 'RESEARCH_OBSERVED', 'ONLINE_STOREFRONT', 'OMNICHANNEL')",
             name="ck_mkt_campaigns_exposure_channel",
         ),
         CheckConstraint(
@@ -249,6 +250,14 @@ class MarketingCampaign(Base):
         nullable=False,
         default="NO_AUTO_CUSTOMER_DELIVERY",
         server_default=sa.text("'NO_AUTO_CUSTOMER_DELIVERY'"),
+    )
+    banner_badge_text: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    sale_banner_subtitle: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    is_featured_sale: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=sa.text("false"),
     )
     data_classification: Mapped[str] = mapped_column(
         String(32),
@@ -426,7 +435,31 @@ class MarketingCoupon(Base):
             "per_customer_limit IS NULL OR per_customer_limit >= 1",
             name="ck_mkt_coupons_cust_limit_pos",
         ),
+        CheckConstraint(
+            "ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at",
+            name="ck_mkt_coupons_time_window",
+        ),
+        CheckConstraint(
+            "total_claim_limit IS NULL OR total_claim_limit >= 1",
+            name="ck_mkt_coupons_claim_limit_pos",
+        ),
+        CheckConstraint(
+            "claimed_count >= 0",
+            name="ck_mkt_coupons_claimed_nonneg",
+        ),
+        CheckConstraint(
+            "total_claim_limit IS NULL OR claimed_count <= total_claim_limit",
+            name="ck_mkt_coupons_claimed_le_limit",
+        ),
         Index("ix_mkt_coupons_campaign", "campaign_id", "status"),
+        Index(
+            "ix_mkt_coupons_ns_public_window",
+            "source_namespace",
+            "status",
+            "is_public_listed",
+            "starts_at",
+            "ends_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -457,6 +490,28 @@ class MarketingCoupon(Base):
         server_default=sa.text("0"),
     )
     per_customer_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    total_claim_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    claimed_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=sa.text("0"),
+    )
+    icon_key: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        default="emerald-percent",
+        server_default=sa.text("'emerald-percent'"),
+    )
+    custom_icon_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    is_public_listed: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+        server_default=sa.text("true"),
+    )
     created_by_user_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("auth_users.id", ondelete="SET NULL"),

@@ -20,6 +20,10 @@ MetricId = Literal[
     "gross_profit",
     "gross_margin_pct",
     "cost_coverage_pct",
+    "returned_revenue",
+    "net_revenue",
+    "cogs_after_returns",
+    "gross_profit_after_returns",
 ]
 MetricGrain = Literal["day", "week", "month", "year"]
 MetricCompareMode = Literal["none", "previous_period", "same_period_last_year"]
@@ -27,8 +31,9 @@ MetricNullPolicy = Literal[
     "ZERO_WHEN_EMPTY",
     "NULL_WHEN_ZERO_DENOMINATOR",
     "NULL_WHEN_COST_UNAVAILABLE",
+    "NULL_WHEN_RETURNS_UNAVAILABLE",
 ]
-MetricNullReason = Literal["ZERO_DENOMINATOR", "COST_UNAVAILABLE"]
+MetricNullReason = Literal["ZERO_DENOMINATOR", "COST_UNAVAILABLE", "RETURNS_UNAVAILABLE"]
 ComparisonStatus = Literal[
     "READY",
     "PARTIAL_COVERAGE",
@@ -50,7 +55,13 @@ PROFIT_METRIC_IDS: tuple[MetricId, ...] = (
     "gross_margin_pct",
     "cost_coverage_pct",
 )
-ALL_EXTENDED_METRIC_IDS: tuple[MetricId, ...] = ALL_METRIC_IDS + PROFIT_METRIC_IDS
+AFTER_RETURNS_METRIC_IDS: tuple[MetricId, ...] = (
+    "returned_revenue",
+    "net_revenue",
+    "cogs_after_returns",
+    "gross_profit_after_returns",
+)
+ALL_EXTENDED_METRIC_IDS: tuple[MetricId, ...] = ALL_METRIC_IDS + PROFIT_METRIC_IDS + AFTER_RETURNS_METRIC_IDS
 
 
 def _normalize_filter_text(raw: str | None, max_len: int, field_label: str) -> str | None:

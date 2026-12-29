@@ -17,13 +17,9 @@ ScheduleJobType = Literal[
     "ML_FORECAST_RETRAIN",
     "ALERT_EVALUATION",
 ]
-UnifiedTaskCategory = Literal[
-    "SOURCE_SYNC",
-    "SALES_IMPORT_PUBLISH",
-    "REPORT_SNAPSHOT",
-    "ML_FORECAST_RETRAIN",
-    "ALERT_EVALUATION",
-]
+# The worker starts this one itself every day, so it can be run now but not put on a schedule.
+PlatformJobType = Literal[ScheduleJobType, "STOCK_RECONCILIATION"]
+UnifiedTaskCategory = Literal[PlatformJobType, "SALES_IMPORT_PUBLISH"]
 JobStatus = Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
 JobCheckpoint = Literal["QUEUED", "LEASED", "EXECUTING", "OUTPUT_READY", "COMPLETED"]
 ScheduleLastStatus = Literal["NEVER_RUN", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
@@ -109,7 +105,7 @@ class EnqueueJobRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    job_type: ScheduleJobType
+    job_type: PlatformJobType
     target_ref: str | None = Field(default=None, max_length=120)
     location_public_id: str | None = Field(default=None, max_length=32)
     report_type: ReportType | None = None
@@ -130,7 +126,7 @@ class EnqueueJobRequest(BaseModel):
 
 class PlatformJobItem(BaseModel):
     job_id: str
-    job_type: ScheduleJobType
+    job_type: PlatformJobType
     trigger_type: Literal["MANUAL", "SCHEDULED"]
     target_ref: str | None = None
     schedule_id: str | None = None

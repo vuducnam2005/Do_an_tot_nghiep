@@ -127,7 +127,7 @@ class PlatformJob(Base):
     __tablename__ = "platform_jobs"
     __table_args__ = (
         CheckConstraint(
-            "job_type IN ('SOURCE_SYNC', 'REPORT_SNAPSHOT', 'ML_FORECAST_RETRAIN', 'ALERT_EVALUATION')",
+            "job_type IN ('SOURCE_SYNC', 'REPORT_SNAPSHOT', 'ML_FORECAST_RETRAIN', 'ALERT_EVALUATION', 'STOCK_RECONCILIATION')",
             name="ck_platform_jobs_type",
         ),
         CheckConstraint(

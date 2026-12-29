@@ -918,6 +918,98 @@ def test_simulation_66_monte_carlo_no_fake_cost_milp_feasible_infeasible_proposa
         )
         assert v_prop.status_code == 403
 
+    # 11. A person without finance:view_cost never receives cost or profit, even for plans shared with them
+    share = {"share_mode": "ROLES", "shared_roles": ["viewer"]}
+    declared_cost = 38_417
+    revenue_plan = {
+        "title": "Phương án doanh thu chia sẻ",
+        "study_kind": "MONTE_CARLO_SCENARIO",
+        "filters": {"location_id": _LOC_Q1},
+        "monte_carlo_assumptions": {
+            "objective_metric": "REVENUE_VND",
+            "declared_unit_cost_vnd": declared_cost,
+            "num_trials": 500,
+        },
+    }
+    with _override_deps({get_settings: lambda: settings, get_current_user: lambda: admin_pub}):
+        revenue_id = client.post("/api/v1/simulation/studies", json=revenue_plan).json()["study"]["study_id"]
+        # v1 measures profit, v2 measures revenue: the older version must stay hidden
+        mixed_plan = {
+            **revenue_plan,
+            "title": "Phương án đổi mục tiêu",
+            "monte_carlo_assumptions": {
+                **revenue_plan["monte_carlo_assumptions"],
+                "objective_metric": "GROSS_PROFIT_VND",
+            },
+        }
+        mixed_id = client.post("/api/v1/simulation/studies", json=mixed_plan).json()["study"]["study_id"]
+        assert (
+            client.put(
+                f"/api/v1/simulation/studies/{mixed_id}",
+                json={"monte_carlo_assumptions": revenue_plan["monte_carlo_assumptions"]},
+            ).status_code
+            == 200
+        )
+        for sid in (study_a_id, revenue_id, mixed_id):
+            assert client.put(f"/api/v1/simulation/studies/{sid}/share", json=share).status_code == 200
+        admin_detail = client.get(f"/api/v1/simulation/studies/{revenue_id}").json()["active_version"]
+        assert admin_detail["actual_baseline"]["verified_unit_cost_vnd"] is not None
+        assert admin_detail["monte_carlo_assumptions"]["declared_unit_cost_vnd"] == str(declared_cost)
+        proposal_id = p1_json["proposal_id"]
+        admin_proposal = client.get(f"/api/v1/decisions/proposals/{proposal_id}").json()
+        allocated_text = f"{alloc_b:,}".replace(",", ".")
+        assert allocated_text in admin_proposal["proposal"]["summary"]
+        # Approving a proposal copies its summary into a task
+        task = client.post(
+            "/api/v1/alerts/tasks",
+            json={"title": "Thực thi quyết định", "description": admin_proposal["proposal"]["summary"]},
+        )
+        assert task.status_code == 201, task.text
+        task_id = task.json()["task_id"]
+        assert allocated_text in client.get(f"/api/v1/alerts/tasks/{task_id}").text
+
+    with _override_deps({get_settings: lambda: settings, get_current_user: lambda: viewer_pub}):
+        ws = client.get("/api/v1/simulation/workspace").json()
+        assert {s["study_id"] for s in ws["studies"]} == {revenue_id, mixed_id}
+        assert ws["cost_restricted_studies_count"] == 1
+        assert ws["candidates_readiness"]
+        assert all(c["verified_unit_cost_vnd"] is None for c in ws["candidates_readiness"])
+
+        assert client.get(f"/api/v1/simulation/studies/{study_a_id}").status_code == 403
+        assert (
+            client.post(
+                "/api/v1/simulation/comparisons", json={"study_ids": [study_a_id, revenue_id]}
+            ).status_code
+            == 403
+        )
+        overview = client.get("/api/v1/simulation/overview-summary").json()
+        assert overview["featured_study"]["study_id"] != study_a_id
+
+        for sid in (revenue_id, mixed_id):
+            detail = client.get(f"/api/v1/simulation/studies/{sid}").json()
+            assert [v["simulated_risk"]["objective_metric"] for v in detail["versions"]] == ["REVENUE_VND"]
+            for ver in (detail["active_version"], *detail["versions"]):
+                assert ver["actual_baseline"]["actual_revenue_vnd"] > 0
+                assert ver["simulated_risk"]["mean_value"] > 0
+                assert ver["actual_baseline"]["verified_unit_cost_vnd"] is None
+                assert ver["actual_baseline"]["verified_gross_profit_vnd"] is None
+                assert ver["monte_carlo_assumptions"]["declared_unit_cost_vnd"] is None
+
+        # The proposal stays readable, without the purchase amount or the expected profit
+        benefit_text = f"{opt_a_body['active_version']['simulated_risk']['mean_value']:,.0f}".replace(",", ".")
+        for path, expected_id in (
+            (f"/api/v1/decisions/proposals/{proposal_id}", proposal_id),
+            ("/api/v1/decisions/workspace", proposal_id),
+            (f"/api/v1/alerts/tasks/{task_id}", task_id),
+            ("/api/v1/alerts/tasks", task_id),
+            ("/api/v1/alerts/workspace", task_id),
+        ):
+            read = client.get(path)
+            assert read.status_code == 200, (path, read.text)
+            assert expected_id in read.text
+            assert allocated_text not in read.text
+            assert benefit_text not in read.text
+
     with _override_deps({get_settings: lambda: settings, get_current_user: lambda: mgr_q1_pub}):
         cross_q7 = client.post(
             "/api/v1/simulation/monte-carlo/preview",

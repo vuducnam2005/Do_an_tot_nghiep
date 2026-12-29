@@ -6,6 +6,7 @@ from pathlib import Path
 import secrets
 from typing import Any
 
+import duckdb
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 
@@ -482,6 +483,30 @@ def ensure_active_detector_run(
         and active_run_recheck.pipeline_gate_status == live_gate_status
     ):
         return active_run_recheck, policy
+
+    daily_row_count = 0
+    if snapshot.daily_parquet.is_file():
+        con = duckdb.connect(":memory:")
+        try:
+            cnt_r = con.execute(
+                "SELECT COUNT(*) FROM read_parquet(?)",
+                [str(snapshot.daily_parquet)],
+            ).fetchone()
+            daily_row_count = int(cnt_r[0]) if cnt_r else 0
+        finally:
+            con.close()
+
+    if daily_row_count == 0:
+        stale_actives = session.scalars(
+            select(AnomalyDetectorRun).where(
+                AnomalyDetectorRun.source_namespace == source_namespace,
+                AnomalyDetectorRun.lifecycle_status == "ACTIVE",
+            )
+        ).all()
+        for stale in stale_actives:
+            stale.lifecycle_status = "SUPERSEDED"
+        session.commit()
+        return None, policy
 
     new_run = _execute_and_persist_detector_run(
         session,

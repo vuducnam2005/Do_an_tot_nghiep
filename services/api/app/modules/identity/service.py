@@ -838,7 +838,7 @@ def submit_self_registration(
 
     return SelfRegisterResponse(
         accepted=True,
-        message_vi="Yêu cầu đăng ký đã được tiếp nhận. Quản trị viên sẽ xem xét và phê duyệt theo chính sách tổ chức.",
+        message_vi="Đã gửi yêu cầu. Bạn đăng nhập được sau khi quản trị viên duyệt.",
     )
 
 
@@ -998,8 +998,8 @@ def request_account_recovery(
     return RecoveryInitiateResponse(
         accepted=True,
         message_vi=(
-            "Nếu tài khoản hợp lệ, yêu cầu khôi phục đã được ghi nhận. "
-            "Vui lòng nhận mã khôi phục dùng một lần từ quản trị viên hoặc kênh bảo mật nội bộ."
+            "Nếu tài khoản có trong hệ thống, quản trị viên đã nhận được yêu cầu. "
+            "Hãy liên hệ quản trị viên để lấy mã khôi phục."
         ),
     )
 

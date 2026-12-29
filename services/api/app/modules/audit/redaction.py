@@ -19,7 +19,20 @@ _PEM_RE = re.compile(
     re.IGNORECASE,
 )
 _EMAIL_RE = re.compile(r"\b([A-Za-z0-9._%+-]{1,32})@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
-_PHONE_RE = re.compile(r"(?<!\d)(\+?\d[\d\s.-]{7,13}\d)(?!\d)")
+# Codes and amounts whose digits can read like a phone number. The audit is searched by them, so they stay whole.
+# Dates start at 2020 and amounts never start with 0, so a local phone number cannot pass for either.
+_NOT_A_PHONE = r"""
+    (?<![A-Za-z0-9])(?:
+        [a-z]{2,10}_[0-9a-f]{16,32}                      # cord_…, trf_…: ids made by the system
+      | [0-9a-f]{32,64}                                  # checksums
+      | [A-Z]{2,8}-(?:20)?[2-9]\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])-[0-9A-Z]{2,8}  # ONL-261223-12AB34
+      | FT\d{10,16}                                      # bank transaction
+      | C\d{12}[0-9A-F]{8}                               # VNPAY transaction
+    )(?![A-Za-z0-9])
+  | (?<![\d.,])[1-9][\d.,]*\d\s?(?:₫|(?:đ|VND|VNĐ)(?!\w))  # amounts
+"""
+_PHONE_RE = re.compile(rf"{_NOT_A_PHONE}|(?<!\d)(?P<phone>\+?\d[\d\s.-]{{7,13}}\d)(?!\d)", re.VERBOSE)
+_AMOUNT_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?")
 
 _SENSITIVE_FIELD_TOKENS = (
     "password",
@@ -86,9 +99,9 @@ def sanitize_audit_text(raw_text: str | None) -> tuple[str | None, bool]:
 
     def _mask_phone(match: re.Match[str]) -> str:
         nonlocal redacted
-        digits = "".join(ch for ch in match.group(1) if ch.isdigit())
+        digits = "".join(ch for ch in match.group("phone") or "" if ch.isdigit())
         if len(digits) < 9:
-            return match.group(1)
+            return match.group(0)
         redacted = True
         return f"***{digits[-4:]}"
 
@@ -123,6 +136,8 @@ def _redact_value(value: Any, *, key_name: str = "") -> tuple[Any, bool]:
             any_redacted = any_redacted or changed
         return items, any_redacted
     if isinstance(value, str):
+        if key_name.endswith("_vnd") and _AMOUNT_RE.fullmatch(value):
+            return value, False
         clean_s, changed = sanitize_audit_text(value)
         return clean_s, changed
     return value, False

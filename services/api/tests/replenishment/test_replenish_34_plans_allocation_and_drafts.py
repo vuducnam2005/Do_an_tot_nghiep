@@ -28,6 +28,7 @@ Covers:
 
 from __future__ import annotations
 
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -35,6 +36,8 @@ from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
+import re
+from types import SimpleNamespace
 from typing import Iterator
 
 from alembic import command
@@ -85,7 +88,7 @@ from app.modules.replenishment.schemas import (
     ReplenishmentPolicyRequest,
     SERVICE_LEVEL_Z_FACTORS,
 )
-from app.modules.replenishment.service import _forecast_store_sku_quantity_causal
+from app.modules.replenishment.service import _forecast_store_sku_quantity_causal, _lines_to_save
 from tests.sales.test_sales_postgres_integration import (
     SalesPgTestContext,
     _alembic_config_for_connection,
@@ -1016,6 +1019,53 @@ def test_replenishment_end_to_end_zero_double_count_transfer_vs_buy_budget_appro
         assert p_data["assumptions"]["auto_order_execution_enabled"] is False
         assert p_data["double_count_guards"]["open_po_balance_reconciled"] is True
 
+        # A screen asks for a few lines per group: same totals, same first lines, nothing dropped by default
+        short = client.post(
+            "/api/v1/replenishment/preview?lines_per_group=1",
+            headers=h_ana,
+            json={"scope_mode": "LOCATION", "review_horizon_days": 7, "target_service_level": "SL_90"},
+        )
+        assert short.status_code == 200, short.text
+        assert len(p_data["lines"]) == p_data["evaluated_lines_count"]
+        assert {k: v for k, v in short.json().items() if k != "lines"} == {
+            k: v for k, v in p_data.items() if k != "lines"
+        }
+
+        def group_of(line: dict) -> str:
+            return {
+                "ABSTAINED_MISSING_INPUTS": "missing",
+                "SUFFICIENT_INVENTORY_POSITION": "enough",
+            }.get(line["eligibility_status"], "todo")
+
+        first_of_group: dict[str, dict] = {}
+        for ln in p_data["lines"]:
+            first_of_group.setdefault(group_of(ln), ln)
+        assert short.json()["lines"] == list(first_of_group.values())
+        assert (
+            client.post(
+                "/api/v1/replenishment/preview?lines_per_group=0", headers=h_ana, json={}
+            ).status_code
+            == 422
+        )
+
+        # Someone who may not see cost gets the same quantities without a single amount
+        unpriced = client.post(
+            "/api/v1/replenishment/preview",
+            headers=h_view,
+            json={"scope_mode": "LOCATION", "review_horizon_days": 7, "target_service_level": "SL_90"},
+        )
+        assert unpriced.status_code == 200, unpriced.text
+        hidden = unpriced.json()
+        assert hidden["total_recommended_buy_base_qty"] == p_data["total_recommended_buy_base_qty"]
+        assert hidden["estimated_total_buy_cost_vnd"] is None
+        amounts = [
+            name
+            for name in p_data["lines"][0]
+            if name.endswith("_cost_vnd") or name.endswith("_price_vnd")
+        ]
+        assert any(ln[name] is not None for ln in p_data["lines"] for name in amounts)
+        assert all(ln[name] is None for ln in hidden["lines"] for name in amounts)
+
         by_loc_sku = {
             (ln["destination_location_id"], ln["external_product_id"]): ln
             for ln in p_data["lines"]
@@ -1491,6 +1541,30 @@ def test_replenishment_end_to_end_zero_double_count_transfer_vs_buy_budget_appro
         assert dup_diff_key.status_code == 409
         assert dup_diff_key.json()["error_code"] == "REPLENISHMENT_DRAFTS_ALREADY_CREATED"
 
+        # 8b. A viewer (no finance:view_cost) reads quantities, never purchase prices, in fields or in sentences
+        def _amounts(plan: dict) -> set[str]:
+            found = set()
+            for ln in plan["lines"]:
+                found |= {ln["contract_purchase_unit_price_vnd"], ln["estimated_buy_cost_vnd"]}
+                found |= set(re.findall(r"ước tính ([\d.]+) VND", ln["explanation_vi"].replace(",", ".")))
+            found |= {po["total_ordered_amount_vnd"] for po in plan["generated_po_drafts"]}
+            return {a for a in found if a and a != "0"}
+
+        plan_url = f"/api/v1/replenishment/plans/{plan_id}"
+        manager_plan = client.get(plan_url, headers=h_mgr).json()
+        purchase_amounts = _amounts(manager_plan)
+        assert len(purchase_amounts) >= 2
+        viewer_read = client.get(plan_url, headers=h_view)
+        assert viewer_read.status_code == 200
+        viewer_plan = viewer_read.json()
+        assert [ln["effective_buy_base_qty"] for ln in viewer_plan["lines"]] == [
+            ln["effective_buy_base_qty"] for ln in manager_plan["lines"]
+        ]
+        assert _amounts(viewer_plan) == set()
+        for path in (plan_url, "/api/v1/decisions/workspace"):
+            text = client.get(path, headers=h_view).text
+            assert [a for a in purchase_amounts if f'"{a}"' in text or f"{a} VND" in text] == []
+
         # 9. Test atomic rollback (`409 INSUFFICIENT_DONOR_STOCK`) if donor stock was depleted before create-drafts
         c_roll = client.post(
             "/api/v1/replenishment/plans",
@@ -1526,6 +1600,8 @@ def test_replenishment_end_to_end_zero_double_count_transfer_vs_buy_budget_appro
             assert wh_bal_mut is not None
             wh_bal_mut.opening_quantity = 1
             wh_bal_mut.on_hand_quantity = 1  # Below the 3 free units planned (25 - 12 draft_out - 10 reorder = 3)!
+            wh_bal_mut.verified_costed_quantity = 1
+            wh_bal_mut.verified_cost_pool_amount = Decimal("100000.00")
             session.commit()
 
         po_cnt_before = len(client.get("/api/v1/purchasing/orders", headers=h_mgr).json()["items"])
@@ -1622,3 +1698,17 @@ def test_replenishment_end_to_end_zero_double_count_transfer_vs_buy_budget_appro
         assert dec_detail_res.status_code == 200, dec_detail_res.text
         assert dec_detail_res.json()["outcome"]["attribution_type"] == "OBSERVATIONAL_BEFORE_AFTER_ONLY"
         assert dec_detail_res.json()["outcome"]["adherence_pct"] == 100.0
+
+
+def test_a_saved_plan_keeps_every_order_but_not_thousands_of_empty_lines() -> None:
+    lines = [SimpleNamespace(eligibility_status="RECOMMENDED_BUY") for _ in range(400)]
+    lines += [SimpleNamespace(eligibility_status="BUDGET_DEFERRED") for _ in range(400)]
+    lines += [SimpleNamespace(eligibility_status="ABSTAINED_MISSING_INPUTS") for _ in range(30_000)]
+    lines += [SimpleNamespace(eligibility_status="SUFFICIENT_INVENTORY_POSITION") for _ in range(50)]
+    kept = Counter(line.eligibility_status for line in _lines_to_save(lines))
+    assert kept == {
+        "RECOMMENDED_BUY": 400,
+        "BUDGET_DEFERRED": 400,
+        "ABSTAINED_MISSING_INPUTS": 300,
+        "SUFFICIENT_INVENTORY_POSITION": 50,
+    }

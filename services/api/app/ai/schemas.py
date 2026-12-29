@@ -133,7 +133,9 @@ class AiContextSummary(BaseModel):
     context_built_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc)
     )
-    total_revenue: int
+    total_revenue: int = Field(description="Doanh thu gộp, chưa trừ hàng trả")
+    returned_revenue: int | None = None
+    net_revenue: int | None = None
     total_orders: int
     total_units_sold: int
     total_records: int = 0

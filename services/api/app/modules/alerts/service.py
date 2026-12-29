@@ -1,17 +1,20 @@
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from email.message import EmailMessage
 import json
+import logging
 import re
 import secrets
 import smtplib
 from typing import Any, Callable
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.orm import Session
 
+from app.core.business_time import vietnam_date
 from app.core.config import Settings
 from app.core.errors import (
     AlertChannelDeliveryBlockedError,
@@ -56,6 +59,14 @@ from app.modules.alerts.schemas import (
     CreateOperationalTaskRequest,
     MarkAlertReadRequest,
     MarkAllAlertsReadResponse,
+    NavigationAlertsCounts,
+    NavigationBranchOpsCounts,
+    NavigationDecisionsCounts,
+    NavigationMessagesCounts,
+    NavigationPoliciesCounts,
+    NavigationPolicyItem,
+    NavigationNotificationSummaryResponse,
+    NavigationWebsiteAdminCounts,
     OperationalTaskEventItem,
     OperationalTaskEventType,
     OperationalTaskItem,
@@ -84,6 +95,7 @@ from app.modules.organization.access import (
 from app.modules.organization.models import OrgLocation, UserLocationMembership
 from app.modules.analytics.repository import resolve_analytics_repository
 from app.modules.products.models import InventoryItem, Product, ProductCategory
+from app.modules.products.profitability import hide_cost
 from app.modules.quality.service import get_quality_overview
 from app.modules.recommendations.repository import load_inventory_decision_context
 from app.modules.recommendations.service import build_recommendations_overview
@@ -163,16 +175,25 @@ DELIVERY_STATUS_LABELS_VI: dict[str, str] = {
     "SENT_SMTP": "Đã chuyển qua máy chủ thư",
 }
 
+# "Gold", "Silver" and "Model" are also product names, so they are only technical next to one of these words.
+_LAYER_BEFORE = r"(?:tầng|lớp|bảng|tệp|kho|dữ liệu|bản chụp|snapshot|dataset)"
+_LAYER_AFTER = r"(?:snapshot|layer|dataset|run|parquet|table)"
+
+
+def _layer(name: str) -> re.Pattern[str]:
+    return re.compile(rf"\b{_LAYER_BEFORE}\s+{name}\b|\b{name}\s+{_LAYER_AFTER}\b", re.IGNORECASE)
+
+
 _SANITIZE_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (_layer("Gold"), "dữ liệu tổng hợp"),
+    (_layer("Silver"), "dữ liệu chuẩn hóa"),
+    (_layer("Bronze"), "dữ liệu nguyên bản"),
     (re.compile(r"\bBackend\s+FastAPI\b", re.IGNORECASE), "hệ thống máy chủ"),
     (re.compile(r"\bFastAPI\b", re.IGNORECASE), "hệ thống"),
     (re.compile(r"\bBackend\b", re.IGNORECASE), "hệ thống"),
     (re.compile(r"\bPostgreSQL\b", re.IGNORECASE), "sổ dữ liệu vận hành"),
     (re.compile(r"\bDuckDB\b", re.IGNORECASE), "bộ phân tích"),
     (re.compile(r"\bParquet\b", re.IGNORECASE), "tệp phân tích"),
-    (re.compile(r"\bGold\b", re.IGNORECASE), "tổng hợp"),
-    (re.compile(r"\bSilver\b", re.IGNORECASE), "chuẩn hóa"),
-    (re.compile(r"\bBronze\b", re.IGNORECASE), "nguyên bản"),
     (re.compile(r"\bHoldout\s*Test\b", re.IGNORECASE), "kỳ kiểm định độc lập"),
     (re.compile(r"\bHoldout\b", re.IGNORECASE), "kỳ kiểm định"),
     (re.compile(r"\bWAPE\b"), "tỷ lệ sai số"),
@@ -186,8 +207,8 @@ _SANITIZE_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bpipeline\b", re.IGNORECASE), "quy trình dữ liệu"),
     (re.compile(r"\bmanifest\b", re.IGNORECASE), "phiên dữ liệu"),
     (re.compile(r"\blineage\b", re.IGNORECASE), "nguồn gốc dữ liệu"),
-    (re.compile(r"\bmodel\b", re.IGNORECASE), "bản dự báo"),
-    (re.compile(r"\bdemo\b", re.IGNORECASE), "thực tế"),
+    (re.compile(r"\bmodel\s+(?:dự báo|forecast)\b|\b(?:forecast|ML|AI)\s+model\b", re.IGNORECASE), "bản dự báo"),
+    (re.compile(r"\bdemo\b", re.IGNORECASE), "kinh doanh"),
     (re.compile(r"giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b", re.IGNORECASE), "kinh doanh"),
     (re.compile(r"gian lận|\bfraud\b", re.IGNORECASE), "biến động cần kiểm tra"),
 )
@@ -270,6 +291,42 @@ DEFAULT_ALERT_RULES: tuple[DefaultRuleSeed, ...] = (
         severity="WARNING",
         threshold_value=10.0,
         threshold_unit_label_vi="% giảm tối thiểu",
+        dedupe_window_hours=24,
+        cooldown_minutes=120,
+    ),
+    DefaultRuleSeed(
+        rule_code="STOCKOUT_IMMINENT",
+        name_vi="Sắp hết hàng tại cơ sở",
+        description_vi=(
+            "Cảnh báo khi hàng bán được tại một cơ sở chỉ còn đủ bán trong số ngày đã đặt, "
+            "tính theo dự báo số lượng hoặc nhịp bán gần đây."
+        ),
+        source_domain="INVENTORY_DECISION",
+        required_permission="decisions:view",
+        capability_status="AVAILABLE",
+        unavailable_reason_vi=None,
+        is_enabled=True,
+        severity="CRITICAL",
+        threshold_value=3.0,
+        threshold_unit_label_vi="ngày đủ bán",
+        dedupe_window_hours=24,
+        cooldown_minutes=120,
+    ),
+    DefaultRuleSeed(
+        rule_code="HIGH_DEMAND_SURGE",
+        name_vi="Sức mua tăng cao tại cơ sở",
+        description_vi=(
+            "Cảnh báo khi số lượng bán 7 ngày gần nhất tại một cơ sở tăng vượt tỷ lệ đã đặt so với 7 ngày trước đó "
+            "và tồn không còn dư nhiều."
+        ),
+        source_domain="INVENTORY_DECISION",
+        required_permission="decisions:view",
+        capability_status="AVAILABLE",
+        unavailable_reason_vi=None,
+        is_enabled=True,
+        severity="WARNING",
+        threshold_value=50.0,
+        threshold_unit_label_vi="% tăng tối thiểu",
         dedupe_window_hours=24,
         cooldown_minutes=120,
     ),
@@ -671,9 +728,25 @@ def _collect_live_signals(
                         )
                     )
 
+    # Shortages and surges per branch, each linked to its policy on the decision page
+    policy_signals: list[CandidateAlertSignal] = []
+    try:
+        from app.modules.alerts.policy_signals import collect_policy_signals
+
+        policy_signals = collect_policy_signals(session, settings=settings, enabled_rules=enabled_rules)
+    except Exception:
+        # The other alert sources must still be scanned
+        logger.exception("Could not collect shortage and surge alerts")
+    signals.extend(policy_signals)
+
     if stock_rule is not None:
         max_on_hand = max(0, int(round(stock_rule.threshold_value if stock_rule.threshold_value is not None else 5.0)))
-        emitted_products: set[str] = set()
+        # One alert per shortage: the branch alert above says more than a chain-wide low-stock line
+        emitted_products: set[str] = {
+            sig.product_public_id
+            for sig in policy_signals
+            if sig.rule_code == "STOCKOUT_IMMINENT" and sig.product_public_id
+        }
         if rec_overview is not None:
             for p_alert in rec_overview.product_alerts[:12]:
                 if p_alert.alert_type in (
@@ -683,7 +756,7 @@ def _collect_live_signals(
                     "BELOW_REORDER_POINT",
                 ) and (
                     p_alert.on_hand_quantity is None or p_alert.on_hand_quantity <= max_on_hand
-                ):
+                ) and p_alert.product_id not in emitted_products:
                     emitted_products.add(p_alert.product_id)
                     eff_sev = (
                         "CRITICAL"
@@ -848,7 +921,7 @@ def _collect_live_signals(
                         ),
                         source_ref_type="QUALITY_SLA",
                         source_ref_id=snap_key,
-                        source_link_path="/data-quality",
+                        source_link_path="/sales",
                         source_link_label_vi="Kiểm tra chất lượng dữ liệu",
                         evidence={
                             "sla_status": q_ov.freshness.sla_status,
@@ -876,7 +949,7 @@ def _collect_live_signals(
                         ),
                         source_ref_type="QUALITY_HALTED_BATCH",
                         source_ref_id=hb.batch_id,
-                        source_link_path="/data-quality",
+                        source_link_path="/sales",
                         source_link_label_vi="Xem bản ghi bị chặn",
                         evidence={
                             "batch_id": hb.batch_id,
@@ -908,7 +981,7 @@ def _collect_live_signals(
                         summary_vi="Cần rà soát các dòng bị loại bỏ hoặc trường dữ liệu thiếu trước khi chốt báo cáo.",
                         source_ref_type="QUALITY_SCORE",
                         source_ref_id=snap_key,
-                        source_link_path="/data-quality",
+                        source_link_path="/sales",
                         source_link_label_vi="Mở chất lượng dữ liệu",
                         evidence={
                             "overall_score_pct": q_ov.score.overall_score_pct,
@@ -1005,7 +1078,7 @@ def _collect_live_signals(
         from app.modules.purchasing.models import PurchaseOrder, PurchaseOrderLine, Supplier
 
         min_days_overdue = max(1, int(round(po_rule.threshold_value if po_rule.threshold_value is not None else 2.0)))
-        today_utc = _utc_now().date()
+        today_utc = vietnam_date(_utc_now())
         open_pos = session.execute(
             select(PurchaseOrder, Supplier)
             .join(Supplier, Supplier.id == PurchaseOrder.supplier_id)
@@ -1116,7 +1189,10 @@ def _collect_live_signals(
                 SalesCustomerReturn,
                 SalesCustomerReturn.id == SalesCustomerReturnLine.customer_return_id,
             )
-            .where(SalesCustomerReturn.source_namespace == source_namespace)
+            .where(
+                SalesCustomerReturn.source_namespace == source_namespace,
+                SalesCustomerReturn.operational_sale_id.is_not(None),  # the rate is against counter sales
+            )
             .group_by(SalesCustomerReturn.location_id, SalesCustomerReturnLine.product_id)
         ).all()
         ret_by_pair = {(int(lid), int(pid)): int(rqty or 0) for lid, pid, rqty in ret_rows}
@@ -1180,8 +1256,9 @@ def run_alert_evaluation_scan(
     *,
     settings: Settings,
     source_namespace: str | None = None,
+    only_rules: Collection[str] | None = None,
 ) -> AlertEvaluationSummaryResponse:
-    """Idempotently evaluate enabledAVAILABLE alert rules with deduplication and post-resolve cooldown."""
+    """Evaluate the enabled alert rules, or just `only_rules`; alerts of the other rules are left as they are."""
     ns = source_namespace or resolve_sales_source_profile(settings, None).source_namespace
     rules = ensure_default_alert_rules(session, source_namespace=ns)
     now = _utc_now()
@@ -1192,7 +1269,7 @@ def run_alert_evaluation_scan(
         if r.capability_status != "AVAILABLE":
             skipped_unbuilt += 1
             continue
-        if r.is_enabled:
+        if r.is_enabled and (only_rules is None or r.rule_code in only_rules):
             available_enabled[r.rule_code] = r
 
     signals = _collect_live_signals(
@@ -1650,6 +1727,18 @@ def _pref_to_public(pref: AlertChannelPreference) -> AlertChannelPreferencePubli
     )
 
 
+def _best_of_each_kind_first(feed: list[AlertInboxItem], per_kind: int = 5) -> list[AlertInboxItem]:
+    """A burst of one kind of alert must not push running out and rising demand out of the short bell list."""
+    seen: dict[str, int] = {}
+    lead: list[AlertInboxItem] = []
+    rest: list[AlertInboxItem] = []
+    for item in feed:
+        kind = item.rule_code if item.rule_code in ("STOCKOUT_IMMINENT", "HIGH_DEMAND_SURGE") else "OTHER"
+        seen[kind] = seen.get(kind, 0) + 1
+        (lead if seen[kind] <= per_kind else rest).append(item)
+    return lead + rest
+
+
 def get_inbox_summary(
     session: Session,
     *,
@@ -1675,7 +1764,7 @@ def get_inbox_summary(
     rule_name_map = {r.rule_code: r.name_vi for r in rules}
     user_map = _build_user_lookup(session)
     now = _utc_now()
-    today = now.date()
+    today = vietnam_date(now)
 
     all_events = session.scalars(
         select(AlertEvent)
@@ -1731,16 +1820,46 @@ def get_inbox_summary(
         for ev in visible_events
     ]
 
-    unread_count = sum(
-        1
+    unread_items = [
+        item
         for item in inbox_items
         if item.lifecycle_status != "RESOLVED" and (not item.is_read) and (not item.is_snoozed)
-    )
+    ]
+    unread_count = len(unread_items)
+    unread_critical_count = sum(1 for item in unread_items if item.severity == "CRITICAL")
+    unread_warning_count = sum(1 for item in unread_items if item.severity == "WARNING")
+    unread_info_count = sum(1 for item in unread_items if item.severity == "INFO")
     active_open_count = sum(
         1 for item in inbox_items if item.lifecycle_status == "OPEN" and not item.is_snoozed
     )
     ack_count = sum(1 for item in inbox_items if item.lifecycle_status == "ACKNOWLEDGED")
+    unresolved_count = sum(
+        1 for item in inbox_items if item.lifecycle_status != "RESOLVED" and not item.is_snoozed
+    )
+    read_but_unresolved_count = sum(
+        1
+        for item in inbox_items
+        if item.lifecycle_status != "RESOLVED" and item.is_read and not item.is_snoozed
+    )
     snoozed_count = sum(1 for item in inbox_items if item.is_snoozed)
+
+    # Pulse candidates: unread alerts that are still OPEN (unacknowledged) and severity WARNING/CRITICAL.
+    # Once read OR acknowledged, the item leaves pulse_candidates so red pulse stops cleanly while
+    # unresolved_count preserves operational status.
+    pulse_candidates = [
+        item
+        for item in unread_items
+        if item.lifecycle_status == "OPEN" and item.severity in ("CRITICAL", "WARNING")
+    ]
+    pulse_candidates.sort(
+        key=lambda x: (-SEVERITY_RANK.get(x.severity, 1), -x.last_seen_at.timestamp())
+    )
+    latest_pulse = pulse_candidates[0] if pulse_candidates else None
+    highest_unread_severity: AlertSeverity | None = (
+        latest_pulse.severity
+        if latest_pulse is not None
+        else ("INFO" if unread_info_count > 0 else None)
+    )
 
     # Sort active non-snoozed unread/high-severity first for the header bell feed
     active_feed = [
@@ -1753,6 +1872,7 @@ def get_inbox_summary(
             -x.last_seen_at.timestamp(),
         )
     )
+    active_feed = _best_of_each_kind_first(active_feed)
 
     all_tasks = session.scalars(
         select(AlertOperationalTask).where(AlertOperationalTask.source_namespace == ns)
@@ -1775,12 +1895,494 @@ def get_inbox_summary(
         source_namespace=ns,
         data_classification=profile.data_classification,
         unread_count=unread_count,
+        unread_critical_count=unread_critical_count,
+        unread_warning_count=unread_warning_count,
+        unread_info_count=unread_info_count,
         active_open_count=active_open_count,
         acknowledged_count=ack_count,
+        unresolved_count=unresolved_count,
+        read_but_unresolved_count=read_but_unresolved_count,
         snoozed_count=snoozed_count,
         assigned_open_tasks_count=assigned_open_count,
         overdue_tasks_count=overdue_tasks_count,
+        highest_unread_severity=highest_unread_severity,
+        latest_unread_alert_id=latest_pulse.alert_id if latest_pulse else None,
+        latest_unread_alert_at=latest_pulse.last_seen_at if latest_pulse else None,
         items=active_feed[: max(1, min(25, limit))],
+        generated_at=now,
+    )
+
+
+def get_navigation_notification_summary(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+) -> NavigationNotificationSummaryResponse:
+    """Compute a single lightweight, RBAC + branch-scoped summary of all real notification counters."""
+    from app.modules.commerce.models import (
+        CommerceOrder,
+        CommerceProductMedia,
+        CommerceProductProfile,
+    )
+    from app.modules.commerce.order_money import count_money_reviews
+    from app.modules.cskh.models import CskhConversation, CskhRealtimeEvent
+    from app.modules.messaging.directives import unconfirmed_directives
+    from app.modules.messaging.models import MsgConversation, MsgParticipant, MsgRealtimeEvent
+    from app.modules.organization.branch_ops_models import (
+        BranchDailyClosing,
+        BranchOperationalRequest,
+    )
+    from app.modules.recommendations.models import DecisionProposal
+
+    profile = resolve_sales_source_profile(settings, None)
+    ns = profile.source_namespace
+    perms = set(current_user.permissions or ())
+    scope = resolve_user_location_scope_from_session(
+        session,
+        current_user=current_user,
+        source_namespace=ns,
+    )
+    now = _utc_now()
+    today = vietnam_date(now)
+
+    # 1. Alerts (read-only lightweight scan — never triggers heavy evaluation scans during badge polls)
+    can_view_alerts = bool(current_user.is_admin or "alerts:view" in perms)
+    alerts_counts = NavigationAlertsCounts(can_view=can_view_alerts)
+    if can_view_alerts:
+        active_events = session.scalars(
+            select(AlertEvent)
+            .where(
+                AlertEvent.source_namespace == ns,
+                AlertEvent.lifecycle_status != "RESOLVED",
+            )
+            .order_by(AlertEvent.last_seen_at.desc(), AlertEvent.id.desc())
+            .limit(200)
+        ).all()
+        visible_events = [
+            ev
+            for ev in active_events
+            if _is_alert_visible_to_user(
+                ev,
+                current_user=current_user,
+                scope=scope,
+                requested_location_id=None,
+            )
+        ]
+        event_ids = [int(ev.id) for ev in visible_events]
+        state_map: dict[int, AlertUserState] = {}
+        if event_ids:
+            for st in session.scalars(
+                select(AlertUserState).where(
+                    AlertUserState.user_id == current_user.id,
+                    AlertUserState.alert_event_id.in_(event_ids),
+                )
+            ).all():
+                state_map[int(st.alert_event_id)] = st
+
+        unread_cnt = 0
+        unread_crit = 0
+        unread_warn = 0
+        unread_info = 0
+        open_cnt = 0
+        ack_cnt = 0
+        unresolved_cnt = 0
+        read_unresolved_cnt = 0
+        pulse_best: AlertEvent | None = None
+        stockout_cnt = 0
+        surge_cnt = 0
+
+        for ev in visible_events:
+            st = state_map.get(int(ev.id))
+            is_read = bool(st.is_read) if st is not None else False
+            is_snoozed = False
+            if st is not None and st.snoozed_until is not None:
+                su = st.snoozed_until
+                if su.tzinfo is None:
+                    su = su.replace(tzinfo=timezone.utc)
+                is_snoozed = su > now
+            if ev.lifecycle_status == "ACKNOWLEDGED":
+                ack_cnt += 1
+            if is_snoozed:
+                continue
+            unresolved_cnt += 1
+            if ev.lifecycle_status == "OPEN":
+                open_cnt += 1
+                stockout_cnt += ev.rule_code == "STOCKOUT_IMMINENT"
+                surge_cnt += ev.rule_code == "HIGH_DEMAND_SURGE"
+            if is_read:
+                read_unresolved_cnt += 1
+            else:
+                unread_cnt += 1
+                if ev.severity == "CRITICAL":
+                    unread_crit += 1
+                elif ev.severity == "WARNING":
+                    unread_warn += 1
+                else:
+                    unread_info += 1
+                if ev.lifecycle_status == "OPEN" and ev.severity in ("CRITICAL", "WARNING"):
+                    if pulse_best is None:
+                        pulse_best = ev
+                    else:
+                        best_key = (
+                            SEVERITY_RANK.get(pulse_best.severity, 1),
+                            pulse_best.last_seen_at.timestamp(),
+                        )
+                        cur_key = (
+                            SEVERITY_RANK.get(ev.severity, 1),
+                            ev.last_seen_at.timestamp(),
+                        )
+                        if cur_key > best_key:
+                            pulse_best = ev
+
+        open_tasks = session.scalars(
+            select(AlertOperationalTask)
+            .where(
+                AlertOperationalTask.source_namespace == ns,
+                AlertOperationalTask.status != "RESOLVED",
+            )
+            .limit(200)
+        ).all()
+        visible_tasks = [
+            t for t in open_tasks if _is_task_visible_to_user(t, scope=scope, requested_location_id=None)
+        ]
+        assigned_open_tasks = sum(
+            1 for t in visible_tasks if t.assignee_user_id == current_user.id
+        )
+        overdue_tasks = sum(
+            1 for t in visible_tasks if t.due_date is not None and t.due_date < today
+        )
+
+        highest_sev: AlertSeverity | None = (
+            pulse_best.severity  # type: ignore[assignment]
+            if pulse_best is not None
+            else ("INFO" if unread_info > 0 else None)
+        )
+        alerts_counts = NavigationAlertsCounts(
+            can_view=True,
+            unread_count=unread_cnt,
+            unread_critical_count=unread_crit,
+            unread_warning_count=unread_warn,
+            unread_info_count=unread_info,
+            active_open_count=open_cnt,
+            acknowledged_count=ack_cnt,
+            unresolved_count=unresolved_cnt,
+            read_but_unresolved_count=read_unresolved_cnt,
+            assigned_open_tasks_count=assigned_open_tasks,
+            overdue_tasks_count=overdue_tasks,
+            highest_unread_severity=highest_sev,
+            latest_unread_alert_id=pulse_best.public_id if pulse_best else None,
+            latest_unread_alert_at=pulse_best.last_seen_at if pulse_best else None,
+            stockout_open_count=stockout_cnt,
+            surge_open_count=surge_cnt,
+        )
+
+    # 2. Internal Messaging (single indexed SQL aggregate; own messages excluded via last_read_seq)
+    can_use_messages = bool(current_user.is_admin or "messages:use" in perms)
+    messages_counts = NavigationMessagesCounts(can_use=can_use_messages)
+    if can_use_messages:
+        eff_floor = case(
+            (MsgParticipant.visible_from_seq > MsgParticipant.last_read_seq, MsgParticipant.visible_from_seq),
+            else_=MsgParticipant.last_read_seq,
+        )
+        row_unread = case(
+            (MsgConversation.last_seq > eff_floor, MsgConversation.last_seq - eff_floor),
+            else_=0,
+        )
+        msg_agg = session.execute(
+            select(
+                func.coalesce(func.sum(row_unread), 0),
+                func.coalesce(func.sum(case((MsgConversation.last_seq > eff_floor, 1), else_=0)), 0),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                and_(
+                                    MsgConversation.conversation_type == "ANNOUNCEMENT",
+                                    MsgParticipant.member_role == "READ_ONLY",
+                                    MsgConversation.last_seq > 0,
+                                    MsgParticipant.announcement_ack_seq < MsgConversation.last_seq,
+                                ),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+            )
+            .select_from(MsgParticipant)
+            .join(MsgConversation, MsgConversation.id == MsgParticipant.conversation_id)
+            .where(
+                MsgParticipant.user_id == current_user.id,
+                MsgParticipant.is_active.is_(True),
+                MsgConversation.source_namespace == ns,
+                MsgConversation.is_archived.is_(False),
+                MsgConversation.channel_key.is_(None),
+            )
+        ).first()
+        latest_msg_ev = int(
+            session.scalar(
+                select(func.coalesce(func.max(MsgRealtimeEvent.id), 0)).where(
+                    MsgRealtimeEvent.source_namespace == ns
+                )
+            )
+            or 0
+        )
+        messages_counts = NavigationMessagesCounts(
+            can_use=True,
+            unread_messages_count=int(msg_agg[0] or 0) if msg_agg else 0,
+            unread_conversations_count=int(msg_agg[1] or 0) if msg_agg else 0,
+            unacked_announcements_count=int(msg_agg[2] or 0) if msg_agg else 0,
+            latest_event_id=latest_msg_ev,
+        )
+
+    # Directives have their own count: a store confirms each one, reading the chat does not
+    policies_counts = NavigationPoliciesCounts()
+    if can_use_messages and "decisions:acknowledge" in perms:
+        unconfirmed, newest = unconfirmed_directives(session, ns=ns, current_user=current_user, scope=scope)
+        policies_counts = NavigationPoliciesCounts(
+            can_view=True,
+            unconfirmed_count=unconfirmed,
+            newest=[
+                NavigationPolicyItem(
+                    directive_id=d.public_id,
+                    title=d.title,
+                    priority=d.priority,  # type: ignore[arg-type]
+                    issued_at=d.issued_at,
+                )
+                for d in newest
+            ],
+        )
+
+    # 3. Decision Proposals awaiting approval (strictly separated from alerts unread_count)
+    can_view_decisions = bool(current_user.is_admin or "decisions:view" in perms)
+    can_approve_decisions = bool(current_user.is_admin or "decisions:approve" in perms)
+    decisions_counts = NavigationDecisionsCounts(
+        can_view=can_view_decisions,
+        can_approve=can_approve_decisions,
+    )
+    if can_view_decisions:
+        prop_stmt = select(func.count(DecisionProposal.id)).where(
+            DecisionProposal.source_namespace == ns,
+            DecisionProposal.status == "PENDING_APPROVAL",
+        )
+        if scope.enforced and not scope.has_all_access:
+            allowed_pubs = list(scope.allowed_location_public_ids)
+            if allowed_pubs:
+                prop_stmt = prop_stmt.where(
+                    or_(
+                        DecisionProposal.location_public_id.is_(None),
+                        DecisionProposal.location_public_id.in_(allowed_pubs),
+                    )
+                )
+            else:
+                prop_stmt = prop_stmt.where(DecisionProposal.location_public_id.is_(None))
+        from app.modules.recommendations.policy_board import visible_plans
+        from app.modules.replenishment.models import ReplenishmentPlan
+
+        decisions_counts = NavigationDecisionsCounts(
+            can_view=True,
+            can_approve=can_approve_decisions,
+            pending_proposals_count=int(session.scalar(prop_stmt) or 0),
+            pending_plans_count=int(
+                session.scalar(
+                    select(func.count(ReplenishmentPlan.id)).where(
+                        ReplenishmentPlan.id.in_(visible_plans(ns, scope)),
+                        ReplenishmentPlan.status == "PENDING_APPROVAL",
+                    )
+                )
+                or 0
+            ),
+        )
+
+    # 4. Branch Ops (daily closings awaiting review / discrepancy follow-up + operational requests)
+    can_review_closings = bool(current_user.is_admin or "branch_closing:review" in perms)
+    can_submit_closings = bool("branch_closing:submit" in perms)
+    can_approve_requests = bool(current_user.is_admin or "branch_requests:approve" in perms)
+    can_view_branch_ops = bool(
+        can_review_closings
+        or can_submit_closings
+        or can_approve_requests
+        or "branch_requests:create" in perms
+    )
+    branch_ops_counts = NavigationBranchOpsCounts(
+        can_view=can_view_branch_ops,
+        can_review_closings=can_review_closings,
+        can_approve_requests=can_approve_requests,
+    )
+    if can_view_branch_ops:
+        pending_closings = 0
+        discrepancy_closings = 0
+        pending_requests = 0
+        allowed_loc_ids = list(scope.allowed_location_ids)
+
+        if can_review_closings or can_submit_closings:
+            if not (scope.enforced and not scope.has_all_access and not allowed_loc_ids):
+                base_cl = select(func.count(BranchDailyClosing.id)).where(
+                    BranchDailyClosing.source_namespace == ns
+                )
+                if scope.enforced and not scope.has_all_access:
+                    base_cl = base_cl.where(BranchDailyClosing.location_id.in_(allowed_loc_ids))
+                if can_review_closings:
+                    pending_closings = int(
+                        session.scalar(base_cl.where(BranchDailyClosing.status == "SUBMITTED")) or 0
+                    )
+                discrepancy_closings = int(
+                    session.scalar(base_cl.where(BranchDailyClosing.status == "DISCREPANCY_FLAGGED"))
+                    or 0
+                )
+                if not can_review_closings and can_submit_closings:
+                    # Branch managers need to explain/resubmit discrepancy-flagged closings of their branch.
+                    pending_closings = discrepancy_closings
+
+        if can_approve_requests:
+            if not (scope.enforced and not scope.has_all_access and not allowed_loc_ids):
+                req_stmt = select(func.count(BranchOperationalRequest.id)).where(
+                    BranchOperationalRequest.source_namespace == ns,
+                    BranchOperationalRequest.status == "PENDING_APPROVAL",
+                )
+                if scope.enforced and not scope.has_all_access:
+                    req_stmt = req_stmt.where(BranchOperationalRequest.location_id.in_(allowed_loc_ids))
+                pending_requests = int(session.scalar(req_stmt) or 0)
+
+        branch_ops_counts = NavigationBranchOpsCounts(
+            can_view=True,
+            can_review_closings=can_review_closings,
+            can_approve_requests=can_approve_requests,
+            pending_closings_count=pending_closings,
+            discrepancy_closings_count=discrepancy_closings,
+            pending_requests_count=pending_requests,
+            total_pending_count=pending_closings + pending_requests,
+        )
+
+    # 5. Website Admin / CSKH / Commerce Payments / Orders (strictly branch-scoped!)
+    can_view_web_admin = bool(current_user.is_admin or "website_admin:view" in perms)
+    can_cskh = bool(current_user.is_admin or "cskh:use" in perms)
+    can_cskh_all = bool(
+        (current_user.is_admin or "cskh:manage_all" in perms)
+        and getattr(current_user, "location_access_mode", "ALL_LOCATIONS") == "ALL_LOCATIONS"
+    )
+    can_reconcile = bool(current_user.is_admin or "commerce_payments:reconcile" in perms)
+    can_fulfill = bool(current_user.is_admin or "commerce_orders:fulfill" in perms)
+    can_manage_chain = bool(current_user.is_admin or "website_admin:manage_chain" in perms)
+
+    web_admin_counts = NavigationWebsiteAdminCounts(
+        can_view=can_view_web_admin,
+        can_cskh=can_cskh,
+        can_reconcile=can_reconcile,
+        can_fulfill=can_fulfill,
+    )
+    if can_view_web_admin or can_cskh:
+        cskh_unread_msgs = 0
+        cskh_unread_tickets = 0
+        latest_cskh_ev = 0
+        pending_transfers = 0
+        pending_orders = 0
+        missing_img_pub = 0
+        allowed_loc_ids = list(scope.allowed_location_ids)
+
+        if can_cskh:
+            if can_cskh_all or allowed_loc_ids:
+                cskh_stmt = select(
+                    func.coalesce(func.sum(CskhConversation.staff_unread_count), 0),
+                    func.coalesce(
+                        func.sum(case((CskhConversation.staff_unread_count > 0, 1), else_=0)), 0
+                    ),
+                ).where(CskhConversation.source_namespace == ns)
+                if not can_cskh_all:
+                    cskh_stmt = cskh_stmt.where(CskhConversation.location_id.in_(allowed_loc_ids))
+                cskh_agg = session.execute(cskh_stmt).first()
+                if cskh_agg:
+                    cskh_unread_msgs = int(cskh_agg[0] or 0)
+                    cskh_unread_tickets = int(cskh_agg[1] or 0)
+            latest_cskh_ev = int(
+                session.scalar(
+                    select(func.coalesce(func.max(CskhRealtimeEvent.id), 0)).where(
+                        CskhRealtimeEvent.source_namespace == ns
+                    )
+                )
+                or 0
+            )
+
+        if can_view_web_admin and can_reconcile:
+            if not (scope.enforced and not scope.has_all_access and not allowed_loc_ids):
+                pending_transfers = count_money_reviews(
+                    session,
+                    source_namespace=ns,
+                    location_ids=allowed_loc_ids if scope.enforced and not scope.has_all_access else None,
+                )
+
+        if can_fulfill or "commerce_orders:view" in current_user.permissions:
+            if not (scope.enforced and not scope.has_all_access and not allowed_loc_ids):
+                ord_stmt = select(func.count(CommerceOrder.id)).where(
+                    CommerceOrder.source_namespace == ns,
+                    or_(
+                        and_(
+                            CommerceOrder.order_status == "CONFIRMED",
+                            CommerceOrder.fulfillment_status.in_(
+                                (
+                                    "AWAITING_CONFIRMATION",
+                                    "PENDING",
+                                    "PREPARING",
+                                    "PICKUP_OVERDUE",
+                                    "WAITING_STOCK_TRANSFER",
+                                )
+                            ),
+                        ),
+                        CommerceOrder.order_status == "EXCEPTION_REVIEW",
+                    ),
+                )
+                if scope.enforced and not scope.has_all_access:
+                    ord_stmt = ord_stmt.where(
+                        CommerceOrder.fulfilling_location_id.in_(allowed_loc_ids)
+                    )
+                pending_orders = int(session.scalar(ord_stmt) or 0)
+
+        if can_view_web_admin and can_manage_chain:
+            has_media_subq = (
+                select(CommerceProductMedia.product_id)
+                .where(CommerceProductMedia.source_namespace == ns)
+                .distinct()
+            )
+            missing_img_pub = int(
+                session.scalar(
+                    select(func.count(CommerceProductProfile.id))
+                    .join(Product, Product.id == CommerceProductProfile.product_id)
+                    .where(
+                        CommerceProductProfile.source_namespace == ns,
+                        Product.source_namespace == ns,
+                        Product.status == "ACTIVE",
+                        CommerceProductProfile.is_published_online.is_(True),
+                        ~Product.id.in_(has_media_subq),
+                    )
+                )
+                or 0
+            )
+
+        web_admin_counts = NavigationWebsiteAdminCounts(
+            can_view=can_view_web_admin,
+            can_cskh=can_cskh,
+            can_reconcile=can_reconcile,
+            can_fulfill=can_fulfill,
+            cskh_unread_messages_count=cskh_unread_msgs,
+            cskh_unread_tickets_count=cskh_unread_tickets,
+            pending_bank_transfers_count=pending_transfers,
+            pending_orders_count=pending_orders,
+            missing_image_published_count=missing_img_pub,
+            total_actionable_count=cskh_unread_msgs + pending_transfers + pending_orders,
+            latest_cskh_event_id=latest_cskh_ev,
+        )
+
+    return NavigationNotificationSummaryResponse(
+        user_id=current_user.id,
+        source_namespace=ns,
+        alerts=alerts_counts,
+        messages=messages_counts,
+        policies=policies_counts,
+        decisions=decisions_counts,
+        branch_ops=branch_ops_counts,
+        website_admin=web_admin_counts,
         generated_at=now,
     )
 
@@ -1867,7 +2469,7 @@ def get_alerts_workspace(
     rule_name_map = {r.rule_code: r.name_vi for r in rules}
     user_map = _build_user_lookup(session)
     now = _utc_now()
-    today = now.date()
+    today = vietnam_date(now)
 
     all_events = session.scalars(
         select(AlertEvent)
@@ -2006,6 +2608,7 @@ def get_alerts_workspace(
         )
         for t in visible_tasks
     ]
+    hide_cost(current_user, task_items)
     if task_status:
         task_items = [t for t in task_items if t.status == task_status]
     if assignee_filter == "MINE":
@@ -2119,7 +2722,7 @@ def list_operational_tasks(
         location_id=location_id,
         scope=scope,
     )
-    today = _utc_now().date()
+    today = vietnam_date(_utc_now())
     user_map = _build_user_lookup(session)
 
     all_tasks = session.scalars(
@@ -2166,6 +2769,7 @@ def list_operational_tasks(
         for t in visible_tasks
         if (status_filter is None or t.status == status_filter)
     ]
+    hide_cost(current_user, items)
     items.sort(
         key=lambda t: (
             1 if t.status == "RESOLVED" else 0,
@@ -2648,7 +3252,7 @@ def create_operational_task(
         alert_map=alert_map,
         events_by_task={int(task.id): [ev]},
         user_map=user_map,
-        today=now.date(),
+        today=vietnam_date(now),
     )
 
 
@@ -2686,12 +3290,15 @@ def get_operational_task_detail(
         .where(AlertOperationalTaskEvent.task_id == task.id)
         .order_by(AlertOperationalTaskEvent.created_at.asc(), AlertOperationalTaskEvent.id.asc())
     ).all()
-    return _task_to_item(
-        task,
-        alert_map=alert_map,
-        events_by_task={int(task.id): list(events)},
-        user_map=_build_user_lookup(session),
-        today=_utc_now().date(),
+    return hide_cost(
+        current_user,
+        _task_to_item(
+            task,
+            alert_map=alert_map,
+            events_by_task={int(task.id): list(events)},
+            user_map=_build_user_lookup(session),
+            today=vietnam_date(_utc_now()),
+        ),
     )
 
 

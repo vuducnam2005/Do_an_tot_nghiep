@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   FileSearch,
   History,
   RefreshCw,
@@ -24,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   fetchSalesImportDetail,
   fetchSalesImports,
+  getSalesImportErrorsCsvUrl,
   postSalesImportRetry,
 } from "@/lib/api/client";
 import {
@@ -36,6 +38,7 @@ import {
   mapErrorCodeToLabel,
   sanitizeBusinessNote,
 } from "@/lib/plain-language";
+import { useRealtimeDomains } from "@/lib/realtime/system-pulse-client";
 import type {
   SalesImportDetailResponse,
   SalesImportListResponse,
@@ -44,12 +47,16 @@ import type {
 interface SalesImportHistoryPanelProps {
   isAdmin: boolean;
   refreshNonce: number;
+  initialInspectImportId?: string | null;
+  onClearInitialInspect?: () => void;
   onRetryTriggered: () => void;
 }
 
 export function SalesImportHistoryPanel({
   isAdmin,
   refreshNonce,
+  initialInspectImportId = null,
+  onClearInitialInspect,
   onRetryTriggered,
 }: SalesImportHistoryPanelProps) {
   const [page, setPage] = useState(1);
@@ -64,15 +71,19 @@ export function SalesImportHistoryPanel({
   const [isDetailLoading, setIsDetailLoading] = useState(false);
 
   const loadHistory = useCallback(
-    async (targetPage: number, signal?: AbortSignal) => {
-      setStatus("loading");
-      setErrorMsg("");
+    async (targetPage: number, signal?: AbortSignal, options?: { silent?: boolean }) => {
+      const silent = Boolean(options?.silent);
+      if (!silent) {
+        setStatus("loading");
+        setErrorMsg("");
+      }
       try {
         const response = await fetchSalesImports(targetPage, 10, signal);
         setData(response);
         setStatus("success");
+        setErrorMsg("");
       } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") {
+        if (silent || (error instanceof DOMException && error.name === "AbortError")) {
           return;
         }
         setErrorMsg(
@@ -98,7 +109,15 @@ export function SalesImportHistoryPanel({
     };
   }, [page, refreshNonce, loadHistory]);
 
-  const handleInspect = async (importId: string) => {
+  useRealtimeDomains(
+    ["sales", "org_ops"],
+    () => {
+      void loadHistory(page, undefined, { silent: true });
+    },
+    { debounceMs: 300 },
+  );
+
+  const handleInspect = useCallback(async (importId: string) => {
     setIsDetailLoading(true);
     setActionMsg("");
     try {
@@ -114,7 +133,18 @@ export function SalesImportHistoryPanel({
     } finally {
       setIsDetailLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!initialInspectImportId) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void handleInspect(initialInspectImportId);
+      onClearInitialInspect?.();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialInspectImportId, handleInspect, onClearInitialInspect]);
 
   const handleRetry = async (importId: string) => {
     if (!isAdmin || retryingId) {
@@ -198,16 +228,39 @@ export function SalesImportHistoryPanel({
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-lg border border-border bg-surface px-2.5 py-2 tabular-nums">
-                <p className="text-[11px] text-text-muted">Đơn mới / Trùng</p>
+                <p className="text-[11px] text-text-muted">
+                  {selectedDetail.batch.import_status === "COMMITTED"
+                    ? "Đơn đã lưu / Trùng"
+                    : "Dự kiến mới / Trùng"}
+                </p>
                 <p className="mt-0.5 font-semibold text-on-surface">
-                  +{formatNumberVi(selectedDetail.batch.inserted_orders_count || selectedDetail.batch.new_orders_count)} /{" "}
-                  {formatNumberVi(selectedDetail.batch.skipped_duplicate_orders_count || selectedDetail.batch.duplicate_orders_count)}
+                  {selectedDetail.batch.import_status === "COMMITTED" ? (
+                    <>
+                      +{formatNumberVi(selectedDetail.batch.inserted_orders_count)} /{" "}
+                      {formatNumberVi(selectedDetail.batch.skipped_duplicate_orders_count)}
+                    </>
+                  ) : (
+                    <>
+                      {formatNumberVi(selectedDetail.batch.new_orders_count)} /{" "}
+                      {formatNumberVi(selectedDetail.batch.duplicate_orders_count)}
+                    </>
+                  )}
                 </p>
               </div>
               <div className="rounded-lg border border-border bg-surface px-2.5 py-2 tabular-nums">
-                <p className="text-[11px] text-text-muted">Tổng dòng mặt hàng</p>
+                <p className="text-[11px] text-text-muted">Tổng đơn / Xung đột</p>
                 <p className="mt-0.5 font-semibold text-on-surface">
-                  {formatNumberVi(selectedDetail.batch.total_rows)} dòng
+                  {formatNumberVi(selectedDetail.batch.total_orders_in_file)} đơn
+                  {(selectedDetail.batch.conflict_orders_count > 0 ||
+                    (selectedDetail.batch.invalid_orders_count ?? 0) > 0) ? (
+                    <span className="ml-1 text-danger-text">
+                      · {formatNumberVi(
+                        selectedDetail.batch.conflict_orders_count +
+                          (selectedDetail.batch.invalid_orders_count ?? 0),
+                      )}{" "}
+                      chặn
+                    </span>
+                  ) : null}
                 </p>
               </div>
               <div className="rounded-lg border border-border bg-surface px-2.5 py-2 tabular-nums">
@@ -226,6 +279,22 @@ export function SalesImportHistoryPanel({
                 </p>
               </div>
             </div>
+
+            {selectedDetail.batch.error_rows > 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger-border/60 bg-danger-bg/60 px-3 py-2 text-xs text-danger-text">
+                <span>
+                  Lần nhập này có {formatNumberVi(selectedDetail.batch.error_rows)} dòng lỗi — tệp bị chặn lưu để bảo toàn dữ liệu hiện dùng.
+                </span>
+                <a
+                  href={getSalesImportErrorsCsvUrl(selectedDetail.batch.import_id)}
+                  download={`import-errors-${selectedDetail.batch.import_id}.csv`}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-danger-border bg-surface px-2.5 text-[11px] font-semibold text-danger-text hover:bg-neutral"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Tải danh sách lỗi (CSV)</span>
+                </a>
+              </div>
+            ) : null}
 
             <details className="rounded-lg border border-border bg-surface px-3 py-2 text-[11px] text-text-secondary">
               <summary className="cursor-pointer font-medium text-on-surface">
@@ -389,17 +458,25 @@ export function SalesImportHistoryPanel({
                           </Badge>
                         </td>
                         <td className="py-3 px-3 text-right font-medium tabular-nums whitespace-nowrap">
-                          <span className="text-secondary">
-                            +{formatNumberVi(item.inserted_orders_count || item.new_orders_count)} đơn
-                          </span>
-                          {" / "}
-                          <span className="text-text-secondary">
-                            {formatNumberVi(
-                              item.skipped_duplicate_orders_count ||
-                                item.duplicate_orders_count,
-                            )}{" "}
-                            trùng
-                          </span>
+                          {item.import_status === "COMMITTED" ? (
+                            <>
+                              <span className="text-secondary">
+                                +{formatNumberVi(item.inserted_orders_count)} đơn
+                              </span>
+                              {" / "}
+                              <span className="text-text-secondary">
+                                {formatNumberVi(item.skipped_duplicate_orders_count)} trùng
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-text-secondary">
+                                {formatNumberVi(item.new_orders_count)} mới
+                              </span>
+                              {" · "}
+                              <span className="text-text-muted">chưa lưu</span>
+                            </>
+                          )}
                         </td>
                         <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">
                           <span className="font-medium text-on-surface">
@@ -476,9 +553,10 @@ export function SalesImportHistoryPanel({
                       </Badge>
                     </div>
                     <p className="text-text-secondary tabular-nums">
-                      Đơn mới: {formatNumberVi(item.inserted_orders_count || item.new_orders_count)} ·
-                      Trùng: {formatNumberVi(item.skipped_duplicate_orders_count || item.duplicate_orders_count)} ·
-                      Dòng mặt hàng: {formatNumberVi(item.total_rows)}
+                      {item.import_status === "COMMITTED"
+                        ? `Đã lưu: +${formatNumberVi(item.inserted_orders_count)} đơn · Trùng: ${formatNumberVi(item.skipped_duplicate_orders_count)}`
+                        : `Chưa lưu · Dự kiến mới: ${formatNumberVi(item.new_orders_count)} đơn`}
+                      {" · "}Dòng: {formatNumberVi(item.total_rows)}
                       {item.error_rows > 0 ? ` (${formatNumberVi(item.error_rows)} lỗi)` : ""}
                     </p>
                     <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2.5">

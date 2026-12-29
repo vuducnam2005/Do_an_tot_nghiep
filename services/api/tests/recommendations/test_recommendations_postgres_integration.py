@@ -187,6 +187,7 @@ def _seed_roles(scoped_dsn: str) -> dict[str, str]:
                     display_name=f"Thành viên {role}",
                     role=role,  # type: ignore[arg-type]
                     temporary_password="MemberPass#2026!",
+                    location_access_mode="ALL_LOCATIONS",
                 )
             session.execute(update(AuthUser).values(must_change_password=False))
             session.commit()

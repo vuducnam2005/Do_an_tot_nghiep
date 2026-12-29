@@ -12,11 +12,19 @@ from fastapi import (
     Response,
     status,
 )
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.errors import ErrorResponse
 from app.db.session import get_db_session
+from app.modules.analytics.live_today import (
+    compute_live_today_fingerprint,
+    compute_live_today_overview,
+    stream_live_today_sse,
+)
+from app.modules.analytics.profit_overview import get_profit_overview
+from app.modules.analytics.profit_schemas import ProfitGrain, ProfitOverviewResponse
 from app.modules.analytics.branch_overview_service import (
     get_dashboard_branch_overview,
 )
@@ -45,7 +53,7 @@ from app.modules.analytics.dashboard_service import (
     update_dashboard_preference,
     update_dashboard_snapshot_acl,
 )
-from app.modules.auth.dependencies import require_permission
+from app.modules.auth.dependencies import extract_optional_bearer_token, require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.sales.parser import MAX_JSON_COMMAND_BODY_BYTES
 from app.modules.sales.router import read_bounded_json_model
@@ -115,6 +123,133 @@ def get_dashboard_branch_overview_endpoint(
     )
     _apply_no_store_headers(response)
     return result
+
+
+@dashboard_builder_router.get(
+    "/profit-overview",
+    response_model=ProfitOverviewResponse,
+    summary="Doanh thu, giá vốn và lãi gộp sau hàng trả: theo thời gian, cơ sở, nhóm hàng và mặt hàng",
+    responses={
+        403: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
+    },
+)
+def get_profit_overview_endpoint(
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(_require_dashboard_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session | None, Depends(_optional_db_session)],
+    start_date: Annotated[date | None, Query()] = None,
+    end_date: Annotated[date | None, Query()] = None,
+    last_days: Annotated[int | None, Query(ge=1, le=731, description="Đếm lùi từ ngày bán gần nhất")] = None,
+    month_to_date: Annotated[bool, Query(description="Từ đầu tháng của ngày bán gần nhất")] = False,
+    today: Annotated[bool, Query(description="Truy vấn trực tiếp sổ cái ngày hôm nay (giờ VN)")] = False,
+    location_id: Annotated[str | None, Query(max_length=36)] = None,
+    category: Annotated[str | None, Query(max_length=120)] = None,
+    compare_mode: Annotated[MetricCompareMode, Query()] = "previous_period",
+    grain: Annotated[ProfitGrain, Query()] = "day",
+) -> ProfitOverviewResponse:
+    if today and start_date is None and end_date is None:
+        result = compute_live_today_overview(
+            session,
+            settings=settings,
+            current_user=current_user,
+            location_id=location_id,
+            category=category,
+        )
+        _apply_no_store_headers(response)
+        return result
+    result = get_profit_overview(
+        session,
+        settings=settings,
+        current_user=current_user,
+        start_date=start_date,
+        end_date=end_date,
+        last_days=last_days,
+        month_to_date=month_to_date,
+        location_id=location_id,
+        category=category,
+        compare_mode=compare_mode,
+        grain=grain,
+    )
+    _apply_no_store_headers(response)
+    return result
+
+
+@dashboard_builder_router.get(
+    "/live-today",
+    response_model=ProfitOverviewResponse,
+    summary="Số liệu doanh thu & lãi gộp trực tiếp hôm nay (PostgreSQL < 5ms, so với hôm qua, theo giờ)",
+    responses={
+        403: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
+    },
+)
+def get_dashboard_live_today_endpoint(
+    response: Response,
+    current_user: Annotated[AuthUserPublic, Depends(_require_dashboard_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session | None, Depends(_optional_db_session)],
+    location_id: Annotated[str | None, Query(max_length=36)] = None,
+    category: Annotated[str | None, Query(max_length=120)] = None,
+) -> ProfitOverviewResponse:
+    result = compute_live_today_overview(
+        session,
+        settings=settings,
+        current_user=current_user,
+        location_id=location_id,
+        category=category,
+    )
+    _apply_no_store_headers(response)
+    return result
+
+
+@dashboard_builder_router.get(
+    "/live-today/stream",
+    summary="Luồng sự kiện doanh thu trực tiếp hôm nay (SSE) tuân thủ phân quyền chi nhánh và giá vốn",
+    responses={
+        403: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
+    },
+)
+async def stream_dashboard_live_today_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(_require_dashboard_view)],
+    raw_token: Annotated[str | None, Depends(extract_optional_bearer_token)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    location_id: Annotated[str | None, Query(max_length=36)] = None,
+    category: Annotated[str | None, Query(max_length=120)] = None,
+) -> StreamingResponse:
+    # Validate RBAC location scope upfront before opening SSE stream so forbidden locations get HTTP 403.
+    if settings.database_url.strip():
+        from app.db.session import session_scope
+
+        with session_scope(settings) as session:
+            compute_live_today_fingerprint(
+                session,
+                settings=settings,
+                current_user=current_user,
+                location_id=location_id,
+                category=category,
+            )
+    return StreamingResponse(
+        stream_live_today_sse(
+            settings=settings,
+            current_user=current_user,
+            raw_access_token=raw_token,
+            location_id=location_id,
+            category=category,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+            "Vary": "Cookie, Authorization",
+        },
+    )
 
 
 @dashboard_builder_router.get(

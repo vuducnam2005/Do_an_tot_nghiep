@@ -1555,6 +1555,8 @@ def _capture_sanitized_widget_data(
             MetricQueryRequest(
                 metric_ids=[
                     "gross_revenue",
+                    "returned_revenue",
+                    "net_revenue",
                     "distinct_orders",
                     "units_sold",
                     "average_order_value",
@@ -1579,11 +1581,14 @@ def _capture_sanitized_widget_data(
 
         if "kpi_summary_strip" in visible_ids:
             rev_m = mq.metrics.get("gross_revenue")
+            returned_m, net_m = mq.metrics.get("returned_revenue"), mq.metrics.get("net_revenue")
             ord_m = mq.metrics.get("distinct_orders")
             uni_m = mq.metrics.get("units_sold")
             aov_m = mq.metrics.get("average_order_value")
             captured["kpi_summary_strip"] = {
                 "gross_revenue": rev_m.value if rev_m else 0,
+                "returned_revenue": returned_m.value if returned_m else None,
+                "net_revenue": net_m.value if net_m else None,
                 "distinct_orders": ord_m.value if ord_m else 0,
                 "units_sold": uni_m.value if uni_m else 0,
                 "average_order_value": aov_m.value if aov_m else None,
@@ -1924,7 +1929,7 @@ def _capture_sanitized_widget_data(
             prof_ov = inv_ov.profit_overview
             captured["inventory_operations"] = {
                 "ledger_active": inv_ov.ledger_active,
-                "total_sellable_units": inv_ov.total_on_hand_units,
+                "total_sellable_units": inv_ov.total_sellable_units,
                 "total_on_hand_units": inv_ov.total_on_hand_units,
                 "total_in_transit_units": inv_ov.total_in_transit_units,
                 "total_owned_units": inv_ov.total_owned_units,

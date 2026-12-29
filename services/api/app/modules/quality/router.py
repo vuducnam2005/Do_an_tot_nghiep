@@ -70,11 +70,11 @@ def _optional_db_session(
     summary="Tổng quan điểm chất lượng theo công thức, độ mới SLA, hợp đồng cấu trúc, tác động phụ thuộc và gợi ý nháp",
 )
 def get_quality_overview_endpoint(
-    _: Annotated[AuthUserPublic, Depends(_require_quality_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_quality_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session | None, Depends(_optional_db_session)],
 ) -> QualityOverviewResponse:
-    return get_quality_overview(session, settings=settings)
+    return get_quality_overview(session, settings=settings, current_user=current_user)
 
 
 @quality_router.get(
@@ -83,7 +83,7 @@ def get_quality_overview_endpoint(
     summary="Phân tích phân phối cột (rỗng, trùng, khoảng giá trị, phân vị và điểm ngoại lai giữ nguyên)",
 )
 def get_quality_profiling_endpoint(
-    _: Annotated[AuthUserPublic, Depends(_require_quality_view)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_quality_view)],
     settings: Annotated[Settings, Depends(get_settings)],
     session: Annotated[Session | None, Depends(_optional_db_session)],
     dataset_id: Annotated[ProfileDatasetId, Query()] = "daily_revenue",
@@ -92,6 +92,7 @@ def get_quality_profiling_endpoint(
         session,
         settings=settings,
         dataset_id=dataset_id,
+        current_user=current_user,
     )
 
 

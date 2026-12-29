@@ -8,10 +8,10 @@ from decimal import Decimal, ROUND_HALF_UP
 import io
 import math
 import secrets
-from typing import Iterable
+from typing import Any, Iterable, Sequence
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import case, func, inspect as sa_inspect, select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -78,7 +78,10 @@ LOT_MOVEMENT_LABELS_VI: dict[str, str] = {
     "LOT_ADJUSTMENT": "Điều chỉnh số dư lô",
     "LOT_TRANSFER_OUT": "Xuất chuyển kho từ lô",
     "LOT_TRANSFER_IN": "Nhận chuyển kho vào lô",
-    "LOT_RETURN_RESTOCK": "Hoàn nhập lô từ trả hàng",
+    "LOT_TRANSFER_RETURN": "Hàng đang chuyển quay về kho gửi",
+    "LOT_SUPPLIER_RETURN": "Xuất trả nhà cung cấp từ lô",
+    "LOT_RETURN_RESTOCK": "Khách trả hàng còn tốt vào lô",
+    "LOT_RETURN_QUARANTINE": "Khách trả hàng hỏng, giữ cách ly",
     "LOT_QUARANTINE": "Cách ly lô hàng",
     "LOT_UNQUARANTINE": "Mở lại lô sau kiểm tra",
     "LOT_INSPECTION": "Ghi nhận kiểm tra hạn dùng",
@@ -131,16 +134,6 @@ def _round_vnd_int(value: Decimal) -> int:
     return int(value.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def _lot_tables_exist(session: Session) -> bool:
-    bind = session.get_bind()
-    if bind is None:
-        return False
-    try:
-        return bool(sa_inspect(bind).has_table("inventory_lots"))
-    except Exception:
-        return False
-
-
 def _resolve_scope(
     session: Session,
     *,
@@ -181,12 +174,28 @@ def _resolve_authoritative_on_hand(
         select(InventoryLocationStock).where(
             InventoryLocationStock.source_namespace == source_namespace,
             InventoryLocationStock.product_id == product.id,
-            InventoryLocationStock.location_name == location.location_name,
+            InventoryLocationStock.location == location.location_name,
         )
     )
     if legacy_loc is not None:
-        return int(legacy_loc.on_hand_quantity), None
+        return int(legacy_loc.quantity_on_hand), None
     return 0, None
+
+
+_DISPOSALS = (
+    "DAMAGE_LOSS",
+    "ADJUSTMENT_OUT",
+    "DISCREPANCY_OUT",
+    "STOCKTAKE_SHORTAGE",
+    "STOCKTAKE_LOSS",
+    "VENDOR_RETURN_OUT",
+    "CUSTOMER_RETURN_DAMAGE_WRITEOFF",
+)
+_LOT_MOVE_FOR_LEDGER = {
+    "SALE_ISSUE": "FEFO_SALE_ALLOCATION",
+    "TRANSFER_OUT": "LOT_TRANSFER_OUT",
+    "VENDOR_RETURN_OUT": "LOT_SUPPLIER_RETURN",
+}
 
 
 def reconcile_lots_on_outbound_in_tx(
@@ -198,6 +207,7 @@ def reconcile_lots_on_outbound_in_tx(
     movement_type: str,
     actor_user_id: int | None,
     occurred_at: datetime,
+    chosen: Sequence[tuple[int, int]] | None = None,
 ) -> int:
     """Allocate outbound stock across active lots via FEFO without double-deducting StockBalance.
 
@@ -205,8 +215,11 @@ def reconcile_lots_on_outbound_in_tx(
     1. Never mutates StockBalance or COGS (already updated by `_append_ledger_and_apply_balance`).
     2. Normal sales/transfers allocate FEFO across non-expired, non-quarantined sellable lots first.
     3. Final `SUM(inventory_lots.remaining_quantity)` is guaranteed <= `balance.on_hand_quantity`.
+
+    `chosen` names the exact (lot id, quantity) pairs that leave. Units it does not mention have no lot; an empty list
+    means none of them has one.
     """
-    if outbound_qty <= 0 or not _lot_tables_exist(session):
+    if outbound_qty <= 0:
         return 0
 
     lots = list(
@@ -225,47 +238,28 @@ def reconcile_lots_on_outbound_in_tx(
                 InventoryLot.id.asc(),
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         ).all()
     )
-    if not lots:
+    if not lots and not chosen:
         return 0
 
     eval_date = business_today_vn(occurred_at)
-    lot_mv_type = (
-        "FEFO_SALE_ALLOCATION"
-        if movement_type == "SALE_ISSUE"
-        else "LOT_TRANSFER_OUT"
-        if movement_type == "TRANSFER_OUT"
-        else "LOT_ADJUSTMENT"
-    )
-    is_disposal_or_shortage = movement_type in (
-        "DAMAGE_LOSS",
-        "ADJUSTMENT_OUT",
-        "STOCKTAKE_SHORTAGE",
-        "VENDOR_RETURN_OUT",
-    )
+    is_disposal = movement_type in _DISPOSALS
 
-    total_deducted = 0
-    remaining_to_allocate = int(outbound_qty)
-
-    # Pass 1: FEFO allocation from eligible lots
-    for lot in lots:
-        if remaining_to_allocate <= 0:
-            break
+    def _available(lot: InventoryLot) -> int:
+        if is_disposal:
+            return int(lot.remaining_quantity)
         is_expired = lot.expiry_date is not None and lot.expiry_date < eval_date
-        if not is_disposal_or_shortage:
-            if is_expired or lot.status in ("QUARANTINED", "EXPIRED_BLOCKED"):
-                continue
-            available_in_lot = max(0, int(lot.remaining_quantity) - int(lot.quarantined_quantity))
-        else:
-            available_in_lot = int(lot.remaining_quantity)
+        if is_expired or lot.status in ("QUARANTINED", "EXPIRED_BLOCKED"):
+            return 0
+        return max(0, int(lot.remaining_quantity) - int(lot.quarantined_quantity))
 
-        if available_in_lot <= 0:
-            continue
-        take = min(remaining_to_allocate, available_in_lot)
-        lot.remaining_quantity = int(lot.remaining_quantity) - take
-        if lot.quarantined_quantity > lot.remaining_quantity:
-            lot.quarantined_quantity = lot.remaining_quantity
+    def _take(lot: InventoryLot, quantity: int, *, held: int = 0, move: str, note: str) -> None:
+        """Remove units from a lot; `held` of them come out of its quarantined part."""
+        before = int(lot.quarantined_quantity)
+        lot.remaining_quantity = int(lot.remaining_quantity) - quantity
+        lot.quarantined_quantity = min(before - held, int(lot.remaining_quantity))
         if lot.remaining_quantity == 0:
             lot.status = "DEPLETED"
         lot.updated_at = occurred_at
@@ -276,47 +270,62 @@ def reconcile_lots_on_outbound_in_tx(
                 source_namespace=balance.source_namespace,
                 lot_id=lot.id,
                 stock_ledger_entry_id=stock_ledger_entry.id,
-                movement_type=lot_mv_type,
-                quantity_delta=-take,
+                movement_type=move,
+                quantity_delta=-quantity,
+                quarantined_delta=int(lot.quarantined_quantity) - before,
                 remaining_after=int(lot.remaining_quantity),
                 actor_user_id=actor_user_id,
-                note=f"Đối soát tự động theo chứng từ {stock_ledger_entry.reference_code}",
+                note=note,
                 created_at=occurred_at,
             )
         )
-        remaining_to_allocate -= take
-        total_deducted += take
 
-    # Pass 2: Hard cap reconciliation SUM(lot.remaining_quantity) <= balance.on_hand_quantity
-    current_tracked = sum(int(lot.remaining_quantity) for lot in lots)
-    excess = current_tracked - int(balance.on_hand_quantity)
-    if excess > 0:
+    move = _LOT_MOVE_FOR_LEDGER.get(movement_type, "LOT_ADJUSTMENT")
+    note = f"Đối soát tự động theo chứng từ {stock_ledger_entry.reference_code}"
+    by_id = {int(lot.id): lot for lot in lots}
+    if chosen is None:
+        plan: list[tuple[InventoryLot, int, int]] = []
+        left = int(outbound_qty)
+        if movement_type == "DAMAGE_LOSS":  # goods already set aside are the ones being thrown away
+            for lot in lots:
+                held = min(left, int(lot.quarantined_quantity))
+                if held > 0:
+                    plan.append((lot, held, held))
+                    left -= held
+        planned = {int(lot.id): quantity for lot, quantity, _held in plan}
         for lot in lots:
-            if excess <= 0:
-                break
-            if lot.remaining_quantity <= 0:
-                continue
-            trim = min(excess, int(lot.remaining_quantity))
-            lot.remaining_quantity = int(lot.remaining_quantity) - trim
-            if lot.quarantined_quantity > lot.remaining_quantity:
-                lot.quarantined_quantity = lot.remaining_quantity
-            if lot.remaining_quantity == 0:
-                lot.status = "DEPLETED"
-            lot.updated_at = occurred_at
-            lot.updated_by_user_id = actor_user_id
-            session.add(
-                InventoryLotMovement(
-                    public_id=_gen_id("lmv"),
-                    source_namespace=balance.source_namespace,
-                    lot_id=lot.id,
-                    stock_ledger_entry_id=stock_ledger_entry.id,
-                    movement_type="LOT_ADJUSTMENT",
-                    quantity_delta=-trim,
-                    remaining_after=int(lot.remaining_quantity),
-                    actor_user_id=actor_user_id,
-                    note=f"Cân đối trần tồn kho sau chứng từ {stock_ledger_entry.reference_code}",
-                    created_at=occurred_at,
+            quantity = min(left, _available(lot) - planned.get(int(lot.id), 0))
+            if quantity > 0:
+                plan.append((lot, quantity, 0))
+                left -= quantity
+    else:
+        plan = []
+        for lot_id, quantity in chosen:
+            picked = by_id.get(int(lot_id))
+            if picked is None or _available(picked) < quantity:
+                raise StockConflictError(
+                    f"Lô '{picked.lot_code}' chỉ còn {_available(picked)} đơn vị xuất được."
+                    if picked is not None
+                    else "Lô được chọn không còn hàng tại địa điểm này.",
+                    error_code="LOT_NOT_AVAILABLE",
                 )
+            plan.append((picked, quantity, min(quantity, int(picked.quarantined_quantity)) if is_disposal else 0))
+
+    total_deducted = 0
+    for lot, quantity, held in plan:
+        _take(lot, quantity, held=held, move=move, note=note)
+        total_deducted += quantity
+
+    # Hard cap reconciliation SUM(lot.remaining_quantity) <= balance.on_hand_quantity
+    excess = sum(int(lot.remaining_quantity) for lot in lots) - int(balance.on_hand_quantity)
+    for lot in lots:
+        trim = min(excess, int(lot.remaining_quantity))
+        if trim > 0:
+            _take(
+                lot,
+                trim,
+                move="LOT_ADJUSTMENT",
+                note=f"Cân đối trần tồn kho sau chứng từ {stock_ledger_entry.reference_code}",
             )
             excess -= trim
             total_deducted += trim
@@ -371,6 +380,7 @@ def _serialize_lot_item(
         location_id=location.public_id,
         location_name=location.location_name,
         product_id=product.external_product_id,
+        product_code=product.product_code,
         product_name=product.product_name,
         category=category_name,
         unit=product.unit,
@@ -595,6 +605,9 @@ def create_or_assign_inventory_lot(
     )
     if auto_commit:
         session.commit()
+        from app.modules.commerce.search_utils import invalidate_catalog_cache
+
+        invalidate_catalog_cache(ns)
     return (serialized, False)
 
 
@@ -724,6 +737,9 @@ def update_inventory_lot_status(
         can_view_cost=user_can_view_cost(current_user),
     )
     session.commit()
+    from app.modules.commerce.search_utils import invalidate_catalog_cache
+
+    invalidate_catalog_cache(ns)
     return serialized
 
 
@@ -767,6 +783,9 @@ def _parse_lot_csv_rows(
     )
     prod_by_ext = {p.external_product_id.strip().lower(): p for p in prods}
     prod_by_pub = {p.public_id.strip().lower(): p for p in prods}
+    prod_by_code = {
+        (p.product_code or "").strip().lower(): p for p in prods if p.product_code
+    }
 
     bal_rows = list(
         session.scalars(
@@ -806,7 +825,7 @@ def _parse_lot_csv_rows(
         if idx > 2001:
             raise InvalidStockOperationError("Mỗi lượt nhập CSV lô hàng hỗ trợ tối đa 2.000 dòng.")
         loc_raw = _pick(raw_row, ("location_id", "location_code", "location_name", "ma_chi_nhanh", "chi_nhanh")) or (default_location_id or "").strip()
-        prod_raw = _pick(raw_row, ("product_id", "external_product_id", "ma_san_pham", "sku"))
+        prod_raw = _pick(raw_row, ("product_code", "ma_sp", "product_id", "external_product_id", "ma_san_pham", "sku"))
         lot_raw = _pick(raw_row, ("lot_code", "ma_lo", "so_lo", "batch_code"))
         qty_raw = _pick(raw_row, ("quantity", "so_luong", "qty"))
         mfg_raw = _pick(raw_row, ("manufactured_date", "ngay_san_xuat", "mfg_date"))
@@ -828,7 +847,11 @@ def _parse_lot_csv_rows(
             except LocationAccessDeniedError:
                 errors.append("Tài khoản không có quyền ghi lô cho chi nhánh này.")
 
-        prod = prod_by_ext.get(prod_raw.lower()) or prod_by_pub.get(prod_raw.lower())
+        prod = (
+            prod_by_code.get(prod_raw.lower())
+            or prod_by_ext.get(prod_raw.lower())
+            or prod_by_pub.get(prod_raw.lower())
+        )
         if prod is None:
             errors.append("Không tìm thấy mã sản phẩm trong danh mục.")
 
@@ -1022,6 +1045,9 @@ def commit_inventory_lots_csv(
         created_items.append(item)
 
     session.commit()
+    from app.modules.commerce.search_utils import invalidate_catalog_cache
+
+    invalidate_catalog_cache(ns)
     return LotCsvImportCommitResponse(
         idempotency_key=payload.idempotency_key.strip(),
         replayed=False,
@@ -1091,14 +1117,20 @@ def list_inventory_lots(
             target_product_pk = -1
 
     # Balances within permitted locations
-    bal_stmt = select(StockBalance).where(
+    bal_stmt = select(
+        StockBalance.location_id,
+        StockBalance.product_id,
+        StockBalance.on_hand_quantity,
+        StockBalance.latest_verified_unit_cost,
+        StockBalance.verified_costed_quantity,
+    ).where(
         StockBalance.source_namespace == ns,
         StockBalance.location_id.in_(permitted_loc_ids) if permitted_loc_ids else StockBalance.id == -1,
     )
     if target_product_pk is not None:
         bal_stmt = bal_stmt.where(StockBalance.product_id == target_product_pk)
-    balances = list(session.scalars(bal_stmt).all())
-    bal_map: dict[tuple[int, int], StockBalance] = {
+    balances = session.execute(bal_stmt).all()
+    bal_map: dict[tuple[int, int], Any] = {
         (b.location_id, b.product_id): b for b in balances
     }
 
@@ -1194,14 +1226,17 @@ def list_inventory_lots(
     if bucket is not None:
         filtered = [x for x in filtered if x.expiry_bucket == bucket]
     if q and q.strip():
-        needle = q.strip().lower()
+        from app.modules.commerce.search_utils import normalize_vi
+
+        needle = normalize_vi(q.strip())
         filtered = [
             x
             for x in filtered
-            if needle in x.lot_code.lower()
-            or needle in x.product_name.lower()
-            or needle in x.product_id.lower()
-            or needle in x.location_name.lower()
+            if needle in normalize_vi(x.lot_code)
+            or needle in normalize_vi(x.product_name)
+            or needle in normalize_vi(x.product_id)
+            or needle in normalize_vi(x.product_code or "")
+            or needle in normalize_vi(x.location_name)
         ]
 
     # Sort by urgency then earliest expiry date

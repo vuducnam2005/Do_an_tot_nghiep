@@ -22,6 +22,7 @@ from app.modules.alerts.schemas import (
     CreateOperationalTaskRequest,
     MarkAlertReadRequest,
     MarkAllAlertsReadResponse,
+    NavigationNotificationSummaryResponse,
     OperationalTaskItem,
     OperationalTaskListResponse,
     OperationalTaskStatus,
@@ -39,6 +40,7 @@ from app.modules.alerts.service import (
     dispatch_alert_channel_check,
     get_alerts_workspace,
     get_inbox_summary,
+    get_navigation_notification_summary,
     get_operational_task_detail,
     list_operational_tasks,
     mark_alert_read_state,
@@ -50,7 +52,7 @@ from app.modules.alerts.service import (
     update_channel_preferences,
     update_operational_task,
 )
-from app.modules.auth.dependencies import require_permission
+from app.modules.auth.dependencies import require_business_user, require_permission
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.organization.access import resolve_user_location_scope_from_session
 from app.modules.sales.parser import MAX_JSON_COMMAND_BODY_BYTES
@@ -72,6 +74,27 @@ alerts_router = APIRouter(
 
 def _set_no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
+    response.headers["Vary"] = "Authorization"
+
+
+@alerts_router.get(
+    "/navigation-summary",
+    response_model=NavigationNotificationSummaryResponse,
+    summary="Tổng hợp số đếm thông báo, tin nhắn, cảnh báo và hàng chờ xử lý theo đúng quyền người dùng",
+)
+def read_navigation_notification_summary(
+    response: Response,
+    session: Annotated[Session, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    current_user: Annotated[AuthUserPublic, Depends(require_business_user)],
+) -> NavigationNotificationSummaryResponse:
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Vary"] = "Authorization"
+    return get_navigation_notification_summary(
+        session,
+        settings=settings,
+        current_user=current_user,
+    )
 
 
 @alerts_router.get(

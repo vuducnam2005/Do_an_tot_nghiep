@@ -1,0 +1,164 @@
+{
+  "session_id": "PERF_OPT_20261218_A53C",
+  "release_deployed": "20261218-perf-opt",
+  "previous_release": "20261218-ui-polish",
+  "alembic_head": "20261227_0060",
+  "measured_at_utc": "2026-12-18T14:04:50Z",
+  "invariants_verified": {
+    "health_ready_status": "READY",
+    "health_ready_total_latency_ms": 3.54,
+    "inventory_reconciliation_ok": true,
+    "total_skus": 4833,
+    "published_online_skus": 601,
+    "total_on_hand_units": 3671875,
+    "ledger_equation_mismatches_count": 0,
+    "reservation_mismatches_count": 0,
+    "commerce_orders_post_reset": 0,
+    "sales_orders_post_reset": 0,
+    "mb_bank_static_qr_sha256": "aff33a7ef76de1ee88b910b482bda65b514eeaa44bbbd9387ed6cdcaeb0c26cd",
+    "laptop_9router_http_status": 200,
+    "server_tp_9router_status": "Up (healthy)",
+    "server_tp_prod_odoo_status": "Up (healthy)"
+  },
+  "postgresql_planner_and_indexes": {
+    "new_indexes_verified": [
+      "ix_products_search_norm_trgm",
+      "ix_com_profile_keywords_trgm",
+      "ix_com_branch_listing_ns_prod"
+    ],
+    "analyze_live_tuples": {
+      "products": 4833,
+      "commerce_product_profiles": 4833,
+      "commerce_product_media": 4833,
+      "commerce_branch_listings": 24325,
+      "stock_balances": 29226
+    },
+    "explain_analyze_comparison": {
+      "branch_listings_by_20_product_ids": {
+        "before_plan": "Seq Scan on commerce_branch_listings (24,325 rows scanned)",
+        "before_execution_ms": 25.0,
+        "after_plan": "Index Scan using ix_com_branch_listing_ns_prod on commerce_branch_listings (125 rows)",
+        "after_execution_ms": 1.079,
+        "speedup_factor": 23.17
+      },
+      "suggest_sql_nuoc_ranked_limit_80": {
+        "before_execution_ms": 6.9,
+        "after_plan": "Index Scan using ix_com_prod_profile_ns_pub_feat (601 rows) + Hash Join + Sort LIMIT 80",
+        "after_execution_ms": 2.597
+      },
+      "suggest_sql_500ml_limit_80": {
+        "after_execution_ms": 2.105
+      }
+    }
+  },
+  "container_resources_idle_comparison": {
+    "before": {
+      "retail_ai_api": { "cpu_pct": 4.72, "mem_mib": 605.1 },
+      "retail_ai_web": { "cpu_pct": 19.94, "mem_mib": 81.93 },
+      "retail_ai_storefront": { "cpu_pct": 26.55, "mem_mib": 103.1 },
+      "retail_ai_postgres": { "cpu_pct": 1.58, "mem_mib": 91.41 }
+    },
+    "after": {
+      "retail_ai_api": { "cpu_pct": 0.88, "mem_mib": 917.6 },
+      "retail_ai_web": { "cpu_pct": 0.13, "mem_mib": 51.16 },
+      "retail_ai_storefront": { "cpu_pct": 0.02, "mem_mib": 50.45 },
+      "retail_ai_postgres": { "cpu_pct": 0.01, "mem_mib": 127.1 }
+    }
+  },
+  "origin_and_bff_benchmarks": {
+    "location_scoped_12_keywords_origin": {
+      "location_id": "loc_a6b22ac68a443ebf",
+      "sample_count": 12,
+      "api_p50_ms": 30.35,
+      "api_p95_ms": 74.93,
+      "http_p50_ms": 31.73,
+      "http_p95_ms": 76.75,
+      "items": [
+        { "keyword": "nước", "api_ms": 95.65, "http_ms": 97.64, "count": 8, "bytes": 4676 },
+        { "keyword": "nuoc", "api_ms": 2.08, "http_ms": 3.68, "count": 8, "bytes": 4676 },
+        { "keyword": "sữa", "api_ms": 57.97, "http_ms": 59.65, "count": 8, "bytes": 4878 },
+        { "keyword": "sua", "api_ms": 2.07, "http_ms": 3.53, "count": 8, "bytes": 4878 },
+        { "keyword": "gạo", "api_ms": 33.73, "http_ms": 35.11, "count": 8, "bytes": 4789 },
+        { "keyword": "gao", "api_ms": 1.84, "http_ms": 3.08, "count": 8, "bytes": 4789 },
+        { "keyword": "Vinamilk", "api_ms": 30.33, "http_ms": 31.67, "count": 8, "bytes": 4878 },
+        { "keyword": "DA22-P-0001", "api_ms": 52.69, "http_ms": 54.21, "count": 3, "bytes": 1851 },
+        { "keyword": "500ml", "api_ms": 25.09, "http_ms": 26.72, "count": 8, "bytes": 4659 },
+        { "keyword": "lốc 6", "api_ms": 30.38, "http_ms": 31.78, "count": 8, "bytes": 4834 },
+        { "keyword": "bộ 4", "api_ms": 42.99, "http_ms": 44.44, "count": 8, "bytes": 4765 },
+        { "keyword": "zzzzkhongcosp999", "api_ms": 9.58, "http_ms": 10.96, "count": 0, "bytes": 144 }
+      ]
+    },
+    "endpoint_n7_samples": {
+      "suggest_warm_nuoc_origin": { "samples": 7, "api_median_ms": 2.1, "api_p95_ms": 2.87, "bytes": 4662 },
+      "suggest_warm_nuoc_bff": { "samples": 7, "bff_median_ms": 35.2, "bff_p95_ms": 48.96, "api_median_ms": 1.98, "api_p95_ms": 2.22, "bytes": 4662 },
+      "catalog_page1_origin": { "samples": 7, "cold_first_curl_ms": 184.51, "api_median_ms": 2.54, "api_p95_ms": 111.17, "before_p95_ms": 3294.8, "bytes": 24251 },
+      "catalog_search_nuoc_origin": { "samples": 7, "cold_first_curl_ms": 85.13, "api_median_ms": 2.36, "api_p95_ms": 40.54, "bytes": 24447 },
+      "homepage_feed_origin": { "samples": 7, "cold_first_curl_ms": 171.33, "api_median_ms": 2.71, "api_p95_ms": 96.76, "before_p95_ms": 585.1, "bytes": 59519 },
+      "sale_page1_origin": { "samples": 7, "cold_first_curl_ms": 151.91, "api_median_ms": 2.71, "api_p95_ms": 81.06, "before_p95_ms": 548.7, "bytes": 51041 },
+      "stores_origin": { "samples": 7, "api_median_ms": 1.87, "api_p95_ms": 2.22, "bytes": 4736 },
+      "health_ready_origin": { "samples": 7, "api_median_ms": 4.53, "api_p95_ms": 5.0, "bytes": 1058 }
+    }
+  },
+  "controlled_stepped_load_test": [
+    {
+      "concurrency": 2,
+      "total_requests": 24,
+      "note": "Includes cold Next.js BFF route compilation and cold location_id cache fill",
+      "elapsed_sec": 3.408,
+      "rps": 7.04,
+      "ok_2xx": 24,
+      "err_4xx": 0,
+      "err_5xx": 0,
+      "bff_p50_ms": 14.12,
+      "bff_p95_ms": 2429.44,
+      "api_p50_ms": 5.09,
+      "api_p95_ms": 280.55,
+      "api_cpu_pct": 1.82,
+      "api_mem_mib": 944.1,
+      "storefront_cpu_pct": 0.02,
+      "storefront_mem_mib": 57.07,
+      "postgres_cpu_pct": 0.53,
+      "postgres_mem_mib": 147.5
+    },
+    {
+      "concurrency": 5,
+      "total_requests": 40,
+      "elapsed_sec": 0.21,
+      "rps": 190.48,
+      "ok_2xx": 40,
+      "err_4xx": 0,
+      "err_5xx": 0,
+      "bff_p50_ms": 25.42,
+      "bff_p95_ms": 38.52,
+      "bff_max_ms": 50.1,
+      "api_p50_ms": 6.63,
+      "api_p95_ms": 14.31,
+      "api_cpu_pct": 22.49,
+      "api_mem_mib": 944.6,
+      "storefront_cpu_pct": 0.03,
+      "storefront_mem_mib": 61.49,
+      "postgres_cpu_pct": 0.16,
+      "postgres_mem_mib": 146.8
+    },
+    {
+      "concurrency": 10,
+      "total_requests": 50,
+      "elapsed_sec": 0.213,
+      "rps": 234.97,
+      "ok_2xx": 50,
+      "err_4xx": 0,
+      "err_5xx": 0,
+      "bff_p50_ms": 35.86,
+      "bff_p95_ms": 67.28,
+      "bff_max_ms": 75.97,
+      "api_p50_ms": 14.32,
+      "api_p95_ms": 24.49,
+      "api_cpu_pct": 2.11,
+      "api_mem_mib": 944.8,
+      "storefront_cpu_pct": 0.21,
+      "storefront_mem_mib": 70.28,
+      "postgres_cpu_pct": 1.46,
+      "postgres_mem_mib": 147.6
+    }
+  ]
+}

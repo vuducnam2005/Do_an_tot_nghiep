@@ -48,8 +48,8 @@ JobCheckpoint = Literal[
     "GOLD_PUBLISHED",
 ]
 OrderAction = Literal["NEW", "DUPLICATE_SKIP", "CONFLICT"]
-SalesOrderOrigin = Literal["HISTORICAL_IMPORT", "OPERATIONAL_POS"]
-SalesOrderOriginFilter = Literal["ALL", "HISTORICAL_IMPORT", "OPERATIONAL_POS"]
+SalesOrderOrigin = Literal["HISTORICAL_IMPORT", "OPERATIONAL_POS", "ONLINE_STOREFRONT"]
+SalesOrderOriginFilter = Literal["ALL", "HISTORICAL_IMPORT", "OPERATIONAL_POS", "ONLINE_STOREFRONT"]
 OrderSortOption = Literal[
     "order_date_desc",
     "order_date_asc",
@@ -202,6 +202,7 @@ class SalesImportBatchSummary(BaseModel):
     new_orders_count: int = Field(ge=0)
     duplicate_orders_count: int = Field(ge=0)
     conflict_orders_count: int = Field(ge=0)
+    invalid_orders_count: int = Field(default=0, ge=0)
     inserted_orders_count: int = Field(ge=0)
     inserted_items_count: int = Field(ge=0)
     skipped_duplicate_orders_count: int = Field(ge=0)
@@ -263,6 +264,14 @@ class SalesImportCommitResponse(BaseModel):
     message: str
 
 
+class SalesOrderLocationOption(BaseModel):
+    """Permitted branch/store filter option for GET /api/v1/sales/orders."""
+
+    location_id: str
+    location_code: str
+    location_name: str
+
+
 class SalesOrderSummaryItem(BaseModel):
     """Order row in paginated GET /api/v1/sales/orders."""
 
@@ -272,7 +281,14 @@ class SalesOrderSummaryItem(BaseModel):
     operational_sale_id: str | None = None
     order_date: date
     channel: str
+    location_id: str | None = None
     branch_code: str | None = None
+    location_name: str | None = None
+    customer_name: str | None = None
+    order_status: str | None = None
+    payment_status: str | None = None
+    stock_issue_status: str | None = None
+    publish_status: PublishStatus | None = None
     currency: str
     item_count: int = Field(ge=1)
     total_quantity: int = Field(ge=1)
@@ -300,14 +316,20 @@ class SalesOrderListResponse(BaseModel):
     total_pages: int = Field(ge=0)
     summary: SalesOrderListSummary
     available_channels: list[str]
+    available_locations: list[SalesOrderLocationOption] = Field(default_factory=list)
+    pending_draft_orders_count: int = Field(default=0, ge=0)
+    unpublished_orders_count: int = Field(default=0, ge=0)
 
 
 class SalesOrderLineItem(BaseModel):
-    """Historical SKU line item belonging to a committed sales order."""
+    """Historical or synced SKU line item belonging to a committed sales order."""
 
     product_id: str
+    product_code: str | None = None
     product_name: str
     category: str
+    thumbnail_url: str | None = None
+    unit: str | None = None
     quantity: int = Field(ge=1)
     unit_price: str
     line_revenue: str
@@ -324,7 +346,14 @@ class SalesOrderDetailResponse(BaseModel):
     source_namespace: str
     order_date: date
     channel: str
+    location_id: str | None = None
     branch_code: str | None = None
+    location_name: str | None = None
+    customer_name: str | None = None
+    order_status: str | None = None
+    payment_status: str | None = None
+    stock_issue_status: str | None = None
+    publish_status: PublishStatus | None = None
     currency: str
     data_classification: DataClassification
     item_count: int = Field(ge=1)

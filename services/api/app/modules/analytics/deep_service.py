@@ -16,6 +16,7 @@ from sqlalchemy import or_, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.business_time import vietnam_today
 from app.core.config import Settings
 from app.core.errors import (
     AnalyticsSavedViewForbiddenError,
@@ -64,6 +65,7 @@ from app.modules.analytics.repository import (
     repository_has_direct_location_ids,
     resolve_analytics_repository,
 )
+from app.modules.analytics.returns import total_returns
 from app.modules.analytics.schemas import DateRange
 from app.modules.analytics.service import SalesRecord
 from app.modules.auth.models import AuthUser
@@ -776,6 +778,17 @@ def query_deep_analytics(
     )
 
     total_rev = sum(ln.line_revenue for ln in lines)
+    returned = total_returns(
+        source.returns_parquet,
+        start_date=start_date,
+        end_date=end_date,
+        category=norm_cat,
+        product_id=norm_prod,
+        channel=norm_chan,
+        allowed_channels=allowed_channels,
+        location_id=norm_loc if use_direct_loc else None,
+        allowed_location_ids=allowed_location_ids,
+    )
     distinct_orders = len({ln.order_id for ln in lines})
     total_units = sum(ln.quantity for ln in lines)
     total_records = len(lines)
@@ -1661,6 +1674,8 @@ def query_deep_analytics(
         ),
         totals=DeepAnalyticsScopeTotals(
             total_revenue=total_rev,
+            returned_revenue=returned.revenue if returned else None,
+            net_revenue=total_rev - returned.revenue if returned else None,
             distinct_orders=distinct_orders,
             total_units_sold=total_units,
             total_records=total_records,
@@ -1687,7 +1702,17 @@ def _evaluate_target_progress(
     user_map: dict[int, str],
 ) -> BusinessTargetProgressItem:
     loc_name = "Toàn hệ thống"
-    target_channels: tuple[str, ...] | None = scope.allowed_sales_channels if (scope.enforced and not scope.has_all_access) else None
+    target_channels: tuple[str, ...] | None = (
+        scope.allowed_sales_channels
+        if (not source.has_direct_location_ids and scope.enforced and not scope.has_all_access)
+        else None
+    )
+    target_location_id: str | None = None
+    target_allowed_location_ids: tuple[str, ...] | None = (
+        scope.allowed_location_public_ids
+        if (source.has_direct_location_ids and scope.enforced and not scope.has_all_access)
+        else None
+    )
     unmapped_loc = False
 
     if row.location_id:
@@ -1695,6 +1720,9 @@ def _evaluate_target_progress(
         loc_name = loc_obj.location_name if loc_obj is not None else row.location_id
         if loc_obj is None:
             unmapped_loc = True
+        elif source.has_direct_location_ids:
+            target_location_id = row.location_id
+            target_channels = None
         else:
             chans = tuple(
                 sorted(
@@ -1718,7 +1746,7 @@ def _evaluate_target_progress(
     ref_cutoff = (
         source.available_date_range.end_date
         if source.available_date_range is not None
-        else date.today()
+        else vietnam_today()
     )
     if ref_cutoff < row.period_start:
         elapsed_days = 0
@@ -1769,6 +1797,8 @@ def _evaluate_target_progress(
         product_id=None,
         channel=None,
         allowed_channels=target_channels,
+        location_id=target_location_id,
+        allowed_location_ids=target_allowed_location_ids,
     )
     ach_rev = sum(ln.line_revenue for ln in lines)
     ach_orders = len({ln.order_id for ln in lines})
@@ -1782,8 +1812,11 @@ def _evaluate_target_progress(
         else None
     )
 
-    if attain_pct >= 100.0:
+    if attain_pct > 100.0:
         p_status: TargetPacingStatus = "ACHIEVED"
+        p_label = "Vượt chỉ tiêu"
+    elif attain_pct >= 100.0:
+        p_status = "ACHIEVED"
         p_label = "Đã đạt chỉ tiêu"
     elif elapsed_days == 0:
         p_status = "NOT_STARTED"

@@ -85,7 +85,6 @@ SmtpSenderFn = Callable[[Settings, EmailMessage], None]
 _SAFE_NS_RE = re.compile(r"[^a-zA-Z0-9._-]+")
 _SYSTEM_WIDE_REPORT_TYPES: tuple[ReportType, ...] = (
     "revenue_forecast_7d",
-    "data_quality_governance",
 )
 
 

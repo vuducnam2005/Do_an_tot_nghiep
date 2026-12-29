@@ -1,28 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildInventoryDeepLink,
-  computeTotalOwnedUnits,
   formatSignedDeltaVi,
   formatStockoutRateVi,
   getAdjustmentDocStatusMeta,
   getAdjustmentDocTypeMeta,
   getBalanceStockStatusMeta,
   getCostCoverageMeta,
-  getCutoverMappingLabel,
   getCutoverReconcileMeta,
   getCutoverStatusMeta,
   getDiscrepancyResolutionLabel,
+  getLotExpiryMeta,
   getMovementTypeMeta,
   getStocktakeStatusMeta,
+  stocktakeQuantityAfter,
   getTransferStatusMeta,
-  verifyBalanceEquation,
 } from "../../src/components/inventory/inventory-helpers.ts";
 
 test("STOCK-28 equation & conservation helpers validate stock invariants", () => {
-  assert.equal(verifyBalanceEquation(20, -8, 12), true);
-  assert.equal(verifyBalanceEquation(20, -8, 20), false);
-  assert.equal(computeTotalOwnedUnits(28, 12), 40);
 
   assert.equal(formatSignedDeltaVi(5), "+5");
   assert.equal(formatSignedDeltaVi(-3), "-3");
@@ -82,7 +77,7 @@ test("STOCK-28 Vietnamese status & type formatters cover all enum values cleanly
     getTransferStatusMeta("PARTIALLY_RECEIVED").label,
     "Đã nhận một phần",
   );
-  assert.equal(getTransferStatusMeta("RECEIVED").label, "Đã nhận đủ");
+  assert.equal(getTransferStatusMeta("RECEIVED").label, "Đã nhận");
 
   assert.equal(
     getDiscrepancyResolutionLabel("WRITE_OFF_TRANSIT_LOSS"),
@@ -112,13 +107,22 @@ test("STOCK-28 Vietnamese status & type formatters cover all enum values cleanly
   assert.equal(getCutoverStatusMeta("APPLIED").variant, "success");
   assert.equal(getCutoverReconcileMeta("RECONCILED_OK").variant, "success");
   assert.equal(getCutoverReconcileMeta("MISMATCH_BLOCKED").variant, "danger");
-  assert.match(getCutoverMappingLabel("UNMAPPED_TO_UNKNOWN"), /chưa xác định/i);
+});
 
-  assert.equal(
-    buildInventoryDeepLink({
-      tab: "transfers",
-      locationId: "loc_a280000111223344",
-    }),
-    "/inventory?tab=transfers&location_id=loc_a280000111223344",
-  );
+test("a lot says its expiry in words and only expired goods are red", () => {
+  const lot = (days, expiry_date = "2026-12-24", expiry_date_type = "EXPIRY") =>
+    getLotExpiryMeta({ expiry_date, expiry_date_type, days_until_expiry: days });
+  assert.deepEqual(lot(null, null, "NONE"), { label: "Chưa có hạn dùng", variant: "neutral" });
+  assert.deepEqual(lot(-1), { label: "HSD 24/12/2026 · đã hết hạn", variant: "danger" });
+  assert.deepEqual(lot(0), { label: "HSD 24/12/2026 · hết hạn hôm nay", variant: "danger" });
+  assert.deepEqual(lot(2), { label: "HSD 24/12/2026 · còn 2 ngày", variant: "warning" });
+  assert.deepEqual(lot(31), { label: "HSD 24/12/2026", variant: "success" });
+  assert.equal(lot(31, "2026-12-24", "BEST_BEFORE").label, "Dùng tốt nhất trước 24/12/2026");
+});
+
+test("stocktakeQuantityAfter follows the choice and stays empty until one is made", () => {
+  const line = { quantity_if_keep_difference: 7, quantity_if_keep_count: 10 };
+  assert.equal(stocktakeQuantityAfter(line, "KEEP_DIFFERENCE"), 7);
+  assert.equal(stocktakeQuantityAfter(line, "KEEP_COUNT"), 10);
+  assert.equal(stocktakeQuantityAfter(line, null), null);
 });

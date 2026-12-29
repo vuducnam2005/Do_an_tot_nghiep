@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.business_time import vietnam_date
 from app.core.config import Settings
 from app.core.errors import (
     AlertValidationError,
@@ -30,8 +31,11 @@ from app.modules.analytics.repository import resolve_analytics_repository
 from app.modules.metrics.service import _resolve_source
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.messaging.directive_sources import issue_for_proposal
+from app.modules.messaging.realtime import notify_messaging_subscribers
 from app.modules.organization.access import (
     UserLocationScope,
+    assert_location_id_permitted,
     resolve_user_location_scope_from_session,
 )
 from app.modules.organization.models import (
@@ -39,6 +43,7 @@ from app.modules.organization.models import (
     OrgLocation,
     UserLocationMembership,
 )
+from app.modules.products.profitability import hide_cost
 from app.modules.recommendations.decision_schemas import (
     ApproveDecisionProposalRequest,
     AssignDecisionProposalRequest,
@@ -90,14 +95,16 @@ from app.modules.scenarios.schemas import ScenarioComputationResult, ScenarioSco
 
 Q2 = Decimal("0.01")
 
+# A decision this urgent reaches the store marked "Khẩn cấp"
+URGENT_HINT = 80.0
 ACKNOWLEDGE_VS_APPROVAL_NOTE_VI = (
     "Đánh dấu 'Đã xem' trên cảnh báo chỉ là ghi nhận rà soát nội bộ, KHÔNG tự động tạo hoặc phê duyệt đề xuất quyết định. "
     "Đề xuất chỉ có hiệu lực sau khi người có thẩm quyền phê duyệt chính thức với phiên chụp dữ liệu còn hiệu lực."
 )
 
 CAUSAL_DISCLOSURE_VI = (
-    "Đánh giá này chỉ là đối chiếu quan sát trước–sau (OBSERVATIONAL_BEFORE_AFTER_ONLY) trên cửa sổ ngày không chồng lấn, "
-    "KHÔNG chứng minh quan hệ nhân quả hay tách nhóm đối chứng thí nghiệm (thiết kế kiểm định nhân quả nằm ở chặng CAUSAL-64)."
+    "Số liệu này chỉ so sánh kết quả thực tế trước và sau thời điểm áp dụng trên hai khoảng ngày tách biệt, "
+    "không có nhóm đối chứng độc lập nên chưa đủ căn cứ khẳng định hành động là nguyên nhân trực tiếp gây ra tăng giảm."
 )
 
 CONFOUNDER_LABELS_VI: dict[DecisionConfounderCode, str] = {
@@ -263,7 +270,7 @@ def compute_decision_ranking(
         elif alert_severity == "WARNING":
             base_urg = Decimal("65")
         if due_date is not None:
-            days_left = (due_date - _utc_now().date()).days
+            days_left = (due_date - vietnam_date(_utc_now())).days
             if days_left <= 3:
                 base_urg += Decimal("15")
             elif days_left <= 7:
@@ -646,8 +653,8 @@ def _serialize_proposal_summary(
     active_snapshot_id: str | None,
     users_map: dict[int, AuthUser],
     loc_map: dict[str, OrgLocation],
-    scen_pub_map: dict[int, str],
-    tgt_pub_map: dict[int, str],
+    scen_pub_map: dict[int, tuple[str, str]],
+    tgt_pub_map: dict[int, tuple[str, str]],
     task_map: dict[int, AlertOperationalTask],
 ) -> DecisionProposalSummaryItem:
     rank = DecisionRankingBreakdown.model_validate_json(active_ver.ranking_score_json)
@@ -656,6 +663,8 @@ def _serialize_proposal_summary(
     decider = users_map.get(int(row.decided_by_user_id)) if row.decided_by_user_id else None
     loc_row = loc_map.get(row.location_public_id) if row.location_public_id else None
     linked_task = task_map.get(int(row.linked_task_id)) if row.linked_task_id else None
+    scen_info = scen_pub_map.get(int(row.linked_scenario_id)) if row.linked_scenario_id else None
+    tgt_info = tgt_pub_map.get(int(row.linked_target_id)) if row.linked_target_id else None
 
     scope_parts: list[str] = []
     scope_parts.append(loc_row.location_name if loc_row else "Toàn hệ thống")
@@ -698,12 +707,19 @@ def _serialize_proposal_summary(
         decided_at=row.decided_at,
         decision_reason=row.decision_reason,
         due_date=row.due_date,
-        linked_scenario_id=scen_pub_map.get(int(row.linked_scenario_id)) if row.linked_scenario_id else None,
-        linked_target_id=tgt_pub_map.get(int(row.linked_target_id)) if row.linked_target_id else None,
+        source_alert_target_key=row.source_alert_target_key,
+        category=row.category,
+        external_product_id=row.external_product_id,
+        linked_scenario_id=scen_info[0] if scen_info else None,
+        linked_scenario_name=scen_info[1] if scen_info else None,
+        linked_target_id=tgt_info[0] if tgt_info else None,
+        linked_target_title=tgt_info[1] if tgt_info else None,
         linked_task_id=linked_task.public_id if linked_task else None,
+        linked_task_title=linked_task.title if linked_task else None,
         linked_task_status=linked_task.status if linked_task else None,
         action_executed_at=row.action_executed_at,
         has_outcome=out_row is not None,
+        execution_status=out_row.execution_status if out_row else None,  # type: ignore[arg-type]
         outcome_verdict=out_row.outcome_verdict if out_row else None,  # type: ignore[arg-type]
         outcome_evaluated_at=out_row.evaluated_at if out_row else None,
         created_at=row.created_at,
@@ -736,21 +752,25 @@ def _serialize_proposal_detail(
     users_map = _load_users_map(session, user_ids)
     loc_map = _load_locations_map(session, row.source_namespace)
 
-    scen_pub_map: dict[int, str] = {}
+    scen_pub_map: dict[int, tuple[str, str]] = {}
     if row.linked_scenario_id is not None:
-        spub = session.scalar(
-            select(WhatIfScenario.public_id).where(WhatIfScenario.id == row.linked_scenario_id)
-        )
-        if spub:
-            scen_pub_map[int(row.linked_scenario_id)] = str(spub)
+        srow = session.execute(
+            select(WhatIfScenario.public_id, WhatIfScenario.scenario_name).where(
+                WhatIfScenario.id == row.linked_scenario_id
+            )
+        ).one_or_none()
+        if srow:
+            scen_pub_map[int(row.linked_scenario_id)] = (str(srow[0]), str(srow[1]))
 
-    tgt_pub_map: dict[int, str] = {}
+    tgt_pub_map: dict[int, tuple[str, str]] = {}
     if row.linked_target_id is not None:
-        tpub = session.scalar(
-            select(BusinessTarget.public_id).where(BusinessTarget.id == row.linked_target_id)
-        )
-        if tpub:
-            tgt_pub_map[int(row.linked_target_id)] = str(tpub)
+        trow_info = session.execute(
+            select(BusinessTarget.public_id, BusinessTarget.title).where(
+                BusinessTarget.id == row.linked_target_id
+            )
+        ).one_or_none()
+        if trow_info:
+            tgt_pub_map[int(row.linked_target_id)] = (str(trow_info[0]), str(trow_info[1]))
 
     task_map: dict[int, AlertOperationalTask] = {}
     if row.linked_task_id is not None:
@@ -873,10 +893,13 @@ def _reload_proposal_after_commit(
 def get_decision_workspace(
     settings: Settings,
     current_user: AuthUserPublic,
+    *,
+    location_id: str | None = None,
 ) -> DecisionWorkspaceResponse:
     _require_db(settings)
     profile = resolve_sales_source_profile(settings, None)
     source_ns = profile.source_namespace
+    norm_loc = location_id.strip() if location_id and location_id.strip() else None
 
     with session_scope(settings) as session:
         ctx = load_scenario_baseline_context(
@@ -885,6 +908,8 @@ def get_decision_workspace(
             current_user=current_user,
             filters=ScenarioScopeFilters(),
         )
+        if norm_loc:
+            assert_location_id_permitted(ctx.scope, norm_loc)
         rows = (
             session.execute(
                 select(DecisionProposal)
@@ -908,6 +933,8 @@ def get_decision_workspace(
             if ctx.scope.enforced and not ctx.scope.has_all_access:
                 if r.scope_mode == "ALL_LOCATIONS" or r.location_public_id not in ctx.scope.allowed_location_public_ids:
                     continue
+            if norm_loc and r.location_public_id != norm_loc:
+                continue
             visible_rows.append(r)
             user_ids.add(int(r.proposer_user_id))
             if r.assignee_user_id:
@@ -924,19 +951,27 @@ def get_decision_workspace(
         users_map = _load_users_map(session, user_ids)
         loc_map = _load_locations_map(session, source_ns)
 
-        scen_pub_map: dict[int, str] = {}
+        scen_pub_map: dict[int, tuple[str, str]] = {}
         if scen_ids:
-            for sid_pk, spub in session.execute(
-                select(WhatIfScenario.id, WhatIfScenario.public_id).where(WhatIfScenario.id.in_(scen_ids))
+            for sid_pk, spub, sname in session.execute(
+                select(
+                    WhatIfScenario.id,
+                    WhatIfScenario.public_id,
+                    WhatIfScenario.scenario_name,
+                ).where(WhatIfScenario.id.in_(scen_ids))
             ).all():
-                scen_pub_map[int(sid_pk)] = str(spub)
+                scen_pub_map[int(sid_pk)] = (str(spub), str(sname))
 
-        tgt_pub_map: dict[int, str] = {}
+        tgt_pub_map: dict[int, tuple[str, str]] = {}
         if tgt_ids:
-            for tid_pk, tpub in session.execute(
-                select(BusinessTarget.id, BusinessTarget.public_id).where(BusinessTarget.id.in_(tgt_ids))
+            for tid_pk, tpub, ttitle in session.execute(
+                select(
+                    BusinessTarget.id,
+                    BusinessTarget.public_id,
+                    BusinessTarget.title,
+                ).where(BusinessTarget.id.in_(tgt_ids))
             ).all():
-                tgt_pub_map[int(tid_pk)] = str(tpub)
+                tgt_pub_map[int(tid_pk)] = (str(tpub), str(ttitle))
 
         task_map: dict[int, AlertOperationalTask] = {}
         if task_ids:
@@ -1056,7 +1091,7 @@ def get_decision_workspace(
         approved_cnt = sum(1 for item in summaries if item.status == "APPROVED")
         out_cnt = sum(1 for item in summaries if item.has_outcome)
 
-        return DecisionWorkspaceResponse(
+        response = DecisionWorkspaceResponse(
             source_namespace=source_ns,
             active_snapshot_id=ctx.active_snapshot_id,
             can_propose="decisions:propose" in current_user.permissions,
@@ -1074,6 +1109,7 @@ def get_decision_workspace(
             category_options=ctx.filter_options.categories,
             product_options=ctx.filter_options.products[:60],
         )
+        return hide_cost(current_user, response)
 
 
 def get_decision_overview_summary(
@@ -1199,7 +1235,17 @@ def create_decision_proposal(
             action_steps_vi=payload.action_steps_vi,
         )
 
-        init_status: DecisionProposalStatus = "PENDING_APPROVAL" if payload.submit_immediately else "DRAFT"
+        if payload.approve_immediately and "decisions:approve" not in current_user.permissions:
+            raise DecisionProposalAccessDeniedError(
+                "Tài khoản hiện tại không có quyền ban hành và phê duyệt trực tiếp quyết định."
+            )
+
+        if payload.approve_immediately:
+            init_status: DecisionProposalStatus = "APPROVED"
+        elif payload.submit_immediately:
+            init_status = "PENDING_APPROVAL"
+        else:
+            init_status = "DRAFT"
         scope_mode = "SCOPED" if loc_pub is not None else "ALL_LOCATIONS"
 
         proposal = DecisionProposal(
@@ -1225,6 +1271,13 @@ def create_decision_proposal(
             proposer_user_id=current_user.id,
             assignee_user_id=int(assignee.id) if assignee else None,
             due_date=payload.due_date,
+            decided_by_user_id=current_user.id if payload.approve_immediately else None,
+            decided_at=now if payload.approve_immediately else None,
+            decision_reason=(
+                "Ban hành và phê duyệt trực tiếp bởi người có thẩm quyền."
+                if payload.approve_immediately
+                else None
+            ),
             created_at=now,
             updated_at=now,
         )
@@ -1241,7 +1294,7 @@ def create_decision_proposal(
             action_plan_json=action_plan.model_dump_json(),
             pinned_snapshot_id=pinned_snap,
             pinned_source_fingerprint=pinned_fp,
-            change_note="Khởi tạo đề xuất phiên bản v1",
+            change_note="Khởi tạo quyết định phiên bản v1",
             created_by_user_id=current_user.id,
             created_at=now,
         )
@@ -1255,9 +1308,106 @@ def create_decision_proposal(
             actor_user_id=current_user.id,
             previous_status=None,
             new_status=init_status,
-            note=f"Tạo đề xuất v1 ({init_status}).",
+            note=(
+                "Ban hành và phê duyệt trực tiếp quyết định."
+                if init_status == "APPROVED"
+                else (
+                    "Tạo đề xuất và gửi chờ phê duyệt."
+                    if init_status == "PENDING_APPROVAL"
+                    else "Lưu bản nháp đề xuất ban đầu."
+                )
+            ),
             now=now,
         )
+        if payload.approve_immediately:
+            if (
+                payload.create_operational_task
+                and action_plan.execution_mode == "MANUAL_TASK_EXECUTION"
+            ):
+                try:
+                    created_task = create_operational_task(
+                        session,
+                        settings=settings,
+                        current_user=current_user,
+                        payload=CreateOperationalTaskRequest(
+                            title=f"Thực thi quyết định: {proposal.title}"[:200],
+                            description=proposal.summary or proposal.decision_reason,
+                            priority="HIGH",
+                            assignee_user_id=proposal.assignee_user_id,
+                            due_date=payload.due_date,
+                            location_public_id=proposal.location_public_id,
+                            source_module="DECISIONS",
+                            source_ref_id=proposal.public_id,
+                            source_link_path=f"/decisions?tab=proposals&proposal_id={proposal.public_id}",
+                            source_link_label_vi="Mở đề xuất quyết định",
+                        ),
+                        commit=False,
+                    )
+                except AlertValidationError as exc:
+                    raise DecisionValidationError(str(exc.message)) from exc
+
+                task_row = session.scalar(
+                    select(AlertOperationalTask).where(
+                        AlertOperationalTask.public_id == created_task.task_id
+                    )
+                )
+                if task_row is not None:
+                    proposal.linked_task_id = int(task_row.id)
+                    proposal.action_executed_at = now
+                    proposal.action_executed_by_user_id = current_user.id
+
+            _record_audit(
+                session,
+                source_namespace=source_ns,
+                proposal=proposal,
+                event_type="APPROVED",
+                actor_user_id=current_user.id,
+                previous_status="DRAFT",
+                new_status="APPROVED",
+                note="Phê duyệt trực tiếp ngay khi ban hành.",
+                metadata={
+                    "direct_approval": True,
+                    "create_operational_task": bool(
+                        payload.create_operational_task
+                        and action_plan.execution_mode == "MANUAL_TASK_EXECUTION"
+                    ),
+                    "linked_task_id": proposal.linked_task_id,
+                },
+                now=now,
+            )
+            if proposal.linked_task_id is not None:
+                _record_audit(
+                    session,
+                    source_namespace=source_ns,
+                    proposal=proposal,
+                    event_type="ACTION_EXECUTED",
+                    actor_user_id=current_user.id,
+                    previous_status="APPROVED",
+                    new_status="APPROVED",
+                    note="Tạo công việc vận hành đi kèm khi ban hành quyết định.",
+                    metadata={"linked_task_id": proposal.linked_task_id},
+                    now=now,
+                )
+            _record_decision_central_audit(
+                session,
+                source_namespace=source_ns,
+                proposal=proposal,
+                current_user=current_user,
+                event_action="DECISION_PROPOSAL_APPROVED",
+                severity="INFO",
+                summary_vi=(
+                    f"Ban hành và phê duyệt trực tiếp quyết định {proposal.proposal_code} "
+                    f"(v{proposal.current_version})."
+                ),
+            )
+            issue_for_proposal(
+                session,
+                ns=source_ns,
+                actor=current_user,
+                proposal=proposal,
+                steps_vi=action_plan.steps_vi,
+                urgent=(payload.urgency_hint or 0) >= URGENT_HINT,
+            )
         if assignee is not None:
             _record_audit(
                 session,
@@ -1272,6 +1422,7 @@ def create_decision_proposal(
             )
 
         session.commit()
+        notify_messaging_subscribers()
         refreshed = _reload_proposal_after_commit(
             session, source_namespace=source_ns, proposal_id=proposal.public_id
         )
@@ -1300,8 +1451,11 @@ def get_decision_proposal_detail(
         active_ctx = load_scenario_baseline_context(
             settings, session=session, current_user=current_user, filters=ScenarioScopeFilters()
         )
-        return _serialize_proposal_detail(
-            session, row, active_snapshot_id=active_ctx.active_snapshot_id
+        return hide_cost(
+            current_user,
+            _serialize_proposal_detail(
+                session, row, active_snapshot_id=active_ctx.active_snapshot_id
+            ),
         )
 
 
@@ -1677,7 +1831,17 @@ def approve_decision_proposal(
             severity="INFO",
             summary_vi=f"Phê duyệt đề xuất quyết định {row.proposal_code} (v{row.current_version}).",
         )
+        latest = max(row.versions, key=lambda v: v.version_number)
+        issue_for_proposal(
+            session,
+            ns=source_ns,
+            actor=current_user,
+            proposal=row,
+            steps_vi=DecisionActionPlan.model_validate_json(latest.action_plan_json).steps_vi,
+            urgent=DecisionRankingBreakdown.model_validate_json(latest.ranking_score_json).urgency_score >= URGENT_HINT,
+        )
         session.commit()
+        notify_messaging_subscribers()
         refreshed = _reload_proposal_after_commit(
             session, source_namespace=source_ns, proposal_id=proposal_id
         )
@@ -2096,7 +2260,7 @@ def evaluate_decision_proposal_outcome(
             code="NO_SALES_CONTROL_GROUP",
             label_vi=CONFOUNDER_LABELS_VI["NO_SALES_CONTROL_GROUP"],
             source="AUTO_DETECTED",
-            detail_vi="Đối chiếu đơn chuỗi theo thời gian; thiết kế thí nghiệm tách nhóm đối chứng thực hiện ở CAUSAL-64.",
+            detail_vi="Số liệu được so sánh theo chuỗi thời gian trên cùng phạm vi, chưa có chi nhánh đối chứng riêng nên chỉ dùng để tham khảo.",
         )
         if metrics_before.observed_days < b_expected or metrics_after.observed_days < a_expected:
             confounders_map["INCOMPLETE_OBSERVED_DAYS"] = DecisionConfounderItem(
@@ -2210,7 +2374,7 @@ def evaluate_decision_proposal_outcome(
             actor_user_id=current_user.id,
             previous_status=row.status,
             new_status=row.status,
-            note=f"Cập nhật theo dõi kết quả trước–sau ({eval_status}, tuân thủ {adherence_q}%).",
+            note=f"Ghi nhận đối chiếu kết quả trước–sau (mức tuân thủ {adherence_q}%).",
             metadata={"evaluation_status": eval_status, "verdict": verdict},
             now=now,
         )

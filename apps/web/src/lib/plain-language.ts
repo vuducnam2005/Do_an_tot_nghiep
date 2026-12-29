@@ -1,13 +1,20 @@
-import type { SourceLayer } from "@/types/dashboard";
 
+// "Gold", "Silver" and "Model" are also product names, so they only count next to a data word.
+const LAYER = "(?:Gold|Silver|Bronze)";
+const LAYER_BEFORE = "(?:tầng|lớp|bảng|tệp|dữ liệu|bản chụp|snapshot|dataset)";
+const LAYER_AFTER = "(?:snapshot|layer|dataset|run|parquet|table)";
+const DATA_LAYER_PATTERN = new RegExp(
+  `${LAYER_BEFORE}\\s+${LAYER}(?![\\p{L}\\p{N}])|\\b${LAYER}\\s+${LAYER_AFTER}\\b`,
+  "iu",
+);
 const BANNED_UI_MESSAGE_PATTERN =
-  /Grounded\s*AI|Backend|FastAPI|Python|Node|Next\.js|\bSDK\b|\bGateway\b|\bmodel\b|\bprompt\b|\bJSON\b|\bschema\b|\bendpoint\b|\broute\b|\brequest\b|\bresponse\b|DuckDB|Parquet|\bBronze\b|\bSilver\b|\bGold\b|Lakehouse|pipeline|manifest|lineage|source_layer|classification|namespace|\bKPI\b|\bSKU\b|\bAOV\b|order_id|product_id|DEMO_SYNTHETIC_DATA|REAL_DATA|EXTERNAL_RESEARCH_DATA|\bAPI\b|\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b|PostgreSQL|Argon2|\bHTTP\s*\d{3}\b|\b503\b|AI_PROVIDER_ERROR|SOURCE_MISMATCH|AUTHENTICATION_REQUIRED|LAKEHOUSE_NOT_READY|BACKEND_UNREACHABLE/i;
+  /Grounded\s*AI|Backend|FastAPI|Python|\bNode(?:\.js)?\b|Next\.js|\bSDK\b|\bGateway\b|\bprompt\b|\bJSON\b|\bschema\b|\bendpoint\b|\broute\b|\brequest\b|\bresponse\b|DuckDB|Parquet|Lakehouse|pipeline|manifest|lineage|source_layer|classification|namespace|\bKPI\b|\bSKU\b|\bAOV\b|order_id|product_id|DEMO_SYNTHETIC_DATA|REAL_DATA|EXTERNAL_RESEARCH_DATA|\bAPI\b|\bdemo\b|giả lập|dữ liệu mẫu|\bsynthetic\b|\bmock\b|PostgreSQL|Argon2|\bHTTP\s*\d{3}\b|\b503\b|AI_PROVIDER_ERROR|SOURCE_MISMATCH|AUTHENTICATION_REQUIRED|LAKEHOUSE_NOT_READY|BACKEND_UNREACHABLE/i;
 
 export const DEFAULT_USER_ERROR_MESSAGE =
   "Không thể tải dữ liệu. Vui lòng thử lại.";
 
 export function containsTechnicalTerms(text: string): boolean {
-  return BANNED_UI_MESSAGE_PATTERN.test(text);
+  return BANNED_UI_MESSAGE_PATTERN.test(text) || DATA_LAYER_PATTERN.test(text);
 }
 
 export function formatUserFacingError(
@@ -36,7 +43,8 @@ export function formatUserFacingError(
     }
 
     if (typeof record.message === "string") {
-      const trimmed = record.message.trim();
+      // Input errors start with the field path, such as "body.new_password: ".
+      const trimmed = record.message.trim().replace(/^(?:body|query|path)(?:\.\w+)*:\s*/, "");
       if (trimmed.length > 0 && !containsTechnicalTerms(trimmed)) {
         return trimmed;
       }
@@ -53,25 +61,23 @@ export function formatUserFacingError(
   return fallbackMessage;
 }
 
-export function mapSourceLayerLabel(sourceLayer?: SourceLayer | string): string {
-  if (sourceLayer === "csv") {
-    return "Tệp bán hàng";
-  }
-  return "Dữ liệu phân tích";
-}
-
 const QUALITY_AND_IMPORT_ERROR_LABELS: Readonly<Record<string, string>> = {
   NEGATIVE_QUANTITY_UNCONFIRMED_RETURN: "Số lượng âm",
   CANCELLED_TRANSACTION: "Đơn đã hủy",
   DUPLICATE_ORDER_PRODUCT: "Trùng sản phẩm trong đơn",
+  DUPLICATE_LINE_ITEM: "Trùng dòng sản phẩm trong đơn",
   DUPLICATE_LINE: "Dòng trùng lặp",
   ZERO_PRICE_PROMO_WARNING: "Đơn giá bằng 0",
   MISSING_REQUIRED_FIELD: "Thiếu thông tin bắt buộc",
   EMPTY_VALUE: "Thiếu dữ liệu",
   INVALID_DATE: "Ngày không hợp lệ",
+  AMBIGUOUS_DATE_FORMAT: "Định dạng ngày chưa rõ ràng",
   INVALID_QUANTITY: "Số lượng không hợp lệ",
+  NEGATIVE_QUANTITY: "Số lượng âm",
+  ZERO_QUANTITY: "Số lượng bằng 0",
   INVALID_UNIT_PRICE: "Đơn giá không hợp lệ",
   NEGATIVE_UNIT_PRICE: "Đơn giá âm",
+  UNSUPPORTED_CURRENCY_PRECISION: "Đơn giá có phần thập phân không hợp lệ với VND",
   INVALID_CURRENCY: "Đơn vị tiền tệ không hợp lệ",
   MIXED_CURRENCY: "Trộn nhiều đơn vị tiền tệ",
   CURRENCY_MISMATCH: "Khác đơn vị tiền tệ",
@@ -79,6 +85,9 @@ const QUALITY_AND_IMPORT_ERROR_LABELS: Readonly<Record<string, string>> = {
   CONFLICTING_ORDER_DATE: "Khác ngày giao dịch",
   CONFLICTING_ORDER_CHANNEL: "Khác kênh bán",
   CONFLICTING_LINE_ITEMS: "Khác chi tiết đơn hàng",
+  CONFLICTING_BRANCH_CODE: "Khác chi nhánh trong cùng đơn hàng",
+  BRANCH_SCOPE_DENIED: "Chi nhánh ngoài phạm vi được phép",
+  FORMULA_CELL_REJECTED: "Ô chứa công thức Excel chưa được phép",
   INVALID_HEADER: "Tiêu đề cột chưa đúng",
   MISSING_COLUMN: "Thiếu cột bắt buộc",
   MALFORMED_CSV: "Định dạng tệp chưa đúng",
@@ -116,11 +125,18 @@ export function mapErrorCodeToLabel(code: string): string {
 
 const FIELD_NAME_LABELS: Readonly<Record<string, string>> = {
   order_id: "Mã đơn hàng",
+  external_order_id: "Mã đơn hàng",
   order_date: "Ngày bán",
+  sale_date: "Ngày bán",
   product_id: "Mã sản phẩm",
+  product_code: "Mã SP",
   product_name: "Tên sản phẩm",
   quantity: "Số lượng",
+  quantity_sold: "Số lượng bán",
   unit_price: "Đơn giá",
+  line_revenue: "Thành tiền dòng",
+  total_revenue: "Tổng tiền đơn",
+  net_revenue: "Doanh thu thuần",
   selling_price: "Giá bán",
   cost_price: "Giá vốn",
   initial_stock: "Tồn kho ban đầu",
@@ -128,12 +144,30 @@ const FIELD_NAME_LABELS: Readonly<Record<string, string>> = {
   reorder_level: "Mức tối thiểu",
   snapshot_date: "Ngày chốt",
   location: "Địa điểm kho",
+  location_id: "Chi nhánh / Kho",
+  location_name: "Tên chi nhánh",
+  branch_code: "Mã chi nhánh",
   quantity_on_hand: "Số lượng tồn",
+  available_quantity: "Tồn khả dụng",
   unit: "Đơn vị",
+  pack_spec: "Quy cách đóng gói",
+  brand_name: "Thương hiệu",
+  barcode: "Mã vạch",
   status: "Trạng thái",
+  order_status: "Trạng thái đơn",
+  payment_status: "Trạng thái thanh toán",
   category: "Danh mục",
+  category_name: "Nhóm hàng",
   channel: "Kênh bán",
+  sales_channel: "Kênh bán",
   currency: "Đơn vị tiền tệ",
+  customer_name: "Khách hàng",
+  order_count: "Số đơn hàng",
+  revenue: "Doanh thu",
+  total_quantity: "Tổng số lượng",
+  avg_order_value: "Giá trị trung bình đơn",
+  source_namespace: "Nguồn dữ liệu",
+  import_id: "Lần nhập tệp",
 };
 
 export function mapFieldNameToLabel(fieldName: string | null | undefined): string {
@@ -153,25 +187,19 @@ export function sanitizeBusinessNote(raw: string): string {
     .replace(/\bMISSING_PRODUCT_DATA\b/g, "thiếu dữ liệu đối chiếu")
     .replace(/\bSLOW_MOVING_HIGH_STOCK\b/g, "tồn kho cao so với sức bán")
     .replace(/^ASSUMPTION:\s*/i, "")
-    .replace(/\(\s*[A-Z0-9_]{4,}\s*\)/g, "")
-    .replace(/\b[A-Z][A-Z0-9_]{4,}\b/g, (token) =>
-      token === "VND" || token === "USD" || token === "GBP" || token === "CSV"
-        ? token
-        : "quy tắc kiểm tra",
-    )
+    .replace(/\(\s*[A-Z0-9]+(?:_[A-Z0-9]+)+\s*\)/g, "")
+    .replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g, "quy tắc kiểm tra")
     .replace(/\(order_id,\s*product_id\)/gi, "mã đơn hàng và mã sản phẩm")
     .replace(/\border_id\b/gi, "mã đơn hàng")
     .replace(/\bproduct_id\b/gi, "mã sản phẩm")
     .replace(/\brejected_records\b/gi, "danh sách dòng lỗi")
     .replace(/\(ví dụ\s+GBP\s*->\s*VND\)/gi, "")
-    .replace(/publish\s+Gold/gi, "cập nhật báo cáo")
-    .replace(/tầng\s+Silver/gi, "bước làm sạch")
-    .replace(/tầng\s+Gold/gi, "dữ liệu phân tích")
     .replace(/\(lead time\)/gi, "")
     .replace(/\blead time\b/gi, "thời gian giao hàng")
     .replace(/mô hình AI/gi, "công cụ phân tích")
+    .replace(new RegExp(DATA_LAYER_PATTERN.source, "giu"), "dữ liệu phân tích")
     .replace(
-      /\b(Gold|Silver|Bronze|Parquet|DuckDB|Lakehouse|Backend|API|FastAPI|PostgreSQL)\b/gi,
+      /\b(Parquet|DuckDB|Lakehouse|Backend|API|FastAPI|PostgreSQL)\b/gi,
       "hệ thống",
     )
     .replace(/\s{2,}/g, " ")

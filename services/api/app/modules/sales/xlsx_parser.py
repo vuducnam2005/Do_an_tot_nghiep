@@ -44,6 +44,7 @@ class ParsedXlsxWorkbook:
     csv_text: str
     formula_cells_count: int
     cached_formula_cells_count: int
+    row_numbers: tuple[int, ...] = ()  # where each data row stands in the sheet; empty rows are not in `rows`
 
 
 def sanitize_xlsx_filename(raw_filename: str) -> str:
@@ -293,12 +294,13 @@ def parse_xlsx_workbook(
         raise InvalidSalesDataError("Trang tính Excel được chọn không có dữ liệu.")
 
     parsed_grid: list[list[str]] = []
+    sheet_rows: list[int] = []
     max_col_idx = 0
     formula_count = 0
     cached_formula_count = 0
 
     row_elements = sheet_data.findall(f"{{{_NS_MAIN}}}row")
-    for row_el in row_elements:
+    for row_pos, row_el in enumerate(row_elements, start=1):
         cells_dict: dict[int, str] = {}
         row_max_col = -1
         for col_pos, c_el in enumerate(row_el.findall(f"{{{_NS_MAIN}}}c")):
@@ -383,6 +385,8 @@ def parse_xlsx_workbook(
         max_col_idx = max(max_col_idx, row_max_col)
         row_arr = [cells_dict.get(i, "") for i in range(row_max_col + 1)]
         parsed_grid.append(row_arr)
+        row_ref = row_el.attrib.get("r", "")
+        sheet_rows.append(int(row_ref) if row_ref.isdigit() else row_pos)
         if len(parsed_grid) - 1 > MAX_XLSX_DATA_ROWS:
             raise InvalidSalesDataError(
                 f"Trang tính Excel vượt quá giới hạn tối đa {MAX_XLSX_DATA_ROWS:,} dòng dữ liệu.".replace(",", ".")
@@ -425,4 +429,5 @@ def parse_xlsx_workbook(
         csv_text=csv_buf.getvalue(),
         formula_cells_count=formula_count,
         cached_formula_cells_count=cached_formula_count,
+        row_numbers=tuple(sheet_rows[1:]),
     )

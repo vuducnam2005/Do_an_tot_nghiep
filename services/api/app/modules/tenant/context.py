@@ -36,7 +36,9 @@ from app.modules.auth.dependencies import (
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import AuthUserPublic
 from app.modules.auth.service import sanitize_client_ip, verify_bearer_token
+from app.modules.identity.models import IdentitySecurityPolicy
 from app.modules.organization.models import OrgLocation
+from app.modules.sales.profiles import resolve_sales_source_profile
 from app.modules.tenant.models import (
     Tenant,
     TenantLifecycleEvent,
@@ -116,29 +118,67 @@ def reset_current_tenant_execution_context(
     _TENANT_CTX_VAR.reset(token)
 
 
-def tenant_tables_exist(session: Session) -> bool:
-    """Return True only when migration 20261127_0040 tenant tables exist in current schema."""
+_VERIFIED_TENANT_SCHEMA_KEYS: set[tuple[int, str]] = set()
+_VERIFIED_TABLE_KEYS: set[tuple[int, str, str]] = set()
+
+
+def clear_verified_table_caches() -> None:
+    """Clear positive table-existence caches when test engines are disposed."""
+    _VERIFIED_TENANT_SCHEMA_KEYS.clear()
+    _VERIFIED_TABLE_KEYS.clear()
+
+
+def _bind_cache_prefix(session: Session) -> tuple[int, str] | None:
     bind = session.get_bind()
     if bind is None:
-        return False
-    schema = session.execute(text("SELECT current_schema()")).scalar()
-    insp = sa_inspect(session.connection())
-    return bool(
-        insp.has_table("tenants", schema=schema)
-        and insp.has_table("tenant_workspaces", schema=schema)
-        and insp.has_table("tenant_memberships", schema=schema)
-        and insp.has_table("tenant_user_active_contexts", schema=schema)
-        and insp.has_table("tenant_quotas", schema=schema)
-        and insp.has_table("tenant_resource_bindings", schema=schema)
+        return None
+    url_obj = getattr(bind, "url", None)
+    url_key = (
+        url_obj.render_as_string(hide_password=True)
+        if hasattr(url_obj, "render_as_string")
+        else str(url_obj or "")
     )
+    return (id(bind), url_key)
+
+
+def tenant_tables_exist(session: Session) -> bool:
+    """Return True only when migration 20261127_0040 tenant tables exist in current schema."""
+    prefix = _bind_cache_prefix(session)
+    if prefix is None:
+        return False
+    if prefix in _VERIFIED_TENANT_SCHEMA_KEYS:
+        return True
+    exists = bool(
+        session.execute(
+            text(
+                "SELECT to_regclass('tenants') IS NOT NULL "
+                "AND to_regclass('tenant_workspaces') IS NOT NULL "
+                "AND to_regclass('tenant_memberships') IS NOT NULL "
+                "AND to_regclass('tenant_user_active_contexts') IS NOT NULL "
+                "AND to_regclass('tenant_quotas') IS NOT NULL "
+                "AND to_regclass('tenant_resource_bindings') IS NOT NULL"
+            )
+        ).scalar()
+    )
+    if exists:
+        _VERIFIED_TENANT_SCHEMA_KEYS.add(prefix)
+    return exists
 
 
 def _safe_table_exists(session: Session, table_name: str) -> bool:
-    bind = session.get_bind()
-    if bind is None:
+    prefix = _bind_cache_prefix(session)
+    if prefix is None:
         return False
-    schema = session.execute(text("SELECT current_schema()")).scalar()
-    return bool(sa_inspect(session.connection()).has_table(table_name, schema=schema))
+    cache_key = (prefix[0], prefix[1], table_name)
+    if cache_key in _VERIFIED_TABLE_KEYS:
+        return True
+    exists = session.execute(
+        text("SELECT to_regclass(:tname)"),
+        {"tname": table_name},
+    ).scalar() is not None
+    if exists:
+        _VERIFIED_TABLE_KEYS.add(cache_key)
+    return exists
 
 
 def ensure_default_tenant_in_tx(
@@ -239,13 +279,14 @@ def _ensure_user_membership_and_context_in_tx(
             1,
         )
 
-    memberships = list(
-        session.scalars(
-            select(TenantMembership)
-            .where(TenantMembership.user_id == db_user.id)
-            .order_by(TenantMembership.id.asc())
-        )
+    own_memberships = (
+        select(TenantMembership).where(TenantMembership.user_id == db_user.id).order_by(TenantMembership.id.asc())
     )
+    memberships = list(session.scalars(own_memberships))
+    if not memberships or session.get(TenantUserActiveContext, db_user.id) is None:
+        # A new account often sends its first requests together: one of them sets it up, the others wait and read.
+        session.execute(select(AuthUser.id).where(AuthUser.id == db_user.id).with_for_update(key_share=True))
+        memberships = list(session.scalars(own_memberships))
     active_memberships = [m for m in memberships if m.is_active]
 
     if not memberships:
@@ -638,6 +679,7 @@ def _resolve_override_user(request: Request) -> AuthUserPublic | None:
 
 
 _DIAGNOSTIC_PROBE_PATHS = frozenset({"/health", "/health/ready", "/api/v1/lakehouse/status"})
+_CUSTOMER_BEARER_PREFIXES = ("/api/v1/storefront/", "/api/v1/cskh/customer/")
 
 
 def _resolve_request_tenant_ctx_sync(
@@ -651,45 +693,69 @@ def _resolve_request_tenant_ctx_sync(
     request_method: str,
     request_path: str,
     client_ip: str | None,
-) -> TenantExecutionContext | None:
+) -> tuple[TenantExecutionContext | None, tuple[str, AuthUserPublic] | None]:
     resolved_user = actor_user
-    if resolved_user is None and optional_token and settings.database_url.strip():
-        try:
-            with session_scope(settings) as auth_session:
-                resolved_user, _ = verify_bearer_token(auth_session, raw_token=optional_token)
-        except AuthenticationRequiredError:
-            if has_override_header:
-                raise
-            resolved_user = None
+    verified_for_reuse: tuple[str, AuthUserPublic] | None = None
+    is_diagnostic_probe = (not has_override_header) and (request_path in _DIAGNOSTIC_PROBE_PATHS)
 
-    if has_override_header and resolved_user is None:
-        _record_spoof_attempt_committed(
-            settings=settings,
-            actor_user=None,
-            requested_tenant_id=req_tenant_id,
-            requested_workspace_id=req_workspace_id,
-            reason_code="UNAUTHENTICATED_TENANT_HEADER",
-            summary_vi="Chặn yêu cầu gửi tiêu đề tổ chức/không gian làm việc khi chưa xác thực hợp lệ.",
-            request_path=request_path,
-            client_ip=client_ip,
-        )
-        raise AuthenticationRequiredError(
-            "Yêu cầu chứa định danh tổ chức nhưng thiếu phiên đăng nhập hợp lệ."
-        )
-
-    if resolved_user is None or not settings.database_url.strip():
+    if not settings.database_url.strip():
+        if has_override_header and resolved_user is None:
+            raise AuthenticationRequiredError(
+                "Yêu cầu chứa định danh tổ chức nhưng thiếu phiên đăng nhập hợp lệ."
+            )
         if has_override_header and req_tenant_id not in {"", DEFAULT_TENANT_PUBLIC_ID}:
             raise TenantAccessDeniedError(
                 "Từ chối truy cập chéo tổ chức trong môi trường chưa cấu hình cơ sở dữ liệu.",
                 error_code="TENANT_CROSS_ACCESS_DENIED",
             )
-        return None
+        return None, None
 
-    is_diagnostic_probe = (not has_override_header) and (request_path in _DIAGNOSTIC_PROBE_PATHS)
     try:
         with session_scope(settings) as session:
+            if resolved_user is None and optional_token:
+                try:
+                    active_ns = resolve_sales_source_profile(settings, None).source_namespace
+                    resolved_user, _ = verify_bearer_token(
+                        session,
+                        raw_token=optional_token,
+                        source_namespace=active_ns,
+                    )
+                    sec_pol = (
+                        session.scalar(
+                            select(IdentitySecurityPolicy).where(
+                                IdentitySecurityPolicy.policy_key == "default_policy"
+                            )
+                        )
+                        if _safe_table_exists(session, "identity_security_policies")
+                        else None
+                    )
+                    if sec_pol is None or not sec_pol.lock_on_ip_change:
+                        verified_for_reuse = (optional_token, resolved_user)
+                except AuthenticationRequiredError:
+                    if has_override_header:
+                        raise
+                    resolved_user = None
+
+            if has_override_header and resolved_user is None:
+                _record_spoof_attempt_committed(
+                    settings=settings,
+                    actor_user=None,
+                    requested_tenant_id=req_tenant_id,
+                    requested_workspace_id=req_workspace_id,
+                    reason_code="UNAUTHENTICATED_TENANT_HEADER",
+                    summary_vi="Chặn yêu cầu gửi tiêu đề tổ chức/không gian làm việc khi chưa xác thực hợp lệ.",
+                    request_path=request_path,
+                    client_ip=client_ip,
+                )
+                raise AuthenticationRequiredError(
+                    "Yêu cầu chứa định danh tổ chức nhưng thiếu phiên đăng nhập hợp lệ."
+                )
+
+            if resolved_user is None:
+                return None, None
+
             if not tenant_tables_exist(session):
-                return None
+                return None, verified_for_reuse
             allow_suspended = (
                 request_path.startswith("/api/v1/tenant/admin/tenants/")
                 and request_method in {"GET", "PATCH"}
@@ -716,10 +782,10 @@ def _resolve_request_tenant_ctx_sync(
                 )
                 raise
             session.commit()
-            return ctx
+            return ctx, verified_for_reuse
     except (DatabaseUnavailableError, SQLAlchemyError):
         if is_diagnostic_probe:
-            return None
+            return None, verified_for_reuse
         raise
 
 
@@ -740,10 +806,26 @@ async def enforce_request_tenant_headers(
         or ""
     ).strip()
     has_override_header = bool(req_tenant_id or req_workspace_id)
-    client_ip = request.client.host if request.client else None
+    req_path = request.url.path
     actor_user = _resolve_override_user(request)
 
-    ctx = await run_in_threadpool(
+    # Fast-path 1: completely anonymous request with no tenant override headers -> zero threadpool or DB work.
+    if actor_user is None and not optional_token and not has_override_header:
+        yield
+        return
+
+    # Fast-path 2: customer-scoped storefront/cskh routes carry customer tokens (not staff auth_sessions).
+    # When no tenant override header is present, skip futile staff token lookup and let require_customer verify.
+    if (
+        actor_user is None
+        and not has_override_header
+        and req_path.startswith(_CUSTOMER_BEARER_PREFIXES)
+    ):
+        yield
+        return
+
+    client_ip = request.client.host if request.client else None
+    ctx, verified_pair = await run_in_threadpool(
         _resolve_request_tenant_ctx_sync,
         settings=settings,
         actor_user=actor_user,
@@ -752,9 +834,11 @@ async def enforce_request_tenant_headers(
         req_workspace_id=req_workspace_id,
         has_override_header=has_override_header,
         request_method=request.method,
-        request_path=request.url.path,
+        request_path=req_path,
         client_ip=client_ip,
     )
+    if verified_pair is not None:
+        request.state._verified_bearer_pair = verified_pair
     if ctx is None:
         yield
         return

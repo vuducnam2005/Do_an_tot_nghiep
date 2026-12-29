@@ -54,3 +54,15 @@ Additional checks performed: runtime origin settings matched the requested hostn
 Rollback: restore the three recorded TENTEN nameservers if delegation rollback is required; the TENTEN DNS records have not been edited. Retain the configuration backup and original Quick Tunnel until the new route is verified. For application origin rollback, restore the environment backup and recreate only web/API using the same existing images. Do not alter other domains, production services, database volumes, account credentials, or 9router.
 
 No application source code or image was changed. Commands used included `Resolve-DnsName`, a public RDAP lookup, read-only Docker inspection, Compose configuration validation, dedicated tunnel creation, targeted web/API recreation, and HTTP runtime checks over the existing SSH alias. No application unit/build suite was run because this task changed infrastructure settings only; authenticated end-to-end tests on the new hostname remain pending.
+
+---
+
+## Storefront custom subdomain (`shop.ducnamdev.site`, added 2026-12-15)
+
+- **Added permanent Storefront hostname:** `https://shop.ducnamdev.site` (added as Published Application Route Order 2 on the existing named tunnel `retail`, ID `16ac785d-098e-4734-8a0f-cd45891a8c54`, routing `shop.ducnamdev.site` -> `http://storefront:3000` over `infra_retail_net`; Route Order 1 `retail.ducnamdev.site -> http://web:3000` remains intact).
+- **No TENTEN changes needed:** Because authoritative DNS nameservers for `ducnamdev.site` already point to `dana.ns.cloudflare.com` and `mack.ns.cloudflare.com`, Cloudflare created the proxied `CNAME` (`shop.ducnamdev.site -> 16ac785d-098e-4734-8a0f-cd45891a8c54.cfargotunnel.com`) directly.
+- **Origin & CORS update (`server-pc`):**
+  - Backup saved before edit: `C:\ProgramData\RetailDecisionAI\cloudflared\env-before-shop-domain-20261215_215614.backup`.
+  - Updated `DEPLOY_STOREFRONT_ORIGIN` and `DEPLOY_CORS_ORIGINS` in `C:\Deploy\retail-decision-ai\.env.deploy.local` to include `https://shop.ducnamdev.site` (retaining `https://lite-controls-hip-decisions.trycloudflare.com` and loopback origins as rollback).
+  - Recreated ONLY `api` and `storefront` (`--no-deps --no-build --force-recreate`) with `compose.performance.override.yml` last (`retail_ai_api` `NanoCpus=1250000000`, `Init=True`, `/health/ready = READY`); preserved `retail_ai_web`, `retail_ai_postgres`, `retail_ai_named_cloudflared`, `retail_ai_storefront_cloudflared`, `tp-9router`, and TPONE containers.
+- **Live checks verified (`2026-12-15`):** DNS (`104.21.68.245`, `172.67.200.129`), HTTPS TLS `200` on `https://shop.ducnamdev.site/` (`80` SKUs, `10` categories, hero WebP, SKU media WebP, MB QR SHA-256 `aff33a7ef76de1ee88b910b482bda65b514eeaa44bbbd9387ed6cdcaeb0c26cd`), CSRF origin rejection (`403` for `https://evil.example`, `200` for `https://shop.ducnamdev.site`), and `https://retail.ducnamdev.site` (`/health`, `/login`) `200`.

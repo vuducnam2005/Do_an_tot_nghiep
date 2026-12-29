@@ -254,9 +254,9 @@ def _parse_status(
     if not trimmed:
         return "ACTIVE", None
     norm = trimmed.casefold()
-    if norm in {"active", "đang bán", "dang ban", "1", "true"}:
+    if norm in {"active", "đang bán", "dang ban", "đang kinh doanh", "dang kinh doanh", "1", "true"}:
         return "ACTIVE", None
-    if norm in {"inactive", "ngừng bán", "ngung ban", "0", "false"}:
+    if norm in {"inactive", "ngừng bán", "ngung ban", "ngừng kinh doanh", "ngung kinh doanh", "0", "false"}:
         return "INACTIVE", None
     return None, ProductImportErrorItem(
         row_number=row_number,

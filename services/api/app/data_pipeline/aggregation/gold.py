@@ -63,7 +63,9 @@ def _verify_staged_gold_invariants(
     branch_summary_path: Path | None = None,
     branch_daily_path: Path | None = None,
     branch_product_path: Path | None = None,
-) -> tuple[date, date, str, int, int, int]:
+    *,
+    require_non_empty: bool = False,
+) -> tuple[date | None, date | None, str, int, int, int]:
     d_lit = _sql_literal(daily_path.as_posix())
     p_lit = _sql_literal(product_path.as_posix())
     c_lit = _sql_literal(category_path.as_posix())
@@ -79,21 +81,42 @@ def _verify_staged_gold_invariants(
             total_quantity_sold,
             currency,
             total_cogs,
-            total_gross_profit
+            total_gross_profit,
+            total_valid_records
         FROM read_parquet({s_lit})
         """
     ).fetchone()
     if summary_row is None:
         raise ValueError("Gold quality check failed: sales_summary.parquet rỗng.")
 
-    period_start, period_end, sum_rev, sum_orders, sum_qty, currency, sum_cogs, sum_profit = summary_row
+    (
+        period_start,
+        period_end,
+        sum_rev,
+        sum_orders,
+        sum_qty,
+        currency,
+        sum_cogs,
+        sum_profit,
+        sum_valid_records,
+    ) = summary_row
     if sum_rev is None or sum_orders is None or sum_qty is None:
         raise ValueError("Gold quality check failed: tổng hợp summary chứa giá trị null.")
 
     rev_int = int(sum_rev)
     orders_int = int(sum_orders)
     qty_int = int(sum_qty)
-    if rev_int < 0 or orders_int <= 0 or qty_int <= 0:
+    valid_recs_int = int(sum_valid_records or 0)
+    is_empty_baseline = (
+        not require_non_empty
+        and valid_recs_int == 0
+        and rev_int == 0
+        and orders_int == 0
+        and qty_int == 0
+        and period_start is None
+        and period_end is None
+    )
+    if not is_empty_baseline and (rev_int < 0 or orders_int <= 0 or qty_int <= 0):
         raise ValueError("Gold quality check failed: chỉ số tổng hợp summary không hợp lệ.")
 
     if expected_totals is not None:
@@ -182,13 +205,66 @@ def _verify_staged_gold_invariants(
     return period_start, period_end, str(currency or "VND"), rev_int, orders_int, qty_int
 
 
+RETURN_COLUMNS = {
+    "return_id": "VARCHAR",
+    "return_date": "DATE",
+    "order_id": "VARCHAR",
+    "product_id": "VARCHAR",
+    "product_name": "VARCHAR",
+    "category": "VARCHAR",
+    "quantity": "BIGINT",
+    "returned_revenue": "BIGINT",
+    "restocked_cogs": "BIGINT",  # empty when goods went back to stock with an unknown cost, 0 when none went back
+    "channel": "VARCHAR",
+    "location_id": "VARCHAR",
+}
+
+
+def _stage_customer_returns(
+    conn: duckdb.DuckDBPyConnection,
+    *,
+    returns_csv: Path,
+    target: Path,
+    silver_lit: str,
+    expected_totals: tuple[int, int],
+) -> None:
+    """Returns stay beside the sales they undo. No order may give back more than it sold."""
+    columns = ", ".join(f"'{name}': '{kind}'" for name, kind in RETURN_COLUMNS.items())
+    conn.execute(
+        f"""
+        COPY (
+            SELECT * FROM read_csv({_sql_literal(returns_csv.as_posix())}, header = true, columns = {{{columns}}})
+            ORDER BY return_date, return_id, product_id
+        ) TO {_sql_literal(target.as_posix())} (FORMAT PARQUET)
+        """
+    )
+    row = conn.execute(
+        f"SELECT COUNT(*), COALESCE(SUM(returned_revenue), 0) FROM read_parquet({_sql_literal(target.as_posix())})"
+    ).fetchone()
+    if row is None or (int(row[0]), int(row[1])) != expected_totals:
+        raise ValueError("Gold quality check failed: phiếu trả hàng không khớp snapshot vận hành PostgreSQL.")
+    wrong = conn.execute(
+        f"""
+        WITH sold AS (SELECT order_id, SUM(line_revenue) AS revenue FROM read_parquet({silver_lit}) GROUP BY order_id),
+        returned AS (
+            SELECT order_id, SUM(returned_revenue) AS revenue, MIN(returned_revenue) AS lowest
+            FROM read_parquet({_sql_literal(target.as_posix())}) GROUP BY order_id
+        )
+        SELECT COUNT(*) FROM returned LEFT JOIN sold USING (order_id)
+        WHERE sold.revenue IS NULL OR returned.lowest < 0 OR returned.revenue > sold.revenue
+        """
+    ).fetchone()
+    if wrong is None or int(wrong[0]) > 0:
+        raise ValueError("Gold quality check failed: có đơn được trả nhiều hơn giá trị đã bán.")
+
+
 def _compute_data_fingerprint(
     *,
     source_checksum: str,
     classification: str,
     currency: str,
-    period_start: date,
-    period_end: date,
+    period_start: date | None,
+    period_end: date | None,
     total_revenue: int,
     total_orders: int,
     total_quantity: int,
@@ -198,8 +274,8 @@ def _compute_data_fingerprint(
             source_checksum,
             classification,
             currency,
-            period_start.isoformat(),
-            period_end.isoformat(),
+            period_start.isoformat() if period_start is not None else "EMPTY",
+            period_end.isoformat() if period_end is not None else "EMPTY",
             str(total_revenue),
             str(total_orders),
             str(total_quantity),
@@ -220,6 +296,9 @@ def build_and_publish_gold(
     snapshot_version: int | None = None,
     source_origin: str | None = None,
     pointer_swap_wrapper: Callable[[Callable[[], None], LineageRecord], None] | None = None,
+    allow_empty_baseline: bool = False,
+    returns_csv: Path | None = None,
+    expected_returns: tuple[int, int] = (0, 0),
 ) -> LineageRecord:
     """Aggregate Silver Parquet into an immutable Gold version dir, validate, and swap manifest atomically."""
     if not silver.quality_report.quality_gate_passed:
@@ -257,6 +336,7 @@ def build_and_publish_gold(
     branch_daily_stage = staging_dir / "branch_daily_revenue.parquet"
     branch_product_stage = staging_dir / "branch_product_performance.parquet"
     forecast_stage = staging_dir / "forecasting_dataset.parquet"
+    returns_stage = staging_dir / "customer_returns.parquet"
 
     conn = duckdb.connect(":memory:")
     try:
@@ -394,15 +474,15 @@ def build_and_publish_gold(
                 SELECT
                     MIN(order_date) AS period_start,
                     MAX(order_date) AS period_end,
-                    CAST(SUM(line_revenue) AS BIGINT) AS total_revenue,
+                    CAST(COALESCE(SUM(line_revenue), 0) AS BIGINT) AS total_revenue,
                     CAST(COUNT(DISTINCT order_id) AS BIGINT) AS total_orders,
-                    CAST(SUM(quantity) AS BIGINT) AS total_quantity_sold,
+                    CAST(COALESCE(SUM(quantity), 0) AS BIGINT) AS total_quantity_sold,
                     CAST(COUNT(*) AS BIGINT) AS total_valid_records,
-                    {cogs_expr} AS total_cogs,
-                    {profit_expr} AS total_gross_profit,
+                    CASE WHEN COUNT(*) = 0 THEN CAST(0 AS BIGINT) ELSE {cogs_expr} END AS total_cogs,
+                    CASE WHEN COUNT(*) = 0 THEN CAST(0 AS BIGINT) ELSE {profit_expr} END AS total_gross_profit,
                     {covered_rev_expr} AS cost_covered_revenue,
                     {cov_pct_expr} AS cost_coverage_pct,
-                    MAX(currency) AS currency,
+                    COALESCE(MAX(currency), 'VND') AS currency,
                     {cls_lit} AS data_classification,
                     {silver_id_lit} AS silver_run_id,
                     {bronze_id_lit} AS bronze_batch_id,
@@ -526,8 +606,18 @@ def build_and_publish_gold(
                 branch_summary_path=branch_summary_stage,
                 branch_daily_path=branch_daily_stage,
                 branch_product_path=branch_product_stage,
+                require_non_empty=not allow_empty_baseline,
             )
         )
+
+        if returns_csv is not None:
+            _stage_customer_returns(
+                conn,
+                returns_csv=returns_csv,
+                target=returns_stage,
+                silver_lit=silver_lit,
+                expected_totals=expected_returns,
+            )
 
         distinct_days_row = conn.execute(
             f"SELECT COUNT(DISTINCT order_date) FROM read_parquet({silver_lit})"
@@ -565,6 +655,7 @@ def build_and_publish_gold(
             ("branch_summary", branch_summary_stage),
             ("branch_daily_revenue", branch_daily_stage),
             ("branch_product_performance", branch_product_stage),
+            *([("customer_returns", returns_stage)] if returns_csv is not None else []),
         ):
             row_count, columns = _describe_parquet(conn, stage_path)
             sha = compute_file_sha256(stage_path)

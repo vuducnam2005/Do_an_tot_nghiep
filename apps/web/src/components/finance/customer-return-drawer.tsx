@@ -40,6 +40,11 @@ import type {
   UpdateCustomerRefundRequestPayload,
 } from "@/types/finance";
 
+/** Hàng không quay lại kho: giá vốn đã xuất vẫn nằm trong giá vốn của đơn. */
+function lostCostOf(line: CustomerReturnDetailResponse["lines"][number]): string | null {
+  return line.item_condition === "NOT_RETURNED" ? line.original_line_cost_amount : line.damaged_return_cost_amount;
+}
+
 interface CustomerReturnDrawerProps {
   returnId: string | null;
   canOperateSales: boolean;
@@ -86,7 +91,7 @@ export function CustomerReturnDrawer({
       try {
         const res = await fetchCustomerReturnDetail(targetId, signal);
         setDetail(res);
-        if (res.refund_method !== "NONE_UNPAID_ORDER") {
+        if (res.refund_method !== "NONE_UNPAID_ORDER" && res.refund_method !== "ONLINE_ORDER_REFUND") {
           setSettleMethod(res.refund_method);
         }
         setSettleAmount(res.refund_amount);
@@ -287,9 +292,13 @@ export function CustomerReturnDrawer({
                     {detail.location_name} ({detail.location_code})
                   </p>
                   <p className="mt-0.5 text-text-secondary">
-                    Hóa đơn gốc:{" "}
+                    {detail.sale_origin === "ONLINE" ? "Đơn trực tuyến gốc" : "Hóa đơn gốc"}:{" "}
                     <Link
-                      href={`/sales?tab=operational&sale_id=${encodeURIComponent(detail.sale_id)}`}
+                      href={
+                        detail.sale_origin === "ONLINE"
+                          ? `/website-admin?order_id=${encodeURIComponent(detail.online_order_id ?? "")}`
+                          : `/sales?tab=operational&sale_id=${encodeURIComponent(detail.sale_id ?? "")}`
+                      }
                       className="font-mono font-semibold text-primary hover:underline"
                       data-testid="return-drawer-sale-link"
                     >
@@ -305,7 +314,9 @@ export function CustomerReturnDrawer({
 
                 <div className="rounded-xl border border-navy-800 bg-navy-900 p-3.5 text-xs text-white">
                   <span className="text-on-navy-muted">
-                    Hoàn tiền thủ công (không kết nối ngân hàng tự động)
+                    {detail.sale_origin === "ONLINE"
+                      ? "Hoàn tiền xử lý trong đơn trực tuyến"
+                      : "Hoàn tiền thủ công (không kết nối ngân hàng tự động)"}
                   </span>
                   <p
                     className="mt-1 text-lg font-bold tabular-nums whitespace-nowrap"
@@ -336,7 +347,11 @@ export function CustomerReturnDrawer({
                   <span className="text-text-muted">Tác động tồn kho &amp; giá vốn gốc</span>
                   <p className="mt-1 text-sm font-semibold text-on-surface tabular-nums">
                     Nhập lại {formatNumberVi(detail.total_restocked_base_qty)} · Hủy hỏng{" "}
-                    {formatNumberVi(detail.total_damaged_base_qty)} đơn vị
+                    {formatNumberVi(detail.total_damaged_base_qty)}
+                    {detail.total_not_returned_base_qty > 0
+                      ? ` · Không nhận lại ${formatNumberVi(detail.total_not_returned_base_qty)}`
+                      : ""}{" "}
+                    đơn vị
                   </p>
                   <p className="mt-0.5 text-text-secondary tabular-nums">
                     Đảo giá vốn nhập kho:{" "}
@@ -469,10 +484,7 @@ export function CustomerReturnDrawer({
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="font-semibold text-on-surface">
-                              {line.product_name_snapshot}{" "}
-                              <span className="font-mono font-normal text-text-muted">
-                                ({line.external_product_id_snapshot})
-                              </span>
+                              {line.product_name_snapshot}
                             </p>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <Badge variant={condMeta.variant} className="whitespace-nowrap">
@@ -508,7 +520,7 @@ export function CustomerReturnDrawer({
                             >
                               {line.original_unit_cost_base
                                 ? `${formatSignedVndString(line.original_unit_cost_base)}/${line.base_stock_unit_snapshot}`
-                                : "Chưa xác định giá vốn"}
+                                : "Chưa đủ dữ liệu giá vốn"}
                             </strong>
                           </div>
                           <div>
@@ -526,25 +538,27 @@ export function CustomerReturnDrawer({
                                 >
                                   {formatNullableVndOrUnknown(
                                     line.restocked_cogs_reversed_amount,
-                                    "Chưa xác định giá vốn",
+                                    "Chưa đủ dữ liệu giá vốn",
                                   )}
                                 </strong>
                               </>
                             ) : (
                               <>
                                 <span className="text-text-muted">
-                                  Giá vốn hàng hỏng (giữ trong giá vốn):
+                                  {line.item_condition === "NOT_RETURNED"
+                                    ? "Giá vốn hàng không nhận lại (giữ trong giá vốn):"
+                                    : "Giá vốn hàng hỏng (giữ trong giá vốn):"}
                                 </span>{" "}
                                 <strong
                                   className={
-                                    line.damaged_return_cost_amount
+                                    lostCostOf(line)
                                       ? "font-mono text-danger-text tabular-nums"
                                       : "text-text-muted"
                                   }
                                 >
                                   {formatNullableVndOrUnknown(
-                                    line.damaged_return_cost_amount,
-                                    "Chưa xác định giá vốn",
+                                    lostCostOf(line),
+                                    "Chưa đủ dữ liệu giá vốn",
                                   )}
                                 </strong>
                               </>

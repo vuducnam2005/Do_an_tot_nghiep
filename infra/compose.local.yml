@@ -1,0 +1,116 @@
+# Local parity Docker Compose stack for running Retail Decision AI + Storefront
+# on canonical local ports (3000 Web, 3100 Storefront, 8000 API) using the host's
+# PostgreSQL 18 (5433), 9router (20128), and local ./data directory.
+# Keeps server-pc compose.deploy.yml untouched.
+
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    container_name: retail_local_api
+    restart: unless-stopped
+    command:
+      - sh
+      - -c
+      - python -m alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 65
+    environment:
+      API_ENV: development
+      API_HOST: 0.0.0.0
+      API_PORT: "8000"
+      APP_REPO_ROOT: /app
+      DATABASE_URL: ${LOCAL_DOCKER_DATABASE_URL:?Set LOCAL_DOCKER_DATABASE_URL in .env.docker.local}
+      AUTH_BOOTSTRAP_PASSWORD: ${AUTH_BOOTSTRAP_PASSWORD:-}
+      SOURCE_SECRET_KEY: ${SOURCE_SECRET_KEY:-local-dev-source-secret-key-change-in-prod-32b}
+      SALES_DEFAULT_NAMESPACE: ${SALES_DEFAULT_NAMESPACE:-student_retail_v2_1}
+      SALES_DEFAULT_CLASSIFICATION: ${SALES_DEFAULT_CLASSIFICATION:-DEMO_SYNTHETIC_DATA}
+      ANALYTICS_SOURCE_MODE: ${ANALYTICS_SOURCE_MODE:-gold}
+      CORS_ORIGINS: http://127.0.0.1:3000,http://localhost:3000,http://127.0.0.1:3100,http://localhost:3100
+      GEMINI_GENERATION_ENABLED: ${GEMINI_GENERATION_ENABLED:-true}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini/gemini-2.5-flash}
+      GEMINI_BASE_URL: http://host.docker.internal:20128/v1
+      VNPAY_ENABLED: ${VNPAY_ENABLED:-true}
+      VNPAY_ENV: ${VNPAY_ENV:-sandbox}
+      VNPAY_LIVE_ENABLED: ${VNPAY_LIVE_ENABLED:-false}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:-}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:-}
+      VNPAY_RETURN_URL: http://127.0.0.1:3000/api/v1/payments/vnpay/return
+      VNPAY_SANDBOX_PAY_URL: ${VNPAY_SANDBOX_PAY_URL:-https://sandbox.vnpaytest.vn/paymentv2/vpcpay.html}
+      VNPAY_SANDBOX_API_URL: ${VNPAY_SANDBOX_API_URL:-https://sandbox.vnpaytest.vn/merchant_webapi/api/transaction}
+      COMMERCE_PAYMENT_METHODS: ${COMMERCE_PAYMENT_METHODS:-BANK_TRANSFER_MANUAL,VNPAY}
+      BANK_TRANSFER_MANUAL_ENABLED: ${BANK_TRANSFER_MANUAL_ENABLED:-true}
+      BANK_TRANSFER_BANK_BIN: ${BANK_TRANSFER_BANK_BIN:-970422}
+      BANK_TRANSFER_BANK_SHORT_NAME: ${BANK_TRANSFER_BANK_SHORT_NAME:-MB}
+      BANK_TRANSFER_BANK_NAME: ${BANK_TRANSFER_BANK_NAME:-Ngân hàng TMCP Quân Đội (MB)}
+      BANK_TRANSFER_ACCOUNT_NUMBER: ${BANK_TRANSFER_ACCOUNT_NUMBER:-023620059999}
+      BANK_TRANSFER_ACCOUNT_NAME: ${BANK_TRANSFER_ACCOUNT_NAME:-VU DUC NAM}
+      SEPAY_ENABLED: ${SEPAY_ENABLED:-false}
+      STOREFRONT_APP_ORIGIN: http://127.0.0.1:3100,http://localhost:3100
+      COMMERCE_WORKER_ENABLED: ${COMMERCE_WORKER_ENABLED:-true}
+      MAP_TILE_STYLE_URL: ${MAP_TILE_STYLE_URL:-https://tiles.openfreemap.org/styles/liberty}
+      REPORT_EMAIL_DELIVERY_ENABLED: "false"
+      LAKEHOUSE_DIR: /app/data/lake/${SALES_DEFAULT_NAMESPACE:-student_retail_v2_1}
+      METADATA_DIR: /app/data/metadata/${SALES_DEFAULT_NAMESPACE:-student_retail_v2_1}
+      QUALITY_DIR: /app/data/quality/${SALES_DEFAULT_NAMESPACE:-student_retail_v2_1}
+      FORECAST_MODELS_DIR: /app/data/models/${SALES_DEFAULT_NAMESPACE:-student_retail_v2_1}
+      MESSAGING_STORAGE_DIR: /app/data/messaging
+      AVATAR_STORAGE_DIR: /app/data/avatars
+      COMMERCE_STORAGE_DIR: /app/data/commerce
+      CSKH_STORAGE_DIR: /app/data/cskh
+    ports:
+      - "127.0.0.1:8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../data:/app/data
+    networks:
+      - retail_local_net
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        API_INTERNAL_BASE_URL: http://api:8000
+    container_name: retail_local_web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_BASE_URL: http://api:8000
+      APP_ORIGIN: http://127.0.0.1:3000,http://localhost:3000
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks:
+      - retail_local_net
+
+  storefront:
+    build:
+      context: ..
+      dockerfile: apps/storefront/Dockerfile
+      args:
+        API_INTERNAL_BASE_URL: http://api:8000
+    container_name: retail_local_storefront
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      API_INTERNAL_BASE_URL: http://api:8000
+      STOREFRONT_APP_ORIGIN: http://127.0.0.1:3100,http://localhost:3100
+      PORT: "3000"
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "127.0.0.1:3100:3000"
+    networks:
+      - retail_local_net
+
+networks:
+  retail_local_net:
+    driver: bridge

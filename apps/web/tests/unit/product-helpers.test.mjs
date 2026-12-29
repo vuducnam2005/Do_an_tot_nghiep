@@ -6,16 +6,17 @@ import {
   formatCatalogPriceVi,
   formatMarginPctVi,
   formatSignedVndVi,
-  getAdjustmentTypeLabel,
-  getAttentionReasonMeta,
-  getInventoryRowActionMeta,
   getMarginBandMeta,
-  getPriceAuditFieldLabel,
+  getDefaultPriceChangeDay,
+  getPriceChangeProblem,
+  getPricePeriodState,
   getPriceListScopeLabel,
   getProductRowActionMeta,
   getProductStatusMeta,
+  formatPackContent,
+  getPackConfigErrors,
+  getPhotoStatusNote,
   validateProductFormValues,
-  validateStockAdjustmentValues,
 } from "../../src/components/products/product-helpers.ts";
 
 test("formatCatalogPriceVi and metadata helpers return plain Vietnamese labels", () => {
@@ -26,26 +27,9 @@ test("formatCatalogPriceVi and metadata helpers return plain Vietnamese labels",
   assert.equal(getProductStatusMeta("ACTIVE").label, "Đang bán");
   assert.equal(getProductStatusMeta("INACTIVE").label, "Ngừng bán");
 
-  assert.equal(getAttentionReasonMeta("OUT_OF_STOCK").label, "Hết hàng");
-  assert.equal(getAttentionReasonMeta("LOW_STOCK").label, "Sắp hết hàng");
-  assert.equal(getAttentionReasonMeta("MISSING_SELLING_PRICE").label, "Chưa có giá bán");
-  assert.equal(getAttentionReasonMeta("MISSING_COST_PRICE").label, "Chưa có giá vốn");
-  assert.equal(getAttentionReasonMeta("SELLING_BELOW_COST").label, "Bán dưới giá gốc");
-  assert.equal(getAttentionReasonMeta("LOW_MARGIN_ALERT").label, "Biên lãi mỏng");
-
-  assert.equal(getAdjustmentTypeLabel("INITIAL_IMPORT"), "Nhập tồn ban đầu");
-  assert.equal(getAdjustmentTypeLabel("RESTOCK"), "Nhập thêm hàng");
-  assert.equal(getAdjustmentTypeLabel("DAMAGE_LOSS"), "Hao hụt / hỏng");
-  assert.equal(getAdjustmentTypeLabel("SNAPSHOT_IMPORT"), "Cập nhật từ tệp tồn kho");
-
   assert.equal(getProductRowActionMeta("NEW").label, "Sản phẩm mới");
   assert.equal(getProductRowActionMeta("REPAIR_UPDATE").label, "Bổ sung thông tin thiếu");
   assert.equal(getProductRowActionMeta("CONFLICT").label, "Xung đột thông tin");
-
-  assert.equal(getInventoryRowActionMeta("NEW_SNAPSHOT").label, "Mốc tồn mới");
-  assert.equal(getInventoryRowActionMeta("UPDATE_SNAPSHOT").label, "Cập nhật tồn kho");
-  assert.equal(getInventoryRowActionMeta("DUPLICATE_SKIP").label, "Trùng mốc (bỏ qua)");
-  assert.equal(getInventoryRowActionMeta("CONFLICT").label, "Xung đột dữ liệu");
 });
 
 test("validateProductFormValues rejects invalid product IDs, prices, and negative stock", () => {
@@ -74,7 +58,7 @@ test("validateProductFormValues rejects invalid product IDs, prices, and negativ
       reorderPoint: "",
       initialStock: "0",
     }) ?? "",
-    /Mã sản phẩm/,
+    /Mã tham chiếu/,
   );
 
   assert.match(
@@ -89,44 +73,6 @@ test("validateProductFormValues rejects invalid product IDs, prices, and negativ
       initialStock: "0",
     }) ?? "",
     /2 chữ số thập phân/,
-  );
-});
-
-test("validateStockAdjustmentValues prevents zero delta and negative resulting stock", () => {
-  assert.equal(
-    validateStockAdjustmentValues({
-      currentStock: 10,
-      deltaRaw: "-4",
-      reason: "Kiểm kê cuối ngày",
-    }),
-    null,
-  );
-
-  assert.match(
-    validateStockAdjustmentValues({
-      currentStock: 3,
-      deltaRaw: "-5",
-      reason: "Kiểm kê cuối ngày",
-    }) ?? "",
-    /nhỏ hơn 0/,
-  );
-
-  assert.match(
-    validateStockAdjustmentValues({
-      currentStock: 10,
-      deltaRaw: "0",
-      reason: "Kiểm kê cuối ngày",
-    }) ?? "",
-    /khác 0/,
-  );
-
-  assert.match(
-    validateStockAdjustmentValues({
-      currentStock: 10,
-      deltaRaw: "5",
-      reason: "a",
-    }) ?? "",
-    /từ 3 đến 500/,
   );
 });
 
@@ -148,8 +94,6 @@ test("formatCatalogActionError maps error codes to plain Vietnamese without leak
 
   const leaky = new Error("Backend FastAPI lỗi HTTP 503 ở PostgreSQL");
   assert.equal(formatCatalogActionError(leaky, "Không thể tải dữ liệu."), "Không thể tải dữ liệu.");
-
-  assert.equal(getPriceAuditFieldLabel("BASE_SELLING_PRICE"), "Giá bán niêm yết");
   assert.equal(getPriceListScopeLabel("CHANNEL", "Bán lẻ trực tiếp"), "Kênh: Bán lẻ trực tiếp");
   assert.match(
     validateProductFormValues({
@@ -206,4 +150,56 @@ test("computeLiveProductMarginPreview and margin band helpers compute exact VND 
   assert.equal(missing.unitProfit, null);
   assert.equal(missing.marginBand, "MISSING_COST");
   assert.equal(getMarginBandMeta("MISSING_COST").variant, "neutral");
+});
+
+test("pack helpers describe a pack and point contradictory settings at the right field", () => {
+  assert.equal(formatPackContent("Thùng", "24", "Chai"), "1 thùng = 24 chai");
+  assert.equal(formatPackContent("Chai", "1", "Chai"), null);
+
+  assert.deepEqual(getPackConfigErrors({ packUnit: "Thùng", baseUnit: "Chai", factor: "24" }), {});
+  assert.deepEqual(getPackConfigErrors({ packUnit: "Chai", baseUnit: "Chai", factor: "1" }), {});
+  assert.match(getPackConfigErrors({ packUnit: " chai ", baseUnit: "Chai", factor: "24" }).packUnit, /không thể bằng 24 chai/);
+  assert.match(getPackConfigErrors({ packUnit: "Thùng", baseUnit: "Chai", factor: "2.5" }).factor, /số nguyên/);
+  assert.match(getPackConfigErrors({ packUnit: "Thùng", baseUnit: "Chai", factor: "0" }).factor, /từ 1 trở lên/);
+
+  assert.equal(getPhotoStatusNote("WRONG_PACK"), "Chưa có ảnh đúng quy cách");
+  assert.equal(getPhotoStatusNote("OK"), null);
+});
+
+test("a list price is past, current or upcoming on the server's day, both ends included", () => {
+  const today = "2026-12-24";
+  const state = (effective_from, effective_to) => getPricePeriodState({ effective_from, effective_to }, today);
+  assert.equal(state("2026-12-01", "2026-12-23"), "past");
+  assert.equal(state("2026-12-01", "2026-12-24"), "current");
+  assert.equal(state("2026-12-24", null), "current");
+  assert.equal(state("2026-12-25", null), "upcoming");
+});
+
+test("the proposed day for a price change is always one the server accepts", () => {
+  const day = (effective_from, effective_to) =>
+    getDefaultPriceChangeDay({ effective_from, effective_to }, "2026-12-31");
+  assert.equal(day("2026-12-01", null), "2027-01-01");
+  assert.equal(day("2026-12-01", "2026-12-31"), "2026-12-31");
+  assert.equal(day("2027-02-01", "2027-02-10"), "2027-02-01");
+});
+
+test("a price change is refused on a past day, after the price's last day, or without a reason", () => {
+  const check = (input) =>
+    getPriceChangeProblem({
+      period: { effective_from: "2026-12-01", effective_to: "2026-12-30" },
+      today: "2026-12-24",
+      from: "2026-12-25",
+      reason: "Tăng giá nhập",
+      ...input,
+    })?.field ?? null;
+  assert.equal(check({}), null);
+  assert.equal(check({ price: "115000", to: "2026-12-25" }), null);
+  assert.equal(check({ from: "2026-12-24" }), null);
+  assert.equal(check({ from: "2026-12-23" }), "from");
+  assert.equal(check({ from: "" }), "from");
+  assert.equal(check({ from: "2026-12-31" }), "from");
+  assert.equal(check({ price: "" }), "price");
+  assert.equal(check({ price: "115.000" }), "price");
+  assert.equal(check({ price: "115000", to: "2026-12-24" }), "to");
+  assert.equal(check({ reason: " a " }), "reason");
 });

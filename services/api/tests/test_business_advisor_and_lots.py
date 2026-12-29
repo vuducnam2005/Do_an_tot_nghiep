@@ -537,6 +537,50 @@ def test_oracle_1_and_2_sales_full_scope_denominators_and_mixed_units(isolated_e
     assert all(it["revenue_vnd"] == 0 for it in r_asc.json()["items"])
 
 
+def test_what_changed_most_and_what_needs_stock_is_counted_per_store(isolated_env: dict) -> None:
+    client = _make_client(isolated_env["settings"])
+    admin = {"Authorization": f"Bearer {isolated_env['tok_admin']}"}
+    manager = {"Authorization": f"Bearer {isolated_env['tok_bm_a']}"}
+    viewer = {"Authorization": f"Bearer {isolated_env['tok_viewer']}"}
+
+    def read(path: str, headers: dict, **params: object) -> dict:
+        answer = client.get(f"/api/v1/advisor/{path}", headers=headers, params=params)
+        assert answer.status_code == 200, answer.text
+        return answer.json()
+
+    overview = read("overview", admin, period_days=30)
+    gain = overview["largest_gain"]
+    assert (gain["product_id"], gain["previous_revenue_vnd"], gain["revenue_vnd"]) == ("SKU-BEST", 200_000, 800_000)
+    # Only SKU-OOS is at its minimum; a store that never stocked a product is not short of it
+    assert overview["short_products_count"] == 1
+    mix = {row["key"]: row["products_count"] for row in overview["operating_mix"]}
+    assert mix["STOCK_ACTION"] == 1 and mix["BEST_SELLER"] >= 1
+    # The two that never sold and the discontinued one belong to no group; nobody is counted twice
+    assert sum(mix.values()) == 4
+
+    # Two days against the two before: SKU-BEST sold the same, the other two sold nothing
+    drops = read("sales-trend", admin, start_date="2026-11-22", end_date="2026-11-23")["largest_drops"]
+    assert [(row["product_id"], row["revenue_vnd"], row["previous_revenue_vnd"]) for row in drops] == [
+        ("SKU-NOCOST", 0, 100_000),
+        ("SKU-LOSS", 0, 20_000),
+    ]
+    assert read("sales-trend", admin, period_days=30)["largest_drops"] == []
+
+    # Every product a store stocks is counted once, on days of cover, as empty or as unsold
+    everywhere = read("inventory-expiry", admin)
+    own_store = read("inventory-expiry", manager)
+    counted = lambda body: sum(row["count"] for row in body["cover_buckets"]) + body["unsold_store_products_count"]  # noqa: E731
+    assert counted(everywhere) == 7  # six active products at store A, one of them at store B too
+    assert counted(own_store) == 6
+    assert {row["key"]: row["count"] for row in everywhere["cover_buckets"]}["EMPTY"] == 1
+
+    # Nothing about cost reaches an account that may not see it
+    hidden = read("overview", viewer, period_days=30)
+    for field in ("period_gross_margin_pct", "period_gross_profit_vnd"):
+        assert hidden["largest_gain"][field] is None
+        assert gain[field] is not None
+
+
 # ==============================================================================
 # ORACLE 3: Gross profit ratio of sums, NULL cost, and strict finance:view_cost
 # ==============================================================================
@@ -1083,3 +1127,162 @@ def test_oracle_6_and_7_ai_zero_passive_verifier_cache_invalidation_and_rbac(iso
     )
     assert abstain_allowed.should_abstain is False
     assert len(abstain_allowed.partial_unavailability_notes) == 0
+
+
+def test_advisor_ux_redesign_contracts_and_persistence(isolated_env: dict) -> None:
+    """Verify UX redesign backend contracts: executive summary, view counts, non-overlapping expiry windows,
+    server-persisted existing proposals across refreshes, forecasting cross-links, and RBAC cost isolation."""
+    client = _make_client(isolated_env["settings"])
+    admin_h = {"Authorization": f"Bearer {isolated_env['tok_admin']}"}
+    viewer_h = {"Authorization": f"Bearer {isolated_env['tok_viewer']}"}
+    mgr_a_h = {"Authorization": f"Bearer {isolated_env['tok_bm_a']}"}
+    loc_a_pub = isolated_env["loc_a_pub"]
+
+    # 1. Overview executive summary respects finance:view_cost (viewer sees NO margin/cost text)
+    ov_admin = client.get("/api/v1/advisor/overview?period_days=30", headers=admin_h)
+    assert ov_admin.status_code == 200
+    assert ov_admin.json()["executive_summary_vi"]
+
+    ov_viewer = client.get("/api/v1/advisor/overview?period_days=30", headers=viewer_h)
+    assert ov_viewer.status_code == 200
+    viewer_summary = ov_viewer.json()["executive_summary_vi"]
+    assert viewer_summary
+    assert "Biên lãi gộp" not in viewer_summary
+    assert "lỗ gộp" not in viewer_summary
+
+    # 2. Sales & Trend returns exact view_mode_counts across all 6 modes
+    r_sales = client.get("/api/v1/advisor/sales-trend?period_days=30", headers=admin_h)
+    assert r_sales.status_code == 200
+    sales_body = r_sales.json()
+    vmc = sales_body["view_mode_counts"]
+    assert set(vmc.keys()) == {"all", "best_sellers", "slow_movers", "no_sales", "rising", "declining"}
+    assert vmc["all"] == sales_body["total_items"]
+
+    # 3. Inventory & Expiry exposes strictly non-overlapping expiry_windows + healthy filter + neutral label
+    r_inv = client.get("/api/v1/advisor/inventory-expiry", headers=admin_h)
+    assert r_inv.status_code == 200
+    inv_body = r_inv.json()
+    windows = inv_body["expiry_windows"]
+    assert [w["window_key"] for w in windows] == [
+        "EXPIRED",
+        "DAYS_0_7",
+        "DAYS_8_14",
+        "DAYS_15_30",
+        "DAYS_GT_30",
+        "NO_EXPIRY",
+    ]
+    assert all(w["is_cumulative"] is False for w in windows)
+    assert sum(w["units_count"] for w in windows) == inv_body["total_tracked_lot_units"]
+    assert inv_body["total_catalog_stock_items"] >= len(inv_body["stock_items"])
+    for it in inv_body["stock_items"]:
+        if it["stock_risk_status"] == "HEALTHY":
+            assert it["stock_risk_label_vi"] == "Bình thường"
+
+    r_healthy = client.get("/api/v1/advisor/inventory-expiry?stock_filter=healthy", headers=admin_h)
+    assert r_healthy.status_code == 200
+    assert all(it["stock_risk_status"] == "HEALTHY" for it in r_healthy.json()["stock_items"])
+
+    # 4. Profitability returns healthy_products_count and total_profit_products_count
+    r_prof = client.get("/api/v1/advisor/profitability?period_days=30", headers=admin_h)
+    assert r_prof.status_code == 200
+    prof_body = r_prof.json()
+    assert prof_body["total_profit_products_count"] >= prof_body["total_items"]
+    assert prof_body["healthy_products_count"] >= 0
+
+    # 5. Actions handoff persists as existing_proposal on subsequent fresh requests (survives refresh!)
+    r_acts = client.get("/api/v1/advisor/actions?period_days=30", headers=admin_h)
+    assert r_acts.status_code == 200
+    acts_body = r_acts.json()
+    target_act = next(
+        (a for a in acts_body["items"] if a["can_handoff_proposal"]),
+        None,
+    )
+    assert target_act is not None
+    idem_key = f"{target_act['action_key']}:{acts_body['scope']['snapshot_id'][:12]}"[:78]
+    r_ho = client.post(
+        "/api/v1/advisor/actions/handoff",
+        headers=admin_h,
+        json={
+            "product_id": target_act["product_id"],
+            "action_code": target_act["action_code"],
+            "location_id": target_act["location_id"],
+            "period_days": 30,
+            "idempotency_key": idem_key,
+        },
+    )
+    assert r_ho.status_code in (200, 201), r_ho.text
+    ho_body = r_ho.json()
+    assert "/decisions?tab=proposals&proposal_id=" in ho_body["decisions_href"]
+
+    # Fresh GET /actions & GET /items/{id} must return server-persisted existing_proposal!
+    r_acts_after = client.get("/api/v1/advisor/actions?period_days=30", headers=admin_h)
+    assert r_acts_after.status_code == 200
+    matched = next(
+        a for a in r_acts_after.json()["items"] if a["action_key"] == target_act["action_key"]
+    )
+    assert matched["existing_proposal"] is not None
+    assert matched["existing_proposal"]["proposal_id"] == ho_body["proposal_id"]
+    assert matched["existing_proposal"]["decisions_href"] == ho_body["decisions_href"]
+    # The first tab is kept ready, yet shows the proposal at once
+    first_tab = client.get("/api/v1/advisor/overview?period_days=30", headers=admin_h).json()
+    shown = {a["action_key"]: a["existing_proposal"] for a in first_tab["priority_actions"]}
+    assert shown[target_act["action_key"]]["proposal_id"] == ho_body["proposal_id"]
+
+    # 6. Item Detail includes contextual forecasting cross-link with advisor_location_id when branch-filtered
+    r_det = client.get(
+        f"/api/v1/advisor/items/{target_act['product_id']}?period_days=30&location_id={loc_a_pub}",
+        headers=mgr_a_h,
+    )
+    assert r_det.status_code == 200
+    det_body = r_det.json()
+    assert "forecasting" in det_body["cross_links"]
+    assert f"product_id={target_act['product_id']}" in det_body["cross_links"]["forecasting"]
+    assert f"advisor_location_id={loc_a_pub}" in det_body["cross_links"]["forecasting"]
+
+    # 7. Regression check: active SupplierProductTerm uses moq_purchase_units * unit_conversion_factor (never missing min_order_qty)
+    ns = isolated_env["settings"].sales_default_namespace
+    with session_scope(isolated_env["settings"]) as s:
+        p_best = s.scalar(
+            select(Product).where(Product.source_namespace == ns, Product.external_product_id == "SKU-BEST")
+        )
+        assert p_best is not None
+        sup = Supplier(
+            public_id="SUP-REG-01",
+            source_namespace=ns,
+            supplier_code="NCC-REG-01",
+            supplier_name="NCC Kiểm thử MOQ",
+            status="ACTIVE",
+        )
+        s.add(sup)
+        s.flush()
+        s.add(
+            SupplierProductTerm(
+                public_id="SPT-REG-01",
+                source_namespace=ns,
+                supplier_id=sup.id,
+                product_id=p_best.id,
+                purchase_unit="thùng",
+                base_stock_unit="chai",
+                unit_conversion_factor=6,
+                contract_unit_price=Decimal("40000"),
+                lead_time_days=45,
+                moq_purchase_units=2,
+                order_multiple_purchase_units=2,
+                is_preferred=True,
+                is_active=True,
+            )
+        )
+    r_ov_term = client.get("/api/v1/advisor/overview?period_days=30", headers=admin_h)
+    assert r_ov_term.status_code == 200, r_ov_term.text
+    r_inv_term = client.get("/api/v1/advisor/inventory-expiry?period_days=30", headers=admin_h)
+    assert r_inv_term.status_code == 200, r_inv_term.text
+    sku_best_row = next(
+        (it for it in r_inv_term.json()["stock_items"] if it["product_id"] == "SKU-BEST"),
+        None,
+    )
+    assert sku_best_row is not None
+    if sku_best_row["suggested_order_qty"] is not None:
+        assert sku_best_row["suggested_order_qty"] >= 12
+        assert sku_best_row["suggested_order_qty"] % 12 == 0
+
+

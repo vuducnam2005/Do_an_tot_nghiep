@@ -27,30 +27,11 @@ export type BusinessCardType =
   | "BRANCH_REQUEST"
   | "DAILY_CLOSING"
   | "REPORT_EXPORT"
-  | "ALERT_TASK";
+  | "ALERT_TASK"
+  | "POLICY_DIRECTIVE";
 
 export type AttachmentFileKind = "IMAGE" | "PDF" | "SPREADSHEET" | "DOCUMENT";
 export type DeliveryState = "SAVED" | "DELIVERED" | "READ";
-export type MessagingAiMode =
-  | "SUMMARIZE"
-  | "EXTRACT_TASKS"
-  | "DRAFT_REPLY"
-  | "EXPLAIN_CARD";
-
-export interface MessagingPolicyResponse {
-  max_file_bytes: number;
-  max_files_per_send: number;
-  max_total_bytes_per_send: number;
-  allowed_extensions: string[];
-  edit_window_minutes: number;
-  recall_window_hours: number;
-  presence_online_timeout_seconds: number;
-  typing_timeout_seconds: number;
-  new_member_history_policy: "FROM_JOIN_TIME";
-  antivirus_scanning_enabled: boolean;
-  end_to_end_encrypted: boolean;
-  protection_summary_vi: string;
-}
 
 export interface DirectoryUserItem {
   user_id: number;
@@ -218,46 +199,4 @@ export interface MessageListResponse {
   oldest_seq: number | null;
   newest_seq: number | null;
   latest_event_id: number;
-}
-
-export interface ConversationMediaResponse {
-  images: AttachmentItem[];
-  files: AttachmentItem[];
-  business_cards: MessageItem[];
-}
-
-export interface CreateWorkFromMessagePayload {
-  action_type: "CREATE_TASK" | "CREATE_BRANCH_REQUEST";
-  title: string;
-  description_vi?: string | null;
-  location_id?: string | null;
-  priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
-  due_date?: string | null;
-  assignee_user_id?: number | null;
-  request_type?:
-    | "REPLENISHMENT_REQUEST"
-    | "STOCK_TRANSFER_REQUEST"
-    | "EXPIRY_DAMAGE_HANDLING";
-  product_id?: string | null;
-  requested_quantity?: number | null;
-}
-
-export interface CreateWorkFromMessageResponse {
-  action_type: "CREATE_TASK" | "CREATE_BRANCH_REQUEST";
-  created_id: string;
-  target_href: string;
-  summary_vi: string;
-  system_message: MessageItem;
-}
-
-export interface MessagingAiAssistResponse {
-  mode: MessagingAiMode;
-  is_ai_generated: boolean;
-  ai_label_vi: string;
-  summary_vi: string;
-  items_vi: string[];
-  draft_text_vi: string | null;
-  limitations_vi: string[];
-  cited_message_seqs: number[];
-  provider_status: "LLM_GENERATED" | "FALLBACK_LOCAL_SUMMARY";
 }

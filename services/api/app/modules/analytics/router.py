@@ -44,6 +44,7 @@ from app.modules.analytics.repository import (
 from app.modules.analytics.schemas import (
     BusinessAnalyticsResponse,
     DashboardSummaryResponse,
+    DateRange,
     RevenueTrendResponse,
 )
 from app.modules.auth.dependencies import require_permission
@@ -56,6 +57,7 @@ from app.modules.organization.access import (
 )
 from app.modules.sales.parser import MAX_JSON_COMMAND_BODY_BYTES
 from app.modules.sales.profiles import resolve_sales_source_profile
+from app.modules.sales.publication import DataStatusResponse, get_data_status, request_refresh
 from app.modules.sales.router import read_bounded_json_model
 
 _TARGET_ID_PATTERN = r"^btgt_[0-9a-f]{16,24}$"
@@ -81,6 +83,50 @@ business_analytics_router = APIRouter(
     tags=["Business Analytics"],
     dependencies=[Depends(require_permission("analytics:view"))],
 )
+
+
+def _data_status(
+    session: Session | None, *, settings: Settings, current_user: AuthUserPublic
+) -> DataStatusResponse:
+    scope = resolve_user_location_scope(
+        settings,
+        current_user=current_user,
+        source_namespace=resolve_sales_source_profile(settings).source_namespace,
+    )
+    return get_data_status(
+        session, settings=settings, scope=scope, may_refresh="sales:import" in current_user.permissions
+    )
+
+
+@router.get("/data-status", response_model=DataStatusResponse, summary="Số liệu báo cáo đã cập nhật đến đâu")
+def get_data_status_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("dashboard:view"))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session | None, Depends(_optional_db_session)],
+    response: Response,
+) -> DataStatusResponse:
+    response.headers["Cache-Control"] = "private, no-store"
+    return _data_status(session, settings=settings, current_user=current_user)
+
+
+@router.post(
+    "/data-status/refresh",
+    response_model=DataStatusResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Xếp hàng cập nhật lại báo cáo; không tạo thêm giao dịch",
+)
+def refresh_reports_endpoint(
+    request: Request,
+    current_user: Annotated[AuthUserPublic, Depends(require_permission("sales:import"))],
+    settings: Annotated[Settings, Depends(get_settings)],
+    session: Annotated[Session, Depends(get_db_session)],
+) -> DataStatusResponse:
+    request_refresh(session, settings=settings)
+    for name in ("sales_worker", "commerce_worker"):
+        worker = getattr(request.app.state, name, None)
+        if worker is not None:
+            worker.wake()
+    return _data_status(session, settings=settings, current_user=current_user)
 
 
 @router.get(
@@ -153,11 +199,13 @@ def get_dashboard_summary(
         source_layer=ba.source_layer,
         updated_at=ba.updated_at,
         currency=ba.currency,
-        date_range=ba.effective_date_range or ba.available_date_range,
-        total_revenue=ba.summary.total_revenue,
-        total_orders=ba.summary.total_orders,
-        total_units_sold=ba.summary.total_units_sold,
-        total_records=ba.summary.total_records,
+        date_range=ba.available_date_range,
+        total_revenue=ba.total_revenue,
+        returned_revenue=ba.returned_revenue,
+        net_revenue=ba.net_revenue,
+        total_orders=ba.total_orders,
+        total_units_sold=ba.total_units_sold,
+        total_records=ba.total_records,
         top_products=top_products,
     )
 
@@ -215,19 +263,7 @@ def get_revenue_trend(
         allowed_location_ids=allowed_location_ids if has_direct_loc else None,
     )
     pts = ba.daily_trend[-days:] if days is not None else ba.daily_trend
-    date_range = (
-        ba.effective_date_range
-        if pts and ba.effective_date_range
-        else (
-            ba.available_date_range
-            if pts
-            else None
-        )
-    )
-    if pts:
-        from app.modules.analytics.schemas import DateRange
-
-        date_range = DateRange(start_date=pts[0].date, end_date=pts[-1].date)
+    date_range = DateRange(start_date=pts[0].date, end_date=pts[-1].date) if pts else None
     can_view_cost = current_user.is_admin or (
         "finance:view_cost" in current_user.permissions
     )
@@ -351,6 +387,8 @@ def get_business_analytics_overview(
     if not can_view_cost:
         response.total_cogs = None
         response.total_gross_profit = None
+        response.cogs_after_returns = None
+        response.gross_profit_after_returns = None
         response.gross_margin_pct = None
         response.cost_coverage_pct = None
         for pt in response.daily_trend:

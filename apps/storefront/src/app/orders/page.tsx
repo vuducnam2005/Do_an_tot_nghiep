@@ -1,59 +1,63 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Package } from "lucide-react";
-import {
-  FULFILLMENT_STATUS_VI,
-  ORDER_STATUS_VI,
-  PAYMENT_STATUS_VI,
-  formatDateTimeVi,
-  formatVnd,
-  sfFetch,
-} from "@/lib/api";
+import { Award, User } from "lucide-react";
+import { sfFetch } from "@/lib/api";
+import { useOrderRealtime } from "@/lib/use-order-realtime";
 import { useStorefront } from "@/components/storefront-provider";
-
-interface OrderSummary {
-  order_id: string;
-  order_code: string;
-  location_name: string;
-  order_status: string;
-  payment_status: string;
-  fulfillment_status: string;
-  total_payable_vnd: number;
-  created_at: string;
-}
+import { Breadcrumbs } from "@/components/breadcrumbs";
+import {
+  AccountOrdersSection,
+  type AccountOrderSummary,
+} from "@/components/account-orders-section";
 
 export default function OrdersPage() {
   const { customer, authReady } = useStorefront();
-  const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [orders, setOrders] = useState<AccountOrderSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const loadOrders = useCallback(async () => {
+    if (!customer) return;
+    try {
+      const rows = await sfFetch<AccountOrderSummary[]>("orders");
+      setOrders(rows);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Không thể tải danh sách đơn hàng.");
+    } finally {
+      setLoading(false);
+    }
+  }, [customer]);
+
   useEffect(() => {
     if (!authReady || !customer) return;
-    let active = true;
-    sfFetch<OrderSummary[]>("orders")
-      .then((rows) => {
-        if (active) setOrders(rows);
-      })
-      .catch((e) => {
-        if (active) setError(e instanceof Error ? e.message : "Không thể tải danh sách đơn hàng.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [customer, authReady]);
+    const timer = window.setTimeout(() => {
+      void loadOrders();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [customer, authReady, loadOrders]);
 
-  if (!authReady) return <div className="py-12 text-center text-sm text-[#57534E]">Đang tải…</div>;
+  useOrderRealtime({
+    enabled: Boolean(authReady && customer),
+    onOrderListChanged: () => {
+      void loadOrders();
+    },
+    onFallbackPoll: () => {
+      void loadOrders();
+    },
+  });
+
+  if (!authReady) return <div className="py-12 text-center text-sm text-[#5D7367]">Đang tải…</div>;
   if (!customer) {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-[#E7E5E4] bg-white p-8 text-center">
-        <p className="text-sm text-[#57534E]">Vui lòng đăng nhập để theo dõi đơn hàng của bạn.</p>
-        <Link href="/login?next=/orders" className="mt-4 inline-flex rounded-xl bg-[#0F766E] px-5 py-2 text-sm font-medium text-white">
+      <div className="mx-auto max-w-md rounded-2xl border border-[#E3EDE7] bg-white p-8 text-center">
+        <p className="text-sm text-[#3E5649]">Vui lòng đăng nhập để theo dõi đơn hàng của bạn.</p>
+        <Link
+          href="/login?next=/orders"
+          className="mt-4 inline-flex min-h-[40px] items-center rounded-full bg-[#15803D] px-6 text-sm font-bold text-white hover:bg-[#126B32]"
+        >
           Đăng nhập
         </Link>
       </div>
@@ -61,44 +65,36 @@ export default function OrdersPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Đơn hàng của tôi</h1>
-      {error ? <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</div> : null}
-
-      {loading ? (
-        <div className="rounded-2xl border border-[#E7E5E4] bg-white p-12 text-center text-sm text-[#57534E]">Đang tải đơn hàng…</div>
-      ) : orders.length === 0 ? (
-        <div className="rounded-2xl border border-[#E7E5E4] bg-white p-12 text-center">
-          <Package className="mx-auto h-10 w-10 text-[#A8A29E]" />
-          <p className="mt-3 text-sm text-[#57534E]">Bạn chưa có đơn hàng nào.</p>
-          <Link href="/products" className="mt-4 inline-flex rounded-xl bg-[#0F766E] px-5 py-2 text-sm font-medium text-white">
-            Khám phá sản phẩm
+    <div className="space-y-5">
+      <Breadcrumbs items={[{ label: "Đơn hàng của tôi" }]} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-extrabold tracking-tight text-[#0E2419] sm:text-2xl">
+            Đơn hàng của tôi
+          </h1>
+          <p className="mt-0.5 text-xs text-[#5D7367]">
+            Theo dõi trạng thái chuẩn bị, thanh toán, chi tiết giảm giá và điểm thưởng tích được trên từng đơn.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/account?tab=loyalty"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#B7E4C7] bg-[#ECFDF5] px-4 text-xs font-bold text-[#0B5329] transition hover:bg-[#DCFCE7]"
+          >
+            <Award className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+            Điểm thưởng của tôi
+          </Link>
+          <Link
+            href="/account"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#DCECE2] bg-white px-4 text-xs font-semibold text-[#0E2419] transition hover:border-[#15803D] hover:text-[#15803D]"
+          >
+            <User className="h-3.5 w-3.5" aria-hidden="true" />
+            Trang cá nhân
           </Link>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {orders.map((o) => (
-            <Link
-              key={o.order_id}
-              href={`/orders/${encodeURIComponent(o.order_id)}`}
-              className="block rounded-2xl border border-[#E7E5E4] bg-white p-5 transition hover:border-[#0F766E]/50"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-base font-semibold">{o.order_code}</p>
-                  <p className="text-xs text-[#78716C]">{o.location_name} · {formatDateTimeVi(o.created_at)}</p>
-                </div>
-                <p className="text-base font-semibold tabular-nums text-[#0F766E]">{formatVnd(o.total_payable_vnd)}</p>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-stone-700">{ORDER_STATUS_VI[o.order_status] ?? "Đang xử lý"}</span>
-                <span className="rounded-full bg-teal-50 px-2.5 py-0.5 text-teal-800">{PAYMENT_STATUS_VI[o.payment_status] ?? "Đang cập nhật"}</span>
-                <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-800">{FULFILLMENT_STATUS_VI[o.fulfillment_status] ?? "Đang cập nhật"}</span>
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
+      </div>
+
+      <AccountOrdersSection orders={orders} loading={loading} error={error} />
     </div>
   );
 }

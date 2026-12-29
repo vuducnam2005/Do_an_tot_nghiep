@@ -246,7 +246,7 @@ export interface ReplenishmentComputationResult {
   budget_deferred_lines_count: number;
   total_recommended_transfer_base_qty: number;
   total_recommended_buy_base_qty: number;
-  estimated_total_buy_cost_vnd: string;
+  estimated_total_buy_cost_vnd: string | null;
   budget_cap_vnd: string | null;
   budget_remaining_vnd: string | null;
   budget_utilization_pct: number | null;
@@ -306,7 +306,7 @@ export interface GeneratedPurchaseOrderDraftSummary {
   destination_location_name: string;
   status: string;
   total_ordered_base_qty: number;
-  total_ordered_amount_vnd: string;
+  total_ordered_amount_vnd: string | null;
 }
 
 export interface GeneratedTransferDraftSummary {
@@ -382,7 +382,7 @@ export interface ReplenishmentPlanSummaryItem {
   abstained_lines_count: number;
   recommended_transfer_base_qty: number;
   recommended_buy_base_qty: number;
-  estimated_total_buy_cost_vnd: string;
+  estimated_total_buy_cost_vnd: string | null;
   budget_cap_vnd: string | null;
   linked_decision_proposal_id: string | null;
   created_by_display_name: string;
@@ -414,40 +414,4 @@ export interface ReplenishmentPlanDetailResponse
   versions: ReplenishmentPlanVersionItem[];
   events: ReplenishmentPlanEventItem[];
   outcome: ReplenishmentOutcomeSummary | null;
-}
-
-export interface DashboardReplenishmentCandidateItem {
-  destination_location_id: string;
-  destination_location_name: string;
-  external_product_id: string;
-  product_name: string;
-  base_unit: string;
-  eligibility_status: ReplenishmentEligibilityStatus;
-  priority_tier: PriorityTierCode;
-  priority_score: number;
-  is_probability_of_success: false;
-  inventory_position_qty: number;
-  forecast_window_units: number | null;
-  recommended_transfer_base_qty: number | null;
-  recommended_buy_base_qty: number | null;
-  recommended_buy_purchase_qty: number | null;
-  purchase_unit: string | null;
-  donor_location_name: string | null;
-  supplier_name: string | null;
-  estimated_buy_cost_vnd: string | null;
-  evidence_summary_vi: string;
-}
-
-export interface ReplenishmentOverviewSummaryResponse {
-  source_namespace: string;
-  ledger_active: boolean;
-  formula_version: "replenish-policy-v1.0";
-  is_probability_of_success: false;
-  pending_approval_plans_count: number;
-  approved_plans_count: number;
-  drafts_created_plans_count: number;
-  actionable_candidates_count: number;
-  abstained_missing_inputs_count: number;
-  status_note_vi: string;
-  top_candidates: DashboardReplenishmentCandidateItem[];
 }

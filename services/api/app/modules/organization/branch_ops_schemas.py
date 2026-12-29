@@ -85,6 +85,11 @@ class BranchDailyClosingPreviewResponse(BaseModel):
     )
     pos_cash_revenue_vnd: str | None = None
     pos_non_cash_revenue_vnd: str | None = None
+    pos_unpaid_revenue_vnd: str = "0"  # sold that day, not paid at the counter
+    debt_returns_vnd: str = "0"  # goods of unpaid sales brought back without a refund
+    debt_collected_cash_vnd: str = "0"
+    debt_collected_non_cash_vnd: str = "0"
+    expected_receipts_vnd: str
     pos_orders_count: int = Field(default=0, ge=0)
     imported_orders_count: int = Field(default=0, ge=0)
     existing_closing_id: str | None = None
@@ -177,6 +182,11 @@ class BranchDailyClosingItem(BaseModel):
     )
     pos_cash_revenue_vnd: str | None = None
     pos_non_cash_revenue_vnd: str | None = None
+    pos_unpaid_revenue_vnd: str = "0"  # sold that day, not paid at the counter
+    debt_returns_vnd: str = "0"  # goods of unpaid sales brought back without a refund
+    debt_collected_cash_vnd: str = "0"
+    debt_collected_non_cash_vnd: str = "0"
+    expected_receipts_vnd: str
     pos_orders_count: int = Field(default=0, ge=0)
     imported_orders_count: int = Field(default=0, ge=0)
     revision_number: int = Field(default=1, ge=1)

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  buildFinanceDeepLink,
   FINANCE_TABS,
   formatCoveragePctVi,
   formatMarginPctVi,
@@ -13,13 +12,14 @@ import {
   getProfitabilityCoverageMeta,
   getReturnConditionMeta,
   getReturnReasonCategoryLabel,
+  hasNothingToRefund,
   normalizeFinanceTab,
 } from "../../src/components/finance/finance-helpers.ts";
 
 test("FINANCE-31 missing cost NEVER renders as 0 VND and signed VND handles negative gross profit", () => {
-  assert.equal(formatNullableVndOrUnknown(null), "Chưa xác định giá vốn");
-  assert.equal(formatNullableVndOrUnknown(undefined), "Chưa xác định giá vốn");
-  assert.equal(formatNullableVndOrUnknown(""), "Chưa xác định giá vốn");
+  assert.equal(formatNullableVndOrUnknown(null), "Chưa đủ dữ liệu giá vốn");
+  assert.equal(formatNullableVndOrUnknown(undefined), "Chưa đủ dữ liệu giá vốn");
+  assert.equal(formatNullableVndOrUnknown(""), "Chưa đủ dữ liệu giá vốn");
   assert.equal(
     formatNullableVndOrUnknown(null, "Chưa đủ giá vốn"),
     "Chưa đủ giá vốn",
@@ -38,15 +38,6 @@ test("FINANCE-31 tab normalization enforces RBAC sales:view guard and deep links
   assert.equal(normalizeFinanceTab("returns", false), "profitability");
   assert.equal(normalizeFinanceTab("valuation", false), "valuation");
   assert.equal(normalizeFinanceTab("unknown", true), "profitability");
-
-  assert.equal(
-    buildFinanceDeepLink({
-      tab: "returns",
-      locationId: "loc_31aa000000000001",
-      saleId: "opso_0123456789abcdef0123",
-    }),
-    "/finance?tab=returns&location_id=loc_31aa000000000001&sale_id=opso_0123456789abcdef0123",
-  );
 });
 
 test("FINANCE-31 status, coverage, refund, and condition labels stay plain Vietnamese without claiming net profit", () => {
@@ -104,4 +95,12 @@ test("FINANCE-31 status, coverage, refund, and condition labels stay plain Vietn
     getReturnReasonCategoryLabel("PACKAGING_DAMAGE"),
     /bao bì/i,
   );
+});
+
+test("W2-03 goods of a sale on credit are refunded only out of money already received", () => {
+  const sale = (payment_status, remaining_order_refundable_amount) =>
+    hasNothingToRefund({ payment_status, remaining_order_refundable_amount });
+  assert.equal(sale("UNPAID_MANUAL", "0"), true);
+  assert.equal(sale("UNPAID_MANUAL", "50000"), false);
+  assert.equal(sale("PAID_MANUAL", "0"), false);
 });

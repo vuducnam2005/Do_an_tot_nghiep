@@ -1,10 +1,9 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
-  Building2,
   ChevronDown,
   ExternalLink,
   Globe,
@@ -13,9 +12,9 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
-  Sparkles,
   X,
 } from "lucide-react";
+import { AiLuminaOrb } from "@/components/brand/ai-lumina-orb";
 import {
   ACCOUNT_PROFILE_UPDATED_EVENT,
   clearAccountProfilePatches,
@@ -24,17 +23,24 @@ import {
 } from "@/components/account/account-profile-sync";
 import { UserAvatar } from "@/components/account/user-avatar";
 import { BrandLogo } from "@/components/brand/brand-logo";
-import { getAiStatusHeaderBadge } from "@/components/dashboard/dashboard-helpers";
 import {
-  API_STATUS_REFRESH_EVENT,
   ApiStatusBadge,
 } from "@/components/layout/api-status-badge";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { NotificationBellMenu } from "@/components/layout/notification-bell-menu";
+import {
+  clearNotificationCenterMemoryCache,
+  NotificationCenterProvider,
+  useNotificationCenter,
+} from "@/components/layout/notification-center-provider";
+import { countOpenDecisions } from "@/components/layout/notification-groups";
 import { SidebarAccountMenu } from "@/components/layout/sidebar-account-menu";
+import { CountBadge } from "@/components/ui/count-badge";
 import {
   MessagingRealtimeProvider,
-  useMessagingRealtime,
 } from "@/components/messaging/messaging-realtime-provider";
+import type { AlertPulseLevel } from "@/components/alerts/alert-pulse";
+import type { NavigationNotificationSummaryResponse } from "@/types/alerts";
 import {
   canUserAccessNavItem,
   getDefaultExpandedNavSections,
@@ -53,30 +59,19 @@ import { Button } from "@/components/ui/button";
 import {
   ApiClientError,
   AUTH_REDIRECT_EVENT,
-  fetchAiOperationalSummary,
-  fetchAiStatus,
-  fetchTenantContext,
+  clearInFlightGetRequests,
   postAuthLogout,
-  switchTenantContext,
-  TENANT_CONTEXT_CHANGED_EVENT,
 } from "@/lib/api/client";
 import {
   clearAllClientRuntimeCaches,
-  invalidateShellProbeCache,
-  readShellProbeCache,
-  runDeduplicatedShellProbe,
 } from "@/lib/api/runtime-cache";
 import { parseAdvisorTabParam } from "@/components/advisor/advisor-helpers";
-import type { TenantContextResponse } from "@/types/tenant";
+import { formatNumberVi } from "@/lib/formatters/retail";
 import { formatUserFacingError } from "@/lib/plain-language";
 import { cn } from "@/lib/utils";
-import type {
-  AiOperationalSummaryResponse,
-  AiProviderStatus,
-} from "@/types/ai";
 import type { AuthUserPublic } from "@/types/auth";
 
-const SIDEBAR_SECTIONS_STORAGE_KEY = "rda.sidebar.expanded-sections.v3";
+const SIDEBAR_SECTIONS_STORAGE_KEY = "rda.sidebar.expanded-sections.v4";
 
 function isValidNavSectionKey(value: unknown): value is NavSectionKey {
   return (
@@ -114,6 +109,53 @@ function SidebarNavSubItems({
   onNavigate?: () => void;
 }) {
   const searchParams = useSearchParams();
+  const routeKey = `${pathname}?${searchParams.toString()}`;
+  const [pushedTabOverride, setPushedTabOverride] = useState<{
+    routeKey: string;
+    tab: string;
+  } | null>(null);
+  const subListRef = useRef<HTMLDivElement | null>(null);
+
+  const isOnParent =
+    pathname === item.href || pathname.startsWith(`${item.href}/`);
+
+  const resolveActiveTabFromLocation = useCallback((): string => {
+    const pathSegment = pathname.startsWith(`${item.href}/`)
+      ? pathname.slice(item.href.length + 1).split("/")[0]
+      : null;
+    if (pathSegment) {
+      return parseAdvisorTabParam(pathSegment);
+    }
+    const qsTab =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("advisor_tab")
+        : searchParams.get("advisor_tab");
+    return parseAdvisorTabParam(qsTab ?? searchParams.get("advisor_tab"));
+  }, [item.href, pathname, searchParams]);
+
+  useEffect(() => {
+    if (!isOnParent) return;
+    const onTabSync = (ev: Event) => {
+      const custom = ev as CustomEvent<{ tab?: string }>;
+      const nextTab = custom.detail?.tab
+        ? parseAdvisorTabParam(custom.detail.tab)
+        : resolveActiveTabFromLocation();
+      setPushedTabOverride({ routeKey, tab: nextTab });
+    };
+    const onPopState = () => {
+      setPushedTabOverride({
+        routeKey,
+        tab: resolveActiveTabFromLocation(),
+      });
+    };
+    window.addEventListener("advisor:tab-change", onTabSync);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("advisor:tab-change", onTabSync);
+      window.removeEventListener("popstate", onPopState);
+    };
+  }, [isOnParent, resolveActiveTabFromLocation, routeKey]);
+
   if (!item.subItems || item.subItems.length === 0) {
     return null;
   }
@@ -124,17 +166,17 @@ function SidebarNavSubItems({
     return null;
   }
 
-  const isOnParent =
-    pathname === item.href || pathname.startsWith(`${item.href}/`);
   const activeAdvisorTab = isOnParent
-    ? parseAdvisorTabParam(searchParams.get("advisor_tab"))
+    ? pushedTabOverride?.routeKey === routeKey
+      ? pushedTabOverride.tab
+      : resolveActiveTabFromLocation()
     : null;
 
   const handleSubClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
     tabKey: string,
   ) => {
-    if (pathname === item.href) {
+    if (isOnParent) {
       e.preventDefault();
       const nextSp = new URLSearchParams(window.location.search);
       if (tabKey === "overview") {
@@ -147,9 +189,37 @@ function SidebarNavSubItems({
       if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
         window.history.pushState(null, "", nextUrl);
       }
+      setPushedTabOverride({ routeKey, tab: tabKey });
+      window.dispatchEvent(
+        new CustomEvent("advisor:tab-change", { detail: { tab: tabKey } }),
+      );
       onNavigate?.();
     } else {
       onNavigate?.();
+    }
+  };
+
+  const handleSubKeyDown = (
+    e: React.KeyboardEvent<HTMLAnchorElement>,
+    idx: number,
+  ) => {
+    if (!subListRef.current) return;
+    const links = Array.from(
+      subListRef.current.querySelectorAll<HTMLAnchorElement>("a[href]"),
+    );
+    if (links.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      links[(idx + 1) % links.length]?.focus();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      links[(idx - 1 + links.length) % links.length]?.focus();
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      links[0]?.focus();
+    } else if (e.key === "End") {
+      e.preventDefault();
+      links[links.length - 1]?.focus();
     }
   };
 
@@ -167,8 +237,9 @@ function SidebarNavSubItems({
     >
       <div className="overflow-hidden">
         <div
+          ref={subListRef}
           className={cn(
-            "mt-1 mb-1.5 ml-[19px] space-y-0.5 border-l border-white/15 pl-2.5 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            "mt-1.5 mb-2 ml-[19px] space-y-1 border-l border-white/15 pl-3 transition-transform duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
             isOpen ? "translate-y-0" : "-translate-y-1.5",
           )}
         >
@@ -182,41 +253,42 @@ function SidebarNavSubItems({
                 prefetch={false}
                 tabIndex={isOpen ? 0 : -1}
                 onClick={(e) => handleSubClick(e, sub.tabKey)}
+                onKeyDown={(e) => handleSubKeyDown(e, idx)}
                 data-testid={`sidebar-subtab-${sub.tabKey}`}
                 aria-current={isSubActive ? "page" : undefined}
                 style={{
-                  transitionDelay: isOpen ? `${idx * 24}ms` : "0ms",
+                  transitionDelay: isOpen ? `${idx * 20}ms` : "0ms",
                 }}
                 className={cn(
-                  "group relative flex items-center rounded-md text-[12px] leading-4 transition-[opacity,transform,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                  "group relative flex items-center rounded-lg text-[13px] leading-5 transition-[opacity,transform,background-color,color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
                   isOpen
                     ? "translate-y-0 opacity-100"
                     : "-translate-y-1 opacity-0",
                   isMobileDrawer
-                    ? "min-h-[36px] gap-2.5 px-2.5 py-2"
-                    : "gap-2 px-2 py-1.5",
+                    ? "min-h-[40px] gap-2.5 px-3 py-2"
+                    : "min-h-[34px] gap-2.5 px-2.5 py-1.5",
                   isSubActive
-                    ? "bg-[#1C3E66] font-medium text-white shadow-2xs"
-                    : "font-normal text-[#9BB2CA] hover:bg-white/[0.06] hover:text-white",
+                    ? "bg-[#1E4074] font-semibold text-white ring-1 ring-[#60A5FA]/35 shadow-2xs"
+                    : "font-medium text-[#B4C6D8] hover:bg-white/[0.08] hover:text-white",
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute -left-[13px] top-1/2 h-1.5 w-1.5 -translate-y-1/2 rounded-full transition-[background-color,box-shadow,transform] duration-200",
+                    "absolute -left-[15px] top-1/2 -translate-y-1/2 rounded-full transition-[background-color,box-shadow,transform,height] duration-200",
                     isSubActive
-                      ? "scale-110 bg-[#60A5FA] ring-2 ring-[#60A5FA]/30"
-                      : "bg-white/20 group-hover:bg-white/50",
+                      ? "h-4 w-1 bg-[#60A5FA] shadow-[0_0_8px_rgba(96,165,250,0.65)]"
+                      : "h-1.5 w-1.5 bg-white/25 group-hover:bg-white/60",
                   )}
                 />
                 <SubIcon
                   className={cn(
-                    "h-3.5 w-3.5 shrink-0 transition-colors duration-150",
+                    "h-4 w-4 shrink-0 transition-colors duration-150",
                     isSubActive
-                      ? "text-[#60A5FA]"
-                      : "text-[#6F8AA6] group-hover:text-[#CBD5E1]",
+                      ? "text-[#93C5FD]"
+                      : "text-[#839EB8] group-hover:text-white",
                   )}
-                  strokeWidth={1.75}
+                  strokeWidth={isSubActive ? 2 : 1.75}
                   aria-hidden="true"
                 />
                 <span className="min-w-0 truncate">{sub.label}</span>
@@ -240,6 +312,9 @@ interface SidebarContentProps {
   isLoggingOut: boolean;
   logoutError: string;
   unreadMessagesCount?: number;
+  notificationSummary?: NavigationNotificationSummaryResponse | null;
+  alertPulseLevel?: AlertPulseLevel;
+  alertPulseKey?: string | null;
   onLogout: () => void;
   onNavigate?: () => void;
 }
@@ -255,6 +330,9 @@ function SidebarContent({
   isLoggingOut,
   logoutError,
   unreadMessagesCount = 0,
+  notificationSummary = null,
+  alertPulseLevel = "none",
+  alertPulseKey = null,
   onLogout,
   onNavigate,
 }: SidebarContentProps) {
@@ -262,9 +340,123 @@ function SidebarContent({
     user,
     WEBSITE_ADMIN_LAUNCHER.requiredPermission,
   );
-  const [expandedParents, setExpandedParents] = useState<string[]>(() => [
-    "/advisor",
-  ]);
+  const webAdminCounts = notificationSummary?.website_admin;
+
+  const getSidebarItemBadgeMeta = (
+    href: string,
+  ): {
+    count: number;
+    label: string;
+    tone: "danger" | "critical" | "warning";
+    pulse: AlertPulseLevel;
+    tooltip: string;
+    testId: string;
+  } | null => {
+    if (href === "/messages") {
+      const directives = notificationSummary?.policies?.unconfirmed_count ?? 0;
+      const parts = [
+        directives > 0 ? `${formatNumberVi(directives)} chính sách chưa xác nhận` : null,
+        unreadMessagesCount > 0
+          ? `${formatNumberVi(unreadMessagesCount)} tin nhắn chưa đọc`
+          : null,
+      ].filter(Boolean);
+      return parts.length === 0
+        ? null
+        : {
+            count: unreadMessagesCount + directives,
+            label: "mục chưa đọc",
+            tone: directives > 0 ? "critical" : "danger",
+            pulse: "none",
+            tooltip: parts.join(" · "),
+            testId: "sidebar-messages-unread-badge",
+          };
+    }
+
+    if (href === "/decisions") {
+      const open = countOpenDecisions(notificationSummary);
+      const parts = [
+        open.stockout > 0 ? `${formatNumberVi(open.stockout)} mặt hàng sắp hết` : null,
+        open.surge > 0 ? `${formatNumberVi(open.surge)} mặt hàng sức mua tăng cao` : null,
+        open.approvals > 0 ? `${formatNumberVi(open.approvals)} đề xuất chờ phê duyệt` : null,
+      ].filter(Boolean);
+      return open.total === 0
+        ? null
+        : {
+            count: open.total,
+            label: "quyết định cần xử lý",
+            tone: open.stockout > 0 ? "critical" : "warning",
+            pulse: alertPulseLevel,
+            tooltip: parts.join(" · "),
+            testId: "sidebar-decisions-badge",
+          };
+    }
+
+    if (href === "/orders") {
+      const pendingOrdersCount = webAdminCounts?.pending_orders_count ?? 0;
+      return pendingOrdersCount === 0
+        ? null
+        : {
+            count: pendingOrdersCount,
+            label: "đơn hàng trực tuyến cần chuẩn bị",
+            tone: "danger",
+            pulse: "none",
+            tooltip: `${formatNumberVi(pendingOrdersCount)} đơn hàng trực tuyến đã thanh toán chờ chuẩn bị & đóng gói`,
+            testId: "sidebar-orders-pending-badge",
+          };
+    }
+
+    if (href === "/ops") {
+      const pending = notificationSummary?.branch_ops.can_view
+        ? notificationSummary.branch_ops
+        : null;
+      const parts = [
+        (pending?.pending_closings_count ?? 0) > 0
+          ? `${pending?.pending_closings_count} phiếu chốt sổ chờ xử lý`
+          : null,
+        (pending?.pending_requests_count ?? 0) > 0
+          ? `${pending?.pending_requests_count} yêu cầu của cơ sở chờ duyệt`
+          : null,
+      ].filter(Boolean);
+      return !pending || pending.total_pending_count === 0
+        ? null
+        : {
+            count: pending.total_pending_count,
+            label: "việc vận hành chờ xử lý",
+            tone: "danger",
+            pulse: "none",
+            tooltip: parts.join(" · "),
+            testId: "sidebar-ops-pending-badge",
+          };
+    }
+
+    return null;
+  };
+
+  const websiteAdminActionCount = webAdminCounts?.can_view
+    ? webAdminCounts.total_actionable_count
+    : 0;
+  const websiteAdminTooltipParts: string[] = [];
+  if ((webAdminCounts?.cskh_unread_messages_count ?? 0) > 0) {
+    websiteAdminTooltipParts.push(
+      `${webAdminCounts?.cskh_unread_messages_count} tin CSKH chưa đọc`,
+    );
+  }
+  if ((webAdminCounts?.pending_bank_transfers_count ?? 0) > 0) {
+    websiteAdminTooltipParts.push(
+      `${webAdminCounts?.pending_bank_transfers_count} chuyển khoản chờ đối soát`,
+    );
+  }
+  if ((webAdminCounts?.pending_orders_count ?? 0) > 0) {
+    websiteAdminTooltipParts.push(
+      `${webAdminCounts?.pending_orders_count} đơn hàng chờ xử lý`,
+    );
+  }
+  const websiteAdminTooltip = websiteAdminTooltipParts.join(" · ");
+  const [expandedParents, setExpandedParents] = useState<string[]>(() =>
+    NAV_ITEMS.filter((item) => item.subItems && pathname.startsWith(item.href)).map(
+      (item) => item.href,
+    ),
+  );
   const [prevPathForParents, setPrevPathForParents] = useState(pathname);
   if (pathname !== prevPathForParents) {
     setPrevPathForParents(pathname);
@@ -342,7 +534,8 @@ function SidebarContent({
       <nav
         aria-label="Điều hướng chính"
         className={cn(
-          "sidebar-scroll flex-1 overflow-y-auto py-3 pb-4",
+          "sidebar-scroll flex-1 overflow-y-auto py-3",
+          isMobileDrawer ? "pb-8" : "pb-4",
           collapsed ? "space-y-2 px-2" : "space-y-1 px-2.5",
         )}
       >
@@ -405,7 +598,7 @@ function SidebarContent({
                         className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#60A5FA]"
                       />
                     ) : null}
-                    <span className="truncate text-[10.5px] leading-4 font-bold tracking-[0.075em] uppercase">
+                    <span className="truncate text-[11px] leading-4 font-semibold tracking-[0.02em]">
                       {section.label}
                     </span>
                   </span>
@@ -480,16 +673,25 @@ function SidebarContent({
                                   isActive ? "font-semibold" : "font-medium",
                                 )}
                               >
-                                <Icon
-                                  className={cn(
-                                    "h-4 w-4 shrink-0 transition-colors duration-150",
-                                    isActive
-                                      ? "text-[#60A5FA]"
-                                      : "text-[#839EB8] group-hover:text-white",
-                                  )}
-                                  strokeWidth={isActive ? 2 : 1.75}
-                                  aria-hidden="true"
-                                />
+                                {item.href === "/assistant" ? (
+                                  <AiLuminaOrb
+                                    size="nav"
+                                    state={isActive ? "hover" : "idle"}
+                                    testId="sidebar-assistant-orb"
+                                    className="shrink-0"
+                                  />
+                                ) : (
+                                  <Icon
+                                    className={cn(
+                                      "h-4 w-4 shrink-0 transition-colors duration-150",
+                                      isActive
+                                        ? "text-[#60A5FA]"
+                                        : "text-[#839EB8] group-hover:text-white",
+                                    )}
+                                    strokeWidth={isActive ? 2 : 1.75}
+                                    aria-hidden="true"
+                                  />
+                                )}
                                 <span className="min-w-0 truncate">{item.label}</span>
                               </Link>
                               <button
@@ -516,70 +718,106 @@ function SidebarContent({
                                 />
                               </button>
                             </div>
-                          ) : (
-                            <Link
-                              href={item.href}
-                              prefetch={false}
-                              tabIndex={isExpanded ? 0 : -1}
-                              onClick={onNavigate}
-                              title={collapsed ? item.label : undefined}
-                              aria-label={collapsed ? item.label : undefined}
-                              aria-current={isActive ? "page" : undefined}
-                              data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
-                              className={cn(
-                                "group relative flex items-center rounded-lg text-[13px] leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
-                                collapsed
-                                  ? "h-9 justify-center px-2"
-                                  : isMobileDrawer
-                                    ? "min-h-[42px] gap-3 px-3 py-2.5"
-                                    : "gap-2.5 px-2.5 py-[7px]",
-                                isActive
-                                  ? "bg-[#1D4068] font-semibold text-white shadow-xs ring-1 ring-[#60A5FA]/25"
-                                  : "font-medium text-[#D6E2EE] hover:bg-white/[0.07] hover:text-white",
-                              )}
-                            >
-                              {isActive ? (
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-[#60A5FA]"
-                                />
-                              ) : null}
-                              <Icon
+                          ) : (() => {
+                            const badgeMeta = getSidebarItemBadgeMeta(item.href);
+                            const navTooltip = badgeMeta?.tooltip
+                              ? `${item.label} — ${badgeMeta.tooltip}`
+                              : item.label;
+                            return (
+                              <Link
+                                href={item.href}
+                                prefetch={false}
+                                tabIndex={isExpanded ? 0 : -1}
+                                onClick={onNavigate}
+                                title={
+                                  collapsed || badgeMeta?.tooltip
+                                    ? navTooltip
+                                    : undefined
+                                }
+                                aria-label={
+                                  collapsed || badgeMeta?.tooltip
+                                    ? navTooltip
+                                    : undefined
+                                }
+                                aria-current={isActive ? "page" : undefined}
+                                data-testid={`sidebar-nav-${item.href.replace(/^\//, "")}`}
+                                data-alert-pulse={badgeMeta?.pulse ?? "none"}
                                 className={cn(
-                                  "h-4 w-4 shrink-0 transition-colors duration-150",
+                                  "group relative flex items-center rounded-lg text-[13px] leading-5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#60A5FA] focus-visible:ring-offset-2 focus-visible:ring-offset-navy-900",
+                                  collapsed
+                                    ? "h-9 justify-center px-2"
+                                    : isMobileDrawer
+                                      ? "min-h-[42px] gap-3 px-3 py-2.5"
+                                      : "gap-2.5 px-2.5 py-[7px]",
                                   isActive
-                                    ? "text-[#60A5FA]"
-                                    : "text-[#839EB8] group-hover:text-white",
+                                    ? "bg-[#1D4068] font-semibold text-white shadow-xs ring-1 ring-[#60A5FA]/25"
+                                    : "font-medium text-[#D6E2EE] hover:bg-white/[0.07] hover:text-white",
+                                  badgeMeta?.pulse === "critical" && !isActive
+                                    ? "border border-[#EF4444]/40 bg-[#DC2626]/12"
+                                    : badgeMeta?.pulse === "warning" && !isActive
+                                      ? "border border-[#F59E0B]/35 bg-[#D97706]/10"
+                                      : "",
                                 )}
-                                strokeWidth={isActive ? 2 : 1.75}
-                                aria-hidden="true"
-                              />
-                              {!collapsed ? (
-                                <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
-                                  <span className="min-w-0 truncate">
-                                    {item.label}
-                                  </span>
-                                  {item.href === "/messages" &&
-                                  unreadMessagesCount > 0 ? (
-                                    <span
-                                      data-testid="sidebar-messages-unread-badge"
-                                      className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-[#EF4444] px-1.5 py-0.5 text-[10px] leading-none font-bold tabular-nums text-white"
-                                    >
-                                      {unreadMessagesCount > 99
-                                        ? "99+"
-                                        : unreadMessagesCount}
+                              >
+                                {isActive ? (
+                                  <span
+                                    aria-hidden="true"
+                                    className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-[#60A5FA]"
+                                  />
+                                ) : null}
+                                {item.href === "/assistant" ? (
+                                  <AiLuminaOrb
+                                    size="nav"
+                                    state={isActive ? "hover" : "idle"}
+                                    testId="sidebar-assistant-orb"
+                                    className="shrink-0"
+                                  />
+                                ) : (
+                                  <Icon
+                                    className={cn(
+                                      "h-4 w-4 shrink-0 transition-colors duration-150",
+                                      isActive
+                                        ? "text-[#60A5FA]"
+                                        : "text-[#839EB8] group-hover:text-white",
+                                    )}
+                                    strokeWidth={isActive ? 2 : 1.75}
+                                    aria-hidden="true"
+                                  />
+                                )}
+                                {!collapsed ? (
+                                  <span className="flex min-w-0 flex-1 items-center justify-between gap-1.5">
+                                    <span className="min-w-0 truncate">
+                                      {item.label}
                                     </span>
-                                  ) : null}
-                                </span>
-                              ) : item.href === "/messages" &&
-                                unreadMessagesCount > 0 ? (
-                                <span
-                                  aria-label={`${unreadMessagesCount} tin nhắn chưa đọc`}
-                                  className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#EF4444]"
-                                />
-                              ) : null}
-                            </Link>
-                          )}
+                                    {badgeMeta && badgeMeta.count > 0 ? (
+                                      <CountBadge
+                                        count={badgeMeta.count}
+                                        label={badgeMeta.label}
+                                        tone={badgeMeta.tone}
+                                        size="sm"
+                                        pulse={badgeMeta.pulse}
+                                        pulseKey={alertPulseKey}
+                                        decorative
+                                        testId={badgeMeta.testId}
+                                      />
+                                    ) : null}
+                                  </span>
+                                ) : badgeMeta && badgeMeta.count > 0 ? (
+                                  <CountBadge
+                                    count={badgeMeta.count}
+                                    label={badgeMeta.label}
+                                    tone={badgeMeta.tone}
+                                    size="icon"
+                                    pulse={badgeMeta.pulse}
+                                    pulseKey={alertPulseKey}
+                                    decorative
+                                    testId={`${badgeMeta.testId}-collapsed`}
+                                    className="absolute -top-0.5 right-0.5"
+                                  />
+                                ) : null}
+                              </Link>
+                            );
+                          })()}
                           {!collapsed && hasSubItems ? (
                             <Suspense fallback={null}>
                               <SidebarNavSubItems
@@ -605,12 +843,18 @@ function SidebarContent({
                         tabIndex={isExpanded ? 0 : -1}
                         onClick={onNavigate}
                         title={
-                          collapsed
-                            ? WEBSITE_ADMIN_LAUNCHER.label
-                            : WEBSITE_ADMIN_LAUNCHER.description
+                          websiteAdminTooltip
+                            ? `${WEBSITE_ADMIN_LAUNCHER.label} — ${websiteAdminTooltip}`
+                            : collapsed
+                              ? WEBSITE_ADMIN_LAUNCHER.label
+                              : WEBSITE_ADMIN_LAUNCHER.description
                         }
                         aria-label={
-                          collapsed ? WEBSITE_ADMIN_LAUNCHER.label : undefined
+                          websiteAdminTooltip
+                            ? `${WEBSITE_ADMIN_LAUNCHER.label} — ${websiteAdminTooltip}`
+                            : collapsed
+                              ? WEBSITE_ADMIN_LAUNCHER.label
+                              : undefined
                         }
                         data-testid="sidebar-nav-website-admin"
                         className={cn(
@@ -632,11 +876,33 @@ function SidebarContent({
                             <span className="min-w-0 truncate">
                               {WEBSITE_ADMIN_LAUNCHER.label}
                             </span>
-                            <ExternalLink
-                              className="h-3 w-3 shrink-0 text-[#7D97B2] group-hover:text-[#BDD0E4]"
-                              aria-hidden="true"
-                            />
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              {websiteAdminActionCount > 0 ? (
+                                <CountBadge
+                                  count={websiteAdminActionCount}
+                                  label="mục quản trị trang bán hàng cần xử lý"
+                                  tone="danger"
+                                  size="sm"
+                                  decorative
+                                  testId="sidebar-website-admin-badge"
+                                />
+                              ) : null}
+                              <ExternalLink
+                                className="h-3 w-3 shrink-0 text-[#7D97B2] group-hover:text-[#BDD0E4]"
+                                aria-hidden="true"
+                              />
+                            </span>
                           </span>
+                        ) : websiteAdminActionCount > 0 ? (
+                          <CountBadge
+                            count={websiteAdminActionCount}
+                            label="mục quản trị trang bán hàng cần xử lý"
+                            tone="danger"
+                            size="icon"
+                            decorative
+                            testId="sidebar-website-admin-badge-collapsed"
+                            className="absolute -top-0.5 right-0.5"
+                          />
                         ) : null}
                       </a>
                     ) : null}
@@ -670,8 +936,10 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   return (
-    <MessagingRealtimeProvider user={user}>
-      <AppShellInner user={user}>{children}</AppShellInner>
+    <MessagingRealtimeProvider key={user.id} user={user}>
+      <NotificationCenterProvider key={user.id} user={user}>
+        <AppShellInner user={user}>{children}</AppShellInner>
+      </NotificationCenterProvider>
     </MessagingRealtimeProvider>
   );
 }
@@ -683,7 +951,12 @@ function AppShellInner({
   user: AuthUserPublic;
   children: React.ReactNode;
 }) {
-  const { unreadMessagesCount } = useMessagingRealtime();
+  const {
+    summary: notificationSummary,
+    alertPulseLevel,
+    alertPulseKey,
+    unreadMessagesCount,
+  } = useNotificationCenter();
   const pathname = usePathname();
   const router = useRouter();
   const [liveUser, setLiveUser] = useState<AuthUserPublic>(user);
@@ -708,24 +981,14 @@ function AppShellInner({
   }
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
-  const [tenantCtx, setTenantCtx] = useState<TenantContextResponse | null>(() =>
-    readShellProbeCache<TenantContextResponse>(`u:${user.id}:tenant`),
-  );
-  const shellUserKey = `u:${user.id}:t:${tenantCtx?.active_tenant.tenant_id ?? "default"}`;
-  const [aiStatus, setAiStatus] = useState<AiProviderStatus | null>(() =>
-    readShellProbeCache<AiProviderStatus>(`${shellUserKey}:ai-status`),
-  );
-  const [aiOpSummary, setAiOpSummary] =
-    useState<AiOperationalSummaryResponse | null>(() =>
-      readShellProbeCache<AiOperationalSummaryResponse>(`${shellUserKey}:ai-op`),
-    );
-  const [switchingTenant, setSwitchingTenant] = useState(false);
 
   const currentNav = getNavItemByPath(pathname);
   const CurrentNavIcon = currentNav.icon;
   const canUseAi = userHasPermission(user, "assistant:use");
   const canViewAlerts = userHasPermission(user, "alerts:view");
   const canUseMessages = userHasPermission(user, "messages:use");
+  const unreadCommunication =
+    unreadMessagesCount + (notificationSummary?.policies?.unconfirmed_count ?? 0);
 
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -816,6 +1079,7 @@ function AppShellInner({
     const handleAuthRedirect = (event: Event) => {
       clearAccountProfilePatches();
       clearAllClientRuntimeCaches();
+      clearInFlightGetRequests();
       const target = (event as CustomEvent<{ target?: string }>).detail?.target;
       if (target) {
         router.replace(target);
@@ -828,104 +1092,6 @@ function AppShellInner({
     };
   }, [router]);
 
-  useEffect(() => {
-    if (!canUseAi) {
-      return;
-    }
-    let active = true;
-
-    const loadAiStatus = async (force = false) => {
-      if (!canUseAi) {
-        return;
-      }
-      try {
-        const [res, op] = await Promise.all([
-          runDeduplicatedShellProbe(
-            `${shellUserKey}:ai-status`,
-            () => fetchAiStatus(),
-            { force },
-          ),
-          runDeduplicatedShellProbe(
-            `${shellUserKey}:ai-op`,
-            () => fetchAiOperationalSummary(),
-            { force },
-          ).catch(() => null),
-        ]);
-        if (active) {
-          setAiStatus(res);
-          if (op) {
-            setAiOpSummary(op);
-          }
-        }
-      } catch {
-        // Keep header non-blocking if AI readiness probe fails.
-      }
-    };
-
-    void loadAiStatus(false);
-    const handleRefresh = () => {
-      invalidateShellProbeCache(`${shellUserKey}:ai-`);
-      void loadAiStatus(true);
-    };
-    window.addEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
-    return () => {
-      active = false;
-      window.removeEventListener(API_STATUS_REFRESH_EVENT, handleRefresh);
-    };
-  }, [canUseAi, shellUserKey]);
-
-  useEffect(() => {
-    let active = true;
-    const loadTenant = async (force = false) => {
-      try {
-        const ctx = await runDeduplicatedShellProbe(
-          `${shellUserKey}:tenant`,
-          () => fetchTenantContext(),
-          { force },
-        );
-        if (active) {
-          setTenantCtx(ctx);
-        }
-      } catch {
-        // Keep header non-blocking if tenant probe fails temporarily.
-      }
-    };
-    void loadTenant(false);
-    const onTenantChanged = (event: Event) => {
-      clearAllClientRuntimeCaches();
-      const next = (
-        event as CustomEvent<{ context?: TenantContextResponse }>
-      ).detail?.context;
-      if (next) {
-        setTenantCtx(next);
-      } else {
-        void loadTenant(true);
-      }
-    };
-    window.addEventListener(TENANT_CONTEXT_CHANGED_EVENT, onTenantChanged);
-    return () => {
-      active = false;
-      window.removeEventListener(TENANT_CONTEXT_CHANGED_EVENT, onTenantChanged);
-    };
-  }, [shellUserKey]);
-
-  const handleHeaderSwitchTenant = async (nextTenantId: string) => {
-    if (!nextTenantId || switchingTenant) {
-      return;
-    }
-    setSwitchingTenant(true);
-    try {
-      const updated = await switchTenantContext({ tenant_id: nextTenantId });
-      clearAllClientRuntimeCaches();
-      setTenantCtx(updated);
-      router.refresh();
-    } catch {
-      // Ignore header transient errors cleanly without crashing shell.
-    } finally {
-      setSwitchingTenant(false);
-    }
-  };
-
   const handleLogout = async () => {
     if (isLoggingOut) {
       return;
@@ -935,11 +1101,14 @@ function AppShellInner({
 
     try {
       await postAuthLogout();
+      clearNotificationCenterMemoryCache();
       clearAccountProfilePatches();
       clearAllClientRuntimeCaches();
+      clearInFlightGetRequests();
       window.location.replace("/login");
     } catch (error) {
       if (error instanceof ApiClientError && error.status === 401) {
+        clearNotificationCenterMemoryCache();
         clearAccountProfilePatches();
         clearAllClientRuntimeCaches();
         window.location.replace("/login");
@@ -996,12 +1165,11 @@ function AppShellInner({
     }
   }, [mobileMenuOpen]);
 
-  const aiBadge = canUseAi
-    ? getAiStatusHeaderBadge(aiStatus, aiOpSummary)
-    : null;
-
   return (
-    <div className="min-h-screen bg-neutral text-on-surface">
+    <div
+      className="group/shell min-h-screen bg-neutral text-on-surface"
+      data-sidebar-collapsed={sidebarCollapsed ? "true" : "false"}
+    >
       {/* Desktop Sidebar */}
       <aside
         className={cn(
@@ -1019,6 +1187,9 @@ function AppShellInner({
           isLoggingOut={isLoggingOut}
           logoutError={logoutError}
           unreadMessagesCount={unreadMessagesCount}
+          notificationSummary={notificationSummary}
+          alertPulseLevel={alertPulseLevel}
+          alertPulseKey={alertPulseKey}
           onLogout={() => void handleLogout()}
         />
       </aside>
@@ -1061,6 +1232,9 @@ function AppShellInner({
               isLoggingOut={isLoggingOut}
               logoutError={logoutError}
               unreadMessagesCount={unreadMessagesCount}
+              notificationSummary={notificationSummary}
+              alertPulseLevel={alertPulseLevel}
+              alertPulseKey={alertPulseKey}
               onLogout={() => void handleLogout()}
               onNavigate={() => setMobileMenuOpen(false)}
             />
@@ -1080,27 +1254,39 @@ function AppShellInner({
               ref={menuTriggerRef}
               variant="outline"
               size="icon"
-              className="h-9 w-9 shrink-0 lg:hidden"
+              className="relative h-9 w-9 shrink-0 lg:hidden"
               aria-label="Mở thanh điều hướng"
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav-drawer"
               onClick={() => setMobileMenuOpen(true)}
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
+              {((notificationSummary?.branch_ops.total_pending_count ?? 0) > 0 ||
+                (notificationSummary?.website_admin.total_actionable_count ?? 0) > 0) ? (
+                <span
+                  data-testid="mobile-nav-pending-dot"
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[var(--badge-count-bg)] ring-2 ring-surface"
+                />
+              ) : null}
             </Button>
 
             <div
               className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary sm:flex"
               aria-hidden="true"
             >
-              <CurrentNavIcon className="h-4 w-4" strokeWidth={1.85} />
+              {currentNav.href === "/assistant" ? (
+                <AiLuminaOrb size="nav" state="idle" testId="header-title-assistant-orb" />
+              ) : (
+                <CurrentNavIcon className="h-4 w-4" strokeWidth={1.85} />
+              )}
             </div>
 
             <div
               className="flex min-w-0 flex-1 items-baseline gap-2.5"
               title={currentNav.description}
             >
-              <h1 className="truncate text-[15px] leading-6 font-semibold tracking-tight text-on-surface sm:text-[17px] 2xl:shrink-0">
+              <h1 className="line-clamp-2 text-[14.5px] leading-tight font-semibold tracking-tight text-on-surface sm:truncate sm:text-[17px] sm:leading-6 2xl:shrink-0">
                 {currentNav.pageTitle}
               </h1>
               <span
@@ -1128,38 +1314,11 @@ function AppShellInner({
               >
                 <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="truncate">
-                  Chi nhánh: {user.assigned_locations[0].location_name}
+                  {user.assigned_locations[0].location_name}
                   {user.assigned_locations.length > 1
                     ? ` (+${user.assigned_locations.length - 1})`
                     : ""}
                 </span>
-              </div>
-            ) : null}
-
-            {tenantCtx && tenantCtx.accessible_tenants.length > 1 ? (
-              <div
-                data-testid="header-tenant-switcher"
-                title={`${tenantCtx.active_tenant.tenant_name} · ${tenantCtx.active_workspace.workspace_name}`}
-                className="hidden h-8 max-w-full shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-subtle/70 px-2.5 text-xs md:inline-flex"
-              >
-                <Building2
-                  className="h-3.5 w-3.5 shrink-0 text-primary"
-                  aria-hidden="true"
-                />
-                <select
-                  aria-label="Chọn đơn vị tổ chức đang làm việc"
-                  data-testid="header-tenant-select"
-                  value={tenantCtx.active_tenant.tenant_id}
-                  disabled={switchingTenant}
-                  onChange={(e) => void handleHeaderSwitchTenant(e.target.value)}
-                  className="max-w-[155px] truncate bg-transparent text-xs font-medium text-on-surface focus-visible:outline-none xl:max-w-[185px] 2xl:max-w-[215px]"
-                >
-                  {tenantCtx.accessible_tenants.map((t) => (
-                    <option key={t.tenant_id} value={t.tenant_id}>
-                      {t.tenant_name}
-                    </option>
-                  ))}
-                </select>
               </div>
             ) : null}
 
@@ -1169,27 +1328,33 @@ function AppShellInner({
                 prefetch={false}
                 data-testid="header-messages-shortcut"
                 aria-label={
-                  unreadMessagesCount > 0
-                    ? `Trao đổi nội bộ (${unreadMessagesCount} tin chưa đọc)`
+                  unreadCommunication > 0
+                    ? `Trao đổi nội bộ (${unreadCommunication} mục chưa đọc)`
                     : "Mở Trao đổi nội bộ"
                 }
-                title="Trao đổi nội bộ giữa chủ doanh nghiệp và cửa hàng"
+                title="Tin nhắn và chính sách giữa chủ doanh nghiệp với quản lý cơ sở"
                 className={cn(
-                  "relative inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                  "relative inline-flex h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-0 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8 lg:w-auto lg:px-2.5",
                   pathname === "/messages"
                     ? "border-teal-600/40 bg-teal-50 text-teal-800"
                     : "border-border bg-surface text-on-surface hover:border-teal-600/40 hover:bg-teal-50/50 hover:text-teal-800",
                 )}
               >
                 <MessageSquare
-                  className="h-3.5 w-3.5 shrink-0 text-teal-700"
+                  className="h-4 w-4 shrink-0 text-teal-700 sm:h-3.5 sm:w-3.5"
                   aria-hidden="true"
                 />
-                <span className="hidden sm:inline">Trao đổi</span>
-                {unreadMessagesCount > 0 ? (
-                  <span className="inline-flex min-w-[16px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] leading-4 font-bold tabular-nums text-white">
-                    {unreadMessagesCount > 99 ? "99+" : unreadMessagesCount}
-                  </span>
+                <span className="hidden lg:inline">Trao đổi</span>
+                {unreadCommunication > 0 ? (
+                  <CountBadge
+                    count={unreadCommunication}
+                    label="mục chưa đọc"
+                    tone="danger"
+                    size="xs"
+                    decorative
+                    testId="header-messages-unread-badge"
+                    className="max-lg:absolute max-lg:-top-1 max-lg:-right-1"
+                  />
                 ) : null}
               </Link>
             ) : null}
@@ -1198,36 +1363,26 @@ function AppShellInner({
               <Link
                 href="/assistant"
                 prefetch={false}
+                aria-label="Trợ lý AI"
+                title="Trợ lý AI"
                 data-testid="header-ai-shortcut"
-                aria-label={aiBadge ? aiBadge.ariaLabel : "Mở Trợ lý phân tích"}
-                title={aiBadge ? aiBadge.ariaLabel : "Mở Trợ lý phân tích"}
                 className={cn(
-                  "hidden h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:inline-flex",
+                  "group hidden h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border px-0 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:inline-flex lg:w-auto lg:px-2.5",
                   pathname === "/assistant"
                     ? "border-primary/35 bg-primary-soft text-primary"
                     : "border-border bg-surface text-on-surface hover:border-primary/35 hover:bg-primary-soft/50 hover:text-primary",
                 )}
               >
-                <Sparkles
-                  className="h-3.5 w-3.5 shrink-0 text-primary"
-                  aria-hidden="true"
+                <AiLuminaOrb
+                  size="nav"
+                  state={pathname === "/assistant" ? "hover" : "idle"}
+                  testId="header-ai-shortcut-orb"
                 />
-                <span>Trợ lý AI</span>
-                {aiBadge ? (
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      "h-1.5 w-1.5 shrink-0 rounded-full",
-                      aiBadge.variant === "success"
-                        ? "bg-[#10B981]"
-                        : aiBadge.variant === "warning"
-                          ? "bg-tertiary"
-                          : "bg-[#94A3B8]",
-                    )}
-                  />
-                ) : null}
+                <span className="hidden lg:inline">Trợ lý AI</span>
               </Link>
             ) : null}
+
+            <ThemeToggle className="hidden h-8 w-8 sm:inline-flex" />
 
             <div className="hidden sm:block">
               <ApiStatusBadge />
@@ -1239,11 +1394,11 @@ function AppShellInner({
             />
 
             <Link
-              href="/account"
+              href="/settings?tab=profile"
               prefetch={false}
               data-testid="header-account-link"
               aria-label={`Tài khoản ${liveUser.display_name} (${getRoleLabel(liveUser.role)})`}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-neutral/60 px-2 text-xs transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-neutral/60 px-2 text-xs transition-colors duration-150 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:h-8 lg:hidden"
             >
               <UserAvatar
                 displayName={liveUser.display_name}
@@ -1252,9 +1407,6 @@ function AppShellInner({
                 size="xs"
                 tone="light"
               />
-              <span className="hidden max-w-[110px] truncate font-medium text-on-surface xl:inline 2xl:max-w-[140px]">
-                {liveUser.display_name}
-              </span>
             </Link>
           </div>
         </header>

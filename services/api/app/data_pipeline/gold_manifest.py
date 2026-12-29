@@ -26,6 +26,8 @@ class ResolvedGoldSnapshot:
     branch_summary_parquet: Path | None = None
     branch_daily_parquet: Path | None = None
     branch_product_parquet: Path | None = None
+    # None when the snapshot was published before returns were included: returns are then unknown, not zero.
+    returns_parquet: Path | None = None
 
 
 def compute_file_sha256(file_path: Path) -> str:
@@ -197,6 +199,15 @@ def load_active_gold_snapshot(
         required=False,
     )
 
+    returns_parquet = _resolve_artifact_path(
+        paths=paths,
+        artifact=artifacts_by_name.get("customer_returns"),
+        manifest=manifest,
+        version_dir=version_dir,
+        verify_checksums=verify_checksums,
+        required=False,
+    )
+
     silver_rel = (
         manifest.silver_valid_parquet_relpath
         or f"silver/sales/batch={manifest.bronze_batch_id}/valid_sales.parquet"
@@ -235,4 +246,5 @@ def load_active_gold_snapshot(
         branch_summary_parquet=branch_summary_parquet,
         branch_daily_parquet=branch_daily_parquet,
         branch_product_parquet=branch_product_parquet,
+        returns_parquet=returns_parquet,
     )

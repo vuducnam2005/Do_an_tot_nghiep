@@ -5,9 +5,11 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import secrets
 
+import pytest
 from sqlalchemy import select
 
 from app.db.session import session_scope
+from app.modules.commerce import state_machine
 from app.modules.commerce.fulfillment_service import process_commerce_outbox_batch
 from app.modules.commerce.models import CommerceOrder
 from app.modules.commerce.vnpay import sign_pay_parameters
@@ -114,7 +116,13 @@ def test_pickup_lifecycle_lockout_and_sales_sync_single_attribution(commerce_env
     assert dup_rev.status_code == 409
 
 
-def test_transfer_gate_and_failed_delivery_does_not_auto_restock(commerce_env: CommerceTestEnv) -> None:
+def test_transfer_gate_and_failed_delivery_does_not_auto_restock(
+    commerce_env: CommerceTestEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Transfer orders have to work whatever the switch says once they exist, so the mode is opened for this order.
+    monkeypatch.setattr(
+        state_machine, "OPEN_FULFILLMENT_MODES", state_machine.OPEN_FULFILLMENT_MODES | {"TRANSFER_PICKUP"}
+    )
     env = commerce_env
     c = env.client
     cust = _hdr(env.customer_a)
@@ -165,16 +173,28 @@ def test_transfer_gate_and_failed_delivery_does_not_auto_restock(commerce_env: C
         json={
             "label": "Nhà", "recipient_name": "Khách A", "recipient_phone": "0901000001",
             "city_name": "TP. Hồ Chí Minh", "district_name": "Quận 1", "street_address": "10 Lê Lợi",
+            "latitude": 10.7775, "longitude": 106.6905, "geo_verification_status": "VERIFIED",
         },
         headers=cust,
     )
     addrs = c.get("/api/v1/storefront/addresses", headers=cust).json()
+    q_res = c.post(
+        "/api/v1/storefront/checkout/shipping-quote",
+        json={
+            "location_id": env.loc_b_pub,
+            "fulfillment_mode": "DELIVERY",
+            "address_id": addrs[0]["address_id"],
+        },
+        headers=cust,
+    )
+    assert q_res.status_code == 200, q_res.text
     dlv = c.post(
         "/api/v1/storefront/checkout/orders",
         json={
             "location_id": env.loc_b_pub,
             "fulfillment_mode": "DELIVERY",
             "address_id": addrs[0]["address_id"],
+            "shipping_quote_id": q_res.json()["quote_id"],
             "idempotency_key": f"dlv_{secrets.token_hex(6)}",
         },
         headers=cust,

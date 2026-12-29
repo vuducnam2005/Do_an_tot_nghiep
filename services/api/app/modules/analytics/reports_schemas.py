@@ -11,6 +11,7 @@ from app.modules.metrics.schemas import MetricCompareMode
 
 ReportType = Literal[
     "executive_overview",
+    "product_catalog",
     "multi_branch_consolidated",
     "branch_profitability",
     "daily_revenue",
@@ -18,12 +19,12 @@ ReportType = Literal[
     "product_performance",
     "store_performance",
     "variance_comparison",
-    "data_quality_governance",
     "current_inventory",
     "revenue_forecast_7d",
 ]
 VALID_REPORT_TYPES: tuple[ReportType, ...] = (
     "executive_overview",
+    "product_catalog",
     "multi_branch_consolidated",
     "branch_profitability",
     "daily_revenue",
@@ -31,7 +32,6 @@ VALID_REPORT_TYPES: tuple[ReportType, ...] = (
     "product_performance",
     "store_performance",
     "variance_comparison",
-    "data_quality_governance",
     "current_inventory",
     "revenue_forecast_7d",
 )
@@ -58,7 +58,6 @@ ReportSourceLayer = Literal[
     "gold_parquet",
     "operational_db",
     "ml_artifact",
-    "quality_governance",
 ]
 ReportDeliveryProviderStatus = Literal["READY", "DISABLED", "NOT_CONFIGURED"]
 ReportDeliveryAttemptStatus = Literal[
@@ -96,6 +95,8 @@ class ReportFilterState(BaseModel):
     status: ReportProductStatusFilter = "ALL"
     margin_band: ReportMarginBandFilter = "ALL"
     q: str | None = None
+    sort_by: str | None = None
+    sort_dir: Literal["asc", "desc"] = "desc"
 
 
 class ReportAvailableFilters(BaseModel):
@@ -112,6 +113,8 @@ class ReportSummaryMetrics(BaseModel):
 
     total_rows: int = Field(ge=0)
     total_revenue: int | None = Field(default=None, ge=0)
+    returned_revenue: int | None = Field(default=None, ge=0)
+    net_revenue: int | None = None
     total_distinct_orders: int | None = Field(default=None, ge=0)
     total_units_sold: int | None = Field(default=None, ge=0)
     average_order_value: int | None = Field(default=None, ge=0)
@@ -127,10 +130,6 @@ class ReportSummaryMetrics(BaseModel):
     coverage_pct: float | None = Field(default=None, ge=0.0, le=100.0)
     mapped_revenue_vnd: int | None = Field(default=None, ge=0)
     unmapped_revenue_vnd: int | None = Field(default=None, ge=0)
-    quality_overall_score_pct: float | None = Field(default=None, ge=0.0, le=100.0)
-    contracts_compliant_count: int | None = Field(default=None, ge=0)
-    contracts_total_count: int | None = Field(default=None, ge=0)
-    freshness_sla_status: str | None = None
     total_products: int | None = Field(default=None, ge=0)
     total_locations: int | None = Field(default=None, ge=0)
     total_location_rows: int | None = Field(default=None, ge=0)
@@ -155,6 +154,8 @@ class ReportDailyRevenueRow(BaseModel):
     row_kind: Literal["daily_revenue"] = "daily_revenue"
     date: date
     revenue: int = Field(ge=0)
+    returned_revenue: int | None = Field(default=None, ge=0)
+    net_revenue: int | None = None
     distinct_orders: int = Field(ge=0)
     units_sold: int = Field(ge=0)
 
@@ -184,11 +185,14 @@ class ReportProductPerformanceRow(BaseModel):
 
     row_kind: Literal["product_performance"] = "product_performance"
     rank: int = Field(ge=1)
+    product_code: str | None = None
     product_id: str
     product_name: str
     category: str
     units_sold: int = Field(ge=0)
     revenue: int = Field(ge=0)
+    returned_revenue: int | None = Field(default=None, ge=0)
+    net_revenue: int | None = None
     distinct_orders: int = Field(ge=0)
 
 
@@ -222,26 +226,12 @@ class ReportVarianceComparisonRow(BaseModel):
     interpretation_note: str
 
 
-class ReportDataQualityRow(BaseModel):
-    """Dataset contract, profiling, and halted-batch governance row on the active snapshot."""
-
-    row_kind: Literal["data_quality_governance"] = "data_quality_governance"
-    dataset_key: str
-    dataset_label: str
-    contract_version: str
-    compliance_label: str
-    row_count: int = Field(ge=0)
-    max_null_pct: float = Field(ge=0.0, le=100.0)
-    duplicate_key_rows: int = Field(ge=0)
-    freshness_label: str
-    detail_note: str
-
-
 class ReportInventoryRow(BaseModel):
     """Latest per-location inventory snapshot row (never extrapolated historically)."""
 
     row_kind: Literal["current_inventory"] = "current_inventory"
     snapshot_date: date | None = None
+    product_code: str | None = None
     product_id: str
     product_name: str
     category: str
@@ -299,6 +289,7 @@ class ReportBranchProfitabilityRow(BaseModel):
     rank: int = Field(ge=1)
     location_id: str
     location_name: str
+    product_code: str | None = None
     product_id: str
     product_name: str
     category: str
@@ -315,6 +306,30 @@ class ReportBranchProfitabilityRow(BaseModel):
     cost_basis_source: str
 
 
+class ReportProductCatalogRow(BaseModel):
+    """Standardized product catalog row with business SP code, pricing, stock, and RBAC cost."""
+
+    row_kind: Literal["product_catalog"] = "product_catalog"
+    product_code: str
+    product_id: str
+    product_name: str
+    group_name: str
+    category: str
+    unit: str | None = None
+    pack_spec: str | None = None
+    list_price_vnd: int | None = None
+    current_price_vnd: int | None = None
+    promo_label: str | None = None
+    on_hand_quantity: int = Field(default=0, ge=0)
+    reorder_point: int | None = Field(default=None, ge=0)
+    cost_price_vnd: int | None = None
+    unit_profit_vnd: int | None = None
+    gross_margin_pct: float | None = None
+    status: Literal["ACTIVE", "INACTIVE"]
+    status_label_vi: str
+    has_verified_image: bool = False
+
+
 class ReportExecutiveOverviewRow(BaseModel):
     """Executive summary preview row accompanying the multi-sheet executive workbook."""
 
@@ -328,6 +343,7 @@ class ReportExecutiveOverviewRow(BaseModel):
 
 ReportRowItem = Union[
     ReportExecutiveOverviewRow,
+    ReportProductCatalogRow,
     ReportMultiBranchRow,
     ReportBranchProfitabilityRow,
     ReportDailyRevenueRow,
@@ -335,7 +351,6 @@ ReportRowItem = Union[
     ReportProductPerformanceRow,
     ReportStorePerformanceRow,
     ReportVarianceComparisonRow,
-    ReportDataQualityRow,
     ReportInventoryRow,
     ReportForecastRow,
 ]

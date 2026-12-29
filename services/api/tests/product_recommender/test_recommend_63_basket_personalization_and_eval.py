@@ -12,7 +12,7 @@ import sys
 from alembic import command
 from fastapi.testclient import TestClient
 import pytest
-from sqlalchemy import create_engine, inspect, pool, select, text
+from sqlalchemy import create_engine, func, inspect, pool, select, text
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 SCRIPTS_DATASETS_DIR = REPO_ROOT / "scripts" / "datasets"
@@ -127,9 +127,9 @@ def test_alembic_0033_upgrade_downgrade_roundtrip(sales_pg_env: SalesPgTestConte
             conn.commit()
             tables_down = set(inspect(conn).get_table_names(schema=sales_pg_env.schema_name))
             assert expected_tables.isdisjoint(tables_down)
-            # Existing ORM tables stay intact at 0032
-            assert conn.execute(select(MarketingCampaign)).all() == []
-            assert conn.execute(select(OperationalSaleOrder)).all() == []
+            # Older tables stay intact at 0032; counted, because the models name columns added after it
+            for table in (MarketingCampaign.__table__, OperationalSaleOrder.__table__):
+                assert conn.execute(select(func.count()).select_from(table)).scalar_one() == 0
 
             command.upgrade(cfg, "head")
             conn.commit()

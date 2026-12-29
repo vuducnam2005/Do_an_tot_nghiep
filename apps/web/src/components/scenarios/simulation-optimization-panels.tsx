@@ -48,6 +48,7 @@ import {
   normalizeObjectiveWeightsPct,
   type ScenarioWorkspaceTab,
 } from "@/components/scenarios/scenario-helpers";
+import { CostHiddenNotice } from "@/components/finance/cost-hidden-notice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -116,6 +117,7 @@ export interface SimulationOptimizationPanelsProps {
   canShare: boolean;
   canPropose: boolean;
   canUseAi: boolean;
+  canViewCost: boolean;
 }
 
 const ROLE_LABELS_VI: Record<UserRole, string> = {
@@ -154,6 +156,7 @@ export function SimulationOptimizationPanels({
   canShare,
   canPropose,
   canUseAi,
+  canViewCost,
 }: SimulationOptimizationPanelsProps) {
   const [simWs, setSimWs] = useState<SimulationWorkspaceResponse | null>(null);
   const [wsLoading, setWsLoading] = useState(true);
@@ -915,7 +918,7 @@ export function SimulationOptimizationPanels({
                 <option value="">Tất cả mặt hàng</option>
                 {(filterOptions?.products ?? []).slice(0, 80).map((p) => (
                   <option key={p.product_id} value={p.product_id}>
-                    {p.product_id} — {p.product_name}
+                    {p.product_name}
                   </option>
                 ))}
               </select>
@@ -954,6 +957,20 @@ export function SimulationOptimizationPanels({
             </label>
           </CardContent>
         </Card>
+      ) : null}
+
+      {canViewCost ? null : (
+        <CostHiddenNotice hidden="giá vốn và lợi nhuận" />
+      )}
+      {(simWs?.cost_restricted_studies_count ?? 0) > 0 ? (
+        <p
+          role="note"
+          data-testid="sim66-cost-restricted-notice"
+          className="rounded-xl border border-border bg-surface px-3 py-2.5 text-sm text-text-secondary"
+        >
+          Có {simWs?.cost_restricted_studies_count} phương án tính theo lợi nhuận
+          được chia sẻ nhưng không hiển thị vì cần quyền xem giá vốn.
+        </p>
       ) : null}
 
       {/* ================================================================== */}
@@ -1438,7 +1455,7 @@ export function SimulationOptimizationPanels({
                     <span>
                       {mcLoading
                         ? "Đang lấy mẫu kịch bản..."
-                        : "Chạy mô phỏng rủi ro Monte Carlo"}
+                        : "Chạy mô phỏng rủi ro ngẫu nhiên"}
                     </span>
                   </Button>
                 ) : null}
@@ -1634,7 +1651,9 @@ export function SimulationOptimizationPanels({
                                   .verified_unit_cost_vnd,
                                 "VND",
                               )
-                            : "Chưa có trong phạm vi"}
+                            : canViewCost
+                              ? "Chưa có trong phạm vi"
+                              : "Không có quyền xem"}
                         </span>
                       </div>
                     </CardContent>
@@ -1683,7 +1702,7 @@ export function SimulationOptimizationPanels({
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-warning-text font-medium">
-                          Thận trọng P5 (VaR 95%):
+                          Mức thận trọng (5% thấp nhất):
                         </span>
                         <strong className="shrink-0 whitespace-nowrap text-warning-text">
                           {formatOutcomeByUnit(
@@ -1694,7 +1713,7 @@ export function SimulationOptimizationPanels({
                       </div>
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-danger-text font-medium">
-                          Kỳ vọng đuôi rủi ro CVaR 95%:
+                          Trung bình nhóm 5% thấp nhất:
                         </span>
                         <strong className="shrink-0 whitespace-nowrap text-danger-text">
                           {formatOutcomeByUnit(
@@ -1706,7 +1725,7 @@ export function SimulationOptimizationPanels({
                       </div>
                       <div className="flex justify-between">
                         <span className="text-text-secondary">
-                          Dải P50 / Thuận lợi P95:
+                          Mức giữa / Thuận lợi (5% cao nhất):
                         </span>
                         <span>
                           {formatCompactOutcome(
@@ -1758,7 +1777,7 @@ export function SimulationOptimizationPanels({
                             %
                             {mcPreview.simulated_risk
                               .expected_unfulfilled_units !== null
-                              ? ` (~${mcPreview.simulated_risk.expected_unfulfilled_units.toFixed(1)} sp)`
+                              ? ` (~${mcPreview.simulated_risk.expected_unfulfilled_units.toFixed(1)} sản phẩm)`
                               : ""}
                           </strong>
                         </div>
@@ -2463,7 +2482,7 @@ export function SimulationOptimizationPanels({
                     <div className="mt-2.5 grid grid-cols-2 gap-2.5">
                       <label className="space-y-1">
                         <span className="text-[11px] text-text-secondary">
-                          Phí điều chuyển (₫/sp)
+                          Phí điều chuyển (₫/sản phẩm)
                         </span>
                         <input
                           type="number"
@@ -2607,7 +2626,7 @@ export function SimulationOptimizationPanels({
                                 key={m.external_product_id}
                                 value={m.external_product_id}
                               >
-                                {m.external_product_id} — {m.product_name}
+                                {m.product_name}
                               </option>
                             ))}
                           </select>
@@ -2688,7 +2707,10 @@ export function SimulationOptimizationPanels({
                               className="flex items-center justify-between rounded bg-surface px-2 py-1 text-[11px]"
                             >
                               <span>
-                                <strong>{ov.external_product_id}</strong>: vốn{" "}
+                                <strong>
+                                  {missingCandidates.find((m) => m.external_product_id === ov.external_product_id)
+                                    ?.product_name ?? ov.external_product_id}
+                                </strong>: vốn{" "}
                                 {formatCurrency(
                                   Number(ov.declared_unit_cost_vnd ?? 0),
                                   "VND",
@@ -3014,7 +3036,7 @@ export function SimulationOptimizationPanels({
                                   Lợi ích ròng kỳ vọng
                                 </th>
                                 <th className="px-2 py-2 text-right">
-                                  CVaR 95%
+                                  TB 5% thấp nhất
                                 </th>
                                 <th className="px-2 py-2 text-right">
                                   Đáp ứng
@@ -3109,7 +3131,7 @@ export function SimulationOptimizationPanels({
                               </strong>
                             </span>
                             <span className="text-warning-text">
-                              VaR 95%:{" "}
+                              Ngưỡng 5% thấp nhất:{" "}
                               <strong>
                                 {formatCurrency(
                                   Math.round(
@@ -3120,7 +3142,7 @@ export function SimulationOptimizationPanels({
                               </strong>
                             </span>
                             <span className="text-danger-text">
-                              CVaR 95%:{" "}
+                              Trung bình 5% thấp nhất:{" "}
                               <strong>
                                 {formatCurrency(
                                   Math.round(
@@ -3553,7 +3575,7 @@ export function SimulationOptimizationPanels({
                         <tr key={`${ln.location_id}_${ln.external_product_id}`}>
                           <td className="py-2.5 pr-3">
                             <p className="font-semibold text-on-surface">
-                              {ln.external_product_id} — {ln.product_name}
+                              {ln.product_name}
                             </p>
                             <p className="text-[11px] text-text-secondary">
                               {ln.location_name} · {ln.category}
@@ -3646,12 +3668,12 @@ export function SimulationOptimizationPanels({
                   aria-hidden="true"
                 />
                 <span>
-                  Danh sách phương án Monte Carlo &amp; Tối ưu đã lưu ({simWs?.studies.length ?? 0})
+                  Danh sách phương án mô phỏng &amp; Tối ưu đã lưu ({simWs?.studies.length ?? 0})
                 </span>
               </CardTitle>
               <CardDescription className="text-xs">
                 Chọn từ 2 đến 4 phương án để đối chiếu điều chỉnh rủi ro theo
-                khẩu vị kỳ vọng – đuôi rủi ro CVaR 95%, hoặc mở lại để trình
+                khẩu vị kỳ vọng – trung bình nhóm 5% thấp nhất, hoặc mở lại để trình
                 duyệt quyết định.
               </CardDescription>
             </CardHeader>
@@ -3756,7 +3778,7 @@ export function SimulationOptimizationPanels({
                             </div>
                             <div>
                               <span className="block text-[10px] text-text-muted">
-                                CVaR 95%
+                                TB 5% thấp nhất
                               </span>
                               <span className="font-semibold text-warning-text">
                                 {formatCompactOutcome(
@@ -3960,8 +3982,8 @@ export function SimulationOptimizationPanels({
                           Thực tế tham chiếu
                         </th>
                         <th className="px-2 py-2 text-right">Kỳ vọng</th>
-                        <th className="px-2 py-2 text-right">P5 (VaR 95%)</th>
-                        <th className="px-2 py-2 text-right">CVaR 95%</th>
+                        <th className="px-2 py-2 text-right">Ngưỡng 5% thấp nhất</th>
+                        <th className="px-2 py-2 text-right">TB 5% thấp nhất</th>
                         <th className="px-2 py-2 text-right">
                           Điểm điều chỉnh rủi ro
                         </th>

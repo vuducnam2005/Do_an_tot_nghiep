@@ -1,27 +1,45 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, timezone
 import json
-from typing import Annotated, Any, TypeVar
+from typing import Annotated, Any, Literal, TypeVar
 
 from fastapi import APIRouter, Depends, Path as FastApiPath, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ValidationError
+from sqlalchemy import select
 
 from app.core.config import Settings, get_settings
 from app.core.errors import (
+    AppServiceError,
     ErrorResponse,
     InvalidProductDataError,
     PayloadTooLargeError,
     UnsupportedMediaTypeError,
 )
 from app.db.session import session_scope
+from app.modules.analytics.product_catalog_xlsx import (
+    gather_product_catalog_export_bundle,
+    render_product_catalog_xlsx_bytes,
+)
+from app.modules.analytics.xlsx_writer import XLSX_MEDIA_TYPE
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.commerce.media_utils import (
+    CachedMediaEntry,
+    build_media_etag,
+    check_etag_not_modified,
+    get_cached_media_entry,
+    resolve_safe_commerce_path,
+    set_cached_media_entry,
+)
+from app.modules.commerce.models import CommerceProductMedia
 from app.modules.products.parser import (
     MAX_PRODUCT_JSON_COMMAND_BYTES,
     MAX_PRODUCT_JSON_PREVIEW_BYTES,
 )
+from app.modules.products.pricing import vietnam_today
 from app.modules.products.repository import (
     get_product_detail,
     list_category_tree,
@@ -42,8 +60,10 @@ from app.modules.products.schemas import (
     CreateProductRequest,
     CreateVariantRequest,
     EffectivePriceResponse,
+    IncompleteProductFilter,
     InventoryAdjustmentResponse,
     InventoryHistoryResponse,
+    InventoryImportCommitRequest,
     InventoryImportCommitResponse,
     InventoryImportErrorListResponse,
     InventoryImportPreviewRequest,
@@ -64,10 +84,14 @@ from app.modules.products.schemas import (
     ProductStatus,
     ProductSummaryItem,
     ProductVariantItem,
+    PublishedOnlineFilter,
     StockLevelFilter,
     UpdateCategoryRequest,
     UpdateProductRequest,
     UpdateVariantRequest,
+    EndPriceListItemRequest,
+    EndPriceListItemResponse,
+    ReplacePriceListItemRequest,
     UpsertPriceListItemRequest,
 )
 from app.modules.products.service import (
@@ -84,6 +108,8 @@ from app.modules.products.service import (
     update_category,
     update_product,
     update_product_variant,
+    end_price_list_item,
+    replace_price_list_item,
     upsert_price_list_item,
 )
 from app.modules.sales.profiles import resolve_sales_source_profile
@@ -94,6 +120,7 @@ _PRODUCT_REF_PATTERN = r"^[A-Za-z0-9._:-]{1,128}$"
 _CATEGORY_ID_PATTERN = r"^cat_[0-9a-f]{16,20}$"
 _VARIANT_ID_PATTERN = r"^var_[0-9a-f]{16,20}$"
 _PRICE_LIST_ID_PATTERN = r"^prl_[0-9a-f]{16,20}$"
+_PRICE_ITEM_ID_PATTERN = r"^pli_[0-9a-f]{16,20}$"
 _IMPORT_ID_PATTERN = r"^pip_[0-9a-f]{16,24}$"
 _INVENTORY_IMPORT_ID_PATTERN = r"^iib_[0-9a-f]{16,24}$"
 
@@ -181,6 +208,9 @@ def get_products_endpoint(
     status_filter: ProductStatus | None = Query(default=None, alias="status"),
     attention_only: bool = Query(default=False),
     margin_band: MarginBandFilter = Query(default="ALL"),
+    stock_level: StockLevelFilter = Query(default="ALL"),
+    published_filter: PublishedOnlineFilter = Query(default="ALL"),
+    incomplete: IncompleteProductFilter = Query(default="ALL"),
     location_id: str | None = Query(default=None, max_length=32),
     sort: ProductSortOption = Query(default="name_asc"),
     page: int = Query(default=1, ge=1, le=5000),
@@ -196,6 +226,9 @@ def get_products_endpoint(
             status_filter=status_filter,
             attention_only=attention_only,
             margin_band=margin_band,
+            stock_level=stock_level,
+            published_filter=published_filter,
+            incomplete=incomplete,
             location_id=location_id,
             sort=sort,
             page=page,
@@ -227,6 +260,59 @@ async def create_product_endpoint(
             current_user=current_user,
             payload=payload,
         )
+
+
+@products_router.get(
+    "/media/{media_id}/{variant}",
+    summary="Phục vụ ảnh sản phẩm cho nhân viên nội bộ có quyền xem danh mục",
+)
+def get_product_media_endpoint(
+    request: Request,
+    media_id: Annotated[str, FastApiPath(pattern=r"^cmed_[0-9a-f]{16,24}$")],
+    variant: Literal["main", "thumb"],
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> Response:
+    ns = resolve_sales_source_profile(settings).source_namespace
+    cached = get_cached_media_entry(settings, source_namespace=ns, media_id=media_id)
+    if cached is None:
+        with session_scope(settings) as session:
+            media = session.scalar(
+                select(CommerceProductMedia).where(
+                    CommerceProductMedia.source_namespace == ns,
+                    CommerceProductMedia.public_id == media_id,
+                )
+            )
+            if media is None:
+                raise AppServiceError(404, "MEDIA_NOT_FOUND", "Không tìm thấy ảnh sản phẩm.")
+            cached = CachedMediaEntry(
+                storage_relpath=media.storage_relpath,
+                thumbnail_relpath=media.thumbnail_relpath,
+                mime_type=media.mime_type or "image/webp",
+                sha256_hex=media.sha256_hex or media.public_id,
+                is_public_online=False,
+            )
+        set_cached_media_entry(settings, source_namespace=ns, media_id=media_id, entry=cached)
+
+    etag = build_media_etag(cached.sha256_hex, variant)
+    cache_headers = {
+        "Cache-Control": "private, max-age=3600, stale-while-revalidate=86400",
+        "ETag": etag,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'",
+    }
+    if check_etag_not_modified(request.headers.get("if-none-match"), etag):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=cache_headers)
+
+    rel = cached.storage_relpath if variant == "main" else cached.thumbnail_relpath
+    abs_path = resolve_safe_commerce_path(settings, rel)
+    if not abs_path.is_file():
+        raise AppServiceError(404, "MEDIA_FILE_MISSING", "Tệp ảnh sản phẩm không tồn tại trên hệ thống.")
+    return FileResponse(
+        path=abs_path,
+        media_type=cached.mime_type,
+        headers=cache_headers,
+    )
 
 
 @products_router.post(
@@ -336,6 +422,52 @@ def export_products_csv_endpoint(
             "Content-Disposition": f'attachment; filename="{safe_filename}"',
             "X-Content-Type-Options": "nosniff",
             "Cache-Control": "no-store",
+        },
+    )
+
+
+@products_router.get(
+    "/export.xlsx",
+    summary="Xuất danh mục sản phẩm chuẩn Excel (.xlsx) nhiều trang tính kèm ảnh sản phẩm và mã SP0001...",
+)
+def export_products_xlsx_endpoint(
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_view)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    q: str | None = Query(default=None, max_length=120),
+    category: str | None = Query(default=None, max_length=120),
+    status_filter: ProductStatus | None = Query(default=None, alias="status"),
+    attention_only: bool = Query(default=False),
+    margin_band: MarginBandFilter = Query(default="ALL"),
+    location_id: str | None = Query(default=None, max_length=32),
+    published_only: bool = Query(default=False),
+) -> Response:
+    profile = resolve_sales_source_profile(settings, None)
+    with session_scope(settings) as session:
+        bundle = gather_product_catalog_export_bundle(
+            session,
+            settings=settings,
+            source_namespace=profile.source_namespace,
+            q=q,
+            category=category,
+            status_filter=status_filter,
+            attention_only=attention_only,
+            margin_band=margin_band,
+            location_id=location_id,
+            published_only=published_only,
+            current_user=current_user,
+            include_images=True,
+        )
+    xlsx_bytes = render_product_catalog_xlsx_bytes(bundle)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+    safe_filename = f"danh-muc-san-pham-{stamp}.xlsx"
+    return Response(
+        content=xlsx_bytes,
+        media_type=XLSX_MEDIA_TYPE,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "no-store",
+            "X-Report-Snapshot-Token": bundle.snapshot_token,
         },
     )
 
@@ -475,6 +607,58 @@ async def upsert_price_list_item_endpoint(
         )
 
 
+@products_router.post(
+    "/price-lists/{price_list_id}/items/{price_item_id}/replace",
+    response_model=PriceListItemEntry,
+    summary="Thay giá từ một ngày: giá cũ dừng ở ngày hôm trước, giá của ngày đã qua giữ nguyên",
+)
+async def replace_price_list_item_endpoint(
+    request: Request,
+    price_list_id: Annotated[str, FastApiPath(pattern=_PRICE_LIST_ID_PATTERN)],
+    price_item_id: Annotated[str, FastApiPath(pattern=_PRICE_ITEM_ID_PATTERN)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_write)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PriceListItemEntry:
+    payload = await _read_bounded_json(
+        request, max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES, model_cls=ReplacePriceListItemRequest
+    )
+    with session_scope(settings) as session:
+        return replace_price_list_item(
+            session,
+            settings=settings,
+            current_user=current_user,
+            price_list_id=price_list_id,
+            price_item_id=price_item_id,
+            payload=payload,
+        )
+
+
+@products_router.post(
+    "/price-lists/{price_list_id}/items/{price_item_id}/end",
+    response_model=EndPriceListItemResponse,
+    summary="Ngừng áp dụng một mức giá từ một ngày, kèm giá sẽ dùng thay",
+)
+async def end_price_list_item_endpoint(
+    request: Request,
+    price_list_id: Annotated[str, FastApiPath(pattern=_PRICE_LIST_ID_PATTERN)],
+    price_item_id: Annotated[str, FastApiPath(pattern=_PRICE_ITEM_ID_PATTERN)],
+    current_user: Annotated[AuthUserPublic, Depends(_require_products_write)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> EndPriceListItemResponse:
+    payload = await _read_bounded_json(
+        request, max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES, model_cls=EndPriceListItemRequest
+    )
+    with session_scope(settings) as session:
+        return end_price_list_item(
+            session,
+            settings=settings,
+            current_user=current_user,
+            price_list_id=price_list_id,
+            price_item_id=price_item_id,
+            payload=payload,
+        )
+
+
 @products_router.get(
     "/{product_id}",
     response_model=ProductDetailResponse,
@@ -593,7 +777,7 @@ def get_effective_price_endpoint(
     variant_id: str | None = Query(default=None, max_length=32),
 ) -> EffectivePriceResponse:
     profile = resolve_sales_source_profile(settings, None)
-    target_date = effective_on or date.today()
+    target_date = effective_on or vietnam_today()
     with session_scope(settings) as session:
         return resolve_effective_price(
             session,
@@ -696,10 +880,10 @@ async def commit_inventory_csv_endpoint(
     current_user: Annotated[AuthUserPublic, Depends(_require_inventory_adjust)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> InventoryImportCommitResponse:
-    await _read_bounded_json(
+    payload = await _read_bounded_json(
         request,
         max_bytes=MAX_PRODUCT_JSON_COMMAND_BYTES,
-        model_cls=ProductEmptyBodyRequest,
+        model_cls=InventoryImportCommitRequest,
     )
     with session_scope(settings) as session:
         return commit_inventory_import_preview(
@@ -707,6 +891,7 @@ async def commit_inventory_csv_endpoint(
             settings=settings,
             current_user=current_user,
             import_id=import_id,
+            counted_at=payload.counted_at,
         )
 
 

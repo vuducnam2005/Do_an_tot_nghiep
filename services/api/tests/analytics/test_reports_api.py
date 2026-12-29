@@ -391,6 +391,8 @@ def test_sales_reports_multi_sku_distinct_orders_full_csv_and_formula_injection(
             "Danh mục",
             "Số lượng bán",
             "Doanh thu (VND)",
+            "Hàng trả lại (VND)",
+            "Doanh thu thuần (VND)",
             "Số đơn có sản phẩm",
         ]
         # 1 header + 28 product rows (NOT capped at page_size=10 or Top 20)
@@ -593,6 +595,7 @@ def reports_pg_schema(tmp_path: Path) -> Iterator[tuple[Settings, dict[str, Auth
                         role=role,
                         is_admin=(role == "admin"),
                         is_active=True,
+                        location_access_mode="ALL_LOCATIONS",
                         must_change_password=False,
                     )
                     session.add(u)
@@ -755,8 +758,10 @@ def test_inventory_report_multi_namespace_isolation_no_duplication_and_rbac(
     assert inv_csv.status_code == 200
     parsed = _decode_csv_bytes(inv_csv.content)
     assert len(parsed) == 4
-    evil_rows = [r for r in parsed[1:] if r[1] == "SKU-1"]
+    # The file shows the shop code (SP0001), so the product is found by its name
+    evil_rows = [r for r in parsed[1:] if "EVIL(1)" in r[2]]
     assert len(evil_rows) == 2
+    assert all(r[1].startswith("SP") for r in parsed[1:])
     assert evil_rows[0][2].startswith("'=EVIL(1)")
 
     # 2. RBAC: viewer can read & export all 4 reports, but is denied AI summary (403)

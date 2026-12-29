@@ -1564,7 +1564,8 @@ def _build_evidence_and_suggestions(
         if start_date == end_date
         else f"{start_date.strftime('%d/%m/%Y')} – {end_date.strftime('%d/%m/%Y')}"
     )
-    pct_str = f" ({impact_pct:+.1f}%)" if impact_pct is not None else ""
+    # Against an expected value near zero the percentage is meaningless (millions of percent): the summary gives the amounts.
+    pct_str = f" ({impact_pct:+.1f}%)" if impact_pct is not None and abs(impact_pct) < 1000 else ""
 
     if anomaly_kind == "MULTIVARIATE_MISMATCH":
         headline = f"{series.segment_label_vi}: Lệch cấu trúc {m_label.lower()} và sản lượng ({date_label})"

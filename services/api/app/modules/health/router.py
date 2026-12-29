@@ -15,6 +15,7 @@ from app.core.errors import AnalyticsValidationError
 from app.db.session import session_scope
 from app.modules.auth.dependencies import require_permission
 from app.modules.auth.schemas import AuthUserPublic
+from app.modules.health.ready import read_health_overview
 from app.modules.health.schemas import (
     BusinessHealthAiDiagnosisRequest,
     BusinessHealthAiDiagnosisResponse,
@@ -51,7 +52,7 @@ def read_business_health_overview(
     response.headers["Cache-Control"] = "no-store"
     if settings.database_url.strip():
         with session_scope(settings) as session:
-            result = get_business_health_overview(
+            return read_health_overview(
                 session,
                 settings=settings,
                 current_user=current_user,
@@ -60,8 +61,6 @@ def read_business_health_overview(
                 end_date=end_date,
                 location_id=location_id,
             )
-            session.commit()
-            return result
     return get_business_health_overview(
         None,
         settings=settings,

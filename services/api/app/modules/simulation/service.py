@@ -60,6 +60,7 @@ from app.modules.organization.access import (
 )
 from app.modules.organization.models import OrgLocation, UserLocationMembership
 from app.modules.products.models import Product
+from app.modules.products.profitability import cost_note, hide_cost, user_can_view_cost
 from app.modules.recommendations.decision_schemas import (
     DecisionActionPlan,
     DecisionEvidenceBundle,
@@ -233,7 +234,21 @@ def _load_json_list_int(raw: str) -> list[int]:
     return []
 
 
+# Every outcome of these objectives is revenue minus cost, so the whole plan needs the cost permission.
+_COST_BASED_OBJECTIVES = frozenset({"GROSS_PROFIT_VND", "NET_CASH_BENEFIT_VND"})
+
+
+def _objective_permitted(objective_metric: str, current_user: AuthUserPublic) -> bool:
+    return objective_metric not in _COST_BASED_OBJECTIVES or user_can_view_cost(current_user)
+
+
 def _study_visible_by_acl(row: SimulationStudy, current_user: AuthUserPublic) -> bool:
+    return _study_shared_with(row, current_user) and _objective_permitted(
+        row.objective_metric, current_user
+    )
+
+
+def _study_shared_with(row: SimulationStudy, current_user: AuthUserPublic) -> bool:
     if row.status != "ACTIVE":
         return False
     if row.owner_user_id == current_user.id:
@@ -259,8 +274,10 @@ def _user_can_view_study(
     current_user: AuthUserPublic,
     scope: UserLocationScope,
 ) -> bool:
-    if not _study_visible_by_acl(row, current_user):
-        return False
+    return _study_visible_by_acl(row, current_user) and _study_in_scope(row, scope)
+
+
+def _study_in_scope(row: SimulationStudy, scope: UserLocationScope) -> bool:
     try:
         _ensure_study_scope_accessible(row, scope)
     except LocationAccessDeniedError:
@@ -666,17 +683,20 @@ def get_simulation_workspace(
             current_user=current_user,
             filters=scope_filters,
         )
-        return SimulationWorkspaceResponse(
-            can_simulate=can_sim,
-            can_share=can_shr,
-            can_propose_decision=can_prop,
-            can_use_ai_explain=can_ai,
-            active_snapshot_id=ctx.active_snapshot_id,
-            candidates_readiness=readiness,
-            causal_experiment_options=[],
-            share_recipients=[],
-            studies=[],
-            saved_comparisons=[],
+        return hide_cost(
+            current_user,
+            SimulationWorkspaceResponse(
+                can_simulate=can_sim,
+                can_share=can_shr,
+                can_propose_decision=can_prop,
+                can_use_ai_explain=can_ai,
+                active_snapshot_id=ctx.active_snapshot_id,
+                candidates_readiness=readiness,
+                causal_experiment_options=[],
+                share_recipients=[],
+                studies=[],
+                saved_comparisons=[],
+            ),
         )
 
     with session_scope(settings) as session:
@@ -699,7 +719,12 @@ def get_simulation_workspace(
                 .order_by(SimulationStudy.updated_at.desc(), SimulationStudy.id.desc())
             ).all()
         )
-        visible = [r for r in all_studies if _user_can_view_study(r, current_user, ctx.scope)]
+        shared = [
+            r
+            for r in all_studies
+            if _study_shared_with(r, current_user) and _study_in_scope(r, ctx.scope)
+        ]
+        visible = [r for r in shared if _objective_permitted(r.objective_metric, current_user)]
 
         latest_ver_by_id: dict[int, SimulationStudyVersion] = {}
         if visible:
@@ -782,6 +807,11 @@ def get_simulation_workspace(
                 comp_obj = SimulationComparisonResponse.model_validate_json(
                     cr.comparison_payload_json
                 )
+                if not all(
+                    _objective_permitted(item.study.objective_metric, current_user)
+                    for item in comp_obj.items
+                ):
+                    continue
                 ai_c = (
                     ScenarioAiExplanationPayload.model_validate_json(cr.ai_explanation_json)
                     if cr.ai_explanation_json
@@ -799,17 +829,21 @@ def get_simulation_workspace(
             except Exception:
                 continue
 
-        return SimulationWorkspaceResponse(
-            can_simulate=can_sim,
-            can_share=can_shr,
-            can_propose_decision=can_prop,
-            can_use_ai_explain=can_ai,
-            active_snapshot_id=ctx.active_snapshot_id,
-            candidates_readiness=readiness,
-            causal_experiment_options=causal_opts,
-            share_recipients=recipients,
-            studies=study_items,
-            saved_comparisons=saved_comps,
+        return hide_cost(
+            current_user,
+            SimulationWorkspaceResponse(
+                can_simulate=can_sim,
+                can_share=can_shr,
+                can_propose_decision=can_prop,
+                can_use_ai_explain=can_ai,
+                active_snapshot_id=ctx.active_snapshot_id,
+                candidates_readiness=readiness,
+                causal_experiment_options=causal_opts,
+                share_recipients=recipients,
+                studies=study_items,
+                saved_comparisons=saved_comps,
+                cost_restricted_studies_count=len(shared) - len(visible),
+            ),
         )
 
 
@@ -1262,6 +1296,10 @@ def get_simulation_study_detail(
             )
             for v in versions
         ]
+        # An earlier version may have measured profit even when the current one measures revenue.
+        ver_details = [
+            v for v in ver_details if _objective_permitted(v.simulated_risk.objective_metric, current_user)
+        ]
         ev_items = [
             SimulationAuditEventItem(
                 event_id=ev.public_id,
@@ -1276,13 +1314,16 @@ def get_simulation_study_detail(
             for ev in events
         ]
 
-        return SimulationStudyDetailResponse(
-            study=summary,
-            active_version=ver_details[0],
-            versions=ver_details,
-            audit_events=ev_items,
-            auto_execution_enabled=False,
-            operational_write_executed=False,
+        return hide_cost(
+            current_user,
+            SimulationStudyDetailResponse(
+                study=summary,
+                active_version=ver_details[0],
+                versions=ver_details,
+                audit_events=ev_items,
+                auto_execution_enabled=False,
+                operational_write_executed=False,
+            ),
         )
 
 
@@ -1776,11 +1817,11 @@ def compare_simulation_studies(
             elif is_rec:
                 rat = (
                     f"Đạt điểm hữu ích điều chỉnh rủi ro cao nhất ({u_val:,.0f}) theo khẩu vị λ = {lam:.2f} "
-                    f"(CVaR 95%: {summ.cvar95_value:,.0f}, rủi ro hụt nền: {summ.downside_prob_pct:.1f}%)."
+                    f"(trung bình nhóm xấu nhất: {summ.cvar95_value:,.0f}, rủi ro hụt nền: {summ.downside_prob_pct:.1f}%)."
                 ).replace(",", ".")
             else:
                 rat = (
-                    f"Điểm điều chỉnh rủi ro đạt {u_val:,.0f} (kỳ vọng {summ.expected_outcome_value:,.0f}, CVaR 95%: {summ.cvar95_value:,.0f})."
+                    f"Điểm điều chỉnh rủi ro đạt {u_val:,.0f} (kỳ vọng {summ.expected_outcome_value:,.0f}, trung bình nhóm xấu nhất: {summ.cvar95_value:,.0f})."
                 ).replace(",", ".")
             row_items.append(
                 SimulationComparisonRowItem(
@@ -1796,7 +1837,7 @@ def compare_simulation_studies(
             winner = next(it.study for it in row_items if it.is_recommended)
             rec_summary = (
                 f"Theo khẩu vị rủi ro đã chọn (λ = {lam:.2f}), phương án '{winner.title}' ({winner.study_code}) "
-                "được khuyến nghị xem xét lập đề xuất phê duyệt nhờ cân bằng tốt nhất giữa giá trị kỳ vọng và mức bảo vệ đuôi rủi ro CVaR 95%."
+                "được khuyến nghị xem xét lập đề xuất phê duyệt nhờ cân bằng tốt nhất giữa giá trị kỳ vọng và mức bảo vệ trước các trường hợp xấu nhất."
             )
         elif len(metrics) > 1:
             rec_summary = (
@@ -1997,14 +2038,26 @@ def propose_decision_from_simulation(
             window_days=win_days,  # type: ignore[arg-type]
         )
 
+        # Everyone with decisions:view reads this text, and approval copies it into tasks.
+        mean_text, p05_text, cvar_text = (
+            f"{value:,.0f}".replace(",", ".")
+            for value in (
+                sim_r.mean_value,
+                sim_r.p05_var95_value,
+                sim_r.cvar95_expected_shortfall_value,
+            )
+        )
+        outcome_text = f"kỳ vọng {mean_text}, mức thận trọng {p05_text}, trung bình nhóm xấu nhất {cvar_text}"
+        short_outcome_text = f"kỳ vọng {mean_text}, trung bình nhóm xấu nhất {cvar_text}"
+        if sim_r.objective_metric in _COST_BASED_OBJECTIVES:
+            outcome_text = cost_note(outcome_text)
+            short_outcome_text = cost_note(short_outcome_text)
         notes_vi = [
             f"Nguồn phương án: {study.study_code} (v{lv.version_number}, hạt giống #{lv.random_seed}, {lv.num_trials} kịch bản).",
             f"Thực tế kỳ nền tách riêng: {actual_b.actual_revenue_vnd:,} ₫ ({actual_b.actual_units:,} sản phẩm).".replace(
                 ",", "."
             ),
-            f"Mô phỏng {sim_r.objective_label_vi}: kỳ vọng {sim_r.mean_value:,.0f}, P5 (VaR 95%) {sim_r.p05_var95_value:,.0f}, CVaR 95% {sim_r.cvar95_expected_shortfall_value:,.0f}.".replace(
-                ",", "."
-            ),
+            f"Mô phỏng {sim_r.objective_label_vi}: {outcome_text}.",
             f"Nguồn gốc giá vốn: {COST_PROVENANCE_LABELS_VI.get(study.cost_provenance_status, study.cost_provenance_status)}; không tự thực thi đơn hàng hay sổ kho.",
         ]
         evidence = DecisionEvidenceBundle(
@@ -2028,10 +2081,9 @@ def propose_decision_from_simulation(
         )
 
         if study.study_kind == "STOCK_BUDGET_OPTIMIZATION":
+            budget_text = f"ngân sách {int(lv.allocated_budget_vnd):,} ₫".replace(",", ".")
             action_sum = (
-                f"Trình duyệt kế hoạch phân bổ ngân sách {int(lv.allocated_budget_vnd):,} ₫ từ phương án tối ưu {study.study_code}.".replace(
-                    ",", "."
-                )
+                f"Trình duyệt kế hoạch phân bổ hàng từ phương án tối ưu {study.study_code} {cost_note(budget_text)}."
             )
             steps = [
                 f"Đối chiếu bảng phân bổ chi tiết của phương án {study.study_code} (v{lv.version_number}) với tồn thực tế tại kho.",
@@ -2039,11 +2091,7 @@ def propose_decision_from_simulation(
                 "Sau chu kỳ thực hiện, ghi nhận đối chiếu kết quả thực tế tại tab Kết quả sau thực thi.",
             ]
         else:
-            action_sum = (
-                f"Trình duyệt phương án điều chỉnh rủi ro {study.study_code} (kỳ vọng {sim_r.mean_value:,.0f}, CVaR 95% {sim_r.cvar95_expected_shortfall_value:,.0f}).".replace(
-                    ",", "."
-                )
-            )
+            action_sum = f"Trình duyệt phương án điều chỉnh rủi ro {study.study_code}: {short_outcome_text}."
             steps = [
                 f"Rà soát các giả định phân phối xác suất và tương quan của phương án {study.study_code}.",
                 "Phê duyệt đề xuất để giao tác vụ triển khai có kiểm soát cho chi nhánh/ngành hàng mục tiêu.",
@@ -2249,10 +2297,10 @@ def explain_simulation_grounded(
                 ("Sản lượng thực tế kỳ nền", actual_b.actual_units, "sản phẩm", "count", f"{actual_b.actual_units:,}".replace(",", ".")),
                 ("Số kịch bản lấy mẫu", sim_r.num_trials, "kịch bản", "count", f"{sim_r.num_trials:,}".replace(",", ".")),
                 ("Giá trị kỳ vọng mô phỏng", round(sim_r.mean_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.mean_value, u_code)),
-                ("Bách phân vị thận trọng P5 (VaR 95%)", round(sim_r.p05_var95_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.p05_var95_value, u_code)),
-                ("Trung vị P50", round(sim_r.p50_median_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.p50_median_value, u_code)),
-                ("Bách phân vị thuận lợi P95", round(sim_r.p95_best_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.p95_best_value, u_code)),
-                ("Kỳ vọng đuôi rủi ro CVaR 95%", round(sim_r.cvar95_expected_shortfall_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.cvar95_expected_shortfall_value, u_code)),
+                ("Mức thận trọng", round(sim_r.p05_var95_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.p05_var95_value, u_code)),
+                ("Mức giữa", round(sim_r.p50_median_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.p50_median_value, u_code)),
+                ("Mức thuận lợi", round(sim_r.p95_best_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.p95_best_value, u_code)),
+                ("Trung bình nhóm xấu nhất", round(sim_r.cvar95_expected_shortfall_value), u_code, "currency" if u_code == "VND" else "percent", _fmt_v(sim_r.cvar95_expected_shortfall_value, u_code)),
                 ("Tỷ lệ kịch bản thấp hơn mức tham chiếu", sim_r.downside_prob_vs_reference_pct, "%", "percent", f"{sim_r.downside_prob_vs_reference_pct:.2f}%"),
                 ("Ngân sách phân bổ", c_rep.allocated_budget_vnd, "VND", "currency", _fmt_v(c_rep.allocated_budget_vnd, "VND")),
             ]
@@ -2424,7 +2472,7 @@ def explain_simulation_grounded(
             for c in ledger.citations
         ],
         "focus_question": payload.focus_question
-        or "Phân tích ý nghĩa rủi ro đuôi CVaR 95%, hiệu quả so với chính sách cơ sở và lưu ý trước khi trình duyệt.",
+        or "Phân tích ý nghĩa nhóm kết quả xấu nhất, hiệu quả so với chính sách cơ sở và lưu ý trước khi trình duyệt.",
     }
     user_prompt = (
         "Dựa duy nhất trên FACTS JSON sau để giải thích ngắn gọn:\n"

@@ -752,7 +752,7 @@ def test_operational_sales_lifecycle_price_snapshots_discounts_vat_concurrency_i
         conf_res = client.post(
             f"/api/v1/sales/operational-orders/{sale_id}/confirm",
             headers=h_mgr_q1,
-            json={"idempotency_key": "confirm-q1-001", "manual_payment_ref": "THU-QUAY-01"},
+            json={"idempotency_key": "confirm-q1-001", "backdate_reason": "Nhập bù đơn cũ", "manual_payment_ref": "THU-QUAY-01"},
         )
         assert conf_res.status_code == 200, conf_res.text
         confirmed = conf_res.json()
@@ -892,7 +892,7 @@ def test_operational_sales_lifecycle_price_snapshots_discounts_vat_concurrency_i
                 res = th_client.post(
                     f"/api/v1/sales/operational-orders/{target_sale_id}/confirm",
                     headers=h_mgr_q1,
-                    json={"idempotency_key": f"race-{target_sale_id}"},
+                    json={"idempotency_key": f"race-{target_sale_id}", "backdate_reason": "Nhập bù đơn cũ"},
                 )
                 err = res.json().get("error_code", "")
                 return res.status_code, err

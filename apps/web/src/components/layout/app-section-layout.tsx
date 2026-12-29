@@ -73,7 +73,10 @@ function ProtectedShellFallback() {
           </div>
         </header>
 
-        <main className="mx-auto w-full min-w-0 max-w-[1560px] space-y-4 px-3.5 py-4 sm:px-5 sm:py-5 xl:px-7 print:max-w-none print:p-0">
+        <div
+          aria-hidden="true"
+          className="mx-auto w-full min-w-0 max-w-[1560px] space-y-4 px-3.5 py-4 sm:px-5 sm:py-5 xl:px-7 print:max-w-none print:p-0"
+        >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Skeleton className="h-24 rounded-xl" />
             <Skeleton className="h-24 rounded-xl" />
@@ -81,7 +84,7 @@ function ProtectedShellFallback() {
             <Skeleton className="h-24 rounded-xl" />
           </div>
           <Skeleton className="h-72 rounded-xl" />
-        </main>
+        </div>
       </div>
     </div>
   );

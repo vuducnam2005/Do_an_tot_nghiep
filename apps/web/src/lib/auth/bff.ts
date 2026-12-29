@@ -59,101 +59,28 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "auth/logout": ["POST"],
   "auth/change-password": ["POST"],
   "auth/users": ["GET", "POST"],
-  "auth/sessions": ["GET"],
   "identity/me/workspace": ["GET"],
   "identity/me/profile": ["PATCH"],
   "identity/mfa/enroll/start": ["POST"],
   "identity/mfa/enroll/confirm": ["POST"],
   "identity/mfa/disable": ["POST"],
   "identity/mfa/verify-login": ["POST"],
-  "identity/access-requests": ["POST"],
   "identity/admin/workspace": ["GET"],
-  "identity/admin/policy": ["PUT"],
-  "identity/admin/oidc/links": ["POST"],
-  "identity/admin/abac/policies": ["POST"],
-  "identity/admin/abac/evaluate": ["POST"],
-  "dashboard/summary": ["GET"],
-  "dashboard/revenue-trend": ["GET"],
-  "dashboard/branch-overview": ["GET"],
-  "dashboard/workspace": ["GET"],
-  "dashboard/preferences": ["PUT"],
-  "dashboard/preferences/reset": ["POST"],
-  "dashboard/layouts": ["POST"],
-  "dashboard/snapshots": ["POST"],
-  "analytics/overview": ["GET"],
-  "analytics/deep-dive": ["GET"],
-  "analytics/targets": ["GET", "POST"],
-  "analytics/saved-views": ["GET", "POST"],
+  "dashboard/data-status": ["GET"],
+  "dashboard/data-status/refresh": ["POST"],
+  "dashboard/live-today": ["GET"],
+  "dashboard/profit-overview": ["GET"],
   "health-analytics/overview": ["GET"],
-  "health-analytics/ai-diagnosis": ["POST"],
   "advisor/overview": ["GET"],
   "advisor/sales-trend": ["GET"],
   "advisor/inventory-expiry": ["GET"],
-  "advisor/profitability": ["GET"],
   "advisor/actions": ["GET"],
   "advisor/actions/handoff": ["POST"],
-  "advisor/export.csv": ["GET"],
-  "advisor/ai-explain": ["POST"],
-  "metrics/definitions": ["GET"],
-  "metrics/query": ["POST"],
-  "reports/preview": ["GET"],
-  "reports/export.csv": ["GET"],
   "reports/export.xlsx": ["GET"],
   "reports/workspace": ["GET"],
-  "reports/templates": ["POST"],
-  "reports/exports": ["POST"],
-  "reports/delivery-policy": ["PUT"],
-  "lakehouse/status": ["GET"],
-  "lakehouse/gold/daily-revenue": ["GET"],
-  "lakehouse/gold/products": ["GET"],
-  "lakehouse/quality/latest": ["GET"],
-  "lakehouse/catalog": ["GET"],
-  "lakehouse/lineage": ["GET"],
-  "lakehouse/snapshots": ["GET"],
-  "lakehouse/retention-plan": ["GET"],
-  "lakehouse/retention-policy": ["PUT"],
-  "lakehouse/retention-plan/apply": ["POST"],
-  "lakehouse/governance-events": ["GET"],
-  "lakehouse/overview-summary": ["GET"],
-  "lakehouse/lifecycle/workspace": ["GET"],
-  "lakehouse/lifecycle/storage-targets": ["PUT"],
-  "lakehouse/lifecycle/source-semantics": ["POST"],
-  "lakehouse/lifecycle/schema-evolutions": ["POST"],
-  "lakehouse/lifecycle/compaction-runs": ["POST"],
-  "lakehouse/lifecycle/migrations": ["POST"],
-  "quality/overview": ["GET"],
-  "quality/profiling": ["GET"],
-  "quality/freshness-policy": ["PUT"],
-  "quality/contracts/proposals": ["POST"],
-  "quality/suggestions/generate": ["POST"],
-  "ai/status": ["GET"],
-  "ai/operational-summary": ["GET"],
-  "ai/tools": ["GET"],
-  "ai/retention-policy": ["GET", "PUT"],
-  "ai/conversations": ["GET", "POST"],
-  "ai/chat": ["POST"],
-  "ai/insights": ["POST"],
-  "ai/report-trend-analysis": ["POST"],
-  "ai/llmops/workspace": ["GET"],
-  "ai/llmops/prompts": ["POST"],
-  "ai/llmops/pricing": ["POST"],
-  "ai/llmops/policy": ["PUT"],
-  "ai/llmops/cache/purge": ["POST"],
-  "ai/llmops/eval-runs": ["POST"],
-  "ai/agents/workspace": ["GET"],
-  "ai/agents/runs": ["POST"],
-  "knowledge/workspace": ["GET"],
-  "knowledge/overview-references": ["GET"],
-  "knowledge/search": ["POST"],
-  "knowledge/documents": ["POST"],
-  "knowledge/retention/purge-expired": ["POST"],
-  "knowledge/eval-runs": ["POST"],
-  "forecast/status": ["GET"],
-  "forecast/latest": ["GET"],
-  "forecast/models": ["GET"],
-  "forecast/evaluation": ["GET"],
-  "forecast/capabilities": ["GET"],
+  "ai/conversations": ["GET"],
   "forecast/scoped/latest": ["GET"],
+  "forecast/scoped/choices": ["GET"],
   "forecast/scoped/evaluation": ["GET"],
   "forecast/scoped/train": ["POST"],
   "forecast/registry": ["GET"],
@@ -163,54 +90,30 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "forecast/historical": ["GET"],
   "forecast/monitoring": ["GET"],
   "forecast/monitoring/policy": ["PUT"],
-  "forecast/research/overview-summary": ["GET"],
   "forecast/research/workspace": ["GET"],
   "forecast/research/run": ["POST"],
-  "anomalies/overview": ["GET"],
-  "anomalies/evaluation": ["GET"],
-  "anomalies/runs/scan": ["POST"],
-  "anomalies/policy": ["PUT"],
   "alerts/inbox/summary": ["GET"],
+  "alerts/navigation-summary": ["GET"],
   "alerts/workspace": ["GET"],
   "alerts/evaluate": ["POST"],
   "alerts/inbox/read-all": ["POST"],
-  "alerts/tasks": ["GET", "POST"],
+  "alerts/tasks": ["POST"],
   "alerts/channels/preferences": ["PUT"],
   "alerts/channels/test-dispatch": ["POST"],
-  "recommendations/overview": ["GET"],
-  "recommendations/reviews": ["POST"],
   "decisions/workspace": ["GET"],
-  "decisions/overview-summary": ["GET"],
   "decisions/proposals": ["POST"],
+  "decisions/policy-board": ["GET"],
+  "decisions/policy-board/evidence": ["GET"],
+  "decisions/policy-board/pipeline": ["GET"],
+  "decisions/policy-board/approve": ["POST"],
+  "decisions/policy-board/submit": ["POST"],
+  "decisions/policy-board/revert-price": ["POST"],
+  "decisions/policy-board/optimize-batch": ["POST"],
+  "decisions/policy-board/execute-batch": ["POST"],
+  "decisions/policy-board/auto-outcomes": ["GET"],
   "replenishment/workspace": ["GET"],
-  "replenishment/overview-summary": ["GET"],
   "replenishment/preview": ["POST"],
   "replenishment/plans": ["GET", "POST"],
-  "customers/workspace": ["GET"],
-  "customers/overview-summary": ["GET"],
-  customers: ["GET", "POST"],
-  "customers/privacy-policy": ["PUT"],
-  "customers/privacy-policy/run-retention": ["POST"],
-  "customers/imports/links": ["POST"],
-  "marketing/workspace": ["GET"],
-  "marketing/overview-summary": ["GET"],
-  "marketing/campaigns": ["POST"],
-  "marketing/preview-discount": ["POST"],
-  "marketing/research-facts": ["GET"],
-  "marketing/imports/attributions": ["POST"],
-  "product-recommender/workspace": ["GET"],
-  "product-recommender/overview-summary": ["GET"],
-  "product-recommender/basket-suggestions": ["POST"],
-  "product-recommender/personalized-suggestions": ["POST"],
-  "product-recommender/evaluation": ["GET"],
-  "product-recommender/evaluate": ["POST"],
-  "product-recommender/policy": ["PUT"],
-  "product-recommender/merchandising-rules": ["POST"],
-  "product-recommender/feedback": ["POST"],
-  "experiments/workspace": ["GET"],
-  "experiments/overview-summary": ["GET"],
-  "experiments/power-check": ["POST"],
-  experiments: ["POST"],
   "scenarios/workspace": ["GET"],
   "scenarios/overview-selection": ["GET", "PUT"],
   "scenarios/preview": ["POST"],
@@ -218,7 +121,6 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "scenarios/compare": ["POST"],
   "scenarios/explain": ["POST"],
   "simulation/workspace": ["GET"],
-  "simulation/overview-summary": ["GET"],
   "simulation/monte-carlo/preview": ["POST"],
   "simulation/optimization/preview": ["POST"],
   "simulation/studies": ["POST"],
@@ -236,12 +138,12 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "sales/imports/batch-commit": ["POST"],
   "products": ["GET", "POST"],
   "products/export.csv": ["GET"],
+  "products/export.xlsx": ["GET"],
   "products/categories": ["GET", "POST"],
   "products/price-lists": ["GET", "POST"],
   "products/preview": ["POST"],
-  "inventory": ["GET"],
+  "inventory/export.xlsx": ["GET"],
   "inventory/workspace": ["GET"],
-  "inventory/overview-summary": ["GET"],
   "inventory/balances": ["GET"],
   "inventory/movements": ["GET"],
   "inventory/cutover": ["GET"],
@@ -249,96 +151,76 @@ const ALLOWED_UPSTREAM_ROUTES: Readonly<Record<string, readonly string[]>> = {
   "inventory/reconcile": ["GET"],
   "inventory/stocktakes": ["GET", "POST"],
   "inventory/transfers": ["GET", "POST"],
+  "inventory/transfers/quick-execute": ["POST"],
   "inventory/documents": ["GET", "POST"],
   "inventory/lots": ["GET", "POST"],
-  "inventory/lots/import/preview": ["POST"],
-  "inventory/lots/import/commit": ["POST"],
-  "inventory/adjustments": ["POST"],
-  "inventory/imports/preview": ["POST"],
   "purchasing/workspace": ["GET"],
   "purchasing/suppliers": ["GET", "POST"],
   "purchasing/terms": ["GET", "POST"],
   "purchasing/orders": ["GET", "POST"],
   "purchasing/receipts": ["GET"],
+  "purchasing/quick-receipts": ["POST"],
+  "purchasing/disbursements": ["GET"],
+  "purchasing/cashflow-summary": ["GET"],
   "purchasing/vendor-returns": ["GET"],
   "purchasing/cost-snapshots": ["GET"],
   "finance/profitability": ["GET"],
   "finance/cost-coverage": ["GET"],
+  "finance/cost-declarations": ["GET", "POST"],
+  "finance/cost-declarations/template.xlsx": ["GET"],
+  "finance/cost-declarations/file-preview": ["POST"],
+  "finance/cost-declarations/batch": ["POST"],
   "finance/returnable-sales": ["GET"],
   "finance/returns/quote": ["POST"],
   "finance/returns": ["GET", "POST"],
-  "org/profile": ["GET", "PATCH"],
+  "org/network": ["GET"],
   "org/locations": ["GET", "POST"],
-  "org/calendar": ["GET"],
-  "org/calendar/days": ["PUT"],
-  "org/channel-mappings": ["GET"],
-  "org/memberships": ["GET"],
-  "org/preference": ["GET", "PUT"],
-  "org/branch-performance": ["GET"],
-  "branch-ops/manager-workspace": ["GET"],
   "branch-ops/closings": ["GET", "POST"],
   "branch-ops/closings/preview": ["POST"],
   "branch-ops/requests": ["GET", "POST"],
   "branch-ops/staff": ["GET", "POST"],
-  "messages/policy": ["GET"],
+  "messages/directives": ["GET", "POST"],
   "messages/directory": ["GET"],
   "messages/presence/heartbeat": ["POST"],
   "messages/conversations": ["GET"],
   "messages/conversations/direct": ["POST"],
   "messages/conversations/group": ["POST"],
   "messages/conversations/work-thread": ["POST"],
-  "tenant/context": ["GET"],
-  "tenant/context/switch": ["POST"],
-  "tenant/admin/workspace": ["GET"],
-  "tenant/admin/tenants": ["POST"],
-  "tenant/cross-org/summary": ["GET"],
-  "saas/plans": ["GET"],
-  "saas/capabilities": ["GET"],
-  "saas/workspace": ["GET"],
-  "saas/subscription": ["PUT"],
-  "saas/usage/meter-invoice": ["POST"],
-  "saas/billing-provider": ["PUT"],
-  "saas/branding": ["PUT"],
-  "saas/branding/verify-domain-policy": ["POST"],
-  sources: ["GET", "POST"],
-  "sources/connector-catalog": ["GET"],
-  "sources/overview-summary": ["GET"],
-  "sources/api-keys": ["GET", "POST"],
-  jobs: ["GET", "POST"],
-  "jobs/schedules": ["POST"],
-  "jobs/policy": ["PUT"],
-  "jobs/policy/reopen": ["POST"],
-  "audit/overview-summary": ["GET"],
-  "audit/workspace": ["GET"],
-  "audit/events": ["GET"],
-  "audit/events/export": ["GET"],
-  "audit/verify-chain": ["POST"],
-  "audit/privacy-policy": ["PATCH"],
-  "audit/access-reviews/run": ["POST"],
-  "audit/backups": ["POST"],
-  "ops/readiness": ["GET"],
-  "ops/overview": ["GET"],
-  "ops/overview-summary": ["GET"],
-  "ops/compat": ["GET"],
-  "ops/telemetry/flush": ["POST"],
-  "ops/verify/security-scan": ["POST"],
-  "ops/verify/load-baseline": ["POST"],
-  "ops/verify/release-repro": ["POST"],
-  "ops/deployments": ["POST"],
-  "mobile/compatibility": ["GET"],
-  "mobile/devices": ["GET"],
+  jobs: ["POST"],
+  "ops/key-data": ["GET"],
+  "ops/stock-reconciliation": ["GET"],
   "commerce/admin/overview": ["GET"],
   "commerce/admin/products": ["GET"],
+  "commerce/admin/products/bulk-action": ["POST"],
+  "commerce/admin/promotions": ["GET", "POST"],
+  "commerce/admin/promotions/preview": ["POST"],
+  "commerce/admin/vouchers": ["GET", "POST"],
+  "commerce/admin/vouchers/icon-upload": ["POST"],
+  "commerce/admin/recommendations/rules": ["GET", "POST"],
+  "commerce/admin/recommendations/preview": ["GET"],
+  "commerce/admin/demand-signals": ["GET"],
+  "commerce/admin/expiry-markdowns": ["GET"],
+  "commerce/admin/expiry-markdowns/propose": ["POST"],
+  "commerce/admin/customers": ["GET"],
+  "commerce/admin/customers/analytics": ["GET"],
+  "commerce/admin/customers/export.csv": ["GET"],
+  "commerce/admin/media-audit": ["GET"],
   "commerce/admin/stores": ["GET"],
+  "commerce/admin/maps/status": ["GET"],
+  "commerce/admin/shipping-policy": ["GET", "PUT"],
+  "commerce/admin/shipping-policy/simulate": ["POST"],
   "commerce/admin/cms/versions": ["GET"],
   "commerce/admin/cms/drafts": ["POST"],
   "commerce/admin/orders": ["GET"],
+  "commerce/admin/orders/fulfillment-summary": ["GET"],
   "commerce/admin/bank-transfers": ["GET"],
   "commerce/admin/payments": ["GET"],
   "commerce/admin/reconciliation-exceptions": ["GET"],
+  "commerce/admin/money-decisions": ["GET"],
   "commerce/admin/returns": ["GET"],
   "commerce/admin/refunds": ["GET"],
   "commerce/admin/reviews": ["GET"],
+  "commerce/admin/service-reviews": ["GET"],
   "commerce/admin/analytics/funnel": ["GET"],
   "cskh/staff/tickets": ["GET"],
 };
@@ -352,16 +234,72 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["GET"],
   },
   {
+    pattern: /^commerce\/admin\/products\/[A-Za-z0-9._:-]{1,128}$/,
+    methods: ["DELETE"],
+  },
+  {
+    pattern: /^commerce\/admin\/products\/[A-Za-z0-9._:-]{1,128}\/core$/,
+    methods: ["PATCH"],
+  },
+  {
+    pattern: /^commerce\/admin\/products\/[A-Za-z0-9._:-]{1,128}\/history$/,
+    methods: ["GET"],
+  },
+  {
     pattern: /^commerce\/admin\/products\/[A-Za-z0-9._:-]{1,128}\/profile$/,
     methods: ["PUT"],
   },
   {
+    pattern: /^commerce\/admin\/promotions\/[A-Za-z0-9._:-]{1,128}$/,
+    methods: ["PATCH", "DELETE"],
+  },
+  {
+    pattern: /^commerce\/admin\/promotions\/[A-Za-z0-9._:-]{1,128}\/status$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/vouchers\/[A-Za-z0-9._:-]{1,128}$/,
+    methods: ["PATCH"],
+  },
+  {
+    pattern: /^commerce\/admin\/vouchers\/[A-Za-z0-9._:-]{1,128}\/status$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/recommendations\/rules\/[A-Za-z0-9._:-]{1,128}$/,
+    methods: ["PATCH", "DELETE"],
+  },
+  {
+    pattern: /^commerce\/admin\/expiry-markdowns\/[A-Za-z0-9._:-]{4,64}\/(?:approve|end)$/,
+    methods: ["POST"],
+  },
+  {
+    pattern: /^commerce\/admin\/customers\/[A-Za-z0-9._:-]{1,128}$/,
+    methods: ["GET"],
+  },
+  {
+    pattern: /^commerce\/admin\/customers\/[A-Za-z0-9._:-]{1,128}\/status$/,
+    methods: ["PATCH"],
+  },
+  {
+    pattern: /^commerce\/admin\/products\/[A-Za-z0-9._:-]{1,128}\/media\/reorder$/,
+    methods: ["PUT"],
+  },
+  {
     pattern: /^commerce\/admin\/products\/[A-Za-z0-9._:-]{1,128}\/media\/cmed_[0-9a-f]{16,24}$/,
-    methods: ["DELETE"],
+    methods: ["PATCH", "DELETE"],
   },
   {
     pattern: /^commerce\/admin\/stores\/[A-Za-z0-9._:-]{1,128}\/config$/,
     methods: ["PUT"],
+  },
+  {
+    pattern: /^commerce\/admin\/stores\/[A-Za-z0-9._:-]{1,128}\/location-geo$/,
+    methods: ["PUT"],
+  },
+  {
+    pattern: /^commerce\/admin\/stores\/[A-Za-z0-9._:-]{1,128}\/verify-geo$/,
+    methods: ["POST"],
   },
   {
     pattern: /^commerce\/admin\/stores\/[A-Za-z0-9._:-]{1,128}\/listings$/,
@@ -380,7 +318,7 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["GET"],
   },
   {
-    pattern: /^commerce\/admin\/orders\/[A-Za-z0-9._:-]{1,128}\/(?:fulfillment|verify-pickup|refunds)$/,
+    pattern: /^commerce\/admin\/orders\/[A-Za-z0-9._:-]{1,128}\/(?:fulfillment|verify-pickup|refunds|money-decision)$/,
     methods: ["POST"],
   },
   {
@@ -392,7 +330,7 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
-    pattern: /^commerce\/admin\/refunds\/cref_[0-9a-f]{16,24}\/confirm-manual-payout$/,
+    pattern: /^commerce\/admin\/refunds\/cref_[0-9a-f]{16,24}\/(?:confirm-manual-payout|send|check|reconcile)$/,
     methods: ["POST"],
   },
   {
@@ -406,6 +344,10 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
   {
     pattern: /^commerce\/admin\/reviews\/crev_[0-9a-f]{16,24}$/,
     methods: ["PATCH"],
+  },
+  {
+    pattern: /^commerce\/admin\/service-reviews\/osrv_[0-9a-f]{16,24}\/reply$/,
+    methods: ["POST"],
   },
   {
     pattern: /^cskh\/staff\/tickets\/[A-Za-z0-9._:-]{4,64}$/,
@@ -432,6 +374,10 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
+    pattern: /^sales\/operational-orders\/opso_[0-9a-f]{16,24}\/collections(?:\/opsc_[0-9a-f]{16}\/reverse)?$/,
+    methods: ["POST"],
+  },
+  {
     pattern: /^sales\/operational-orders\/opso_[0-9a-f]{16,24}\/receipt$/,
     methods: ["GET"],
   },
@@ -446,10 +392,6 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
   {
     pattern: /^sales\/imports\/imp_[0-9a-f]{16,24}\/errors\.csv$/,
     methods: ["GET"],
-  },
-  {
-    pattern: /^sales\/imports\/mapping-profiles\/smp_[0-9a-f]{16,24}$/,
-    methods: ["PUT"],
   },
   {
     pattern: /^sales\/imports\/imp_[0-9a-f]{16,24}\/commit$/,
@@ -476,28 +418,12 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
-    pattern: /^products\/(?!preview$|categories$|price-lists$|export\.csv$)[A-Za-z0-9._:-]{1,128}\/variants$/,
+    pattern: /^products\/price-lists\/prl_[0-9a-f]{16,20}\/items\/pli_[0-9a-f]{16,20}\/(?:replace|end)$/,
     methods: ["POST"],
-  },
-  {
-    pattern: /^products\/(?!preview$|categories$|price-lists$|export\.csv$)[A-Za-z0-9._:-]{1,128}\/variants\/var_[0-9a-f]{16,20}$/,
-    methods: ["PATCH"],
-  },
-  {
-    pattern: /^products\/(?!preview$|categories$|price-lists$|export\.csv$)[A-Za-z0-9._:-]{1,128}\/effective-price$/,
-    methods: ["GET"],
   },
   {
     pattern: /^products\/(?!preview$|categories$|price-lists$|export\.csv$)[A-Za-z0-9._:-]{1,128}$/,
     methods: ["GET", "PATCH"],
-  },
-  {
-    pattern: /^inventory\/imports\/iib_[0-9a-f]{16,24}\/commit$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^inventory\/imports\/iib_[0-9a-f]{16,24}\/errors$/,
-    methods: ["GET"],
   },
   {
     pattern: /^inventory\/balances\/loc_[0-9a-f]{12,24}\/[A-Za-z0-9._:-]{1,128}$/,
@@ -516,12 +442,12 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
-    pattern: /^inventory\/transfers\/trf_[0-9a-f]{16,24}$/,
-    methods: ["GET"],
+    pattern: /^inventory\/transfers\/trf_[0-9a-f]{16,24}\/(?:dispatch|receive|cancel)$/,
+    methods: ["POST"],
   },
   {
-    pattern: /^inventory\/transfers\/trf_[0-9a-f]{16,24}\/(?:dispatch|receive)$/,
-    methods: ["POST"],
+    pattern: /^inventory\/transfers\/trf_[0-9a-f]{16,24}(?:\/lot-options)?$/,
+    methods: ["GET"],
   },
   {
     pattern: /^inventory\/documents\/sdoc_[0-9a-f]{16,24}\/reverse$/,
@@ -536,18 +462,6 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["GET"],
   },
   {
-    pattern: /^inventory\/(?!(?:imports|balances|cutover|stocktakes|transfers|documents)\/)[A-Za-z0-9._:-]{1,128}\/history$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^purchasing\/suppliers\/sup_[0-9a-f]{16,24}$/,
-    methods: ["GET", "PATCH"],
-  },
-  {
-    pattern: /^purchasing\/terms\/spt_[0-9a-f]{16,24}$/,
-    methods: ["PATCH"],
-  },
-  {
     pattern: /^purchasing\/orders\/po_[0-9a-f]{16,24}$/,
     methods: ["GET"],
   },
@@ -560,8 +474,8 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
-    pattern: /^purchasing\/receipts\/grn_[0-9a-f]{16,24}$/,
-    methods: ["GET"],
+    pattern: /^purchasing\/receipts\/grn_[0-9a-f]{16,24}\/payments$/,
+    methods: ["POST"],
   },
   {
     pattern: /^purchasing\/receipts\/grn_[0-9a-f]{16,24}\/vendor-returns$/,
@@ -570,6 +484,10 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
   {
     pattern: /^finance\/returns\/cret_[0-9a-f]{16,24}$/,
     methods: ["GET"],
+  },
+  {
+    pattern: /^finance\/cost-declarations\/scd_[0-9a-f]{16}\/void$/,
+    methods: ["POST"],
   },
   {
     pattern: /^finance\/returns\/cret_[0-9a-f]{16,24}\/refund$/,
@@ -584,32 +502,8 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
-    pattern: /^customers\/cust_[0-9a-f]{16,24}$/,
-    methods: ["GET", "PATCH"],
-  },
-  {
-    pattern: /^customers\/cust_[0-9a-f]{16,24}\/privacy-actions$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^marketing\/campaigns\/cmp_[0-9a-f]{16,24}$/,
-    methods: ["GET", "PATCH"],
-  },
-  {
-    pattern: /^marketing\/campaigns\/cmp_[0-9a-f]{16,24}\/(?:status|coupons)$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^marketing\/coupons\/cpn_[0-9a-f]{16,24}$/,
-    methods: ["PATCH"],
-  },
-  {
-    pattern: /^product-recommender\/merchandising-rules\/rmrl_[0-9a-f]{16}$/,
-    methods: ["PATCH"],
-  },
-  {
     pattern: /^auth\/users\/[1-9]\d{0,17}$/,
-    methods: ["PATCH"],
+    methods: ["PATCH", "DELETE"],
   },
   {
     pattern: /^auth\/users\/[1-9]\d{0,17}\/revoke-sessions$/,
@@ -624,18 +518,6 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["PATCH"],
   },
   {
-    pattern: /^org\/calendar\/days\/cal_[0-9a-f]{16}$/,
-    methods: ["DELETE"],
-  },
-  {
-    pattern: /^org\/channel-mappings\/map_[0-9a-f]{16}$/,
-    methods: ["PUT"],
-  },
-  {
-    pattern: /^org\/memberships\/[1-9]\d{0,17}$/,
-    methods: ["PUT"],
-  },
-  {
     pattern: /^branch-ops\/closings\/bdc_[0-9a-f]{16,24}\/review$/,
     methods: ["POST"],
   },
@@ -648,23 +530,15 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
+    pattern: /^messages\/directives\/mdir_[0-9a-f]{16,24}\/confirm$/,
+    methods: ["POST"],
+  },
+  {
     pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/messages$/,
     methods: ["GET", "POST"],
   },
   {
-    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/media$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/(?:read|delivered|ack|members|typing|share-report|ai-assist)$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/prefs$/,
-    methods: ["PATCH"],
-  },
-  {
-    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/pins\/mmsg_[0-9a-f]{16,24}$/,
+    pattern: /^messages\/conversations\/mconv_[0-9a-f]{16,24}\/(?:read|delivered|members|typing|share-report)$/,
     methods: ["POST"],
   },
   {
@@ -672,7 +546,7 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["PATCH"],
   },
   {
-    pattern: /^messages\/items\/mmsg_[0-9a-f]{16,24}\/(?:recall|hide|reactions|forward|create-work)$/,
+    pattern: /^messages\/items\/mmsg_[0-9a-f]{16,24}\/recall$/,
     methods: ["POST"],
   },
   {
@@ -680,87 +554,7 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["PATCH"],
   },
   {
-    pattern: /^sources\/src_[0-9a-f]{16,24}$/,
-    methods: ["PATCH"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/test-connection$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/sync$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/runs$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/discover$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/governance$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/backfill$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/reconcile$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/schema-snapshots\/sch_[0-9a-f]{16,24}\/acknowledge$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^sources\/src_[0-9a-f]{16,24}\/dead-letters\/dlq_[0-9a-f]{16,24}\/replay$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^sources\/api-keys\/ikey_[0-9a-f]{16,24}$/,
-    methods: ["DELETE"],
-  },
-  {
-    pattern: /^lakehouse\/lifecycle\/schema-evolutions\/lsev_[0-9a-f]{16,24}\/decide$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^lakehouse\/lifecycle\/migrations\/lmig_[0-9a-f]{16,24}\/rollback$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^jobs\/schedules\/jsch_[0-9a-f]{16,24}$/,
-    methods: ["PATCH"],
-  },
-  {
-    pattern: /^jobs\/schedules\/jsch_[0-9a-f]{16,24}\/trigger$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^jobs\/(pjob|job)_[0-9a-f]{16,24}\/(retry|cancel)$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^jobs\/pjob_[0-9a-f]{16,24}\/artifact$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^jobs\/pjob_[0-9a-f]{16,24}\/artifact\.csv$/,
-    methods: ["GET"],
-  },
-  {
     pattern: /^forecast\/registry\/runs\/[A-Za-z0-9._-]{4,96}\/(promote|reject)$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^anomalies\/events\/aevt_[0-9a-f]{16,24}$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^anomalies\/events\/aevt_[0-9a-f]{16,24}\/feedback$/,
     methods: ["POST"],
   },
   {
@@ -769,7 +563,7 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
   },
   {
     pattern: /^alerts\/tasks\/otask_[0-9a-f]{16,24}$/,
-    methods: ["GET", "PATCH"],
+    methods: ["PATCH"],
   },
   {
     pattern: /^alerts\/tasks\/otask_[0-9a-f]{16,24}\/notes$/,
@@ -784,110 +578,8 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["GET", "DELETE"],
   },
   {
-    pattern: /^ai\/conversations\/aconv_[0-9a-f]{16,24}\/messages$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^ai\/messages\/amsg_[0-9a-f]{16,24}\/feedback$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^ai\/llmops\/prompts\/aprv_[0-9a-f]{16,24}\/activate$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^ai\/llmops\/feedback\/afbk_[0-9a-f]{16,24}\/review$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^ai\/llmops\/eval-runs\/aevr_[0-9a-f]{16,24}$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^ai\/llmops\/eval-cases\/aevc_[0-9a-f]{16,24}\/review$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^ai\/agents\/runs\/arun_[0-9a-f]{16,24}$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^ai\/agents\/runs\/arun_[0-9a-f]{16,24}\/cancel$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^ai\/agents\/actions\/aact_[0-9a-f]{16,24}\/approve$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^ai\/agents\/actions\/aact_[0-9a-f]{16,24}\/reject$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^knowledge\/documents\/kdoc_[0-9a-f]{16,24}$/,
-    methods: ["GET", "DELETE"],
-  },
-  {
-    pattern: /^knowledge\/documents\/kdoc_[0-9a-f]{16,24}\/versions$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^knowledge\/documents\/kdoc_[0-9a-f]{16,24}\/governance$/,
-    methods: ["PUT"],
-  },
-  {
-    pattern: /^knowledge\/eval-runs\/kevr_[0-9a-f]{16,24}$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^reports\/templates\/rtpl_[0-9a-f]{16,24}$/,
-    methods: ["PATCH", "DELETE"],
-  },
-  {
     pattern: /^reports\/exports\/rexp_[0-9a-f]{16,24}\/download$/,
     methods: ["GET"],
-  },
-  {
-    pattern: /^reports\/exports\/rexp_[0-9a-f]{16,24}\/deliver$/,
-    methods: ["POST"],
-  },
-  {
-    pattern:
-      /^lakehouse\/snapshots\/(snap_[a-zA-Z0-9_-]{4,60}|gold_[0-9]{8}T[0-9]{6,15}Z_[0-9a-f]{6,16})\/as-of$/,
-    methods: ["GET"],
-  },
-  {
-    pattern:
-      /^lakehouse\/snapshots\/(snap_[a-zA-Z0-9_-]{4,60}|gold_[0-9]{8}T[0-9]{6,15}Z_[0-9a-f]{6,16})\/activate$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^quality\/contracts\/proposals\/dcon_[0-9a-f]{16,24}\/review$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^quality\/suggestions\/qsug_[0-9a-f]{16,24}\/review$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^analytics\/targets\/btgt_[0-9a-f]{16,24}$/,
-    methods: ["PATCH"],
-  },
-  {
-    pattern: /^analytics\/saved-views\/avw_[0-9a-f]{16,24}$/,
-    methods: ["DELETE"],
-  },
-  {
-    pattern: /^dashboard\/layouts\/dlay_[0-9a-f]{16,24}$/,
-    methods: ["PATCH", "DELETE"],
-  },
-  {
-    pattern: /^dashboard\/snapshots\/dsnp_[0-9a-f]{16,24}$/,
-    methods: ["GET", "DELETE"],
-  },
-  {
-    pattern: /^dashboard\/snapshots\/dsnp_[0-9a-f]{16,24}\/acl$/,
-    methods: ["PATCH"],
   },
   {
     pattern: /^scenarios\/scen_[0-9a-f]{16,24}$/,
@@ -922,36 +614,7 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
     methods: ["POST"],
   },
   {
-    pattern: /^experiments\/cexp_[0-9a-f]{16,24}$/,
-    methods: ["GET"],
-  },
-  {
-    pattern:
-      /^experiments\/cexp_[0-9a-f]{16,24}\/(?:protocols|status|assign-customers|units\/import|analyze)$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^audit\/access-reviews\/arev_[0-9a-f]{16,32}\/decide$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^audit\/threat-reviews\/thrt_[0-9a-f]{16,32}\/verify$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^audit\/backups\/bkup_[0-9a-f]{16,32}\/verify-restore$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^auth\/oidc\/(?:google|microsoft)\/(?:start|callback)$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^identity\/oidc\/links\/(?:google|microsoft)$/,
-    methods: ["DELETE"],
-  },
-  {
-    pattern: /^identity\/access-requests\/acrq_[0-9a-f]{12,32}\/(?:decide|revoke)$/,
+    pattern: /^identity\/access-requests\/acrq_[0-9a-f]{12,32}\/decide$/,
     methods: ["POST"],
   },
   {
@@ -961,46 +624,6 @@ const ALLOWED_DYNAMIC_UPSTREAM_ROUTES: readonly {
   {
     pattern: /^identity\/admin\/users\/[1-9][0-9]{0,11}\/recovery-handoff$/,
     methods: ["POST"],
-  },
-  {
-    pattern: /^identity\/admin\/oidc\/providers\/(?:google|microsoft)$/,
-    methods: ["PUT"],
-  },
-  {
-    pattern: /^identity\/admin\/abac\/policies\/abac_[0-9a-f]{12,32}$/,
-    methods: ["PATCH"],
-  },
-  {
-    pattern: /^tenant\/admin\/tenants\/ten_[a-z0-9_]{6,28}$/,
-    methods: ["PATCH"],
-  },
-  {
-    pattern: /^tenant\/admin\/tenants\/ten_[a-z0-9_]{6,28}\/workspaces$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^tenant\/admin\/tenants\/ten_[a-z0-9_]{6,28}\/memberships$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^tenant\/admin\/tenants\/ten_[a-z0-9_]{6,28}\/quotas$/,
-    methods: ["PUT"],
-  },
-  {
-    pattern: /^tenant\/admin\/tenants\/ten_[a-z0-9_]{6,28}\/retention-run$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^tenant\/admin\/tenants\/ten_[a-z0-9_]{6,28}\/export-portability$/,
-    methods: ["POST"],
-  },
-  {
-    pattern: /^tenant\/admin\/tenants\/ten_[a-z0-9_]{6,28}\/portability\/tbnd_[0-9a-f]{12,24}\/download$/,
-    methods: ["GET"],
-  },
-  {
-    pattern: /^saas\/invoices\/inv_[a-zA-Z0-9_-]{4,28}\/export$/,
-    methods: ["GET"],
   },
 ];
 
@@ -1163,13 +786,10 @@ export function resolveEffectiveRequestOrigin(options: {
 
 export function getUpstreamTimeoutMsForPath(upstreamPath: string): number {
   if (
-    upstreamPath === "/api/v1/ai" ||
     upstreamPath.startsWith("/api/v1/ai/") ||
-    upstreamPath === "/api/v1/health-analytics/ai-diagnosis" ||
-    upstreamPath === "/api/v1/advisor/ai-explain" ||
-    /^\/api\/v1\/messages\/conversations\/mconv_[0-9a-f]{16,24}\/ai-assist$/.test(
-      upstreamPath,
-    )
+    upstreamPath === "/api/v1/products/export.xlsx" ||
+    upstreamPath === "/api/v1/inventory/export.xlsx" ||
+    upstreamPath === "/api/v1/reports/export.xlsx"
   ) {
     return AI_BFF_UPSTREAM_TIMEOUT_MS;
   }
@@ -1300,7 +920,7 @@ export function resolveAllowedBffRoute(
       ok: false,
       status: 404,
       errorCode: "NOT_FOUND",
-      message: "Đường dẫn API không tồn tại.",
+      message: "Đường dẫn không tồn tại.",
     };
   }
 
@@ -1317,7 +937,7 @@ export function resolveAllowedBffRoute(
         ok: false,
         status: 404,
         errorCode: "NOT_FOUND",
-        message: "Đường dẫn API không hợp lệ.",
+        message: "Đường dẫn không hợp lệ.",
       };
     }
   }
@@ -1336,7 +956,7 @@ export function resolveAllowedBffRoute(
       ok: false,
       status: 404,
       errorCode: "NOT_FOUND",
-      message: "Endpoint không nằm trong danh sách được hỗ trợ.",
+      message: "Đường dẫn này không được hỗ trợ.",
     };
   }
 
@@ -1346,7 +966,7 @@ export function resolveAllowedBffRoute(
       ok: false,
       status: 405,
       errorCode: "METHOD_NOT_ALLOWED",
-      message: "Phương thức HTTP không được hỗ trợ cho endpoint này.",
+      message: "Thao tác này không được hỗ trợ.",
     };
   }
 
@@ -1361,24 +981,12 @@ export function getMaxBodyBytesForPath(upstreamPath: string): number {
     upstreamPath === "/api/v1/sales/imports/preview" ||
     upstreamPath === "/api/v1/sales/imports/inspect" ||
     upstreamPath === "/api/v1/products/preview" ||
-    upstreamPath === "/api/v1/inventory/imports/preview" ||
-    upstreamPath === "/api/v1/inventory/lots/import/preview" ||
-    upstreamPath === "/api/v1/inventory/lots/import/commit" ||
-    upstreamPath === "/api/v1/customers/imports/links" ||
-    upstreamPath === "/api/v1/marketing/imports/attributions" ||
-    /^\/api\/v1\/experiments\/cexp_[0-9a-f]{16,24}\/units\/import$/.test(
-      upstreamPath,
-    )
+    upstreamPath === "/api/v1/finance/cost-declarations/file-preview"
   ) {
     return MAX_SALES_PREVIEW_BODY_BYTES;
   }
-  if (
-    upstreamPath === "/api/v1/knowledge/documents" ||
-    /^\/api\/v1\/knowledge\/documents\/kdoc_[0-9a-f]{16,24}\/versions$/.test(
-      upstreamPath,
-    )
-  ) {
-    return 262_144;
+  if (upstreamPath === "/api/v1/finance/cost-declarations/batch") {
+    return 524_288;
   }
   return MAX_BFF_JSON_BODY_BYTES;
 }
@@ -1399,7 +1007,7 @@ export async function readBoundedRequestBody(
         ok: false,
         status: 400,
         errorCode: "INVALID_CONTENT_LENGTH",
-        message: "Header Content-Length không hợp lệ.",
+        message: "Kích thước tệp gửi lên không hợp lệ.",
       };
     }
     if (parsedLength > maxBytes) {
@@ -1485,29 +1093,16 @@ export function buildUpstreamUrl(
 export const XLSX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
-export function isBinaryCsvDownloadRoute(upstreamPath: string): boolean {
-  return (
-    upstreamPath === "/api/v1/reports/export.csv" ||
-    upstreamPath === "/api/v1/products/export.csv" ||
-    upstreamPath === "/api/v1/advisor/export.csv" ||
-    upstreamPath === "/api/v1/audit/events/export" ||
-    /^\/api\/v1\/sales\/imports\/imp_[0-9a-f]{16,24}\/errors\.csv$/.test(upstreamPath) ||
-    /^\/api\/v1\/jobs\/pjob_[0-9a-f]{16,24}\/artifact\.csv$/.test(upstreamPath)
-  );
-}
-
 export function isBinaryDownloadRoute(upstreamPath: string): boolean {
   return (
-    isBinaryCsvDownloadRoute(upstreamPath) ||
+    upstreamPath === "/api/v1/products/export.csv" ||
+    upstreamPath === "/api/v1/commerce/admin/customers/export.csv" ||
+    /^\/api\/v1\/sales\/imports\/imp_[0-9a-f]{16,24}\/errors\.csv$/.test(upstreamPath) ||
+    upstreamPath === "/api/v1/finance/cost-declarations/template.xlsx" ||
     upstreamPath === "/api/v1/reports/export.xlsx" ||
-    /^\/api\/v1\/reports\/exports\/rexp_[0-9a-f]{16,24}\/download$/.test(upstreamPath) ||
-    /^\/api\/v1\/jobs\/pjob_[0-9a-f]{16,24}\/artifact$/.test(upstreamPath) ||
-    /^\/api\/v1\/tenant\/admin\/tenants\/ten_[a-z0-9_]{6,28}\/portability\/tbnd_[0-9a-f]{12,24}\/download$/.test(
-      upstreamPath,
-    ) ||
-    /^\/api\/v1\/saas\/invoices\/inv_[a-zA-Z0-9_-]{4,28}\/export$/.test(
-      upstreamPath,
-    )
+    upstreamPath === "/api/v1/products/export.xlsx" ||
+    upstreamPath === "/api/v1/inventory/export.xlsx" ||
+    /^\/api\/v1\/reports\/exports\/rexp_[0-9a-f]{16,24}\/download$/.test(upstreamPath)
   );
 }
 
@@ -1584,10 +1179,6 @@ export function sanitizeAttachmentContentDisposition(
     return safeFallback;
   }
   return `attachment; filename="${match[1]}"`;
-}
-
-export function sanitizeCsvContentDisposition(rawHeader: string | null): string {
-  return sanitizeAttachmentContentDisposition(rawHeader, "bao-cao.csv");
 }
 
 export function stripAccessTokenForBrowser(payload: unknown): {

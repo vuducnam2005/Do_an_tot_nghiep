@@ -1,0 +1,328 @@
+{
+  "version": "synthetic-dataset-1.0.0",
+  "generated_at": "2026-12-19T04:56:37.257805+00:00",
+  "dataset_code": "THESIS150_4500_V1",
+  "run_id": "synrun_20261219_v2",
+  "generator_version": "1.0.0",
+  "seed": 20261219,
+  "actor": "admin_generator",
+  "data_classification": "DEMO_SYNTHETIC_DATA",
+  "payment_source": "SYNTHETIC_THESIS_FIXTURE",
+  "source_namespace": "student_retail_v2_1",
+  "date_range": {
+    "start_date": "2026-06-22",
+    "end_date": "2026-12-18"
+  },
+  "personas": [
+    {
+      "code": "OCCASIONAL_LIGHT",
+      "label_vi": "Khách mua không thường xuyên (giỏ nhỏ)",
+      "customer_share": 0.2,
+      "min_orders": 1,
+      "max_orders": 4,
+      "min_items": 1,
+      "max_items": 3,
+      "multipack_bias": 0.18,
+      "delivery_prob": 0.52,
+      "preferred_templates": [
+        "breakfast_dairy",
+        "weekend_party",
+        "specialty_wellness"
+      ],
+      "qty_max_single": 2,
+      "qty_max_multipack": 1
+    },
+    {
+      "code": "PERIODIC_CONVENIENCE",
+      "label_vi": "Khách quay lại định kỳ (sữa, ăn sáng, đồ uống)",
+      "customer_share": 0.2,
+      "min_orders": 10,
+      "max_orders": 22,
+      "min_items": 2,
+      "max_items": 5,
+      "multipack_bias": 0.3,
+      "delivery_prob": 0.58,
+      "preferred_templates": [
+        "breakfast_dairy",
+        "weekend_party",
+        "hotpot_dinner"
+      ],
+      "qty_max_single": 3,
+      "qty_max_multipack": 1
+    },
+    {
+      "code": "FAMILY_GROCERY",
+      "label_vi": "Khách mua giỏ gia đình (thực phẩm thiết yếu & gia vị)",
+      "customer_share": 0.24,
+      "min_orders": 22,
+      "max_orders": 46,
+      "min_items": 4,
+      "max_items": 9,
+      "multipack_bias": 0.45,
+      "delivery_prob": 0.68,
+      "preferred_templates": [
+        "family_pantry",
+        "hotpot_dinner",
+        "household_care",
+        "breakfast_dairy"
+      ],
+      "qty_max_single": 4,
+      "qty_max_multipack": 2
+    },
+    {
+      "code": "HIGH_FREQ_MINI",
+      "label_vi": "Khách trung thành mua thường xuyên (giỏ vừa/nhỏ — dẫn đầu số đơn)",
+      "customer_share": 0.14,
+      "min_orders": 54,
+      "max_orders": 96,
+      "min_items": 1,
+      "max_items": 4,
+      "multipack_bias": 0.2,
+      "delivery_prob": 0.5,
+      "preferred_templates": [
+        "breakfast_dairy",
+        "hotpot_dinner",
+        "weekend_party"
+      ],
+      "qty_max_single": 2,
+      "qty_max_multipack": 1
+    },
+    {
+      "code": "BULK_HIGH_TICKET",
+      "label_vi": "Khách mua giỏ lớn & đa quy cách (dẫn đầu tổng chi tiêu)",
+      "customer_share": 0.1,
+      "min_orders": 24,
+      "max_orders": 44,
+      "min_items": 6,
+      "max_items": 10,
+      "multipack_bias": 0.82,
+      "delivery_prob": 0.78,
+      "preferred_templates": [
+        "weekend_party",
+        "family_pantry",
+        "household_care",
+        "hotpot_dinner"
+      ],
+      "qty_max_single": 5,
+      "qty_max_multipack": 4
+    },
+    {
+      "code": "NICHE_SPECIALTY",
+      "label_vi": "Khách chuyên nhóm hàng (mẹ & bé, chăm sóc, sức khỏe, gia dụng)",
+      "customer_share": 0.12,
+      "min_orders": 16,
+      "max_orders": 42,
+      "min_items": 2,
+      "max_items": 7,
+      "multipack_bias": 0.38,
+      "delivery_prob": 0.65,
+      "preferred_templates": [
+        "specialty_wellness",
+        "household_care",
+        "breakfast_dairy",
+        "family_pantry"
+      ],
+      "qty_max_single": 3,
+      "qty_max_multipack": 2
+    }
+  ],
+  "basket_templates": [
+    {
+      "name": "breakfast_dairy",
+      "weight": 0.2,
+      "core_categories": [
+        "Sữa và sản phẩm sữa",
+        "Sữa chua, Phô mai & Bánh tươi",
+        "Trà và cà phê"
+      ],
+      "companion_categories": [
+        "Bánh kẹo",
+        "Đồ uống",
+        "Mì và thực phẩm ăn liền"
+      ]
+    },
+    {
+      "name": "family_pantry",
+      "weight": 0.25,
+      "core_categories": [
+        "Gạo và ngũ cốc đóng gói",
+        "Gia vị",
+        "Thực phẩm khô"
+      ],
+      "companion_categories": [
+        "Đồ hộp",
+        "Xốt nấu ăn & Gia vị lẩu",
+        "Mì và thực phẩm ăn liền"
+      ]
+    },
+    {
+      "name": "hotpot_dinner",
+      "weight": 0.18,
+      "core_categories": [
+        "Xốt nấu ăn & Gia vị lẩu",
+        "Thực phẩm đông lạnh & Chế biến",
+        "Đồ uống"
+      ],
+      "companion_categories": [
+        "Mì và thực phẩm ăn liền",
+        "Gia vị",
+        "Bia & Đồ uống tiệc"
+      ]
+    },
+    {
+      "name": "weekend_party",
+      "weight": 0.14,
+      "core_categories": [
+        "Bia & Đồ uống tiệc",
+        "Bánh kẹo",
+        "Đồ uống"
+      ],
+      "companion_categories": [
+        "Thực phẩm đông lạnh & Chế biến",
+        "Đồ hộp"
+      ]
+    },
+    {
+      "name": "household_care",
+      "weight": 0.13,
+      "core_categories": [
+        "Vệ sinh gia đình",
+        "Chăm sóc cá nhân"
+      ],
+      "companion_categories": [
+        "Đồ gia dụng nhỏ",
+        "Mẹ và Bé"
+      ]
+    },
+    {
+      "name": "specialty_wellness",
+      "weight": 0.1,
+      "core_categories": [
+        "Sức khỏe & Thực phẩm bổ sung",
+        "Mẹ và Bé",
+        "Thú cưng & Văn phòng phẩm"
+      ],
+      "companion_categories": [
+        "Sữa và sản phẩm sữa",
+        "Chăm sóc cá nhân",
+        "Đồ gia dụng nhỏ"
+      ]
+    }
+  ],
+  "branch_target_weights": {
+    "HN02": 0.26,
+    "HN04": 0.23,
+    "HN03": 0.2,
+    "HN05": 0.18,
+    "HN01": 0.13
+  },
+  "assumptions": [
+    "Toàn bộ 150 khách hàng và 4.500 đơn hàng thuộc phân loại DEMO_SYNTHETIC_DATA phục vụ kịch bản phân tích & dự báo đồ án, tuyệt đối không phải giao dịch tiền thật hay REAL_DATA.",
+    "Giá bán và giá vốn lịch sử trong 180 ngày sử dụng bảng giá catalog 2026 đã kiểm duyệt hiện hành (do chưa có bảng giá lịch sử trước ngày 17/12/2026); không thay đổi giá hiện hành của sản phẩm.",
+    "Chỉ áp dụng các chiến dịch khuyến mãi thực tế (SALE-GAO-10, SALE-SUA-12, SALE-TIEC-15) đúng trong khoảng hiệu lực bắt đầu từ 17/12/2026 theo Pricing Engine; không áp hồi tố trước ngày bắt đầu.",
+    "Các đơn lịch sử tổng hợp ghi nhận thanh toán bằng cơ chế SYNTHETIC_THESIS_FIXTURE (environment_mode=SANDBOX_TEST) kèm sự kiện SYNTHETIC_PAYMENT_RECORDED; không tạo giao dịch VNPAY, SePay hay sao kê ngân hàng MB thật.",
+    "Đơn lịch sử tổng hợp nhập tách biệt với tồn vận hành hiện tại (stock_deducted=False, không phát sinh SALE_ISSUE lùi) để bảo toàn nguyên vẹn sổ kho thực tế và vượt qua mọi bất biến đối soát tồn kho.",
+    "Địa chỉ giao hàng và tọa độ Hà Nội là dữ liệu tổng hợp gắn geo_verification_status='UNVERIFIED' (không gọi VietMap và không gắn nhãn đã xác minh VietMap); phí giao hàng tính bằng công thức Haversine theo chính sách v1 hiện hành (0đ <= 5km, 5.000đ/km làm tròn lên phần vượt 5km).",
+    "Số điện thoại tài khoản khách để NULL; trường recipient_phone bắt buộc của địa chỉ dùng mã kiểm thử TEST-* không thuộc số điện thoại thực.",
+    "Các nhóm hành vi khách hàng (persona) chỉ là tham số mô phỏng nội bộ khi sinh dữ liệu, không phải dữ liệu nhân khẩu học thực tế."
+  ],
+  "summary": {
+    "dataset_code": "THESIS150_4500_V1",
+    "run_id": "synrun_20261219_v2",
+    "generator_version": "1.0.0",
+    "seed": 20261219,
+    "data_classification": "DEMO_SYNTHETIC_DATA",
+    "payment_source": "SYNTHETIC_THESIS_FIXTURE",
+    "source_namespace": "student_retail_v2_1",
+    "start_date": "2026-06-22",
+    "end_date": "2026-12-18",
+    "window_days": 180,
+    "distinct_order_days": 180,
+    "customers_count": 150,
+    "repeat_customers_count": 135,
+    "one_time_customers_count": 15,
+    "orders_count": 4500,
+    "order_items_count": 20806,
+    "avg_lines_per_order": 4.62,
+    "total_units_sold": 33280,
+    "merchandise_net_revenue_vnd": 2430692960,
+    "shipping_fee_total_vnd": 23120000,
+    "total_collected_paid_vnd": 2453812960,
+    "total_promo_discount_vnd": 1119040,
+    "promo_discounted_orders_count": 52,
+    "total_cogs_vnd": 1920161300,
+    "total_gross_profit_vnd": 510531660,
+    "gross_margin_pct": 21.0,
+    "delivery_orders_count": 2734,
+    "pickup_orders_count": 1766,
+    "unique_skus_sold": 607,
+    "catalog_published_skus": 608,
+    "unique_categories_sold": 19,
+    "branch_distribution": {
+      "HN01": {
+        "location_name": "Cơ sở Phố Xốm",
+        "orders": 335,
+        "share_pct": 7.44,
+        "merchandise_revenue_vnd": 176384800
+      },
+      "HN02": {
+        "location_name": "Cơ sở Trần Duy Hưng",
+        "orders": 1568,
+        "share_pct": 34.84,
+        "merchandise_revenue_vnd": 684405825
+      },
+      "HN03": {
+        "location_name": "Cơ sở Huỳnh Thúc Kháng",
+        "orders": 795,
+        "share_pct": 17.67,
+        "merchandise_revenue_vnd": 459362880
+      },
+      "HN04": {
+        "location_name": "Cơ sở Cầu Giấy",
+        "orders": 894,
+        "share_pct": 19.87,
+        "merchandise_revenue_vnd": 579527050
+      },
+      "HN05": {
+        "location_name": "Cơ sở Minh Khai",
+        "orders": 908,
+        "share_pct": 20.18,
+        "merchandise_revenue_vnd": 531012405
+      }
+    },
+    "top_spender": {
+      "customer_code": "TH0058",
+      "full_name": "Đỗ Minh Dũng",
+      "persona": "BULK_HIGH_TICKET",
+      "total_paid_vnd": 64383000,
+      "orders": 40
+    },
+    "top_order_count_customer": {
+      "customer_code": "TH0001",
+      "full_name": "Dương Minh Hạnh",
+      "persona": "HIGH_FREQ_MINI",
+      "total_paid_vnd": 16631000,
+      "orders": 96
+    },
+    "distinct_top_spender_vs_top_orders": true
+  },
+  "apply_stats": {
+    "dataset_code": "THESIS150_4500_V1",
+    "run_id": "synrun_20261219_v2",
+    "source_namespace": "student_retail_v2_1",
+    "customers_inserted": 150,
+    "customers_skipped_existing": 0,
+    "orders_inserted": 4500,
+    "orders_skipped_existing": 0,
+    "order_items_inserted": 20806,
+    "sales_orders_inserted": 4500,
+    "sales_order_items_inserted": 20806,
+    "customer_links_inserted": 4500,
+    "marketing_attributions_inserted": 71,
+    "batches_committed": 23,
+    "sales_import_batch_public_id": "imp_0aaf2120fece8d88",
+    "gold_published": true,
+    "gold_snapshot_id": "snap_d4f120536d2374dabcf6",
+    "gold_run_id": "gold_20261219T045637022963Z_f19c83ca"
+  }
+}

@@ -2,20 +2,34 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, QrCode, RefreshCw, Search, ShieldCheck } from "lucide-react";
-import { adminFetch, type AdminOverviewData } from "./api";
+import { PasswordInput } from "@/components/ui/password-input";
+import { useRealtimeDomains } from "@/lib/realtime/system-pulse-client";
+import { AdminApiError, adminFetch, type AdminOverviewData } from "./api";
 import {
   BANK_TRANSFER_STATUS_VI,
-  REFUND_STATUS_VI,
   RETURN_STATUS_VI,
+  RETURN_TYPE_VI,
   formatDateTimeVi,
   formatVnd,
   labelOrFallback,
 } from "./labels";
+import {
+  UNKNOWN_REFUND_TEXT,
+  buildRefundKey,
+  describeRefundStatus,
+  isRefundOutcomeUnclear,
+  type RefundRow,
+} from "./refund-helpers";
+import { MoneyDecisionsSection } from "./money-decisions-section";
+import type { MoneyDecisionRow } from "./money-helpers";
+import { RefundsSection } from "./refunds-section";
 
 interface BankTransferRow {
   request_id: string;
   order_id: string;
   order_code: string;
+  customer_code?: string;
+  customer_name?: string;
   location_name: string;
   order_status: string;
   payment_status: string;
@@ -25,6 +39,7 @@ interface BankTransferRow {
   account_name: string;
   expected_amount_vnd: number;
   received_amount_vnd: number | null;
+  order_paid_vnd: number;
   transfer_reference: string;
   status: string;
   status_label_vi: string;
@@ -61,13 +76,14 @@ interface PaymentRow {
 
 interface ExceptionRow {
   exception_id: string;
-  order_id: string;
+  order_id: string | null;
   order_code: string;
   exception_type: string;
   amount_vnd: number;
   status: string;
   summary_vi: string;
   resolution_note: string | null;
+  needs_money_decision: boolean;
   created_at: string;
 }
 
@@ -79,6 +95,11 @@ interface ReturnRow {
   status: string;
   reason_vi: string;
   staff_note: string | null;
+  environment_mode: string;
+  approved_refund_vnd: number;
+  refunded_or_pending_vnd: number;
+  refund_count: number;
+  remaining_refundable_vnd: number;
   lines: {
     return_line_id: number;
     order_item_id: number;
@@ -86,20 +107,6 @@ interface ReturnRow {
     qc_disposition: string;
     line_refund_estimate_vnd: number;
   }[];
-  created_at: string;
-}
-
-interface RefundRow {
-  refund_id: string;
-  order_id: string;
-  order_code: string;
-  refund_type: string;
-  refund_channel?: string;
-  amount_vnd: number;
-  status: string;
-  reason_vi: string;
-  payout_reference?: string | null;
-  completed_at?: string | null;
   created_at: string;
 }
 
@@ -126,11 +133,13 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
   const [bankCounts, setBankCounts] = useState<Record<string, number>>({});
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [exceptions, setExceptions] = useState<ExceptionRow[]>([]);
+  const [decisions, setDecisions] = useState<MoneyDecisionRow[]>([]);
   const [returns, setReturns] = useState<ReturnRow[]>([]);
   const [refunds, setRefunds] = useState<RefundRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
 
   // Verify bank transfer modal
   const [verifyTarget, setVerifyTarget] = useState<BankTransferRow | null>(null);
@@ -145,9 +154,10 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
   const [refundTarget, setRefundTarget] = useState<{
     orderId: string;
     orderCode: string;
-    returnRequestId?: string;
-    defaultAmount?: number;
-    envMode?: string;
+    returnRequestId: string | null;
+    maxAmount: number;
+    envMode: string;
+    idempotencyKey: string;
   } | null>(null);
   const [rfAmount, setRfAmount] = useState("");
   const [rfReason, setRfReason] = useState("");
@@ -162,14 +172,17 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
   const [payoutMfa, setPayoutMfa] = useState("");
 
   const [submitting, setSubmitting] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
   const loadAll = useCallback(
-    async (filterOverride?: BankFilter) => {
+    async (filterOverride?: BankFilter, options?: { silent?: boolean }) => {
       const targetFilter = filterOverride ?? bankFilter;
-      setLoading(true);
-      setError(null);
+      if (!options?.silent) {
+        setLoading(true);
+        setError(null);
+      }
       try {
-        const [retRows, btrRes, payRows, excRows, rfRows] = await Promise.all([
+        const [retRows, btrRes, payRows, excRows, rfRows, moneyRows] = await Promise.all([
           adminFetch<ReturnRow[]>("/api/v1/commerce/admin/returns"),
           canReconcile
             ? adminFetch<BankTransferListResponse>(
@@ -185,6 +198,9 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
           canReconcile
             ? adminFetch<RefundRow[]>("/api/v1/commerce/admin/refunds")
             : Promise.resolve([]),
+          canReconcile
+            ? adminFetch<MoneyDecisionRow[]>("/api/v1/commerce/admin/money-decisions")
+            : Promise.resolve([]),
         ]);
         setReturns(retRows);
         setBankTransfers(btrRes.items);
@@ -192,13 +208,30 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
         setPayments(payRows);
         setExceptions(excRows);
         setRefunds(rfRows);
+        setDecisions(moneyRows);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Không thể tải dữ liệu thanh toán và hoàn trả.");
+        if (!options?.silent) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Không thể tải dữ liệu thanh toán và hoàn trả.",
+          );
+        }
       } finally {
-        setLoading(false);
+        if (!options?.silent) {
+          setLoading(false);
+        }
       }
     },
     [bankFilter, canReconcile],
+  );
+
+  useRealtimeDomains(
+    ["commerce_orders", "purchasing_finance", "sales"],
+    useCallback(() => {
+      if (submitting) return;
+      void loadAll(undefined, { silent: true });
+    }, [loadAll, submitting]),
   );
 
   useEffect(() => {
@@ -219,8 +252,11 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
       canReconcile
         ? adminFetch<RefundRow[]>("/api/v1/commerce/admin/refunds")
         : Promise.resolve([]),
+      canReconcile
+        ? adminFetch<MoneyDecisionRow[]>("/api/v1/commerce/admin/money-decisions")
+        : Promise.resolve([]),
     ])
-      .then(([retRows, btrRes, payRows, excRows, rfRows]) => {
+      .then(([retRows, btrRes, payRows, excRows, rfRows, moneyRows]) => {
         if (!active) return;
         setReturns(retRows);
         setBankTransfers(btrRes.items);
@@ -228,6 +264,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
         setPayments(payRows);
         setExceptions(excRows);
         setRefunds(rfRows);
+        setDecisions(moneyRows);
         setError(null);
       })
       .catch((e) => {
@@ -340,50 +377,67 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
     }
   }
 
+  function closeRefundDialog() {
+    setDialogError(null);
+    setRefundTarget(null);
+    setRfAmount("");
+    setRfReason("");
+    setRfPassword("");
+    setRfMfa("");
+  }
+
   async function submitRefund() {
     if (!refundTarget) return;
     const amount = Number(rfAmount);
     if (!Number.isFinite(amount) || amount <= 0 || !rfPassword || rfReason.trim().length < 4) {
-      setError("Vui lòng nhập đầy đủ số tiền, lý do hoàn và mật khẩu xác thực lại.");
+      setDialogError("Vui lòng nhập đầy đủ số tiền, lý do hoàn và mật khẩu xác thực lại.");
+      return;
+    }
+    if (amount > refundTarget.maxAmount) {
+      setDialogError(`Số tiền hoàn không được vượt quá ${formatVnd(refundTarget.maxAmount)} còn được hoàn.`);
       return;
     }
     setSubmitting(true);
-    setError(null);
+    setDialogError(null);
     setNotice(null);
+    setWarning(null);
     try {
-      const idempKey = `rf_${refundTarget.orderId}_${Date.now()}`;
       const res = await adminFetch<{
         refund_id: string;
         refund_channel?: string;
         status: string;
-        provider_configured?: boolean;
+        status_note_vi?: string | null;
       }>(`/api/v1/commerce/admin/orders/${encodeURIComponent(refundTarget.orderId)}/refunds`, {
         method: "POST",
         body: JSON.stringify({
           amount_vnd: Math.round(amount),
           reason_vi: rfReason.trim(),
-          return_request_id: refundTarget.returnRequestId ?? null,
-          idempotency_key: idempKey,
+          return_request_id: refundTarget.returnRequestId,
+          idempotency_key: refundTarget.idempotencyKey,
           current_password: rfPassword,
           mfa_code: rfMfa.trim() || null,
           env_mode: refundTarget.envMode === "LIVE_PRODUCTION" ? "live" : "sandbox",
         }),
       });
-      setNotice(
-        res.refund_channel === "BANK_TRANSFER_MANUAL"
-          ? "Đã duyệt hoàn tiền chuyển khoản thủ công — chờ thực hiện chuyển trả và xác nhận chứng từ."
-          : res.provider_configured === false
-            ? "Đã duyệt hoàn tiền nội bộ và ghi nhận chờ kết nối cổng thanh toán VNPAY."
-            : `Đã gửi lệnh hoàn tiền (${labelOrFallback(REFUND_STATUS_VI, res.status)}).`,
-      );
-      setRefundTarget(null);
-      setRfAmount("");
-      setRfReason("");
-      setRfPassword("");
-      setRfMfa("");
+      const status = describeRefundStatus({
+        status: res.status,
+        is_sending: false,
+        sent_at: null,
+        status_note_vi: null,
+      });
+      const text = `Đơn ${refundTarget.orderCode}: ${status.label}.`;
+      if (status.tone === "success" || res.refund_channel === "BANK_TRANSFER_MANUAL") setNotice(text);
+      else setWarning(res.status_note_vi ? `${text} ${res.status_note_vi}` : text);
+      closeRefundDialog();
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Phê duyệt hoàn tiền thất bại.");
+      if (isRefundOutcomeUnclear(e instanceof AdminApiError ? e.status : null)) {
+        setWarning(`Đơn ${refundTarget.orderCode}: ${UNKNOWN_REFUND_TEXT}. Xem trạng thái mới nhất ở mục Lệnh hoàn tiền.`);
+        closeRefundDialog();
+        await loadAll();
+      } else {
+        setDialogError(e instanceof Error ? e.message : "Không thể phê duyệt hoàn tiền.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -392,11 +446,11 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
   async function submitManualPayout() {
     if (!payoutTarget) return;
     if (payoutRef.trim().length < 4 || !payoutPassword) {
-      setError("Vui lòng nhập mã chứng từ chuyển hoàn và mật khẩu xác thực lại.");
+      setDialogError("Vui lòng nhập mã chứng từ chuyển hoàn và mật khẩu xác thực lại.");
       return;
     }
     setSubmitting(true);
-    setError(null);
+    setDialogError(null);
     setNotice(null);
     try {
       await adminFetch(
@@ -419,15 +473,26 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
       setPayoutMfa("");
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Không thể xác nhận chứng từ hoàn tiền.");
+      setDialogError(e instanceof Error ? e.message : "Không thể xác nhận chứng từ hoàn tiền.");
     } finally {
       setSubmitting(false);
     }
   }
 
+  /** Lần chuyển thứ hai có mã giao dịch và số tiền riêng, không dùng lại của lần đầu. */
+  function openVerify(bt: BankTransferRow) {
+    const rest = bt.expected_amount_vnd - bt.order_paid_vnd;
+    const partReceived = bt.order_paid_vnd > 0;
+    setVerifyTarget(bt);
+    setVerifyAction("CONFIRM_RECEIVED");
+    setBankTxRef(partReceived ? "" : (bt.bank_transaction_ref ?? ""));
+    setReceivedAmt(partReceived ? (rest > 0 ? String(rest) : "") : String(bt.received_amount_vnd ?? bt.expected_amount_vnd));
+    setStmtNote(partReceived ? "" : (bt.bank_statement_note ?? ""));
+  }
+
   if (loading && bankTransfers.length === 0 && returns.length === 0) {
     return (
-      <div className="py-12 text-center text-sm text-[#57534E]">
+      <div className="py-12 text-center text-sm text-[#475569]">
         Đang tải dữ liệu thanh toán và hoàn trả…
       </div>
     );
@@ -446,11 +511,17 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
         </div>
       ) : null}
 
+      {warning ? (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          {warning}
+        </div>
+      ) : null}
+
       <div className="flex justify-end">
         <button
           type="button"
           onClick={() => void loadAll()}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#D6D3D1] bg-white px-3 py-1.5 text-xs font-medium hover:bg-[#F5F5F4]"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-medium hover:bg-[#F1F5F9]"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Làm mới
@@ -458,18 +529,42 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
       </div>
 
       {canReconcile ? (
+        <MoneyDecisionsSection
+          rows={decisions}
+          canRefund={canRefund}
+          onDone={async (text) => {
+            setNotice(text);
+            setWarning(null);
+            await loadAll();
+          }}
+          onRefund={(row) => {
+            setRefundTarget({
+              orderId: row.order_id,
+              orderCode: row.order_code,
+              returnRequestId: null,
+              maxAmount: row.refund_due_vnd,
+              envMode: row.environment_mode,
+              idempotencyKey: buildRefundKey(row.order_id, row.refund_count),
+            });
+            setRfAmount(String(row.refund_due_vnd));
+            setRfReason(`Hoàn khoản tiền phải trả lại của đơn ${row.order_code}`);
+          }}
+        />
+      ) : null}
+
+      {canReconcile ? (
         <section className="rounded-2xl border border-[#DCE5EF] bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-2 text-base font-semibold text-[#102A43]">
-              <QrCode className="h-4 w-4 text-[#0F766E]" />
+              <QrCode className="h-4 w-4 text-[#15803D]" />
               Xác nhận chuyển khoản ngân hàng
             </h2>
-            <p className="text-xs text-[#57534E]">
+            <p className="text-xs text-[#475569]">
               Chỉ xác nhận sau khi đã đối chiếu trực tiếp sao kê ngân hàng.
             </p>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             {BANK_FILTERS.map((f) => {
               const active = bankFilter === f.key;
               const cnt = bankCounts[f.key] ?? 0;
@@ -479,15 +574,15 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                   type="button"
                   data-testid={`bank-filter-${f.key}`}
                   onClick={() => setBankFilter(f.key)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`inline-flex min-h-[38px] items-center justify-between gap-1.5 rounded-xl border px-3 py-1.5 text-left text-xs font-medium transition sm:justify-start ${
                     active
-                      ? "border-[#0F766E] bg-[#0F766E] text-white"
-                      : "border-[#D6D3D1] bg-white text-[#44403C] hover:bg-[#F5F5F4]"
+                      ? "border-[#15803D] bg-[#15803D] text-white"
+                      : "border-[#CBD5E1] bg-white text-[#44403C] hover:bg-[#F1F5F9]"
                   }`}
                 >
-                  {f.label}
+                  <span className="truncate">{f.label}</span>
                   <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
+                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] tabular-nums ${
                       active ? "bg-white/20 text-white" : "bg-[#F1F5F9] text-[#475569]"
                     }`}
                   >
@@ -499,14 +594,63 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
           </div>
 
           {bankTransfers.length === 0 ? (
-            <p className="mt-4 rounded-xl bg-[#FAFAF9] p-4 text-sm text-[#57534E]">
+            <p className="mt-4 rounded-xl bg-[#F7FAF8] p-4 text-sm text-[#475569]">
               Không có giao dịch nào trong nhóm &ldquo;
               {BANK_FILTERS.find((x) => x.key === bankFilter)?.label}&rdquo;.
             </p>
           ) : (
-            <div className="mt-4 overflow-x-auto">
+            <>
+            {/* Mobile Reconciliation Cards (<768px) */}
+            <div className="mt-4 space-y-2.5 md:hidden">
+              {bankTransfers.map((bt) => (
+                <div key={bt.request_id} className="space-y-2 rounded-xl border border-[#E3EDE7] bg-[#FAFDFB] p-3.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono font-bold text-[#102A43]">{bt.order_code}</span>
+                        {bt.customer_code ? (
+                          <span className="rounded border border-[#B7E4C7] bg-[#E9F7EE] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0B5329]">
+                            {bt.customer_code}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-[11px] text-[#475569]">
+                        {bt.customer_name ? `${bt.customer_name} · ` : ""}{bt.location_name}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-medium text-[#334155]">
+                      {labelOrFallback(BANK_TRANSFER_STATUS_VI, bt.status)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-2 tabular-nums">
+                    <div>
+                      <p className="text-[11px] text-[#64748B]">
+                        {bt.bank_short_name} · <span className="font-mono">{bt.transfer_reference}</span>
+                      </p>
+                      <p className="text-sm font-extrabold text-[#102A43]">{formatVnd(bt.expected_amount_vnd)}</p>
+                    </div>
+                    {bt.status !== "VERIFIED_PAID" ? (
+                      <button
+                        type="button"
+                        onClick={() => openVerify(bt)}
+                        className="inline-flex min-h-[38px] shrink-0 items-center rounded-lg bg-[#15803D] px-3 py-1.5 font-semibold text-white hover:bg-[#0B5329]"
+                      >
+                        {bt.order_paid_vnd > 0 ? "Ghi nhận thêm" : "Xác minh sao kê"}
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Đã khớp
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 hidden overflow-x-auto md:block">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#E7E5E4] text-[#57534E]">
+                <thead className="border-b border-[#E3EDE7] text-[#475569]">
                   <tr>
                     <th className="py-2 pr-3">Đơn hàng / Chi nhánh</th>
                     <th className="py-2 pr-3">Người nhận &amp; Nội dung</th>
@@ -515,12 +659,21 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                     <th className="py-2 text-right">Thao tác</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F5F5F4]">
+                <tbody className="divide-y divide-[#F1F5F9]">
                   {bankTransfers.map((bt) => (
                     <tr key={bt.request_id}>
                       <td className="py-3 pr-3">
-                        <p className="font-semibold text-[#102A43]">{bt.order_code}</p>
-                        <p className="text-[#57534E]">{bt.location_name}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-semibold text-[#102A43]">{bt.order_code}</p>
+                          {bt.customer_code ? (
+                            <span className="rounded border border-[#B7E4C7] bg-[#E9F7EE] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0B5329]">
+                              {bt.customer_code}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="text-[#475569]">
+                          {bt.customer_name ? `${bt.customer_name} · ` : ""}{bt.location_name}
+                        </p>
                         {bt.customer_reported_at ? (
                           <p className="text-[11px] text-amber-700">
                             Báo chuyển: {formatDateTimeVi(bt.customer_reported_at)}
@@ -538,7 +691,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                           </p>
                         ) : null}
                       </td>
-                      <td className="py-3 pr-3 tabular-nums">
+                      <td className="py-3 pr-3 whitespace-nowrap tabular-nums">
                         <p className="font-semibold text-[#102A43]">
                           {formatVnd(bt.expected_amount_vnd)}
                         </p>
@@ -549,7 +702,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                         ) : null}
                       </td>
                       <td className="py-3 pr-3">
-                        <span className="rounded-full bg-[#F1F5F9] px-2.5 py-0.5 font-medium text-[#334155]">
+                        <span className="inline-flex whitespace-nowrap rounded-full bg-[#F1F5F9] px-2.5 py-0.5 font-medium text-[#334155]">
                           {labelOrFallback(BANK_TRANSFER_STATUS_VI, bt.status)}
                         </span>
                         {bt.bank_statement_note ? (
@@ -563,16 +716,10 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                           <button
                             type="button"
                             data-testid={`verify-btr-${bt.order_code}`}
-                            onClick={() => {
-                              setVerifyTarget(bt);
-                              setVerifyAction("CONFIRM_RECEIVED");
-                              setBankTxRef(bt.bank_transaction_ref ?? "");
-                              setReceivedAmt(String(bt.received_amount_vnd ?? bt.expected_amount_vnd));
-                              setStmtNote(bt.bank_statement_note ?? "");
-                            }}
-                            className="rounded-lg bg-[#0F766E] px-3 py-1.5 font-medium text-white hover:bg-[#115E59]"
+                            onClick={() => openVerify(bt)}
+                            className="rounded-lg bg-[#15803D] px-3 py-1.5 font-medium text-white hover:bg-[#0B5329]"
                           >
-                            Xác minh sao kê
+                            {bt.order_paid_vnd > 0 ? "Ghi nhận khoản chuyển thêm" : "Xác minh sao kê"}
                           </button>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-emerald-700">
@@ -586,39 +733,47 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </section>
       ) : null}
 
       {canReconcile ? (
-        <div className="rounded-2xl border border-[#E7E5E4] bg-white p-5">
+        <div className="rounded-2xl border border-[#E3EDE7] bg-white p-5">
           <h2 className="flex items-center gap-2 text-base font-semibold">
             <AlertTriangle className="h-4 w-4 text-amber-600" />
             Ngoại lệ đối soát cần xử lý ({exceptions.filter((e) => e.status === "OPEN").length})
           </h2>
           {exceptions.length === 0 ? (
-            <p className="mt-3 text-sm text-[#57534E]">Không có ngoại lệ đối soát nào.</p>
+            <p className="mt-3 text-sm text-[#475569]">Không có ngoại lệ đối soát nào.</p>
           ) : (
             <div className="mt-3 space-y-2.5">
               {exceptions.map((ex) => (
                 <div
                   key={ex.exception_id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E7E5E4] p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E3EDE7] p-3 text-xs"
                 >
                   <div>
-                    <p className="font-semibold text-[#1C1917]">
+                    <p className="font-semibold text-[#0E2419]">
                       {ex.order_code} · {formatVnd(ex.amount_vnd)}
                     </p>
-                    <p className="text-[#57534E]">{ex.summary_vi}</p>
+                    <p className="text-[#475569]">{ex.summary_vi}</p>
                     {ex.resolution_note ? (
                       <p className="mt-0.5 text-emerald-700">Kết quả: {ex.resolution_note}</p>
                     ) : null}
                   </div>
-                  {ex.status === "OPEN" ? (
+                  {ex.needs_money_decision ? (
+                    <a
+                      href="#tien-can-quyet-dinh"
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-medium text-amber-900 hover:bg-amber-100"
+                    >
+                      Chờ quyết định tiền
+                    </a>
+                  ) : ex.status === "OPEN" ? (
                     <button
                       type="button"
                       onClick={() => void resolveException(ex)}
-                      className="rounded-lg border border-[#D6D3D1] px-3 py-1.5 font-medium hover:bg-[#F5F5F4]"
+                      className="rounded-lg border border-[#CBD5E1] px-3 py-1.5 font-medium hover:bg-[#F1F5F9]"
                     >
                       Đánh dấu đã đối soát
                     </button>
@@ -635,23 +790,31 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
         </div>
       ) : null}
 
-      <div className="rounded-2xl border border-[#E7E5E4] bg-white p-5">
+      <div className="rounded-2xl border border-[#E3EDE7] bg-white p-5">
         <h2 className="text-base font-semibold">Yêu cầu hủy &amp; đổi trả chờ kiểm hàng</h2>
         {returns.length === 0 ? (
-          <p className="mt-3 text-sm text-[#57534E]">Chưa có yêu cầu hủy hoặc đổi trả nào.</p>
+          <p className="mt-3 text-sm text-[#475569]">Chưa có yêu cầu hủy hoặc đổi trả nào.</p>
         ) : (
           <div className="mt-3 space-y-3">
             {returns.map((r) => (
-              <div key={r.return_request_id} className="rounded-xl border border-[#E7E5E4] p-4 text-xs">
+              <div key={r.return_request_id} id={`return-${r.return_request_id}`} className="scroll-mt-24 rounded-xl border border-[#E3EDE7] p-4 text-xs">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold">
-                      {r.order_code} · {labelOrFallback(RETURN_STATUS_VI, r.status)}
+                      {r.order_code} · {labelOrFallback(RETURN_TYPE_VI, r.request_type)} ·{" "}
+                      {labelOrFallback(RETURN_STATUS_VI, r.status)}
                     </p>
-                    <p className="mt-0.5 text-[#57534E]">Lý do: {r.reason_vi}</p>
-                    <p className="mt-0.5 text-[#78716C]">
+                    <p className="mt-0.5 text-[#475569]">Lý do: {r.reason_vi}</p>
+                    <p className="mt-0.5 text-[#64748B]">
                       {r.lines.length} dòng sản phẩm · {formatDateTimeVi(r.created_at)}
                     </p>
+                    {r.status === "QC_COMPLETED" ? (
+                      <p className="mt-1 tabular-nums text-[#0E2419]">
+                        Được duyệt hoàn {formatVnd(r.approved_refund_vnd)} · Đã hoàn hoặc đang chi{" "}
+                        {formatVnd(r.refunded_or_pending_vnd)} · Còn được hoàn{" "}
+                        <strong>{formatVnd(r.remaining_refundable_vnd)}</strong>
+                      </p>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {canFulfill && r.status === "REQUESTED" ? (
@@ -659,7 +822,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                         <button
                           type="button"
                           onClick={() => void handleReturnQc(r, true, "RESTOCK_SELLABLE")}
-                          className="rounded-lg bg-[#0F766E] px-3 py-1.5 font-medium text-white hover:bg-[#115E59]"
+                          className="rounded-lg bg-[#15803D] px-3 py-1.5 font-medium text-white hover:bg-[#0B5329]"
                         >
                           Đạt — nhập kho bán
                         </button>
@@ -679,24 +842,30 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                         </button>
                       </>
                     ) : null}
-                    {canRefund && r.status === "APPROVED" ? (
+                    {canRefund && r.status === "QC_COMPLETED" ? (
                       <button
                         type="button"
+                        disabled={r.remaining_refundable_vnd <= 0}
                         onClick={() => {
-                          const est = r.lines.reduce((s, l) => s + l.line_refund_estimate_vnd, 0);
                           setRefundTarget({
                             orderId: r.order_id,
                             orderCode: r.order_code,
                             returnRequestId: r.return_request_id,
-                            defaultAmount: est,
+                            maxAmount: r.remaining_refundable_vnd,
+                            envMode: r.environment_mode,
+                            idempotencyKey: buildRefundKey(r.return_request_id, r.refund_count),
                           });
-                          setRfAmount(String(est));
+                          setRfAmount(String(r.remaining_refundable_vnd));
                           setRfReason(`Hoàn tiền theo yêu cầu đơn ${r.order_code}`);
                         }}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#1C1917] px-3 py-1.5 font-medium text-white"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#0E2419] px-3 py-1.5 font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <ShieldCheck className="h-3.5 w-3.5" />
-                        Phê duyệt hoàn tiền
+                        {r.remaining_refundable_vnd > 0
+                          ? "Phê duyệt hoàn tiền"
+                          : r.approved_refund_vnd > 0
+                            ? "Đã hoàn đủ"
+                            : "Không có khoản hoàn"}
                       </button>
                     ) : null}
                   </div>
@@ -708,108 +877,72 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
       </div>
 
       {canReconcile ? (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <div className="overflow-x-auto rounded-2xl border border-[#E7E5E4] bg-white p-5">
-            <h2 className="text-base font-semibold">Giao dịch thanh toán VNPAY</h2>
-            {payments.length === 0 ? (
-              <p className="mt-3 text-sm text-[#57534E]">Chưa phát sinh giao dịch cổng thanh toán nào.</p>
-            ) : (
-              <table className="mt-3 w-full text-left text-xs">
-                <thead className="border-b border-[#E7E5E4] text-[#57534E]">
-                  <tr>
-                    <th className="py-2 pr-3">Mã đơn / Tham chiếu</th>
-                    <th className="py-2 pr-3">Số tiền</th>
-                    <th className="py-2 pr-3">Trạng thái</th>
-                    <th className="py-2 text-right">Đối soát</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F5F5F4]">
-                  {payments.map((p) => (
-                    <tr key={p.attempt_id}>
-                      <td className="py-2.5 pr-3">
-                        <p className="font-medium">{p.order_code}</p>
-                        <p className="font-mono text-[11px] text-[#78716C]">{p.vnp_txn_ref}</p>
-                      </td>
-                      <td className="py-2.5 pr-3 tabular-nums font-medium">
-                        {formatVnd(p.amount_vnd)}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <span className="text-[#44403C]">
-                          {p.status === "PAID"
-                            ? "Đã xác nhận thu"
-                            : p.status === "PENDING"
-                              ? "Chờ phản hồi"
-                              : p.status === "FAILED"
-                                ? "Thất bại"
-                                : "Ngoại lệ"}
-                        </span>
-                      </td>
-                      <td className="py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => void runQueryDr(p)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#D6D3D1] px-2.5 py-1 hover:bg-[#F5F5F4]"
-                        >
-                          <Search className="h-3 w-3" />
-                          Truy vấn
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
+        <RefundsSection
+          refunds={refunds}
+          canRefund={canRefund}
+          loading={loading}
+          onReload={() => loadAll()}
+          onConfirmPayout={(rf) => {
+            setPayoutTarget(rf);
+            setPayoutRef("");
+            setPayoutNote("");
+            setPayoutPassword("");
+            setPayoutMfa("");
+          }}
+        />
+      ) : null}
 
-          <div className="rounded-2xl border border-[#E7E5E4] bg-white p-5">
-            <h2 className="text-base font-semibold">Lịch sử hoàn tiền</h2>
-            {refunds.length === 0 ? (
-              <p className="mt-3 text-sm text-[#57534E]">Chưa có giao dịch hoàn tiền nào.</p>
-            ) : (
-              <div className="mt-3 space-y-2 text-xs">
-                {refunds.map((rf) => (
-                  <div key={rf.refund_id} className="rounded-xl border border-[#E7E5E4] p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-                      <span>
-                        {rf.order_code}{" "}
-                        <span className="ml-1 rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-medium text-[#475569]">
-                          {rf.refund_channel === "BANK_TRANSFER_MANUAL"
-                            ? "Chuyển khoản thủ công"
-                            : "Cổng VNPAY"}
-                        </span>
+      {canReconcile ? (
+        <div className="overflow-x-auto rounded-2xl border border-[#E3EDE7] bg-white p-5">
+          <h2 className="text-base font-semibold">Giao dịch thanh toán VNPAY</h2>
+          {payments.length === 0 ? (
+            <p className="mt-3 text-sm text-[#475569]">Chưa phát sinh giao dịch cổng thanh toán nào.</p>
+          ) : (
+            <table className="mt-3 w-full text-left text-xs">
+              <thead className="border-b border-[#E3EDE7] text-[#475569]">
+                <tr>
+                  <th className="py-2 pr-3">Mã đơn / Tham chiếu</th>
+                  <th className="py-2 pr-3">Số tiền</th>
+                  <th className="py-2 pr-3">Trạng thái</th>
+                  <th className="py-2 text-right">Đối soát</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {payments.map((p) => (
+                  <tr key={p.attempt_id}>
+                    <td className="py-2.5 pr-3">
+                      <p className="font-medium">{p.order_code}</p>
+                      <p className="font-mono text-[11px] text-[#64748B]">{p.vnp_txn_ref}</p>
+                    </td>
+                    <td className="py-2.5 pr-3 tabular-nums font-medium">
+                      {formatVnd(p.amount_vnd)}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <span className="text-[#44403C]">
+                        {p.status === "PAID"
+                          ? "Đã xác nhận thu"
+                          : p.status === "PENDING"
+                            ? "Chờ phản hồi"
+                            : p.status === "FAILED"
+                              ? "Thất bại"
+                              : "Ngoại lệ"}
                       </span>
-                      <span className="tabular-nums">{formatVnd(rf.amount_vnd)}</span>
-                    </div>
-                    <p className="mt-0.5 text-[#57534E]">{rf.reason_vi}</p>
-                    <p className="mt-0.5 text-[#78716C]">
-                      {labelOrFallback(REFUND_STATUS_VI, rf.status)} · {formatDateTimeVi(rf.created_at)}
-                    </p>
-                    {rf.payout_reference ? (
-                      <p className="mt-0.5 font-mono text-[11px] text-emerald-700">
-                        Chứng từ chi hoàn: {rf.payout_reference}
-                      </p>
-                    ) : null}
-                    {canRefund && rf.status === "APPROVED_PENDING_MANUAL_PAYOUT" ? (
+                    </td>
+                    <td className="py-2.5 text-right">
                       <button
                         type="button"
-                        onClick={() => {
-                          setPayoutTarget(rf);
-                          setPayoutRef("");
-                          setPayoutNote("");
-                          setPayoutPassword("");
-                          setPayoutMfa("");
-                        }}
-                        className="mt-2 inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-2.5 py-1 font-medium text-white hover:bg-[#115E59]"
+                        onClick={() => void runQueryDr(p)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] px-2.5 py-1 hover:bg-[#F1F5F9]"
                       >
-                        <ShieldCheck className="h-3.5 w-3.5" />
-                        Xác nhận đã chuyển hoàn
+                        <Search className="h-3 w-3" />
+                        Truy vấn
                       </button>
-                    ) : null}
-                  </div>
+                    </td>
+                  </tr>
                 ))}
-              </div>
-            )}
-          </div>
+              </tbody>
+            </table>
+          )}
         </div>
       ) : null}
 
@@ -817,13 +950,13 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <h3 className="flex items-center gap-2 text-base font-semibold text-[#102A43]">
-              <QrCode className="h-5 w-5 text-[#0F766E]" />
+              <QrCode className="h-5 w-5 text-[#15803D]" />
               Xác minh chuyển khoản đơn {verifyTarget.order_code}
             </h3>
-            <div className="mt-3 rounded-xl bg-[#F8FAFC] p-3 text-xs text-[#475569]">
+            <div className="mt-3 rounded-xl bg-[#F7FAF8] p-3 text-xs text-[#475569]">
               <p>
                 Số tiền cần thu:{" "}
-                <strong className="tabular-nums text-[#0F766E]">
+                <strong className="tabular-nums text-[#15803D]">
                   {formatVnd(verifyTarget.expected_amount_vnd)}
                 </strong>
               </p>
@@ -844,7 +977,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                       e.target.value as "CONFIRM_RECEIVED" | "MARK_RECONCILIATION" | "REJECT",
                     )
                   }
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm"
                 >
                   <option value="CONFIRM_RECEIVED">Đã nhận tiền trên sao kê</option>
                   <option value="MARK_RECONCILIATION">Đánh dấu cần đối soát thêm</option>
@@ -857,7 +990,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                   value={bankTxRef}
                   onChange={(e) => setBankTxRef(e.target.value)}
                   placeholder="Ví dụ: FT261215123456"
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 font-mono text-sm"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 font-mono text-sm"
                 />
               </label>
               <label className="block">
@@ -866,7 +999,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                   type="number"
                   value={receivedAmt}
                   onChange={(e) => setReceivedAmt(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm tabular-nums"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm tabular-nums"
                 />
               </label>
               <label className="block">
@@ -876,7 +1009,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                   value={stmtNote}
                   onChange={(e) => setStmtNote(e.target.value)}
                   placeholder="Ghi rõ thông tin đối soát sao kê hoặc lý do ngoại lệ"
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm"
                 />
               </label>
             </div>
@@ -884,7 +1017,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
               <button
                 type="button"
                 onClick={() => setVerifyTarget(null)}
-                className="rounded-lg border border-[#D6D3D1] px-4 py-2 text-sm font-medium"
+                className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-sm font-medium"
               >
                 Đóng
               </button>
@@ -892,7 +1025,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                 type="button"
                 disabled={submitting}
                 onClick={() => void submitBankTransferVerify()}
-                className="rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#115E59] disabled:opacity-50"
+                className="rounded-lg bg-[#15803D] px-4 py-2 text-sm font-medium text-white hover:bg-[#0B5329] disabled:opacity-50"
               >
                 {submitting ? "Đang lưu…" : "Lưu kết quả xác minh"}
               </button>
@@ -905,20 +1038,22 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <h3 className="flex items-center gap-2 text-base font-semibold">
-              <ShieldCheck className="h-5 w-5 text-[#0F766E]" />
+              <ShieldCheck className="h-5 w-5 text-[#15803D]" />
               Xác thực lại để hoàn tiền đơn {refundTarget.orderCode}
             </h3>
-            <p className="mt-1 text-xs text-[#57534E]">
+            <p className="mt-1 text-xs text-[#475569]">
               Hoàn tiền là thao tác tài chính nhạy cảm, yêu cầu nhập lại mật khẩu (và mã xác thực hai lớp nếu tài khoản đã bật).
             </p>
             <div className="mt-4 space-y-3 text-xs font-medium">
               <label className="block">
-                Số tiền hoàn (₫)
+                Số tiền hoàn (₫), tối đa {formatVnd(refundTarget.maxAmount)}
                 <input
                   type="number"
+                  min={1}
+                  max={refundTarget.maxAmount}
                   value={rfAmount}
                   onChange={(e) => setRfAmount(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm tabular-nums"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm tabular-nums"
                 />
               </label>
               <label className="block">
@@ -926,16 +1061,17 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                 <input
                   value={rfReason}
                   onChange={(e) => setRfReason(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm"
                 />
               </label>
               <label className="block">
                 Mật khẩu hiện tại của bạn
-                <input
-                  type="password"
+                <PasswordInput
+                  autoComplete="current-password"
                   value={rfPassword}
                   onChange={(e) => setRfPassword(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm"
+                  wrapperClassName="mt-1"
+                  className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm"
                 />
               </label>
               <label className="block">
@@ -944,15 +1080,21 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                   value={rfMfa}
                   onChange={(e) => setRfMfa(e.target.value)}
                   placeholder="6 chữ số"
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm"
                 />
               </label>
             </div>
+            {dialogError ? (
+              <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {dialogError}
+              </p>
+            ) : null}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setRefundTarget(null)}
-                className="rounded-lg border border-[#D6D3D1] px-4 py-2 text-sm font-medium"
+                disabled={submitting}
+                onClick={closeRefundDialog}
+                className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-sm font-medium"
               >
                 Hủy
               </button>
@@ -960,7 +1102,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                 type="button"
                 disabled={submitting}
                 onClick={() => void submitRefund()}
-                className="rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#115E59] disabled:opacity-50"
+                className="rounded-lg bg-[#15803D] px-4 py-2 text-sm font-medium text-white hover:bg-[#0B5329] disabled:opacity-50"
               >
                 {submitting ? "Đang xử lý…" : "Xác nhận hoàn tiền"}
               </button>
@@ -973,10 +1115,10 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
             <h3 className="flex items-center gap-2 text-base font-semibold">
-              <ShieldCheck className="h-5 w-5 text-[#0F766E]" />
+              <ShieldCheck className="h-5 w-5 text-[#15803D]" />
               Xác nhận chứng từ chuyển hoàn đơn {payoutTarget.order_code}
             </h3>
-            <p className="mt-1 text-xs text-[#57534E]">
+            <p className="mt-1 text-xs text-[#475569]">
               Số tiền: <strong className="tabular-nums">{formatVnd(payoutTarget.amount_vnd)}</strong>. Chỉ xác nhận sau khi đã chuyển trả thực tế vào tài khoản khách hàng.
             </p>
             <div className="mt-4 space-y-3 text-xs font-medium">
@@ -985,7 +1127,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                 <input
                   value={payoutRef}
                   onChange={(e) => setPayoutRef(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 font-mono text-sm"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 font-mono text-sm"
                 />
               </label>
               <label className="block">
@@ -993,16 +1135,17 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                 <input
                   value={payoutNote}
                   onChange={(e) => setPayoutNote(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm"
                 />
               </label>
               <label className="block">
                 Mật khẩu hiện tại của bạn
-                <input
-                  type="password"
+                <PasswordInput
+                  autoComplete="current-password"
                   value={payoutPassword}
                   onChange={(e) => setPayoutPassword(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm"
+                  wrapperClassName="mt-1"
+                  className="w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm"
                 />
               </label>
               <label className="block">
@@ -1011,15 +1154,23 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                   value={payoutMfa}
                   onChange={(e) => setPayoutMfa(e.target.value)}
                   placeholder="6 chữ số"
-                  className="mt-1 w-full rounded-lg border border-[#D6D3D1] px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm"
                 />
               </label>
             </div>
+            {dialogError ? (
+              <p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                {dialogError}
+              </p>
+            ) : null}
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setPayoutTarget(null)}
-                className="rounded-lg border border-[#D6D3D1] px-4 py-2 text-sm font-medium"
+                onClick={() => {
+                  setDialogError(null);
+                  setPayoutTarget(null);
+                }}
+                className="rounded-lg border border-[#CBD5E1] px-4 py-2 text-sm font-medium"
               >
                 Đóng
               </button>
@@ -1027,7 +1178,7 @@ export function PaymentsReturnsPanel({ overview }: { overview: AdminOverviewData
                 type="button"
                 disabled={submitting}
                 onClick={() => void submitManualPayout()}
-                className="rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#115E59] disabled:opacity-50"
+                className="rounded-lg bg-[#15803D] px-4 py-2 text-sm font-medium text-white hover:bg-[#0B5329] disabled:opacity-50"
               >
                 {submitting ? "Đang xử lý…" : "Xác nhận đã chuyển hoàn"}
               </button>

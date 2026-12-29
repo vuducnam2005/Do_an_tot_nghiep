@@ -88,6 +88,9 @@ def record_realtime_event_in_tx(
 def notify_messaging_subscribers() -> None:
     """Wake all active SSE subscribers strictly AFTER database commit."""
     GLOBAL_MESSAGING_WAKE_BUS.notify()
+    from app.modules.realtime.pulse_engine import emit_realtime_pulse
+
+    emit_realtime_pulse("messages_directives", "decisions_alerts")
 
 
 def _check_session_and_memberships(

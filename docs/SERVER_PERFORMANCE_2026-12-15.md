@@ -1,5 +1,9 @@
 # Giảm tải PC Server ngày 15/12/2026
 
+> **Cập nhật 2026-12-29:** máy chủ nay là Intel i5-11400F, 12 luồng, tải khoảng 3%. Giới hạn 1,25 CPU của API đặt cho máy cũ nên đã nâng lên 6 (`docker update --cpus 6 retail_ai_api`, `compose.performance.override.yml`, `api_limits` trong `current-release.json`). Quay lại mức cũ: `docker update --cpus 1.25 retail_ai_api` rồi khôi phục hai tệp `*-before-20261229-180949*` trong `C:\ProgramData\RetailDecisionAI\performance`.
+>
+> Mem Reduct đang bật lại dọn bộ nhớ mỗi phút. Lúc đo, phần nhớ của Docker còn khoảng 1.028 MB trong khi các container dùng khoảng 2,6 GB. Đây là nghi phạm của những lần khựng 3 đến 4 giây; chưa đổi vì là chương trình của người dùng.
+
 Đích kiểm tra: PC Server qua SSH `server-pc`, Retail public tại
 https://retail.ducnamdev.site. Không kiểm tra VPS bên ngoài và không suy diễn tải
 VPS là tải PC Server.

@@ -1,0 +1,1775 @@
+/* ============================================================================
+   Tet Dinh Mui 2027: lanterns, split-flap countdown, lucky envelopes, foil stamps.
+   Depth comes from CSS 3D transforms; everything that moves does so with transform and opacity.
+   ============================================================================ */
+:root {
+  --tet-lacquer: #7f1d1d;
+  --tet-crimson: #b91c1c;
+  --tet-gold: #fcd34d;
+  --tet-calligraphy: var(--font-charm), "Segoe Script", Georgia, serif;
+}
+
+.tet-gold-button,
+.tet-ghost-button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 9999px;
+  padding: 0 20px;
+  font-size: 14px;
+  font-weight: 700;
+  transition:
+    filter 180ms ease-out,
+    scale 180ms ease-out;
+}
+
+.tet-gold-button {
+  background: linear-gradient(100deg, #fff3c4, #fcd34d 42%, #f59e0b);
+  color: #6b0b19;
+  box-shadow: 0 12px 26px -12px rgba(251, 191, 36, 0.9);
+}
+
+.tet-ghost-button {
+  border: 1px solid rgba(253, 230, 138, 0.5);
+  background: rgba(69, 7, 16, 0.5);
+  color: #fffbeb;
+}
+
+.tet-gold-button:hover,
+.tet-ghost-button:hover {
+  filter: brightness(1.08);
+}
+
+.tet-gold-button:active,
+.tet-ghost-button:active {
+  scale: 0.97;
+}
+
+.tet-gold-button:disabled {
+  filter: saturate(0.6);
+}
+
+.tet-gold-button:focus-visible,
+.tet-ghost-button:focus-visible {
+  outline: 2px solid #fffbeb;
+  outline-offset: 3px;
+}
+
+/* A little envelope that leans in space and catches the light. */
+.tet-lixi-badge {
+  display: inline-flex;
+  width: 22px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  border: 1px solid #fde68a;
+  background:
+    linear-gradient(118deg, transparent 38%, rgba(255, 247, 214, 0.65) 50%, transparent 62%),
+    linear-gradient(160deg, #ef4444, #991b1b);
+  font-family: var(--tet-calligraphy);
+  font-size: 12px;
+  line-height: 1;
+  color: #ffeeb0;
+  box-shadow: 0 4px 9px -2px rgba(69, 7, 16, 0.7);
+  animation: tet-lixi-lean 3.4s ease-in-out infinite alternate;
+}
+
+@keyframes tet-lixi-lean {
+  from {
+    transform: perspective(120px) rotateY(-32deg) rotateZ(-7deg);
+  }
+  to {
+    transform: perspective(120px) rotateY(26deg) rotateZ(5deg);
+  }
+}
+
+/* ---------------------------------------------------------------- Header controls */
+.festive-chip {
+  display: inline-flex;
+  height: 24px;
+  cursor: pointer;
+  align-items: center;
+  gap: 4px;
+  border-radius: 9999px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  color: #ecfdf5;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background-color 160ms ease-out;
+}
+
+.festive-chip-red {
+  background: linear-gradient(100deg, #dc2626, #991b1b);
+  box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.55);
+  color: #fef3c7;
+}
+
+.festive-chip:not(.festive-chip-red):hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.festive-chip-red:hover {
+  filter: brightness(1.12);
+}
+
+.festive-chip:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+
+.festive-tile {
+  display: flex;
+  min-height: 52px;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 14px;
+  border: 1px solid #f3dcc0;
+  background: #fffaf2;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4a1d12;
+}
+
+.festive-tile > span:nth-last-child(2) {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.festive-tile:focus-visible {
+  outline: 2px solid #b91c1c;
+  outline-offset: 2px;
+}
+
+.festive-tile-red {
+  border-color: #991b1b;
+  background: linear-gradient(160deg, #dc2626, #991b1b);
+  color: #fef3c7;
+}
+
+.festive-sheet {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  right: 10px;
+  left: 10px;
+  border-radius: 20px;
+  border: 1px solid #f3dcc0;
+  background: #fff;
+  padding: 10px 12px 12px;
+  box-shadow: 0 24px 50px -18px rgba(76, 12, 12, 0.45);
+}
+
+/* ---------------------------------------------------------------- Lantern garland */
+.tet-garland {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 150px;
+  overflow: hidden;
+  pointer-events: none;
+  /* One lantern measure drives every size inside. */
+  --u: 0.56px;
+}
+
+.tet-garland-corner {
+  position: absolute;
+  top: 0;
+  width: calc(var(--u) * 190);
+  height: 100%;
+  transition: transform 520ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tet-garland-left {
+  left: 0;
+}
+
+.tet-garland-right {
+  right: 0;
+}
+
+.tet-garland-branch {
+  position: absolute;
+  top: calc(var(--u) * -5);
+  left: calc(var(--u) * -6);
+  width: calc(var(--u) * 188);
+  height: auto;
+  transform-origin: 0 10%;
+  animation: tet-branch-sway 6.4s ease-in-out infinite alternate;
+}
+
+.tet-garland-right .tet-garland-branch {
+  /* Mirrored around its root on the screen edge. "scale" is separate from the swaying transform. */
+  left: calc(100% + var(--u) * 6);
+  scale: -1 1;
+}
+
+.tet-lantern-sway {
+  position: absolute;
+  top: 0;
+  left: calc(var(--u) * 14);
+  width: calc(var(--u) * 78);
+  perspective: 420px;
+  transform-origin: 50% 0;
+  animation: tet-lantern-sway 4.8s ease-in-out infinite alternate;
+}
+
+.tet-garland-right .tet-lantern-sway {
+  right: calc(var(--u) * 14);
+  left: auto;
+  animation-delay: -2.1s;
+}
+
+.tet-lantern-swing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform-origin: 50% 0;
+  transform-style: preserve-3d;
+}
+
+.tet-lantern-cord {
+  width: calc(var(--u) * 2.5);
+  height: calc(var(--u) * 30);
+  background: linear-gradient(#fde68a, #b45309);
+}
+
+.tet-lantern-cap {
+  width: calc(var(--u) * 34);
+  height: calc(var(--u) * 8);
+  border-radius: calc(var(--u) * 3);
+  background: linear-gradient(90deg, #92400e, #fef3c7 45%, #f59e0b 60%, #92400e);
+}
+
+.tet-lantern-body {
+  position: relative;
+  display: block;
+  width: calc(var(--u) * 78);
+  height: calc(var(--u) * 66);
+  margin: calc(var(--u) * -2) 0;
+  pointer-events: auto;
+  touch-action: manipulation;
+  transform-style: preserve-3d;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Lit from the candle inside: the brightest spot sits low in the middle, the silk darkens outwards. */
+.tet-lantern-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(34% 26% at 34% 20%, rgba(255, 255, 255, 0.5), transparent 72%),
+    radial-gradient(60% 62% at 50% 62%, #ffe08a 0%, #fb923c 30%, #ef4444 58%, #b91c1c 80%, #7f1d1d 100%);
+  box-shadow: 0 0 calc(var(--u) * 26) rgba(249, 115, 22, 0.5);
+}
+
+/* Bamboo hoops at 30 degree steps: seen in perspective they turn the disc into a round lantern. */
+.tet-lantern-ribs {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  animation: tet-lantern-turn 7.2s ease-in-out infinite alternate;
+}
+
+.tet-lantern-ribs > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(254, 240, 138, 0.6);
+  transform: rotateY(calc(var(--rib) * 30deg));
+}
+
+.tet-lantern-word {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: calc(var(--u) * 4);
+  font-family: var(--tet-calligraphy);
+  font-size: calc(var(--u) * 29);
+  font-weight: 700;
+  line-height: 1;
+  color: #fff7d6;
+  text-shadow: 0 1px 2px rgba(80, 7, 7, 0.9);
+  transform: translateZ(calc(var(--u) * 22));
+}
+
+.tet-lantern-tassel {
+  display: flex;
+  gap: calc(var(--u) * 3);
+  transform-origin: 50% 0;
+  animation: tet-tassel-sway 3.1s ease-in-out infinite alternate;
+}
+
+.tet-lantern-tassel > i {
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 34);
+  border-radius: 0 0 99px 99px;
+  background: linear-gradient(#fcd34d, #dc2626 26%, #f59e0b);
+}
+
+.tet-lantern-tassel > i:nth-child(2) {
+  height: calc(var(--u) * 42);
+}
+
+@keyframes tet-lantern-sway {
+  from {
+    transform: rotateZ(-4.5deg);
+  }
+  to {
+    transform: rotateZ(4.5deg);
+  }
+}
+
+@keyframes tet-lantern-turn {
+  from {
+    transform: rotateY(-34deg);
+  }
+  to {
+    transform: rotateY(34deg);
+  }
+}
+
+@keyframes tet-tassel-sway {
+  from {
+    transform: rotateZ(6deg);
+  }
+  to {
+    transform: rotateZ(-6deg);
+  }
+}
+
+@keyframes tet-branch-sway {
+  from {
+    transform: rotateZ(-1.6deg);
+  }
+  to {
+    transform: rotateZ(1.8deg);
+  }
+}
+
+.tet-garland[data-resting="true"] * {
+  animation-play-state: paused !important;
+}
+
+/* Phones: the whole pair stays inside the ribbon strip, on its end caps. */
+@media (max-width: 767px) {
+  .tet-garland {
+    height: 36px;
+    --u: 0.3px;
+  }
+
+  .tet-garland-branch {
+    display: none;
+  }
+
+  .tet-lantern-sway,
+  .tet-garland-right .tet-lantern-sway {
+    left: calc(var(--u) * 14);
+    right: auto;
+  }
+
+  .tet-garland-right .tet-lantern-sway {
+    left: auto;
+    right: calc(var(--u) * 14);
+  }
+
+  .tet-lantern-cord {
+    height: calc(var(--u) * 6);
+  }
+
+  .tet-lantern-tassel > i,
+  .tet-lantern-tassel > i:nth-child(2) {
+    height: calc(var(--u) * 26);
+  }
+
+  .tet-lantern-ribs > span:nth-child(even) {
+    display: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .tet-garland[data-size="small"] {
+    height: 62px;
+    --u: 0.42px;
+  }
+
+  .tet-garland[data-size="large"] {
+    --u: 0.72px;
+  }
+}
+
+@media (max-width: 1679px) {
+  .tet-garland-margins-only {
+    display: none;
+  }
+}
+
+@media (min-width: 1680px) {
+  .tet-garland[data-size] {
+    height: 210px;
+    --u: 1px;
+  }
+}
+
+/* Up behind the header while shopping. Wide screens have empty margins, so there they stay. */
+@media (max-width: 1679px) {
+  .tet-garland[data-tucked="true"] .tet-garland-corner {
+    transform: translate3d(0, -102%, 0);
+    visibility: hidden;
+    transition:
+      transform 520ms cubic-bezier(0.4, 0, 0.2, 1),
+      visibility 0s 520ms;
+  }
+
+  .tet-garland[data-tucked="true"] .tet-lantern-body {
+    pointer-events: none;
+  }
+}
+
+/* ---------------------------------------------------------------- Ribbon strip under the header */
+.tet-ribbon {
+  background:
+    repeating-linear-gradient(115deg, rgba(253, 230, 138, 0.07) 0 1px, transparent 1px 7px),
+    linear-gradient(180deg, #b3172a 0%, #8f1022 46%, #7a0c1c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(253, 230, 138, 0.5),
+    inset 0 -1px 0 rgba(253, 230, 138, 0.42);
+}
+
+.tet-ribbon::before,
+.tet-ribbon::after {
+  position: absolute;
+  z-index: 10;
+  top: 1px;
+  bottom: 1px;
+  width: 44px;
+  pointer-events: none;
+  content: "";
+}
+
+.tet-ribbon::before {
+  left: 0;
+  background: linear-gradient(90deg, #8f1022 68%, transparent);
+}
+
+.tet-ribbon::after {
+  right: 0;
+  background: linear-gradient(270deg, #8f1022 68%, transparent);
+}
+
+.tet-ribbon-sheen {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 5;
+  width: 220px;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(254, 243, 199, 0.2) 50%, transparent);
+  animation: tet-ribbon-sheen 9s ease-in-out infinite;
+}
+
+@keyframes tet-ribbon-sheen {
+  0%,
+  30% {
+    transform: translate3d(-240px, 0, 0);
+  }
+  100% {
+    transform: translate3d(100vw, 0, 0);
+  }
+}
+
+@media (min-width: 768px) {
+  .tet-ribbon::before,
+  .tet-ribbon::after {
+    width: 150px;
+  }
+}
+
+/* ---------------------------------------------------------------- Tet landscape behind the page */
+/* Sky, sun and hills are one opaque layer. */
+.sf-ambient.tet-scene {
+  --sun-x: 70%;
+  --sun-y: 34%;
+  background:
+    url("/images/tet-scene/hills-sm.webp") 74% calc(100% - 58px) / auto 46% no-repeat,
+    radial-gradient(
+      circle at var(--sun-x) var(--sun-y),
+      #fff3c9 0 46px,
+      rgba(255, 228, 156, 0.6) 49px,
+      rgba(255, 214, 140, 0.24) 170px,
+      transparent 380px
+    ),
+    linear-gradient(180deg, #fde3dc, #fff1e0 45%, #ffe9cf) #fff1e0;
+}
+
+.tet-scene .sf-ambient-mote {
+  background: radial-gradient(circle, #fffbe6 0 12%, rgba(245, 158, 11, 0.85) 22%, rgba(251, 191, 36, 0.26) 50%, transparent 72%);
+}
+
+.tet-scene-sun {
+  position: absolute;
+  left: var(--sun-x);
+  top: var(--sun-y);
+  width: 300px;
+  height: 300px;
+  margin: -150px 0 0 -150px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 236, 170, 0.75) 24%, rgba(255, 205, 110, 0.32) 46%, transparent 70%);
+  animation: tet-scene-sun 9s ease-in-out infinite alternate;
+}
+
+@keyframes tet-scene-sun {
+  from {
+    transform: scale(0.86);
+    opacity: 0.35;
+  }
+  to {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+}
+
+.tet-scene-cloud {
+  position: absolute;
+  left: 0;
+  width: var(--w);
+  aspect-ratio: 560 / 190;
+  background: url("/images/tet-scene/cloud.webp") center / contain no-repeat;
+  animation: tet-scene-cloud var(--t) linear infinite;
+  animation-delay: var(--wait);
+}
+
+@keyframes tet-scene-cloud {
+  from {
+    transform: translate3d(calc(var(--w) * -1), 0, 0);
+  }
+  to {
+    transform: translate3d(100vw, 0, 0);
+  }
+}
+
+.tet-scene-swallow {
+  position: absolute;
+  left: 0;
+  width: var(--w);
+  aspect-ratio: 300 / 220;
+  animation: tet-scene-swallow 34s linear infinite;
+  animation-delay: var(--wait);
+}
+
+.tet-scene-swallow > span {
+  display: block;
+  height: 100%;
+  background: url("/images/tet-scene/swallow.webp") center / contain no-repeat;
+  animation: tet-scene-wings 2.6s ease-in-out infinite;
+  animation-delay: var(--wait);
+}
+
+/* One crossing takes 13 s, then the bird stays outside the window until the next one. */
+@keyframes tet-scene-swallow {
+  0% {
+    transform: translate3d(-90px, 0, 0) rotate(-5deg);
+  }
+  10% {
+    transform: translate3d(25vw, var(--rise), 0) rotate(4deg);
+  }
+  20% {
+    transform: translate3d(54vw, calc(var(--rise) * 0.3), 0) rotate(-6deg);
+  }
+  30% {
+    transform: translate3d(82vw, calc(var(--rise) * 1.3), 0) rotate(2deg);
+  }
+  38%,
+  100% {
+    transform: translate3d(calc(100vw + 90px), calc(var(--rise) * 1.6), 0) rotate(-3deg);
+  }
+}
+
+/* A few quick beats, then a glide. */
+@keyframes tet-scene-wings {
+  0%,
+  12%,
+  24%,
+  36%,
+  100% {
+    transform: scaleY(1);
+  }
+  6%,
+  18%,
+  30% {
+    transform: scaleY(0.5);
+  }
+}
+
+.tet-scene-branch {
+  position: absolute;
+  top: 132px;
+  width: 210px;
+  aspect-ratio: 900 / 1150;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+
+/* Pink on the left and yellow on the right, the same as in the corner garland above them. */
+.tet-scene-branch-dao {
+  left: 0;
+  background-image: url("/images/tet-scene/dao-sm.webp");
+  transform-origin: 0 6%;
+  animation: tet-scene-dao 8.5s ease-in-out infinite alternate;
+}
+
+.tet-scene-branch-mai {
+  right: 0;
+  background-image: url("/images/tet-scene/mai-sm.webp");
+  transform-origin: 100% 6%;
+  animation: tet-scene-mai 10s ease-in-out infinite alternate;
+}
+
+@keyframes tet-scene-dao {
+  from {
+    transform: rotate(-1.6deg);
+  }
+  to {
+    transform: rotate(2.2deg);
+  }
+}
+
+@keyframes tet-scene-mai {
+  from {
+    transform: rotate(1.4deg);
+  }
+  to {
+    transform: rotate(-2.2deg);
+  }
+}
+
+@media (min-width: 768px) {
+  .sf-ambient.tet-scene {
+    --sun-x: 64%;
+    --sun-y: 30%;
+    background-image:
+      url("/images/tet-scene/hills.webp"),
+      radial-gradient(
+        circle at var(--sun-x) var(--sun-y),
+        #fff3c9 0 70px,
+        rgba(255, 226, 150, 0.55) 74px,
+        rgba(255, 214, 140, 0.2) 240px,
+        transparent 460px
+      ),
+      linear-gradient(180deg, #fde3dc, #fff1e0 45%, #ffe9cf);
+    background-position: center bottom;
+    background-size:
+      max(100%, 1360px) auto,
+      auto,
+      auto;
+  }
+
+  .tet-scene-sun {
+    width: 440px;
+    height: 440px;
+    margin: -220px 0 0 -220px;
+  }
+
+  .tet-scene-branch {
+    top: 150px;
+    width: clamp(300px, 25vw, 520px);
+  }
+
+  .tet-scene-branch-dao {
+    background-image: url("/images/tet-scene/dao.webp");
+  }
+
+  .tet-scene-branch-mai {
+    background-image: url("/images/tet-scene/mai.webp");
+  }
+}
+
+/* Scrolling lifts the near things a little more than the far ones. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .tet-scene-branch {
+      animation-name: var(--sway), tet-scene-lift;
+      animation-duration: 9s, auto;
+      animation-timing-function: ease-in-out, linear;
+      animation-iteration-count: infinite, 1;
+      animation-direction: alternate, normal;
+      animation-fill-mode: none, both;
+      animation-timeline: auto, scroll(root);
+    }
+
+    .tet-scene-branch-dao {
+      --sway: tet-scene-dao;
+    }
+
+    .tet-scene-branch-mai {
+      --sway: tet-scene-mai;
+    }
+  }
+}
+
+@keyframes tet-scene-lift {
+  to {
+    translate: 0 -90px;
+  }
+}
+
+/* Beside the shelves there is room for the branches. On narrower windows they lie behind the titles, so
+   they are fainter there, and dark text that stands straight on the landscape gets a pale halo. */
+@media (max-width: 1599px) {
+  .tet-scene-branch {
+    opacity: 0.62;
+  }
+}
+
+.tet-scene ~ div :is(h1, h2)[class*="text-[#0E2419]"],
+.tet-scene ~ div a[class*="text-[#15803D]"][class*="hover:underline"],
+.tet-scene ~ div nav[aria-label^="Đường dẫn"] {
+  text-shadow:
+    0 0 2px #fff7ea,
+    0 0 5px #fff7ea,
+    0 0 9px #fff7ea,
+    0 0 14px #fff7ea;
+}
+
+.tet-scene ~ div nav[aria-label^="Đường dẫn"] {
+  color: #2f4a3b;
+}
+
+html.dark .sf-ambient.tet-scene {
+  background: linear-gradient(180deg, #08120e, #10201a 60%, #1c2a1f);
+}
+
+html.dark .tet-scene > span {
+  opacity: 0.3;
+}
+
+/* ---------------------------------------------------------------- Split-flap countdown */
+.tet-countdown {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  border-radius: 24px;
+  border: 1px solid rgba(245, 208, 122, 0.55);
+  background:
+    radial-gradient(70% 130% at 82% 50%, rgba(251, 191, 36, 0.24), transparent 70%),
+    linear-gradient(100deg, #4a0711, #8b1122 52%, #5c0a16);
+  padding: 18px 14px 16px;
+  color: #fff;
+  text-align: center;
+  box-shadow: 0 18px 38px -20px rgba(127, 29, 29, 0.7);
+}
+
+.tet-countdown-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.tet-countdown-title {
+  margin-top: 2px;
+  font-family: var(--tet-calligraphy);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #fff3c4;
+  text-wrap: balance;
+}
+
+.tet-countdown-note {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #fde8e8;
+}
+
+.tet-flip-row {
+  display: flex;
+  gap: 9px;
+}
+
+.tet-flip-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.tet-flip-box {
+  position: relative;
+  width: 68px;
+  height: 66px;
+  border-radius: 11px;
+  background: #2b0409;
+  box-shadow:
+    0 0 0 2px #c98a2b,
+    0 12px 22px -8px rgba(0, 0, 0, 0.65);
+  --flip-digit: 40px;
+}
+
+.tet-flip-half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+}
+
+.tet-flip-half > b {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 200%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--flip-digit);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: #fcd98a;
+  text-shadow: 0 1px 0 #7c3a06;
+}
+
+.tet-flip-top {
+  top: 0;
+  border-radius: 11px 11px 0 0;
+  background: linear-gradient(180deg, #a3142a, #c21d35 88%, #a3142a);
+  transform-origin: 50% 100%;
+}
+
+.tet-flip-top > b {
+  top: 0;
+}
+
+.tet-flip-bottom {
+  bottom: 0;
+  border-radius: 0 0 11px 11px;
+  background: linear-gradient(180deg, #7d0d1d, #96132a);
+  transform-origin: 50% 0;
+}
+
+.tet-flip-bottom > b {
+  bottom: 0;
+}
+
+.tet-flip-fold {
+  animation: tet-flip-fold 250ms cubic-bezier(0.5, 0, 0.9, 0.5) both;
+}
+
+.tet-flip-open {
+  animation: tet-flip-open 300ms 240ms cubic-bezier(0.16, 0.7, 0.3, 1) both;
+}
+
+/* The shadow of the leaf darkens it as it turns away from the light. */
+.tet-flip-fold::after,
+.tet-flip-open::after {
+  position: absolute;
+  inset: 0;
+  background: #1c0205;
+  content: "";
+  animation: tet-flip-shadow 250ms linear both;
+}
+
+.tet-flip-open::after {
+  animation: tet-flip-shadow 300ms 240ms linear both reverse;
+}
+
+@keyframes tet-flip-fold {
+  from {
+    transform: perspective(300px) rotateX(0deg);
+  }
+  to {
+    transform: perspective(300px) rotateX(-90deg);
+  }
+}
+
+@keyframes tet-flip-open {
+  from {
+    transform: perspective(300px) rotateX(90deg);
+  }
+  to {
+    transform: perspective(300px) rotateX(0deg);
+  }
+}
+
+@keyframes tet-flip-shadow {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.6;
+  }
+}
+
+.tet-flip-hinge {
+  position: absolute;
+  top: calc(50% - 1px);
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: #22030a;
+}
+
+.tet-flip-hinge::before,
+.tet-flip-hinge::after {
+  position: absolute;
+  top: -5px;
+  width: 5px;
+  height: 12px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #8a5a14, #fde9a8, #8a5a14);
+  content: "";
+}
+
+.tet-flip-hinge::before {
+  left: -2px;
+}
+
+.tet-flip-hinge::after {
+  right: -2px;
+}
+
+.tet-flip-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+@media (min-width: 768px) {
+  .tet-countdown {
+    flex-direction: row;
+    justify-content: space-between;
+    padding: 20px 30px;
+    text-align: left;
+  }
+
+  .tet-countdown-title {
+    font-size: 32px;
+  }
+
+  .tet-flip-row {
+    gap: 14px;
+  }
+
+  .tet-flip-box {
+    width: 88px;
+    height: 84px;
+    --flip-digit: 52px;
+  }
+}
+
+/* ---------------------------------------------------------------- Product cards */
+.tet-stamp {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid #f6d27a;
+  background: linear-gradient(135deg, #c8102e, #9f1239 60%, #7f1d1d);
+  padding: 2.5px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #ffeeb0;
+  box-shadow: 0 2px 6px -1px rgba(127, 29, 29, 0.55);
+}
+
+.tet-stamp::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 34%, rgba(255, 247, 214, 0.75) 50%, transparent 66%);
+  transform: translate3d(-110%, 0, 0);
+  content: "";
+}
+
+.group:hover .tet-stamp::after {
+  transform: translate3d(110%, 0, 0);
+  transition: transform 760ms ease-out;
+}
+
+/* Tilts towards the pointer like a card on a magnet. JS only writes the two angles. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* On hover only: a resting card with a 3D transform would cost a layer of its own. */
+  .tet-tilt:hover {
+    transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transition-duration: 420ms, 160ms, 420ms, 320ms;
+  }
+
+  .tet-tilt .sf-card-spotlight {
+    background: radial-gradient(
+      280px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      rgba(253, 211, 77, 0.3),
+      rgba(251, 146, 60, 0.12) 45%,
+      transparent 72%
+    );
+  }
+}
+
+/* ---------------------------------------------------------------- Lucky envelope stage */
+.lixi-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background:
+    radial-gradient(60% 48% at 50% 46%, rgba(217, 70, 20, 0.55), transparent 72%),
+    radial-gradient(120% 90% at 50% 0%, #7a1020 0%, #3c0610 55%, #1c0207 100%);
+  padding: 56px 16px 24px;
+  color: #fff;
+  animation: lixi-fade 260ms ease-out both;
+  --envelope-w: 148px;
+  --envelope-h: 226px;
+  --ring-r: 145px;
+}
+
+@media (min-width: 768px) {
+  .lixi-stage {
+    --envelope-w: 176px;
+    --envelope-h: 268px;
+    --ring-r: 210px;
+  }
+
+  .lixi-scene {
+    scale: 1.16;
+    margin-block: 26px 34px;
+  }
+}
+
+@media (max-height: 640px) {
+  .lixi-stage {
+    --envelope-w: 116px;
+    --envelope-h: 176px;
+    justify-content: flex-start;
+    padding-top: 20px;
+  }
+}
+
+@keyframes lixi-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.lixi-close,
+.lixi-arrow {
+  display: inline-flex;
+  height: 44px;
+  width: 44px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(253, 230, 138, 0.5);
+  background: rgba(60, 6, 16, 0.6);
+  color: #fef3c7;
+}
+
+.lixi-close {
+  position: fixed;
+  z-index: 3;
+  top: max(12px, env(safe-area-inset-top));
+  right: 12px;
+}
+
+.lixi-arrow:hover,
+.lixi-close:hover {
+  background: rgba(185, 28, 28, 0.8);
+}
+
+.lixi-close:focus-visible,
+.lixi-arrow:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+
+.lixi-arrow:disabled {
+  opacity: 0.35;
+}
+
+/* The stage hides the whole page, so the page is not drawn while it is open: its films, blossoms and
+   lanterns would take most of the graphics chip away from the goat and the envelopes. */
+html[data-lixi-covers] :is(.sf-ambient, .sf-page) {
+  visibility: hidden;
+}
+
+html[data-lixi-covers] :is(.sf-ambient, .sf-page) *,
+html[data-lixi-covers] :is(.sf-ambient, .sf-page) *::before,
+html[data-lixi-covers] :is(.sf-ambient, .sf-page) *::after {
+  animation-play-state: paused !important;
+}
+
+/* The goat runs in the free band above the title on phones and tablets, and along the envelopes on wide
+   screens. The bottom of .lixi-goat is its ground; goat-routine.ts moves it across from there. */
+.lixi-goat {
+  position: relative;
+  flex-shrink: 0;
+  align-self: stretch;
+  height: clamp(96px, 100dvh - 560px, 300px);
+  margin: 0 -16px -6px;
+}
+
+.lixi-goat-runner {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: min(100%, 48vw);
+  aspect-ratio: 704 / 560;
+  /* Shown once its poses are ready. */
+  visibility: hidden;
+  transform-origin: 50% 94%;
+  will-change: transform;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lixi-goat-body {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+/* The part of the 704 x 560 picture in which the goat ever is. */
+.lixi-goat-body > canvas {
+  position: absolute;
+  left: 5.11%;
+  top: 7.14%;
+  width: 90.91%;
+  height: 88.57%;
+}
+
+/* As wide as the goat, so that goat-routine.ts places both in the same way. */
+.lixi-goat-dust {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: calc(min(100%, 48vw) * 0.24);
+  aspect-ratio: 704 / 134.4;
+  opacity: 0;
+  transform-origin: 50% 90%;
+  will-change: transform, opacity;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 14% 62%, #ffe9a8 0 1.6%, transparent 2.6%),
+    radial-gradient(circle at 24% 30%, #ffd76a 0 1.2%, transparent 2.2%),
+    radial-gradient(circle at 34% 52%, #fff3c9 0 1.8%, transparent 2.8%),
+    radial-gradient(circle at 44% 14%, #ffd76a 0 1.3%, transparent 2.3%),
+    radial-gradient(circle at 55% 40%, #ffe9a8 0 1.7%, transparent 2.7%),
+    radial-gradient(circle at 64% 18%, #fff3c9 0 1.2%, transparent 2.2%),
+    radial-gradient(circle at 73% 56%, #ffd76a 0 1.7%, transparent 2.7%),
+    radial-gradient(circle at 85% 34%, #ffe9a8 0 1.4%, transparent 2.4%),
+    radial-gradient(48% 62% at 50% 92%, rgba(255, 214, 120, 0.6), rgba(245, 158, 11, 0.2) 55%, transparent);
+}
+
+.lixi-goat-shadow {
+  position: absolute;
+  inset: 87% 8% -1%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 206, 110, 0.55), rgba(234, 88, 12, 0.22) 55%, transparent);
+  will-change: transform, opacity;
+}
+
+.lixi-goat-still {
+  display: block;
+  width: auto;
+  height: 100%;
+  margin-inline: auto;
+}
+
+.lixi-heading,
+.lixi-scene,
+.lixi-controls,
+.lixi-gift {
+  z-index: 1;
+}
+
+@media (max-width: 1023px) {
+  .lixi-stage {
+    padding-top: 14px;
+  }
+
+  [data-phase="greet"] .lixi-goat {
+    height: clamp(96px, 100dvh - 630px, 260px);
+  }
+}
+
+@media (max-width: 1023px) and (max-height: 760px) {
+  .lixi-stage {
+    --envelope-w: 124px;
+    --envelope-h: 190px;
+    --ring-r: 128px;
+  }
+
+  .lixi-goat {
+    height: clamp(96px, 100dvh - 530px, 220px);
+  }
+
+  [data-phase="greet"] .lixi-goat {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .lixi-goat {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 73vh;
+    margin: 0;
+  }
+
+  .lixi-goat-runner {
+    height: min(43vh, 27vw);
+  }
+
+  .lixi-goat-dust {
+    height: calc(min(43vh, 27vw) * 0.24);
+  }
+
+  .lixi-goat-still {
+    position: absolute;
+    bottom: 0;
+    left: 2vw;
+    height: min(60vh, 30vw);
+  }
+}
+
+.lixi-heading {
+  position: relative;
+  text-align: center;
+}
+
+.lixi-heading > h2 {
+  font-family: var(--tet-calligraphy);
+  font-size: clamp(30px, 7vw, 46px);
+  font-weight: 700;
+  line-height: 1.4;
+  color: #ffe9a8;
+}
+
+.lixi-heading > p {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #fde8dc;
+  text-wrap: balance;
+}
+
+.lixi-scene {
+  position: relative;
+  display: flex;
+  width: min(100%, 760px);
+  height: calc(var(--envelope-h) + 92px);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  perspective: 1200px;
+  perspective-origin: 50% 34%;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+}
+
+.lixi-scene:active {
+  cursor: grabbing;
+}
+
+.lixi-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 560px;
+  height: 560px;
+  margin: -280px;
+  /* The corners of the turning square are cut here, or they make the stage scroll. */
+  overflow: clip;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+}
+
+.lixi-rays::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(rgba(253, 224, 128, 0.5) 0 8deg, transparent 8deg 20deg);
+  mask-image: radial-gradient(circle, #000 12%, transparent 66%);
+  animation: lixi-turn 26s linear infinite;
+}
+
+@media (max-width: 767px), (max-height: 820px) {
+  .lixi-rays {
+    width: 420px;
+    height: 420px;
+    margin: -210px;
+  }
+}
+
+[data-phase="lift"] .lixi-rays,
+[data-phase="shake"] .lixi-rays,
+[data-phase="flap"] .lixi-rays,
+[data-phase="card"] .lixi-rays {
+  opacity: 0.8;
+}
+
+@keyframes lixi-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lixi-ring {
+  position: relative;
+  width: var(--envelope-w);
+  height: var(--envelope-h);
+  /* Seen from slightly above, so the far envelopes rise behind the near ones. */
+  transform: translateZ(calc(var(--ring-r) * -1)) rotateX(-9deg);
+  transform-style: preserve-3d;
+  --ring-angle: 0deg;
+}
+
+.lixi-slot {
+  position: absolute;
+  inset: 0;
+  transform: rotateY(calc(var(--idx) * 72deg + var(--ring-angle))) translateZ(var(--ring-r));
+  transform-style: preserve-3d;
+}
+
+.lixi-envelope {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: inherit;
+  transform-style: preserve-3d;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lixi-envelope:focus-visible {
+  outline: none;
+}
+
+.lixi-envelope > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+  backface-visibility: hidden;
+  transition: opacity 280ms ease-out;
+}
+
+/* Silk brocade with woven clouds. */
+.lixi-envelope > .lixi-body,
+.lixi-envelope > .lixi-back {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='40'%3E%3Cg fill='none' stroke='%23fcd34d' stroke-opacity='.2' stroke-width='1.3'%3E%3Cpath d='M6 26c-5 0-5-8 1-8 0-7 10-8 12-2 6-3 11 4 7 9z'/%3E%3Cpath d='M34 12c-4 0-4-6 1-6 0-6 8-6 10-1 5-2 9 3 5 7z'/%3E%3Cpath d='M34 36c-4 0-4-6 1-6 0-6 8-6 10-1 5-2 9 3 5 7z'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(155deg, #e11d2f, #b91428 46%, #8a0f1f);
+  box-shadow: 0 26px 40px -16px rgba(0, 0, 0, 0.7);
+}
+
+.lixi-envelope > .lixi-back {
+  transform: rotateY(180deg);
+}
+
+/* The body covers the lower part only; behind the flap you look into the gold lining. */
+.lixi-envelope > .lixi-body {
+  clip-path: polygon(0 5%, 50% 30%, 100% 5%, 100% 100%, 0 100%);
+  transform: translateZ(4px);
+}
+
+.lixi-envelope > .lixi-lining {
+  background: linear-gradient(180deg, #7a4a07, #f3c14b 22%, #b8780f 60%);
+}
+
+.lixi-envelope > .lixi-peek {
+  inset: 5% 7%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+  border: 2px solid #d99a26;
+  background: linear-gradient(180deg, #fffaf0, #ffeec2);
+  padding-top: 14%;
+  color: #991b1b;
+  transform: translateZ(2px);
+  transition:
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 280ms ease-out;
+}
+
+.lixi-peek > i {
+  font-family: var(--tet-calligraphy);
+  font-size: 21px;
+  font-style: normal;
+  line-height: 1.3;
+}
+
+.lixi-peek > b {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.lixi-envelope > .lixi-frame {
+  inset: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  border: 1.5px solid #f3c766;
+  border-radius: 9px;
+  padding-bottom: 11%;
+  transform: translateZ(16px);
+}
+
+.lixi-coin {
+  position: absolute;
+  top: 24%;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid #fff0b8;
+  background:
+    linear-gradient(#8f1022, #8f1022) center / 9px 9px no-repeat,
+    radial-gradient(circle at 34% 28%, #fff6cf, #f5b93a 46%, #a8620c);
+  box-shadow: 0 4px 8px rgba(60, 5, 10, 0.55);
+}
+
+.lixi-word {
+  font-family: var(--tet-calligraphy);
+  font-size: calc(var(--envelope-w) * 0.34);
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffe08a;
+  text-shadow:
+    0 1px 0 #a8620c,
+    0 2px 0 #7a3d06,
+    0 5px 10px rgba(50, 3, 8, 0.6);
+}
+
+.lixi-year {
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffe9bd;
+}
+
+/* Foil that runs across the paper as the envelope turns. */
+.lixi-envelope > .lixi-holo {
+  inset: 2px;
+  background: linear-gradient(
+    112deg,
+    transparent 30%,
+    rgba(255, 244, 200, 0.55) 44%,
+    rgba(255, 190, 170, 0.32) 50%,
+    rgba(190, 240, 220, 0.3) 56%,
+    transparent 70%
+  );
+  background-size: 260% 100%;
+  background-position: calc(50% + var(--side, 0) * 90%) 0;
+  /* No blend mode here: it would flatten the envelope and break the order of its layers. */
+  transform: translateZ(10px);
+  opacity: 0.75;
+}
+
+.lixi-envelope > .lixi-shade {
+  inset: 5px;
+  background: #1c0207;
+  opacity: calc((1 - var(--face, 1)) * 0.5);
+  transform: translateZ(17px);
+}
+
+.lixi-envelope > .lixi-flap {
+  inset: 0 0 auto;
+  height: 40%;
+  backface-visibility: visible;
+  transform-origin: 50% 0;
+  transform-style: preserve-3d;
+  transform: translateZ(8px);
+  transition: transform 640ms cubic-bezier(0.35, 0, 0.2, 1);
+}
+
+.lixi-flap > span {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(0 0, 100% 0, 100% 10%, 54% 96%, 46% 96%, 0 10%);
+  border-radius: 12px 12px 0 0;
+  backface-visibility: hidden;
+  transition: opacity 280ms ease-out;
+}
+
+.lixi-flap-front {
+  background: linear-gradient(180deg, #a80f24, #d3203a 70%, #f3c766 96%);
+}
+
+/* Turned over inside the flap, so its outline is drawn upside down to match the front. */
+.lixi-flap > .lixi-flap-back {
+  clip-path: polygon(0 100%, 100% 100%, 100% 90%, 54% 4%, 46% 4%, 0 90%);
+  border-radius: 0 0 12px 12px;
+  background: radial-gradient(90% 110% at 50% 100%, #fff0b0, #e8ad34 60%, #a8680e);
+  transform: rotateX(180deg);
+}
+
+/* Opening, step by step. */
+/* Faded face by face: opacity on a whole envelope would flatten it into a mirrored picture. */
+.lixi-stage:not([data-phase="choose"]) [data-chosen="false"] > span:not(.lixi-flap),
+.lixi-stage:not([data-phase="choose"]) [data-chosen="false"] > .lixi-flap > span {
+  opacity: 0;
+}
+
+.lixi-heading {
+  transition: opacity 260ms ease-out;
+}
+
+/* The flap and the card rise over the heading. */
+[data-phase="flap"] .lixi-heading,
+[data-phase="card"] .lixi-heading {
+  opacity: 0;
+}
+
+.lixi-stage:not([data-phase="choose"]) [data-chosen="true"] {
+  transform: translateZ(130px) rotateX(9deg) scale(1.08);
+}
+
+[data-phase="shake"] [data-chosen="true"] {
+  animation: lixi-shake 900ms cubic-bezier(0.37, 0, 0.63, 1) both;
+}
+
+[data-phase="flap"] [data-chosen="true"] .lixi-flap,
+[data-phase="card"] [data-chosen="true"] .lixi-flap {
+  /* Ends behind the card that comes out. */
+  transform: translateZ(1px) rotateX(180deg);
+}
+
+[data-phase="card"] [data-chosen="true"] .lixi-peek {
+  transform: translate3d(0, -62%, 2px);
+}
+
+/* Three soft swings that die down; a sine-like curve between them keeps it gentle. */
+@keyframes lixi-shake {
+  0%,
+  100% {
+    transform: translateZ(130px) rotateX(9deg) scale(1.08);
+  }
+  15% {
+    transform: translateZ(136px) rotateX(9deg) scale(1.09) rotateZ(5deg) rotateY(12deg);
+  }
+  32% {
+    transform: translateZ(136px) rotateX(9deg) scale(1.09) rotateZ(-5deg) rotateY(-12deg);
+  }
+  49% {
+    transform: translateZ(136px) rotateX(9deg) scale(1.09) rotateZ(4deg) rotateY(9deg);
+  }
+  66% {
+    transform: translateZ(134px) rotateX(9deg) scale(1.09) rotateZ(-3.4deg) rotateY(-7deg);
+  }
+  83% {
+    transform: translateZ(132px) rotateX(9deg) scale(1.08) rotateZ(1.8deg) rotateY(4deg);
+  }
+}
+
+.lixi-controls {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  transition: opacity 260ms ease-out;
+}
+
+.lixi-stage:not([data-phase="choose"]) .lixi-controls {
+  opacity: 0;
+}
+
+.lixi-chosen {
+  min-width: 168px;
+  text-align: center;
+  font-size: 14px;
+  color: #fde8dc;
+}
+
+.lixi-chosen > b {
+  font-size: 17px;
+  color: #fcd34d;
+}
+
+.lixi-open-button {
+  min-width: 220px;
+  min-height: 50px;
+  font-size: 16px;
+}
+
+.lixi-gift {
+  display: flex;
+  width: min(100%, 430px);
+  flex-shrink: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 13px;
+  border-radius: 24px;
+  border: 2px solid #e9b949;
+  background:
+    radial-gradient(90% 60% at 50% 0%, rgba(253, 224, 128, 0.3), transparent 70%),
+    linear-gradient(180deg, #a01327, #6d0b1a);
+  padding: 20px 18px 18px;
+  box-shadow: 0 34px 70px -24px rgba(0, 0, 0, 0.85);
+  outline: none;
+  animation: lixi-gift-in 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes lixi-gift-in {
+  from {
+    transform: perspective(1000px) translate3d(0, 90px, -160px) rotateY(-38deg) rotateZ(-4deg) scale(0.62);
+    opacity: 0;
+  }
+}
+
+.lixi-gift-word {
+  font-family: var(--tet-calligraphy);
+  font-size: 50px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #ffe08a;
+}
+
+.lixi-gift-wish {
+  max-width: 34ch;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: #fff7e6;
+  text-wrap: balance;
+}
+
+.lixi-gift-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #fff1d6;
+}
+
+.lixi-gift-hint {
+  text-align: center;
+  font-size: 12.5px;
+  color: #ffe3c8;
+}
+
+.lixi-gift-error {
+  border-radius: 12px;
+  background: #fff1f2;
+  padding: 8px 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #9f1239;
+}
+
+.lixi-gift-fortune {
+  font-family: var(--tet-calligraphy);
+  font-size: 30px;
+  line-height: 1.4;
+  color: #ffe08a;
+}
+
+.lixi-ticket {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffdf6, #fff1cf);
+  padding: 13px;
+  color: #3f1212;
+}
+
+.lixi-ticket-badge {
+  display: flex;
+  min-width: 82px;
+  max-width: 112px;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  border-right: 2px dashed #e4b65a;
+  padding-right: 12px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #b91c1c;
+}
+
+.lixi-ticket-title {
+  font-size: 14.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.lixi-ticket-note {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #6b3a2a;
+}
+
+.lixi-ticket-code {
+  margin-top: 6px;
+  display: inline-block;
+  border-radius: 7px;
+  background: #fee2b8;
+  padding: 2px 8px;
+  font-family: var(--font-jetbrains-mono), monospace;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #7f1d1d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tet-garland *,
+  .tet-lixi-badge,
+  .lixi-stage,
+  .lixi-gift,
+  .lixi-rays::before,
+  .tet-scene-sun,
+  .tet-scene-cloud,
+  .tet-scene-branch {
+    animation: none !important;
+  }
+
+  .tet-scene-cloud {
+    left: 12%;
+  }
+
+  .tet-scene-cloud:nth-child(even) {
+    left: 56%;
+  }
+
+  .tet-scene-swallow,
+  .tet-ribbon-sheen {
+    display: none;
+  }
+
+  .tet-garland-corner {
+    transition: none;
+  }
+}

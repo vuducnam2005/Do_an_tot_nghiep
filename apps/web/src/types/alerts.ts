@@ -101,12 +101,101 @@ export interface AlertInboxSummaryResponse {
   source_namespace: string;
   data_classification: string;
   unread_count: number;
+  unread_critical_count?: number;
+  unread_warning_count?: number;
+  unread_info_count?: number;
   active_open_count: number;
   acknowledged_count: number;
+  unresolved_count?: number;
+  read_but_unresolved_count?: number;
   snoozed_count: number;
   assigned_open_tasks_count: number;
   overdue_tasks_count: number;
+  highest_unread_severity?: AlertSeverity | null;
+  latest_unread_alert_id?: string | null;
+  latest_unread_alert_at?: string | null;
   items: AlertInboxItem[];
+  generated_at: string;
+}
+
+export interface NavigationAlertsCounts {
+  can_view: boolean;
+  unread_count: number;
+  unread_critical_count: number;
+  unread_warning_count: number;
+  unread_info_count: number;
+  active_open_count: number;
+  acknowledged_count: number;
+  unresolved_count: number;
+  read_but_unresolved_count: number;
+  assigned_open_tasks_count: number;
+  overdue_tasks_count: number;
+  highest_unread_severity: AlertSeverity | null;
+  latest_unread_alert_id: string | null;
+  latest_unread_alert_at: string | null;
+  stockout_open_count?: number;
+  surge_open_count?: number;
+}
+
+export interface NavigationMessagesCounts {
+  can_use: boolean;
+  unread_messages_count: number;
+  unread_conversations_count: number;
+  unacked_announcements_count: number;
+  latest_event_id: number;
+}
+
+export interface NavigationDecisionsCounts {
+  can_view: boolean;
+  can_approve: boolean;
+  pending_proposals_count: number;
+  pending_plans_count?: number;
+}
+
+export interface NavigationBranchOpsCounts {
+  can_view: boolean;
+  can_review_closings: boolean;
+  can_approve_requests: boolean;
+  pending_closings_count: number;
+  discrepancy_closings_count: number;
+  pending_requests_count: number;
+  total_pending_count: number;
+}
+
+export interface NavigationWebsiteAdminCounts {
+  can_view: boolean;
+  can_cskh: boolean;
+  can_reconcile: boolean;
+  can_fulfill: boolean;
+  cskh_unread_messages_count: number;
+  cskh_unread_tickets_count: number;
+  pending_bank_transfers_count: number;
+  pending_orders_count: number;
+  missing_image_published_count: number;
+  total_actionable_count: number;
+  latest_cskh_event_id: number;
+}
+
+export interface NavigationPoliciesCounts {
+  can_view: boolean;
+  unconfirmed_count: number;
+  newest: {
+    directive_id: string;
+    title: string;
+    priority: "URGENT" | "IMPORTANT" | "ROUTINE";
+    issued_at: string;
+  }[];
+}
+
+export interface NavigationNotificationSummaryResponse {
+  user_id: number;
+  source_namespace: string;
+  alerts: NavigationAlertsCounts;
+  messages: NavigationMessagesCounts;
+  policies?: NavigationPoliciesCounts;
+  decisions: NavigationDecisionsCounts;
+  branch_ops: NavigationBranchOpsCounts;
+  website_admin: NavigationWebsiteAdminCounts;
   generated_at: string;
 }
 
@@ -175,15 +264,6 @@ export interface OperationalTaskItem {
   created_at: string;
   updated_at: string;
   events: OperationalTaskEventItem[];
-}
-
-export interface OperationalTaskListResponse {
-  source_namespace: string;
-  total_open_count: number;
-  total_in_progress_count: number;
-  total_resolved_count: number;
-  overdue_count: number;
-  items: OperationalTaskItem[];
 }
 
 export interface CreateOperationalTaskPayload {

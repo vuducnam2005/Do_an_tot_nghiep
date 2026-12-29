@@ -27,14 +27,21 @@ from app.modules.recommendations.schemas import (
     AppliedProductAlertFilter,
     AppliedRecommendationsFilter,
     ConcentrationEvidence,
+    DecisionDailyTrendPoint,
+    DecisionExpiryContext,
+    DecisionProfitabilityContext,
+    DecisionWorkSummary,
     ForecastContextSummary,
     InventorySummary,
+    LinkedDecisionProposalBrief,
     OverviewStatus,
     PeriodSummary,
     ProductAlertSeverity,
     ProductAlertType,
+    ProductBranchStockItem,
     ProductDecisionAlertItem,
     RecommendationsOverviewResponse,
+    RecommendedActionType,
     RevenueDeclineEvidence,
     RuleEvaluationItem,
     WindowDays,
@@ -691,6 +698,56 @@ def _resolve_overview_status(
     return "READY"
 
 
+def _compute_gross_margin_pct(
+    selling_price_str: str | None,
+    cost_price_str: str | None,
+) -> float | None:
+    if not selling_price_str or not cost_price_str:
+        return None
+    try:
+        sell = Decimal(selling_price_str)
+        cost = Decimal(cost_price_str)
+    except Exception:
+        return None
+    if sell <= 0 or cost < 0:
+        return None
+    margin = ((sell - cost) / sell) * Decimal(100)
+    return float(margin.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
+
+
+def _resolve_recommended_action(
+    *,
+    alert_type: ProductAlertType,
+    linked_proposal: LinkedDecisionProposalBrief | None,
+    surplus_transfer_branch: str | None,
+    preferred_supplier_name: str | None,
+) -> tuple[RecommendedActionType, str]:
+    if linked_proposal is not None:
+        if linked_proposal.status == "PENDING_APPROVAL":
+            return "OPEN_PROPOSAL", "Mở đề xuất chờ phê duyệt"
+        if linked_proposal.status == "APPROVED":
+            return "OPEN_PROPOSAL", "Xem tiến độ thực hiện"
+        return "OPEN_PROPOSAL", "Mở đề xuất nháp"
+
+    if alert_type in (
+        "OUT_OF_STOCK_WITH_DEMAND",
+        "OUT_OF_STOCK",
+        "HIGH_DEMAND_LOW_STOCK",
+        "BELOW_REORDER_POINT",
+    ):
+        if surplus_transfer_branch:
+            return "TRANSFER", f"Xem phương án điều chuyển từ {surplus_transfer_branch}"
+        if preferred_supplier_name:
+            return "REPLENISH", f"Lập đề xuất bổ sung (NCC: {preferred_supplier_name})"
+        return "REPLENISH", "Lập đề xuất nhập hàng"
+
+    if alert_type == "SLOW_MOVING_HIGH_STOCK":
+        return "PROMOTE_OR_REVIEW", "Xem phương án trưng bày / ưu đãi"
+    if alert_type == "MISSING_PRODUCT_DATA":
+        return "FIX_DATA", "Bổ sung thông tin còn thiếu"
+    return "MONITOR", "Theo dõi định kỳ"
+
+
 def _evaluate_product_inventory_alerts(
     *,
     inventory_ctx: InventoryDecisionContext | None,
@@ -699,12 +756,30 @@ def _evaluate_product_inventory_alerts(
     analytics_currency: str,
     window_days: WindowDays,
     observed_days: int,
+    has_sales_in_period: bool,
     active_category: str | None,
     search_query: str | None,
     alert_filter: AlertFilter,
+    can_view_cost: bool = True,
     settings: Settings | None = None,
-) -> tuple[InventorySummary, list[ProductDecisionAlertItem], int]:
+) -> tuple[
+    InventorySummary,
+    list[ProductDecisionAlertItem],
+    int,
+    DecisionProfitabilityContext,
+    int,
+    int,
+]:
     """Evaluate product-level stock vs recent sales alerts without inventing missing stock."""
+    empty_profit = DecisionProfitabilityContext(
+        can_view_cost=can_view_cost,
+        has_cost_data=False,
+        note_vi=(
+            "Chưa có dữ liệu giá vốn để đánh giá biên lợi nhuận gộp tham khảo."
+            if can_view_cost
+            else "Tài khoản hiện không có quyền xem giá vốn và biên lợi nhuận gộp."
+        ),
+    )
     if inventory_ctx is None:
         return (
             InventorySummary(
@@ -714,6 +789,9 @@ def _evaluate_product_inventory_alerts(
                 provenance_message="Chưa kết nối được nguồn danh mục sản phẩm và tồn kho.",
             ),
             [],
+            0,
+            empty_profit,
+            0,
             0,
         )
 
@@ -728,6 +806,9 @@ def _evaluate_product_inventory_alerts(
                 locations_count=inventory_ctx.locations_count,
             ),
             [],
+            0,
+            empty_profit,
+            0,
             0,
         )
 
@@ -774,6 +855,9 @@ def _evaluate_product_inventory_alerts(
                 locations_count=inventory_ctx.locations_count,
             ),
             [],
+            0,
+            empty_profit,
+            0,
             0,
         )
 
@@ -842,7 +926,7 @@ def _evaluate_product_inventory_alerts(
                     observed_days=observed_days,
                     expected_days=window_days,
                     selling_price=prod.selling_price,
-                    cost_price=prod.cost_price,
+                    cost_price=prod.cost_price if can_view_cost else None,
                     currency=prod.currency,
                     suggested_order_quantity=None,
                     suggested_order_note=SUGGESTED_ORDER_MISSING_NOTE,
@@ -851,6 +935,16 @@ def _evaluate_product_inventory_alerts(
                         *common_limitations,
                     ],
                     review=inventory_ctx.reviews_by_target.get(target_key),
+                    primary_branch_id=inventory_ctx.selected_location_id,
+                    primary_branch_name=inventory_ctx.selected_location_name,
+                    linked_proposal=inventory_ctx.active_proposals_by_target.get(target_key),
+                    recommended_action_type="FIX_DATA",
+                    recommended_action_label="Nhập dữ liệu tồn kho",
+                    estimated_gross_margin_pct=(
+                        _compute_gross_margin_pct(prod.selling_price, prod.cost_price)
+                        if can_view_cost
+                        else None
+                    ),
                 )
             )
         summary = InventorySummary(
@@ -870,7 +964,7 @@ def _evaluate_product_inventory_alerts(
             search_query=search_query,
             alert_filter=alert_filter,
         )
-        return summary, filtered, len(alerts)
+        return summary, filtered, len(alerts), empty_profit, 0, 0
 
     all_alerts: list[ProductDecisionAlertItem] = []
     total_on_hand_units = 0
@@ -879,6 +973,11 @@ def _evaluate_product_inventory_alerts(
     high_stock_count = 0
     missing_data_count = 0
     unmatched_sales_count = 0
+    products_with_cost_count = 0
+    products_missing_cost_count = 0
+    low_margin_count = 0
+    priority_unaddressed = 0
+    priority_with_proposal = 0
 
     for prod in scoped_catalog:
         sale = sales_by_id.get(prod.external_product_id)
@@ -892,6 +991,18 @@ def _evaluate_product_inventory_alerts(
         if prod.status != "ACTIVE" and units_sold == 0:
             continue
 
+        gross_margin_pct = (
+            _compute_gross_margin_pct(prod.selling_price, prod.cost_price)
+            if can_view_cost
+            else None
+        )
+        if prod.cost_price is not None:
+            products_with_cost_count += 1
+            if can_view_cost and gross_margin_pct is not None and gross_margin_pct < 15.0:
+                low_margin_count += 1
+        else:
+            products_missing_cost_count += 1
+
         avg_daily = _round_decimal_2(units_sold, window_days)
         if units_sold <= 0 or on_hand is None:
             est_days: float | None = None
@@ -902,7 +1013,7 @@ def _evaluate_product_inventory_alerts(
 
         item_limitations = list(common_limitations)
         if prod.cost_price is None:
-            item_limitations.append("Chưa có giá vốn nên chưa đánh giá được biên lợi nhuận.")
+            item_limitations.append("Chưa có giá vốn nên chưa đánh giá được biên lợi nhuận gộp.")
         if prod.status != "ACTIVE":
             item_limitations.append("Sản phẩm đang ở trạng thái ngừng bán trong danh mục nhưng vẫn có giao dịch trong kỳ.")
 
@@ -927,7 +1038,7 @@ def _evaluate_product_inventory_alerts(
                 severity = "CRITICAL"
                 alert_label = "Hết hàng nhưng đang có sức mua"
                 summary_text = (
-                    f"Tồn kho hiện tại bằng 0 trong khi kỳ {window_days} ngày gần đây bán được "
+                    f"Tồn kho hiện tại bằng 0 trong khi {window_days} ngày qua đã bán "
                     f"{units_sold} {prod.unit or 'đơn vị'} ({_format_money(revenue, prod.currency)})."
                 )
             else:
@@ -935,7 +1046,7 @@ def _evaluate_product_inventory_alerts(
                 severity = "WARNING"
                 alert_label = "Đã hết tồn kho"
                 summary_text = (
-                    f"Tồn kho hiện tại bằng 0 và chưa phát sinh giao dịch trong {window_days} ngày gần đây."
+                    f"Tồn kho hiện tại bằng 0 và chưa phát sinh giao dịch trong {window_days} ngày qua."
                 )
         elif prod.reorder_point is not None and on_hand <= prod.reorder_point:
             low_stock_count += 1
@@ -963,12 +1074,12 @@ def _evaluate_product_inventory_alerts(
                     f"Còn {on_hand} {prod.unit or 'đơn vị'}, thấp hơn ngưỡng tối thiểu {prod.reorder_point}."
                 )
         elif prod.reorder_point is None:
-            if units_sold == 0 or (est_days is not None and est_days >= 60.0):
+            if has_sales_in_period and (units_sold == 0 or (est_days is not None and est_days >= 60.0)):
                 alert_type = "SLOW_MOVING_HIGH_STOCK"
                 severity = "INFO"
-                alert_label = "Tồn kho cao so với sức bán gần đây"
+                alert_label = "Bán chậm, tồn kho cao"
                 summary_text = (
-                    f"Đang tồn {on_hand} {prod.unit or 'đơn vị'} với nhịp bán chậm trong {window_days} ngày gần đây."
+                    f"Đang tồn {on_hand} {prod.unit or 'đơn vị'} với nhịp bán chậm trong {window_days} ngày qua."
                 )
                 high_stock_count += 1
             else:
@@ -976,17 +1087,20 @@ def _evaluate_product_inventory_alerts(
                 severity = "INSUFFICIENT_DATA"
                 alert_label = "Chưa cấu hình ngưỡng tồn tối thiểu"
                 summary_text = (
-                    f"Đang tồn {on_hand} {prod.unit or 'đơn vị'} và bán {units_sold} trong kỳ, "
-                    "nhưng chưa có ngưỡng tối thiểu để đối chiếu cảnh báo."
+                    f"Đang tồn {on_hand} {prod.unit or 'đơn vị'}"
+                    + (f" và bán {units_sold} trong kỳ, " if has_sales_in_period else ", ")
+                    + "nhưng chưa có ngưỡng tối thiểu để đối chiếu cảnh báo."
                 )
                 missing_data_count += 1
             item_limitations.append("Chưa khai báo ngưỡng tồn kho tối thiểu cho sản phẩm này.")
-        elif on_hand > prod.reorder_point * 3 and (
-            units_sold == 0 or (est_days is not None and est_days >= 60.0)
+        elif (
+            has_sales_in_period
+            and on_hand > prod.reorder_point * 3
+            and (units_sold == 0 or (est_days is not None and est_days >= 60.0))
         ):
             alert_type = "SLOW_MOVING_HIGH_STOCK"
             severity = "INFO"
-            alert_label = "Tồn kho cao so với sức bán gần đây"
+            alert_label = "Bán chậm, tồn kho cao"
             summary_text = (
                 f"Đang tồn {on_hand} {prod.unit or 'đơn vị'} (gấp hơn 3 lần ngưỡng {prod.reorder_point}) "
                 f"trong khi bán {units_sold} ở kỳ {window_days} ngày."
@@ -997,10 +1111,64 @@ def _evaluate_product_inventory_alerts(
             severity = "INFO"
             alert_label = "Tồn kho ổn định"
             summary_text = (
-                f"Tồn kho hiện tại ({on_hand}) đang cao hơn ngưỡng tối thiểu ({prod.reorder_point})."
+                f"Tồn kho hiện tại ({on_hand} {prod.unit or 'đơn vị'}) đang cao hơn ngưỡng tối thiểu ({prod.reorder_point})."
+                if has_sales_in_period
+                else f"Tồn kho hiện tại ({on_hand} {prod.unit or 'đơn vị'}) đang cao hơn ngưỡng tối thiểu ({prod.reorder_point}); chưa phát sinh giao dịch trong kỳ để đánh giá tốc độ bán."
             )
 
         target_key = f"PRODUCT:{prod.external_product_id}"
+        linked_prop = inventory_ctx.active_proposals_by_target.get(target_key)
+        if alert_type in (
+            "OUT_OF_STOCK_WITH_DEMAND",
+            "OUT_OF_STOCK",
+            "HIGH_DEMAND_LOW_STOCK",
+            "BELOW_REORDER_POINT",
+        ):
+            if linked_prop is not None:
+                priority_with_proposal += 1
+            else:
+                priority_unaddressed += 1
+
+        branch_items: list[ProductBranchStockItem] = [
+            ProductBranchStockItem(
+                location_id=loc_pub,
+                location_name=loc_name,
+                on_hand_quantity=qty,
+                is_out_of_stock=(qty == 0),
+                is_low=(prod.reorder_point is not None and qty <= prod.reorder_point),
+            )
+            for loc_pub, loc_name, qty in prod.branch_stocks
+        ]
+        if inventory_ctx.selected_location_id:
+            primary_branch_id = inventory_ctx.selected_location_id
+            primary_branch_name = inventory_ctx.selected_location_name
+        elif branch_items:
+            worst = branch_items[0]
+            if len(branch_items) == 1:
+                primary_branch_id = worst.location_id
+                primary_branch_name = worst.location_name
+            elif worst.is_out_of_stock or worst.is_low:
+                affected_cnt = sum(1 for b in branch_items if b.is_out_of_stock or b.is_low)
+                primary_branch_id = worst.location_id
+                primary_branch_name = (
+                    worst.location_name
+                    if affected_cnt <= 1
+                    else f"{worst.location_name} (+{affected_cnt - 1} chi nhánh)"
+                )
+            else:
+                primary_branch_id = None
+                primary_branch_name = f"Toàn chuỗi ({len(branch_items)} chi nhánh)"
+        else:
+            primary_branch_id = None
+            primary_branch_name = inventory_ctx.selected_location_name
+
+        action_type, action_label = _resolve_recommended_action(
+            alert_type=alert_type,
+            linked_proposal=linked_prop,
+            surplus_transfer_branch=prod.surplus_transfer_branch_name,
+            preferred_supplier_name=prod.preferred_supplier_name,
+        )
+
         all_alerts.append(
             ProductDecisionAlertItem(
                 target_key=target_key,
@@ -1031,12 +1199,20 @@ def _evaluate_product_inventory_alerts(
                 observed_days=observed_days,
                 expected_days=window_days,
                 selling_price=prod.selling_price,
-                cost_price=prod.cost_price,
+                cost_price=prod.cost_price if can_view_cost else None,
                 currency=prod.currency,
                 suggested_order_quantity=None,
                 suggested_order_note=SUGGESTED_ORDER_MISSING_NOTE,
                 limitations=item_limitations,
                 review=inventory_ctx.reviews_by_target.get(target_key),
+                primary_branch_id=primary_branch_id,
+                primary_branch_name=primary_branch_name,
+                branch_breakdown=branch_items,
+                linked_proposal=linked_prop,
+                recommended_action_type=action_type,
+                recommended_action_label=action_label,
+                suggested_transfer_source_branch=prod.surplus_transfer_branch_name,
+                estimated_gross_margin_pct=gross_margin_pct,
             )
         )
 
@@ -1078,10 +1254,15 @@ def _evaluate_product_inventory_alerts(
                 suggested_order_quantity=None,
                 suggested_order_note=SUGGESTED_ORDER_MISSING_NOTE,
                 limitations=[
-                    "Sản phẩm có giao dịch bán hàng nhưng thiếu hồ sơ danh mục và snapshot tồn kho.",
+                    "Sản phẩm có giao dịch bán hàng nhưng chưa có hồ sơ danh mục và số liệu tồn kho.",
                     *common_limitations,
                 ],
                 review=inventory_ctx.reviews_by_target.get(target_key),
+                primary_branch_id=inventory_ctx.selected_location_id,
+                primary_branch_name=inventory_ctx.selected_location_name,
+                linked_proposal=inventory_ctx.active_proposals_by_target.get(target_key),
+                recommended_action_type="FIX_DATA",
+                recommended_action_label="Bổ sung vào danh mục sản phẩm",
             )
         )
 
@@ -1112,12 +1293,52 @@ def _evaluate_product_inventory_alerts(
         unmatched_sales_products_count=unmatched_sales_count,
     )
 
+    if not can_view_cost:
+        profit_ctx = DecisionProfitabilityContext(
+            can_view_cost=False,
+            has_cost_data=False,
+            note_vi="Tài khoản hiện không có quyền xem giá vốn và biên lợi nhuận gộp.",
+        )
+    elif products_with_cost_count == 0:
+        profit_ctx = DecisionProfitabilityContext(
+            can_view_cost=True,
+            has_cost_data=False,
+            products_with_cost_count=0,
+            products_missing_cost_count=products_missing_cost_count,
+            low_margin_count=0,
+            note_vi="Chưa có dữ liệu giá vốn cho các mặt hàng trong phạm vi chọn nên chưa thể đánh giá biên lợi nhuận gộp.",
+        )
+    else:
+        missing_part = (
+            f" ({products_missing_cost_count} mặt hàng chưa có giá vốn)"
+            if products_missing_cost_count > 0
+            else ""
+        )
+        profit_ctx = DecisionProfitabilityContext(
+            can_view_cost=True,
+            has_cost_data=True,
+            products_with_cost_count=products_with_cost_count,
+            products_missing_cost_count=products_missing_cost_count,
+            low_margin_count=low_margin_count,
+            note_vi=(
+                f"Biên lợi nhuận gộp ước tính từ giá bán trừ giá vốn nhập trên {products_with_cost_count} mặt hàng"
+                f"{missing_part}; chưa trừ chi phí mặt bằng, nhân sự và vận hành (không phải lợi nhuận ròng)."
+            ),
+        )
+
     filtered = _filter_and_sort_alerts(
         all_alerts,
         search_query=search_query,
         alert_filter=alert_filter,
     )
-    return summary, filtered, len(all_alerts)
+    return (
+        summary,
+        filtered,
+        len(all_alerts),
+        profit_ctx,
+        priority_unaddressed,
+        priority_with_proposal,
+    )
 
 
 def _filter_and_sort_alerts(
@@ -1312,6 +1533,8 @@ def build_recommendations_overview(
     location_id: str | None = None,
     allowed_channels: tuple[str, ...] | None = None,
     allowed_location_ids: tuple[str, ...] | None = None,
+    can_view_cost: bool = True,
+    limit: int | None = None,
 ) -> RecommendationsOverviewResponse:
     """Evaluate grounded decision-support rules combining Sales, Inventory, and verified Forecast."""
     normalized_category = normalize_category_filter(category)
@@ -1379,18 +1602,46 @@ def build_recommendations_overview(
                     active_category=normalized_category,
                 ),
             ]
-            inv_summary, prod_alerts, total_prod_alerts = _evaluate_product_inventory_alerts(
+            (
+                inv_summary,
+                prod_alerts,
+                total_prod_alerts,
+                profit_ctx,
+                prio_unaddressed,
+                prio_with_prop,
+            ) = _evaluate_product_inventory_alerts(
                 inventory_ctx=inventory_ctx,
                 sales_products=[],
                 analytics_data_mode=metadata.data_mode,
                 analytics_currency=metadata.currency,
                 window_days=window_days,
                 observed_days=0,
+                has_sales_in_period=False,
                 active_category=normalized_category,
                 search_query=normalized_q,
                 alert_filter=alert_filter,
+                can_view_cost=can_view_cost,
                 settings=settings,
             )
+            expiry_ctx = inventory_ctx.expiry_context if inventory_ctx else DecisionExpiryContext()
+            urgent_expiry_unaddressed = sum(
+                1
+                for item in expiry_ctx.items
+                if item.bucket in ("EXPIRED", "EXPIRING_TODAY", "EXPIRING_7D")
+                and item.linked_proposal is None
+            )
+            work_summary = DecisionWorkSummary(
+                priority_unaddressed_count=prio_unaddressed + urgent_expiry_unaddressed,
+                priority_with_proposal_count=prio_with_prop,
+                pending_approval_count=inventory_ctx.pending_approval_count if inventory_ctx else 0,
+                in_progress_count=inventory_ctx.in_progress_count if inventory_ctx else 0,
+                completed_in_period_count=inventory_ctx.completed_in_period_count if inventory_ctx else 0,
+                open_inbox_alerts_count=inventory_ctx.open_inbox_alerts_count if inventory_ctx else 0,
+                active_anomalies_count=inventory_ctx.active_anomalies_count if inventory_ctx else 0,
+                open_tasks_count=inventory_ctx.open_tasks_count if inventory_ctx else 0,
+            )
+            truncated = limit is not None and len(prod_alerts) > limit
+            sliced_alerts = prod_alerts[:limit] if limit is not None else prod_alerts
             return RecommendationsOverviewResponse(
                 data_mode=metadata.data_mode,
                 is_demo=metadata.is_demo,
@@ -1415,8 +1666,18 @@ def build_recommendations_overview(
                 triggered_count=0,
                 rules=rules,
                 inventory_summary=inv_summary,
-                product_alerts=prod_alerts,
+                product_alerts=sliced_alerts,
                 total_product_alerts=total_prod_alerts,
+                product_alerts_truncated=truncated,
+                has_sales_in_period=False,
+                scope_location_id=inventory_ctx.selected_location_id if inventory_ctx else location_id,
+                scope_location_name=inventory_ctx.selected_location_name if inventory_ctx else "Toàn hệ thống",
+                available_locations=inventory_ctx.available_locations if inventory_ctx else [],
+                current_daily_trend=[],
+                previous_daily_trend=[],
+                expiry_context=expiry_ctx,
+                profitability_context=profit_ctx,
+                work_summary=work_summary,
                 forecast_context=forecast_context,
                 limitations=[
                     "Chưa có thông tin tồn kho an toàn và thời gian giao hàng để tự động đề xuất số lượng nhập.",
@@ -1498,18 +1759,68 @@ def build_recommendations_overview(
     triggered_count = sum(1 for rule in rules if rule.status == "TRIGGERED")
     overview_status = _resolve_overview_status(current_period, rules)
 
-    inv_summary, prod_alerts, total_prod_alerts = _evaluate_product_inventory_alerts(
+    has_sales_in_period = current_period.total_records > 0
+    (
+        inv_summary,
+        prod_alerts,
+        total_prod_alerts,
+        profit_ctx,
+        prio_unaddressed,
+        prio_with_prop,
+    ) = _evaluate_product_inventory_alerts(
         inventory_ctx=inventory_ctx,
         sales_products=current_analytics.product_breakdown,
         analytics_data_mode=metadata.data_mode,
         analytics_currency=metadata.currency,
         window_days=window_days,
         observed_days=current_period.observed_days,
+        has_sales_in_period=has_sales_in_period,
         active_category=normalized_category,
         search_query=normalized_q,
         alert_filter=alert_filter,
+        can_view_cost=can_view_cost,
         settings=settings,
     )
+
+    expiry_ctx = inventory_ctx.expiry_context if inventory_ctx else DecisionExpiryContext()
+    urgent_expiry_unaddressed = sum(
+        1
+        for item in expiry_ctx.items
+        if item.bucket in ("EXPIRED", "EXPIRING_TODAY", "EXPIRING_7D")
+        and item.linked_proposal is None
+    )
+    work_summary = DecisionWorkSummary(
+        priority_unaddressed_count=prio_unaddressed + urgent_expiry_unaddressed + triggered_count,
+        priority_with_proposal_count=prio_with_prop,
+        pending_approval_count=inventory_ctx.pending_approval_count if inventory_ctx else 0,
+        in_progress_count=inventory_ctx.in_progress_count if inventory_ctx else 0,
+        completed_in_period_count=inventory_ctx.completed_in_period_count if inventory_ctx else 0,
+        open_inbox_alerts_count=inventory_ctx.open_inbox_alerts_count if inventory_ctx else 0,
+        active_anomalies_count=inventory_ctx.active_anomalies_count if inventory_ctx else 0,
+        open_tasks_count=inventory_ctx.open_tasks_count if inventory_ctx else 0,
+    )
+
+    current_trend = [
+        DecisionDailyTrendPoint(
+            date=pt.date,
+            revenue=pt.revenue,
+            orders_count=pt.orders_count,
+            units_sold=pt.units_sold,
+        )
+        for pt in current_analytics.daily_trend
+    ]
+    previous_trend = [
+        DecisionDailyTrendPoint(
+            date=pt.date,
+            revenue=pt.revenue,
+            orders_count=pt.orders_count,
+            units_sold=pt.units_sold,
+        )
+        for pt in previous_analytics.daily_trend
+    ]
+
+    truncated = limit is not None and len(prod_alerts) > limit
+    sliced_alerts = prod_alerts[:limit] if limit is not None else prod_alerts
 
     overview_limitations = [
         "Ngưỡng tồn kho tối thiểu và giá vốn là dữ liệu tham khảo ban đầu, chưa bao gồm tồn kho an toàn hay thời gian giao hàng của nhà cung cấp.",
@@ -1544,8 +1855,18 @@ def build_recommendations_overview(
         triggered_count=triggered_count,
         rules=rules,
         inventory_summary=inv_summary,
-        product_alerts=prod_alerts,
+        product_alerts=sliced_alerts,
         total_product_alerts=total_prod_alerts,
+        product_alerts_truncated=truncated,
+        has_sales_in_period=has_sales_in_period,
+        scope_location_id=inventory_ctx.selected_location_id if inventory_ctx else location_id,
+        scope_location_name=inventory_ctx.selected_location_name if inventory_ctx else "Toàn hệ thống",
+        available_locations=inventory_ctx.available_locations if inventory_ctx else [],
+        current_daily_trend=current_trend,
+        previous_daily_trend=previous_trend,
+        expiry_context=expiry_ctx,
+        profitability_context=profit_ctx,
+        work_summary=work_summary,
         forecast_context=forecast_context,
         limitations=overview_limitations,
         disclaimer=DECISION_DISCLAIMER,

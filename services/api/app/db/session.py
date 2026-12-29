@@ -12,7 +12,7 @@ from sqlalchemy.exc import ArgumentError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
-from app.core.errors import AuthNotConfiguredError, DatabaseUnavailableError
+from app.core.errors import AppServiceError, AuthNotConfiguredError, DatabaseUnavailableError
 
 _ALLOWED_POSTGRES_SCHEMES = frozenset({"postgresql", "postgres", "postgresql+psycopg"})
 _ENGINE_LOCK = threading.Lock()
@@ -61,9 +61,9 @@ def get_engine(raw_url: str) -> Engine:
             engine = create_engine(
                 dsn,
                 pool_pre_ping=True,
-                pool_size=20,
-                max_overflow=30,
-                pool_timeout=15,
+                pool_size=25,
+                max_overflow=55,
+                pool_timeout=20,
                 future=True,
             )
             _ENGINES[dsn] = engine
@@ -77,6 +77,18 @@ def dispose_cached_engines() -> None:
         _ENGINES.clear()
     for engine in engines:
         engine.dispose()
+    try:
+        from app.modules.tenant.context import clear_verified_table_caches
+
+        clear_verified_table_caches()
+    except Exception:
+        pass
+    try:
+        from app.modules.realtime.pulse_engine import clear_realtime_table_cache
+
+        clear_realtime_table_cache()
+    except Exception:
+        pass
 
 
 @contextmanager
@@ -91,6 +103,14 @@ def session_scope(settings: Settings) -> Iterator[Session]:
             session.rollback()
         except SQLAlchemyError:
             pass
+        orig = getattr(exc, "orig", None)
+        sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+        if sqlstate in ("55P03", "40P01", "40001"):
+            raise AppServiceError(
+                409,
+                "CONCURRENT_STOCK_CONFLICT",
+                "Sản phẩm đang có nhiều khách đặt mua cùng lúc. Vui lòng làm mới tồn kho và thử lại.",
+            ) from exc
         raise DatabaseUnavailableError() from exc
     except Exception:
         try:

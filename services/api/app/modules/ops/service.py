@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import secrets
@@ -32,7 +32,11 @@ from app.modules.ops.schemas import (
     OpsTelemetryRollupItem,
     OpsVerificationRunItem,
     RecordDeploymentEventRequest,
+    StockCheckExample,
+    StockCheckResult,
+    StockReconciliationResponse,
 )
+from app.modules.ops.stock_reconciliation import STOCK_CHECKS
 from app.modules.ops.telemetry import (
     GLOBAL_OPS_TELEMETRY,
     evaluate_dependency_readiness,
@@ -371,6 +375,65 @@ def get_ops_overview_summary(
         latest_security_scan_status=latest_sec.status if latest_sec else None,
         latest_load_status=latest_load.status if latest_load else None,
         checked_at=readiness.checked_at,
+    )
+
+
+_STOCK_PROBLEMS_VI = {
+    "LEDGER_DIFFERS": "Tồn đang ghi khác với tổng nhập xuất trong sổ kho",
+    "TOTAL_DIFFERS": "Tổng tồn của sản phẩm khác với cộng tồn các cửa hàng",
+    "ISSUED_TOO_LITTLE": "Đơn đã hoàn tất nhưng chưa xuất đủ kho",
+    "ISSUED_TOO_MUCH": "Xuất kho nhiều hơn số bán trong đơn",
+    "ISSUE_WITHOUT_ORDER": "Có xuất kho bán hàng nhưng không tìm thấy đơn",
+    "LOTS_EXCEED_STOCK": "Số còn theo lô nhiều hơn tồn",
+    "EXPIRY_MISSING": "Hàng bắt buộc có hạn dùng nhưng chưa ghi đủ hạn",
+}
+
+
+def get_stock_reconciliation_status(
+    session: Session,
+    *,
+    settings: Settings,
+    current_user: AuthUserPublic,
+) -> StockReconciliationResponse:
+    ns, scope = _resolve_ns_and_scope(session, settings=settings, current_user=current_user)
+    if scope.enforced and not scope.has_all_access:
+        raise LocationAccessDeniedError("Kết quả đối soát tồn kho toàn chuỗi yêu cầu quyền truy cập tất cả chi nhánh.")
+
+    def latest(*statuses: str) -> PlatformJob | None:
+        return session.scalar(
+            select(PlatformJob)
+            .where(
+                PlatformJob.source_namespace == ns,
+                PlatformJob.job_type == "STOCK_RECONCILIATION",
+                PlatformJob.status.in_(statuses),
+            )
+            .order_by(PlatformJob.id.desc())
+            .limit(1)
+        )
+
+    done, failed = latest("SUCCEEDED"), latest("FAILED")
+    summary = json.loads(done.result_summary_json) if done is not None and done.result_summary_json else {}
+    titles = {c.key: c.title_vi for c in STOCK_CHECKS}
+    checked_at = done.finished_at if done is not None else None
+    return StockReconciliationResponse(
+        checked_at=checked_at,
+        issue_count=summary.get("issue_count", 0),
+        checks=[
+            StockCheckResult(
+                key=c["key"],
+                title_vi=titles.get(c["key"], c["key"]),
+                issue_count=c["issue_count"],
+                examples=[
+                    StockCheckExample(**e, problem_vi=_STOCK_PROBLEMS_VI.get(e["problem"], e["problem"]))
+                    for e in c["examples"]
+                ],
+            )
+            for c in summary.get("checks", [])
+        ],
+        is_running=latest("QUEUED", "RUNNING") is not None,
+        last_run_failed=failed is not None and (done is None or failed.id > done.id),
+        is_overdue=checked_at is not None and _utc_now() - checked_at > timedelta(hours=36),
+        can_run="jobs:manage" in current_user.permissions,
     )
 
 

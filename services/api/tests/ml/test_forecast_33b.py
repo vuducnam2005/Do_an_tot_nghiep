@@ -543,6 +543,19 @@ def test_sku_regimes_low_count_policy_missing_day_guard_and_non_decomposition(
     caps = repo.get_capabilities()
     by_sku = {p.product_id: p for p in caps.products}
 
+    # The nightly run keeps to the products that earn the most
+    limited = run_scoped_forecast_suite(
+        settings=_build_synthetic_lakehouse_33b(tmp_path / "limited", total_days=120),
+        scopes=("product",),
+        horizons=(7,),
+        targets=("revenue",),
+        products_limit=2,
+        max_folds=2,
+        hgbr_max_iter=5,
+        activate_immediately=False,
+    )
+    assert limited["trained_in_this_run"] + limited["insufficient_in_this_run"] == 2
+
     assert by_sku["SKU_SMOOTH"].demand_regime in ("smooth", "erratic")
     assert by_sku["SKU_SMOOTH"].policy_mode == "full_competition"
     assert by_sku["SKU_SMOOTH"].readiness_h30 == DataReadinessStatus.READY
@@ -890,6 +903,30 @@ def test_store_forecast_calendar_evidence_and_scoped_branch_isolation_postgres(
             )
             assert r_own_ev.status_code == 200
             assert len(r_own_ev.json()["covariate_availability"]) >= 4
+
+            # - The figure to compare with is what was really sold in the same number of days just before
+            history = [point["actual_value"] for point in own_fc["historical_context"]]
+            assert len(history) == 30 and own_fc["previous_total_value"] == sum(history)
+            assert own_fc["change_pct"] == round(
+                (own_fc["total_predicted_value"] - sum(history)) / sum(history) * 100, 2
+            )
+
+            # - The store comparison: every store that sells for the admin, the own store only for the manager
+            choices = "/api/v1/forecast/scoped/choices?target_metric=revenue&horizon=7"
+            seen = client.get(choices, headers=admin_h).json()
+            assert seen["suite_status"] == "READY" and seen["covers_all_locations"] is True
+            assert [item["location_id"] for item in seen["branches"]] == ["loc_q1_33b", "loc_q3_33b"]
+            week = client.get(
+                "/api/v1/forecast/scoped/latest?scope_type=location&location_id=loc_q3_33b&horizon=7", headers=admin_h
+            ).json()
+            assert len(week["historical_context"]) == 28
+            assert seen["branches"][1]["total_predicted_value"] == week["total_predicted_value"]
+            assert seen["branches"][1]["change_pct"] == week["change_pct"] is not None
+            assert [item["product_id"] for item in seen["products"]] == ["SKU_SMOOTH"], "only what has a forecast"
+            own = client.get(choices, headers=mgr_q1_h).json()
+            assert [item["location_id"] for item in own["branches"]] == ["loc_q1_33b"]
+            assert own["covers_all_locations"] is False and own["categories"] == [] and own["products"] == []
+            assert client.get(choices, headers=no_loc_h).status_code == 403
 
             # - Blocked (403 LOCATION_ACCESS_DENIED) on other branch loc_q3_33b, overall, category, and product!
             for forbidden_url in (

@@ -10,10 +10,12 @@ import secrets
 from typing import Iterable, Sequence
 
 from sqlalchemy import func, or_, select, text
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 
+from app.core.business_time import vietnam_date
 from app.core.config import Settings
 from app.core.errors import (
+    AppServiceError,
     InsufficientStockError,
     InvalidPurchasingOperationError,
     LocationAccessDeniedError,
@@ -22,13 +24,25 @@ from app.core.errors import (
 )
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import AuthUserPublic
-from app.modules.inventory.models import StockBalance
+from app.modules.commerce.search_utils import invalidate_catalog_cache
+from app.modules.inventory.lot_flow import (
+    LotShare,
+    add_lots_in_tx,
+    lot_label,
+    lot_stock_map,
+    lots_moved_by,
+)
+from app.modules.inventory.lot_models import InventoryLot, InventoryLotMovement
+from app.modules.inventory.lot_schemas import DocumentLotItem, ReturnedLotLine
+from app.modules.inventory.lot_service import business_today_vn
+from app.modules.inventory.models import StockBalance, StockLedgerEntry
 from app.modules.inventory.service import (
     _append_ledger_and_apply_balance,
     _ensure_and_lock_balances,
     _sync_legacy_projections_for_products_in_tx,
     has_applied_cutover,
 )
+from app.modules.inventory.valuation import cumulative_share, value_receipt, value_supplier_return
 from app.modules.organization.access import (
     UserLocationScope,
     assert_location_id_permitted,
@@ -36,6 +50,7 @@ from app.modules.organization.access import (
 )
 from app.modules.organization.models import OrgLocation
 from app.modules.products.models import Product
+from app.modules.products.profitability import format_signed_decimal_amount, hide_cost_without_permission
 from app.modules.products.repository import resolve_product_by_identifier
 from app.modules.products.schemas import format_decimal_amount
 from app.modules.purchasing.models import (
@@ -82,8 +97,8 @@ from app.modules.purchasing.schemas import (
 from app.modules.sales.profiles import resolve_sales_source_profile
 
 PAYMENT_SCOPE_NOTE_VI = (
-    "Hệ thống chưa kích hoạt sổ công nợ hay cổng thanh toán nhà cung cấp; "
-    "mọi đơn mua và phiếu nhận hàng giữ nguyên trạng thái chưa theo dõi thanh toán."
+    "Hệ thống theo dõi chi tiền nhập hàng, công nợ phải trả nhà cung cấp và đối chiếu dòng tiền thực tế "
+    "(Tiền thu bán hàng − Tiền chi nhập hàng), tách bạch hoàn toàn với Doanh thu thuần và Lãi gộp bán hàng."
 )
 
 
@@ -250,6 +265,7 @@ def _term_to_item(
         supplier_name=sup.supplier_name,
         product_id=prod.public_id,
         external_product_id=prod.external_product_id,
+        product_code=prod.product_code,
         product_name=prod.product_name,
         category=prod.category.name if prod.category else "Chưa phân loại",
         supplier_product_code=term.supplier_product_code,
@@ -270,9 +286,103 @@ def _term_to_item(
     )
 
 
+def _document_lots(
+    session: Session, documents: Iterable[GoodsReceipt | PurchaseVendorReturn]
+) -> dict[str, list[DocumentLotItem]]:
+    """{ledger row of a document line: its lots}, read back from the lot movements in one query."""
+    entry_ids = [ln.ledger_entry_public_id for doc in documents for ln in doc.lines if ln.ledger_entry_public_id]
+    if not entry_ids:
+        return {}
+    today = business_today_vn()
+    found: dict[str, list[DocumentLotItem]] = {}
+    quantity = func.sum(InventoryLotMovement.quantity_delta)
+    for entry_id, lot, moved in session.execute(
+        select(StockLedgerEntry.public_id, InventoryLot, quantity)
+        .join(InventoryLotMovement, InventoryLotMovement.stock_ledger_entry_id == StockLedgerEntry.id)
+        .join(InventoryLot, InventoryLot.id == InventoryLotMovement.lot_id)
+        .where(StockLedgerEntry.public_id.in_(entry_ids))
+        .group_by(StockLedgerEntry.public_id, InventoryLot.id)
+        .order_by(func.min(InventoryLotMovement.id))
+    ):
+        found.setdefault(entry_id, []).append(
+            DocumentLotItem(
+                **lot_label(lot, today),
+                lot_id=lot.public_id,
+                quantity=abs(int(moved)),
+                remaining_quantity=int(lot.remaining_quantity),
+            )
+        )
+    return found
+
+
+def _lots_going_back(
+    session: Session,
+    *,
+    receipt_line: GoodsReceiptLine,
+    balance: StockBalance,
+    quantity: int,
+    chosen: list[ReturnedLotLine] | None,
+    product_name: str,
+) -> list[tuple[int, int]] | None:
+    """Lots of a supplier return: only lots this receipt brought. None when the receipt recorded no lot at all."""
+    entry_id = session.scalar(
+        select(StockLedgerEntry.id).where(StockLedgerEntry.public_id == receipt_line.ledger_entry_public_id)
+    )
+    brought = lots_moved_by(session, [entry_id] if entry_id else [], movement_types=("LOT_RECEIPT",)).get(entry_id or 0, [])
+    if not brought:
+        return None
+    lots = {
+        lot.id: lot
+        for lot in session.scalars(
+            select(InventoryLot).where(InventoryLot.id.in_([s.lot_id for s in brought])).with_for_update()
+        )
+    }
+    left = {s.lot_id: int(lots[s.lot_id].remaining_quantity) for s in brought if lots[s.lot_id].remaining_quantity > 0}
+    stock = lot_stock_map(
+        session,
+        source_namespace=balance.source_namespace,
+        location_ids=[balance.location_id],
+        product_ids=[balance.product_id],
+    ).get((balance.location_id, balance.product_id))
+    without_lot = min(
+        int(receipt_line.accepted_base_qty) - sum(s.quantity for s in brought),
+        int(balance.on_hand_quantity) - (stock.tracked if stock else 0),
+    )
+    if chosen is None:
+        kinds = len(left) + (without_lot > 0)
+        if kinds == 1:
+            chosen_pairs = {next(iter(left), None): quantity}
+        elif quantity == sum(left.values()) + max(0, without_lot):
+            return list(left.items())
+        elif kinds == 0:
+            chosen_pairs = {brought[0].lot_id: quantity}  # refused below: nothing of it is left
+        else:
+            raise AppServiceError(
+                422,
+                "LOT_SELECTION_REQUIRED",
+                f"Phiếu nhận có nhiều lô '{product_name}'. Vui lòng chọn lô xuất trả.",
+            )
+    else:
+        by_public_id = {lots[s.lot_id].public_id: s.lot_id for s in brought}
+        if any(c.lot_id is not None and c.lot_id not in by_public_id for c in chosen):
+            raise InvalidPurchasingOperationError(f"Lô được chọn của '{product_name}' không thuộc phiếu nhận này.")
+        if sum(c.quantity for c in chosen) != quantity or len({c.lot_id for c in chosen}) != len(chosen):
+            raise AppServiceError(
+                422, "LOT_ALLOCATION_TOTAL_MISMATCH", f"Tổng số lượng các lô của '{product_name}' phải bằng số lượng trả."
+            )
+        chosen_pairs = {by_public_id[c.lot_id] if c.lot_id else None: c.quantity for c in chosen}
+    if chosen_pairs.get(None, 0) > max(0, without_lot):
+        raise PurchasingConflictError(
+            f"'{product_name}' chỉ còn {max(0, without_lot)} đơn vị chưa ghi lô của phiếu nhận này.",
+            error_code="LOT_NOT_AVAILABLE",
+        )
+    return [(lot_id, n) for lot_id, n in chosen_pairs.items() if lot_id is not None]
+
+
 def _receipt_to_item(
     grn: GoodsReceipt,
     *,
+    lots: dict[str, list[DocumentLotItem]],
     po_map: dict[int, PurchaseOrder],
     sup_map: dict[int, Supplier],
     loc_map: dict[int, OrgLocation],
@@ -291,6 +401,7 @@ def _receipt_to_item(
             GoodsReceiptLineItem(
                 product_id=prod.public_id if prod else "",
                 external_product_id=prod.external_product_id if prod else str(gl.product_id),
+                product_code=prod.product_code if prod else None,
                 product_name=prod.product_name if prod else str(gl.product_id),
                 purchase_unit=gl.purchase_unit,
                 base_stock_unit=gl.base_stock_unit,
@@ -308,8 +419,12 @@ def _receipt_to_item(
                 actual_line_total_cost=format_decimal_amount(gl.actual_line_total_cost) or "0.00",
                 discrepancy_note=gl.discrepancy_note,
                 ledger_entry_public_id=gl.ledger_entry_public_id,
+                lots=lots.get(gl.ledger_entry_public_id or "", []),
             )
         )
+    from app.modules.purchasing.cashflow_service import compute_receipt_remaining_payable
+
+    rem_payable = compute_receipt_remaining_payable(grn)
     return GoodsReceiptItem(
         receipt_id=grn.public_id,
         receipt_code=grn.receipt_code,
@@ -325,7 +440,11 @@ def _receipt_to_item(
         total_damaged_base_qty=int(grn.total_damaged_base_qty),
         total_shortage_base_qty=int(grn.total_shortage_base_qty),
         total_actual_cost_amount=format_decimal_amount(grn.total_actual_cost_amount) or "0.00",
-        payment_settlement_status="UNTRACKED_NO_AP_SCOPE",
+        paid_amount_vnd=format_decimal_amount(grn.paid_amount_vnd) or "0.00",
+        returned_credit_amount_vnd=format_decimal_amount(grn.returned_credit_amount_vnd) or "0.00",
+        remaining_payable_vnd=format_decimal_amount(rem_payable) or "0.00",
+        payment_due_date=grn.payment_due_date,
+        payment_settlement_status=grn.payment_settlement_status,  # type: ignore[arg-type]
         note=grn.note,
         received_by_display_name=actors.get(grn.received_by_user_id, "Nhân viên kho"),
         received_at=grn.received_at,
@@ -337,6 +456,7 @@ def _receipt_to_item(
 def _vret_to_item(
     vret: PurchaseVendorReturn,
     *,
+    lots: dict[str, list[DocumentLotItem]],
     grn_map: dict[int, GoodsReceipt],
     po_map: dict[int, PurchaseOrder],
     sup_map: dict[int, Supplier],
@@ -356,14 +476,20 @@ def _vret_to_item(
             VendorReturnLineItem(
                 product_id=prod.public_id if prod else "",
                 external_product_id=prod.external_product_id if prod else str(vl.product_id),
+                product_code=prod.product_code if prod else None,
                 product_name=prod.product_name if prod else str(vl.product_id),
                 return_base_qty=int(vl.return_base_qty),
                 unit_cost_base=_fmt_4dp(vl.unit_cost_base) or "0.00",
                 reversed_cost_amount=format_decimal_amount(vl.reversed_cost_amount) or "0.00",
+                inventory_value_amount=format_decimal_amount(vl.inventory_value_amount),
+                cost_difference_amount=format_signed_decimal_amount(vl.cost_difference_amount),
                 line_reason=vl.line_reason,
                 ledger_entry_public_id=vl.ledger_entry_public_id,
+                lots=lots.get(vl.ledger_entry_public_id, []),
             )
         )
+    # Returns posted before migration 20261231_0064 did not record these two amounts.
+    recorded = all(vl.inventory_value_amount is not None for vl in vret.lines)
     return VendorReturnItem(
         return_id=vret.public_id,
         return_code=vret.return_code,
@@ -379,6 +505,12 @@ def _vret_to_item(
         reason=vret.reason,
         total_returned_base_qty=int(vret.total_returned_base_qty),
         total_reversed_cost_amount=format_decimal_amount(vret.total_reversed_cost_amount) or "0.00",
+        total_inventory_value_amount=(
+            format_decimal_amount(sum(vl.inventory_value_amount for vl in vret.lines)) if recorded else None
+        ),
+        total_cost_difference_amount=(
+            format_signed_decimal_amount(sum(vl.cost_difference_amount for vl in vret.lines)) if recorded else None
+        ),
         payment_settlement_status="UNTRACKED_NO_AP_SCOPE",
         created_by_display_name=actors.get(vret.created_by_user_id, "Quản lý"),
         returned_at=vret.returned_at,
@@ -417,6 +549,7 @@ def _po_to_item(
             PurchaseOrderLineItem(
                 product_id=prod.public_id if prod else "",
                 external_product_id=prod.external_product_id if prod else str(ln.product_id),
+                product_code=prod.product_code if prod else None,
                 product_name=prod.product_name if prod else str(ln.product_id),
                 purchase_unit=ln.purchase_unit,
                 base_stock_unit=ln.base_stock_unit,
@@ -434,15 +567,19 @@ def _po_to_item(
                 closed_unfulfilled_base_qty=int(ln.closed_unfulfilled_base_qty),
                 remaining_base_qty=int(ln.remaining_base_qty),
                 returned_to_vendor_base_qty=int(ln.returned_to_vendor_base_qty),
+                expiry_required=bool(prod and prod.expiry_required),
                 line_note=ln.line_note,
             )
         )
 
     po_map = {po.id: po}
     grn_map = {g.id: g for g in po.receipts}
+    session = object_session(po)
+    lots = _document_lots(session, [*po.receipts, *vret_by_po.get(po.id, [])]) if session is not None else {}
     receipt_items = [
         _receipt_to_item(
             grn,
+            lots=lots,
             po_map=po_map,
             sup_map=sup_map,
             loc_map=loc_map,
@@ -454,6 +591,7 @@ def _po_to_item(
     vret_items = [
         _vret_to_item(
             vret,
+            lots=lots,
             grn_map=grn_map,
             po_map=po_map,
             sup_map=sup_map,
@@ -493,7 +631,7 @@ def _po_to_item(
         days_overdue=max(0, days_overdue),
         currency=po.currency,
         over_receipt_policy="STRICT_NO_OVER_RECEIPT",
-        payment_settlement_status="UNTRACKED_NO_AP_SCOPE",
+        payment_settlement_status=po.payment_settlement_status,  # type: ignore[arg-type]
         payment_terms_days_snapshot=int(po.payment_terms_days_snapshot),
         total_ordered_amount=format_decimal_amount(po.total_ordered_amount) or "0.00",
         total_received_actual_amount=format_decimal_amount(po.total_received_actual_amount) or "0.00",
@@ -579,7 +717,7 @@ def _hydrate_and_serialize_pos(
     for vr in vrets:
         actor_ids.append(vr.created_by_user_id)
     actors = _resolve_user_names(session, actor_ids)
-    today_utc = _utc_now().date()
+    today_utc = vietnam_date(_utc_now())
 
     return [
         _po_to_item(
@@ -596,6 +734,7 @@ def _hydrate_and_serialize_pos(
     ]
 
 
+@hide_cost_without_permission
 def get_purchasing_workspace(
     session: Session,
     *,
@@ -630,20 +769,52 @@ def get_purchasing_workspace(
         .unique()
         .all()
     )
-    products = [
-        PurchasingProductOption(
-            product_id=p.public_id,
-            external_product_id=p.external_product_id,
-            product_name=p.product_name,
-            category=p.category.name if p.category else "Chưa phân loại",
-            base_unit=(p.unit or "đơn vị").strip() or "đơn vị",
-            default_purchase_unit=p.purchase_unit,
-            default_conversion_factor=int(p.unit_conversion_factor) if p.unit_conversion_factor else 1,
-            reference_cost_price=format_decimal_amount(p.cost_price),
-            reorder_point=p.reorder_point,
+    pref_terms_rows = session.execute(
+        select(SupplierProductTerm, Supplier)
+        .join(Supplier, Supplier.id == SupplierProductTerm.supplier_id)
+        .where(
+            SupplierProductTerm.source_namespace == ns,
+            SupplierProductTerm.is_active.is_(True),
+            Supplier.status == "ACTIVE",
         )
-        for p in prod_rows
-    ]
+        .order_by(SupplierProductTerm.is_preferred.desc(), SupplierProductTerm.id.asc())
+    ).all()
+    pref_by_pid: dict[int, tuple[SupplierProductTerm, Supplier]] = {}
+    for term_row, sup_row in pref_terms_rows:
+        pref_by_pid.setdefault(term_row.product_id, (term_row, sup_row))
+
+    products = []
+    for p in prod_rows:
+        pref = pref_by_pid.get(p.id)
+        pref_base_cost: str | None = None
+        if pref is not None:
+            t_row = pref[0]
+            conv = max(1, int(t_row.unit_conversion_factor))
+            pref_base_cost = format_decimal_amount(
+                (Decimal(t_row.contract_unit_price) / Decimal(conv)).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+            )
+        products.append(
+            PurchasingProductOption(
+                product_id=p.public_id,
+                external_product_id=p.external_product_id,
+                product_code=p.product_code,
+                product_name=p.product_name,
+                category=p.category.name if p.category else "Chưa phân loại",
+                base_unit=(p.unit or "đơn vị").strip() or "đơn vị",
+                default_purchase_unit=p.purchase_unit,
+                # Without a purchase unit the factor only describes a pack SKU's content; one received pack is one pack.
+                default_conversion_factor=int(p.unit_conversion_factor) if p.purchase_unit and p.unit_conversion_factor else 1,
+                selling_price=format_decimal_amount(p.selling_price),
+                reference_cost_price=format_decimal_amount(p.cost_price),
+                preferred_supplier_id=pref[1].public_id if pref is not None else None,
+                preferred_supplier_name=pref[1].supplier_name if pref is not None else None,
+                preferred_contract_unit_cost=pref_base_cost,
+                expiry_required=bool(p.expiry_required),
+                reorder_point=p.reorder_point,
+            )
+        )
 
     active_sup_cnt = int(
         session.scalar(
@@ -682,7 +853,7 @@ def get_purchasing_workspace(
         vret_filters.append(PurchaseVendorReturn.location_id.in_(scope.allowed_location_ids))
         bal_filters.append(StockBalance.location_id.in_(scope.allowed_location_ids))
 
-    today_utc = _utc_now().date()
+    today_utc = vietnam_date(_utc_now())
     po_rows = session.scalars(select(PurchaseOrder).where(*po_filters)).all()
     draft_sub_cnt = sum(1 for p in po_rows if p.status in ("DRAFT", "SUBMITTED"))
     app_part_cnt = sum(1 for p in po_rows if p.status in ("APPROVED", "PARTIALLY_RECEIVED"))
@@ -912,6 +1083,7 @@ def update_supplier(
     )
 
 
+@hide_cost_without_permission
 def list_supplier_terms(
     session: Session,
     *,
@@ -1120,6 +1292,7 @@ def update_supplier_term(
     return _term_to_item(term, sup=sup, prod=prod)
 
 
+@hide_cost_without_permission
 def list_purchase_orders(
     session: Session,
     *,
@@ -1180,6 +1353,7 @@ def list_purchase_orders(
     return PurchaseOrderListResponse(items=items, total=len(items))
 
 
+@hide_cost_without_permission
 def get_purchase_order_detail(
     session: Session,
     *,
@@ -1231,7 +1405,7 @@ def create_purchase_order(
     )
 
     now = _utc_now()
-    order_dt = payload.order_date or now.date()
+    order_dt = payload.order_date or vietnam_date(now)
     if payload.expected_delivery_date is not None and payload.expected_delivery_date < order_dt:
         raise InvalidPurchasingOperationError("Ngày dự kiến giao hàng không được nhỏ hơn ngày lập đơn.")
 
@@ -1700,6 +1874,7 @@ def cancel_purchase_order(
     )
 
 
+@hide_cost_without_permission
 def list_goods_receipts(
     session: Session,
     *,
@@ -1767,9 +1942,11 @@ def list_goods_receipts(
     )
     actors = _resolve_user_names(session, [r.received_by_user_id for r in rows])
 
+    lots = _document_lots(session, rows)
     items = [
         _receipt_to_item(
             r,
+            lots=lots,
             po_map=po_map,
             sup_map=sup_map,
             loc_map=loc_map,
@@ -1781,6 +1958,7 @@ def list_goods_receipts(
     return GoodsReceiptListResponse(items=items, total=len(items))
 
 
+@hide_cost_without_permission
 def get_goods_receipt_detail(
     session: Session,
     *,
@@ -1818,6 +1996,7 @@ def get_goods_receipt_detail(
     actors = _resolve_user_names(session, [grn.received_by_user_id])
     return _receipt_to_item(
         grn,
+        lots=_document_lots(session, [grn]),
         po_map={po.id: po} if po else {},
         sup_map={sup.id: sup} if sup else {},
         loc_map=loc_map,
@@ -1885,6 +2064,7 @@ def post_goods_receipt(
                         "close_disc": li.close_discrepancy_qty,
                         "price": str(li.actual_unit_price_purchase) if li.actual_unit_price_purchase is not None else None,
                         "landed": str(li.landed_extra_cost_amount),
+                        **({"lots": [lot.model_dump(mode="json") for lot in li.lots]} if li.lots else {}),
                     }
                     for li, _, p in canonical_lines
                 ],
@@ -1929,8 +2109,24 @@ def post_goods_receipt(
                 f"Sản phẩm '{prod.product_name}' nhận ({l_in.accepted_base_qty}) và đóng thiếu/hỏng ({l_in.close_discrepancy_qty}) vượt quá phần còn lại ({po_line.remaining_base_qty} {po_line.base_stock_unit}).",
                 error_code="PO_OVER_RECEIPT_BLOCKED",
             )
+        dated = sum(lot.quantity for lot in l_in.lots if lot.expiry_date is not None)
+        if prod.expiry_required and dated != int(l_in.accepted_base_qty):
+            raise AppServiceError(
+                422,
+                "LOT_EXPIRY_REQUIRED",
+                f"'{prod.product_name}' bắt buộc có mã lô và hạn dùng: đã nhập {dated}/{l_in.accepted_base_qty} "
+                f"{po_line.base_stock_unit}. Chưa có mặt hàng nào được ghi sổ.",
+            )
 
     now = _utc_now()
+    from app.modules.commerce.scheduled_pickup import SupplyDoc, goods_arrived_in_tx, lock_waiting_orders
+
+    waiting_orders = lock_waiting_orders(
+        session,
+        source_namespace=ns,
+        location_id=int(po.destination_location_id),
+        product_ids=[po_line.product_id for _, po_line, _ in canonical_lines],
+    )
     pairs = [(po.destination_location_id, po_line.product_id) for _, po_line, _ in canonical_lines]
     locked_bals = _ensure_and_lock_balances(
         session, source_namespace=ns, pairs=pairs, now=now
@@ -2024,16 +2220,23 @@ def post_goods_receipt(
                 actor_user_id=current_user.id,
                 occurred_at=now,
                 idempotency_key=f"grn:{grn.public_id}:{po_line.product_id}"[:64],
-                unit_cost=actual_unit_cost_base,
-                cost_basis_status="VERIFIED_RECEIPT_COST",
+                valuation=value_receipt(acc_qty, actual_unit_cost_base, value=actual_line_total),
             )
             ledger_pub_id = entry.public_id
-
-            bal.verified_costed_quantity = int(bal.verified_costed_quantity) + acc_qty
-            bal.verified_cost_pool_amount = (
-                Decimal(bal.verified_cost_pool_amount) + actual_line_total
-            ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            bal.latest_verified_unit_cost = actual_unit_cost_base
+            add_lots_in_tx(
+                session,
+                balance=bal,
+                entry=entry,
+                shares=[
+                    LotShare(lot.lot_code, lot.quantity, lot.manufactured_date, lot.expiry_date, lot.expiry_date_type)
+                    for lot in l_in.lots
+                ],
+                movement_type="LOT_RECEIPT",
+                source_type="PURCHASE_RECEIPT",
+                place=loc.location_name,
+                actor_user_id=current_user.id,
+                now=now,
+            )
 
             avg_after = (
                 (bal.verified_cost_pool_amount / Decimal(bal.verified_costed_quantity)).quantize(
@@ -2095,6 +2298,29 @@ def post_goods_receipt(
         Decimal(po.total_received_actual_amount) + total_actual_cost
     ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
+    if payload.settlement_mode is not None:
+        from app.modules.purchasing.cashflow_service import (
+            _require_cost_permission,
+            apply_receipt_settlement_in_tx,
+        )
+
+        _require_cost_permission(current_user)
+        apply_receipt_settlement_in_tx(
+            session,
+            grn=grn,
+            po=po,
+            settlement_mode=payload.settlement_mode,
+            payment_method=payload.payment_method,
+            upfront_paid_vnd=payload.upfront_paid_vnd,
+            payment_due_date=payload.payment_due_date,
+            reference_note=payload.payment_note or payload.note,
+            actor_user_id=current_user.id,
+            now=now,
+            idempotency_key=(
+                f"grn_settle:{payload.idempotency_key}"[:64] if payload.idempotency_key else None
+            ),
+        )
+
     prev_status = po.status
     if all(int(ln.remaining_base_qty) == 0 for ln in po.lines):
         if any(int(ln.closed_unfulfilled_base_qty) > 0 for ln in po.lines):
@@ -2133,6 +2359,14 @@ def post_goods_receipt(
     )
 
     if changed_pids:
+        goods_arrived_in_tx(
+            session,
+            orders=waiting_orders,
+            location_id=int(po.destination_location_id),
+            balances=locked_bals,
+            supply=SupplyDoc("GOODS_RECEIPT", grn.receipt_code),
+            now=now,
+        )
         _sync_legacy_projections_for_products_in_tx(
             session,
             source_namespace=ns,
@@ -2142,6 +2376,7 @@ def post_goods_receipt(
         )
 
     session.commit()
+    invalidate_catalog_cache(ns)
     return get_goods_receipt_detail(
         session,
         settings=settings,
@@ -2150,6 +2385,7 @@ def post_goods_receipt(
     )
 
 
+@hide_cost_without_permission
 def list_vendor_returns(
     session: Session,
     *,
@@ -2211,9 +2447,11 @@ def list_vendor_returns(
     )
     actors = _resolve_user_names(session, [r.created_by_user_id for r in rows])
 
+    lots = _document_lots(session, rows)
     items = [
         _vret_to_item(
             r,
+            lots=lots,
             grn_map=grn_map,
             po_map=po_map,
             sup_map=sup_map,
@@ -2301,7 +2539,14 @@ def post_vendor_return(
             "grn_id": grn.public_id,
             "reason": payload.reason,
             "lines": sorted(
-                [{"product_id": p.public_id, "qty": li.return_base_qty} for li, _, _, p in resolved_lines],
+                [
+                    {
+                        "product_id": p.public_id,
+                        "qty": li.return_base_qty,
+                        **({"lots": [c.model_dump() for c in li.lots]} if li.lots else {}),
+                    }
+                    for li, _, _, p in resolved_lines
+                ],
                 key=lambda x: str(x["product_id"]),
             ),
         }
@@ -2329,6 +2574,7 @@ def post_vendor_return(
             session.commit()
             return _vret_to_item(
                 existing_vr,
+                lots=_document_lots(session, [existing_vr]),
                 grn_map={grn.id: grn},
                 po_map={po.id: po},
                 sup_map={sup.id: sup},
@@ -2386,11 +2632,15 @@ def post_vendor_return(
     for li, gl, po_line, prod in resolved_lines:
         r_qty = int(li.return_base_qty)
         unit_cost = Decimal(gl.actual_unit_cost_base)
-        rev_amt = (unit_cost * Decimal(r_qty)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        # The supplier credits what this receipt really cost, however many partial returns it takes.
+        rev_amt = cumulative_share(
+            Decimal(gl.actual_line_total_cost), int(gl.accepted_base_qty), int(gl.returned_base_qty), r_qty, Decimal("0.01")
+        )
         total_rev_cost += rev_amt
         changed_pids.append(gl.product_id)
 
         bal = locked_bals[(grn.destination_location_id, gl.product_id)]
+        valuation = value_supplier_return(bal, r_qty, rev_amt)
         entry = _append_ledger_and_apply_balance(
             session,
             balance=bal,
@@ -2403,15 +2653,11 @@ def post_vendor_return(
             actor_user_id=current_user.id,
             occurred_at=now,
             idempotency_key=f"vret:{vret.public_id}:{gl.product_id}"[:64],
-            unit_cost=unit_cost,
-            cost_basis_status="VERIFIED_RECEIPT_COST",
+            valuation=valuation,
+            lots_out=_lots_going_back(
+                session, receipt_line=gl, balance=bal, quantity=r_qty, chosen=li.lots, product_name=prod.product_name
+            ),
         )
-
-        bal.verified_costed_quantity = max(0, int(bal.verified_costed_quantity) - r_qty)
-        pool_deduct = min(Decimal(bal.verified_cost_pool_amount), rev_amt)
-        bal.verified_cost_pool_amount = (
-            Decimal(bal.verified_cost_pool_amount) - pool_deduct
-        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         avg_after = (
             (bal.verified_cost_pool_amount / Decimal(bal.verified_costed_quantity)).quantize(
@@ -2432,8 +2678,8 @@ def post_vendor_return(
                 event_type="VENDOR_RETURN_COST_REVERSAL",
                 source_doc_code=vret.return_code,
                 quantity_delta_base=-r_qty,
-                unit_cost_base=unit_cost,
-                line_total_cost_delta=-rev_amt,
+                unit_cost_base=valuation.unit_cost or Decimal("0"),
+                line_total_cost_delta=-valuation.value,
                 weighted_avg_verified_cost_after=avg_after,
                 verified_costed_qty_after=int(bal.verified_costed_quantity),
                 verified_cost_pool_after=bal.verified_cost_pool_amount,
@@ -2453,12 +2699,32 @@ def post_vendor_return(
                 return_base_qty=r_qty,
                 unit_cost_base=unit_cost,
                 reversed_cost_amount=rev_amt,
+                inventory_value_amount=valuation.value,
+                cost_difference_amount=valuation.difference,
                 line_reason=li.line_reason,
                 ledger_entry_public_id=entry.public_id,
             )
         )
 
     vret.total_reversed_cost_amount = total_rev_cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    grn.returned_credit_amount_vnd = (
+        Decimal(grn.returned_credit_amount_vnd or 0) + total_rev_cost
+    ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if grn.payment_settlement_status != "UNTRACKED_NO_AP_SCOPE":
+        from app.modules.purchasing.cashflow_service import sync_po_settlement_status_in_tx
+
+        net_after = max(
+            Decimal("0.00"),
+            Decimal(grn.total_actual_cost_amount) - Decimal(grn.returned_credit_amount_vnd),
+        )
+        paid_now = Decimal(grn.paid_amount_vnd or 0)
+        if net_after <= Decimal("0.00") or paid_now >= net_after:
+            grn.payment_settlement_status = "PAID"
+        elif paid_now > Decimal("0.00"):
+            grn.payment_settlement_status = "PARTIALLY_PAID"
+        else:
+            grn.payment_settlement_status = "UNPAID"
+        sync_po_settlement_status_in_tx(session, po)
     po.updated_at = now
     session.add(
         PurchaseOrderEvent(
@@ -2481,6 +2747,7 @@ def post_vendor_return(
         now=now,
     )
     session.commit()
+    invalidate_catalog_cache(ns)
     session.expire_all()
 
     reloaded = (
@@ -2494,6 +2761,7 @@ def post_vendor_return(
     )
     return _vret_to_item(
         reloaded,
+        lots=_document_lots(session, [reloaded]),
         grn_map={grn.id: grn},
         po_map={po.id: po},
         sup_map={sup.id: sup},
@@ -2503,6 +2771,7 @@ def post_vendor_return(
     )
 
 
+@hide_cost_without_permission
 def list_cost_snapshots(
     session: Session,
     *,
@@ -2581,6 +2850,7 @@ def list_cost_snapshots(
                 location_name=loc.location_name if loc else str(r.location_id),
                 product_id=prod.public_id if prod else "",
                 external_product_id=prod.external_product_id if prod else str(r.product_id),
+                product_code=prod.product_code if prod else None,
                 product_name=prod.product_name if prod else str(r.product_id),
                 supplier_id=sup.public_id if sup else "",
                 supplier_name=sup.supplier_name if sup else str(r.supplier_id),

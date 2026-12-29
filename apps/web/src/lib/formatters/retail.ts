@@ -23,6 +23,11 @@ export function formatCurrency(amount: number, currency = "VND"): string {
   }).format(amount);
 }
 
+/** Tiền vốn/giá nhập: máy chủ trả về null khi người xem không có quyền, không được hiện thành 0 ₫. */
+export function formatCostVnd(raw: string | null | undefined): string {
+  return raw === null || raw === undefined ? "—" : formatCurrency(Number(raw));
+}
+
 export function formatCompactVnd(amount: number): string {
   const abs = Math.abs(amount);
   const sign = amount < 0 ? "-" : "";
@@ -40,6 +45,21 @@ export function formatCompactVnd(amount: number): string {
     return `${sign}${Math.round(abs / 1_000)}K`;
   }
   return integerFormatter.format(amount === 0 ? 0 : amount);
+}
+
+const percentFormatter = new Intl.NumberFormat("vi-VN", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+/** 20.812 becomes "20,8%"; an unknown share stays "—", never 0%. */
+export function formatPercentVi(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : `${percentFormatter.format(value)}%`;
+}
+
+/** "Cơ sở Phố Xốm" becomes "Phố Xốm" where every name in the row is a store. */
+export function shortStoreName(name: string): string {
+  return name.replace(/^Cơ sở\s+/i, "");
 }
 
 export function formatNumberVi(value: number): string {
@@ -87,23 +107,8 @@ export function formatForecastDateRangeVi(
   return `${sDay}/${sMonth}/${sYear}–${eDay}/${eMonth}/${eYear}`;
 }
 
-export function formatReportSnapshotLabelVi(
-  snapshotLabel: string | null | undefined,
-): string {
-  if (!snapshotLabel) {
-    return "Phiên bản dữ liệu hiện hành";
-  }
-  const cleaned = snapshotLabel
-    .replace(/\b(?:snap|dck)_[A-Za-z0-9_-]{3,}\b/g, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-  if (!cleaned || /^phiên(?:\s+bản)?\s+dữ\s+liệu$/i.test(cleaned)) {
-    return "Phiên bản dữ liệu hiện hành";
-  }
-  return cleaned;
-}
-
 const dateTimeFormatter = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
@@ -117,6 +122,24 @@ export function formatDateTimeVi(isoTimestamp: string): string {
     return isoTimestamp;
   }
   return dateTimeFormatter.format(parsed);
+}
+
+const momentFormatter = new Intl.DateTimeFormat("vi-VN", {
+  timeZone: "Asia/Ho_Chi_Minh",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** Short time stamp without the year: "14:05 21/12". */
+export function formatMomentVi(isoTimestamp: string): string {
+  const parsed = new Date(isoTimestamp);
+  if (Number.isNaN(parsed.getTime())) return isoTimestamp;
+  const part = Object.fromEntries(
+    momentFormatter.formatToParts(parsed).map(({ type, value }) => [type, value]),
+  );
+  return `${part.hour}:${part.minute} ${part.day}/${part.month}`;
 }
 
 export function formatFileSizeVi(bytes: number | null | undefined): string {

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { getInternalApiBaseUrl, readSessionTokenFromCookies } from "@/lib/auth/bff";
 import type { AuthUserPublic } from "@/types/auth";
@@ -14,7 +15,22 @@ export type ServerAuthState =
       message: string;
     };
 
-export async function getServerAuthState(): Promise<ServerAuthState> {
+async function fetchAuthMeOnce(
+  upstreamUrl: string,
+  sessionToken: string,
+): Promise<Response> {
+  return fetch(upstreamUrl, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${sessionToken}`,
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(5_000),
+  });
+}
+
+async function resolveServerAuthState(): Promise<ServerAuthState> {
   const cookieStore = await cookies();
   const sessionToken = readSessionTokenFromCookies(cookieStore);
 
@@ -36,22 +52,20 @@ export async function getServerAuthState(): Promise<ServerAuthState> {
 
   let response: Response;
   try {
-    response = await fetch(upstreamUrl, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${sessionToken}`,
-      },
-      cache: "no-store",
-      signal: AbortSignal.timeout(8_000),
-    });
+    response = await fetchAuthMeOnce(upstreamUrl, sessionToken);
   } catch {
-    return {
-      status: "unavailable",
-      user: null,
-      errorCode: "BACKEND_UNREACHABLE",
-      message: "Không thể tải dữ liệu. Vui lòng thử lại.",
-    };
+    // Retry once immediately on stale Docker keep-alive socket reset (ECONNRESET/UND_ERR_SOCKET).
+    try {
+      await new Promise((r) => setTimeout(r, 120));
+      response = await fetchAuthMeOnce(upstreamUrl, sessionToken);
+    } catch {
+      return {
+        status: "unavailable",
+        user: null,
+        errorCode: "BACKEND_UNREACHABLE",
+        message: "Không thể tải dữ liệu. Vui lòng thử lại.",
+      };
+    }
   }
 
   if (response.status === 200) {
@@ -96,3 +110,6 @@ export async function getServerAuthState(): Promise<ServerAuthState> {
     message,
   };
 }
+
+// Deduplicate per-request auth verification across AppSectionLayout + page.tsx in the same RSC render.
+export const getServerAuthState = cache(resolveServerAuthState);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,10 +17,12 @@ import {
   getDiscrepancyResolutionLabel,
   getMovementTypeMeta,
 } from "@/components/inventory/inventory-helpers";
+import { LotName } from "@/components/inventory/lot-parts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { fetchStockBalanceDetail } from "@/lib/api/client";
+import { useDialogA11y } from "@/lib/a11y/use-dialog-a11y";
+import { fetchInventoryLots, fetchStockBalanceDetail } from "@/lib/api/client";
 import {
   formatDateTimeVi,
   formatCurrency,
@@ -28,22 +30,29 @@ import {
   formatNumberVi,
 } from "@/lib/formatters/retail";
 import { formatUserFacingError } from "@/lib/plain-language";
-import type { StockBalanceDetailResponse } from "@/types/inventory";
+import type { InventoryLotRecord, StockBalanceDetailResponse } from "@/types/inventory";
 
 interface InventoryBalanceDrawerProps {
   locationId: string | null;
   productId: string | null;
+  canViewCost?: boolean;
   onClose: () => void;
 }
 
 export function InventoryBalanceDrawer({
   locationId,
   productId,
+  canViewCost = false,
   onClose,
 }: InventoryBalanceDrawerProps) {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [detail, setDetail] = useState<StockBalanceDetailResponse | null>(null);
+  const [lots, setLots] = useState<InventoryLotRecord[] | null>(null);
+  const [lotsError, setLotsError] = useState("");
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const isOpen = Boolean(locationId && productId);
+  useDialogA11y(isOpen, onClose, drawerRef);
 
   const loadDetail = useCallback(
     async (signal?: AbortSignal) => {
@@ -52,6 +61,17 @@ export function InventoryBalanceDrawer({
       }
       setLoading(true);
       setErrorMsg("");
+      setLots(null);
+      setLotsError("");
+      fetchInventoryLots({ locationId, productId, pageSize: 50 }, signal)
+        .then((res) => {
+          if (!signal?.aborted) setLots(res.items);
+        })
+        .catch((error) => {
+          if (!signal?.aborted) {
+            setLotsError(formatUserFacingError(error, "Không thể tải danh sách lô."));
+          }
+        });
       try {
         const res = await fetchStockBalanceDetail(locationId, productId, signal);
         if (!signal?.aborted) {
@@ -129,7 +149,11 @@ export function InventoryBalanceDrawer({
         }
       }}
     >
-      <div className="flex h-full w-full max-w-2xl flex-col bg-surface shadow-xl">
+      <div
+        ref={drawerRef}
+        tabIndex={-1}
+        className="flex h-full w-full max-w-2xl flex-col bg-surface shadow-xl focus:outline-none"
+      >
         <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
           <div className="min-w-0">
             <p className="text-xs font-medium text-text-muted">
@@ -141,8 +165,8 @@ export function InventoryBalanceDrawer({
             {bal ? (
               <p className="mt-1 text-xs text-text-secondary">
                 Mã sản phẩm:{" "}
-                <span className="font-mono font-semibold text-on-surface">
-                  {bal.external_product_id}
+                <span className="font-mono font-semibold text-primary">
+                  {bal.product_code || bal.external_product_id}
                 </span>{" "}
                 · Đơn vị lưu kho:{" "}
                 <span className="font-semibold text-on-surface">
@@ -198,7 +222,7 @@ export function InventoryBalanceDrawer({
                     {stockMeta ? (
                       <Badge variant={stockMeta.variant}>{stockMeta.label}</Badge>
                     ) : null}
-                    {costMeta ? (
+                    {canViewCost && costMeta ? (
                       <Badge variant={costMeta.variant}>{costMeta.label}</Badge>
                     ) : null}
                     <Badge
@@ -215,52 +239,66 @@ export function InventoryBalanceDrawer({
 
                 <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                   <div className="rounded-lg border border-border bg-surface p-2.5">
-                    <p className="text-[11px] text-text-muted">Tồn mở sổ</p>
+                    <p className="text-[11px] text-text-muted">Tồn tại chỗ</p>
                     <p className="mt-0.5 text-base font-bold text-on-surface tabular-nums">
-                      {formatNumberVi(bal.opening_quantity)}
+                      {formatNumberVi(bal.on_hand_quantity)}
                     </p>
-                  </div>
-                  <div className="rounded-lg border border-border bg-surface p-2.5">
-                    <p className="text-[11px] text-text-muted">Phát sinh ròng</p>
-                    <p className="mt-0.5 text-base font-bold text-on-surface tabular-nums">
+                    <p className="text-[10px] text-text-muted tabular-nums">
+                      Mở sổ {formatNumberVi(bal.opening_quantity)} · Phát sinh{" "}
                       {formatSignedDeltaVi(bal.posted_movements_net)}
                     </p>
                   </div>
                   <div className="rounded-lg border border-primary/30 bg-primary-soft/35 p-2.5">
                     <p className="text-[11px] text-primary">
-                      Tồn khả dụng tại quầy
+                      Tồn khả dụng để bán
                     </p>
                     <p className="mt-0.5 text-base font-bold text-on-surface tabular-nums">
                       {formatNumberVi(bal.sellable_quantity)}
                     </p>
+                    {bal.reserved_quantity > 0 ? (
+                      <p className="text-[10px] text-text-secondary tabular-nums">
+                        Đặt giữ {formatNumberVi(bal.reserved_quantity)}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="rounded-lg border border-border bg-surface p-2.5">
-                    <p className="text-[11px] text-text-muted">Đang chuyển đến</p>
+                    <p className="text-[11px] text-text-muted">Đang cách ly</p>
                     <p className="mt-0.5 text-sm font-semibold text-on-surface tabular-nums">
-                      {formatNumberVi(bal.inbound_in_transit_quantity)}
+                      {formatNumberVi(bal.quarantined_quantity ?? 0)}
                     </p>
                   </div>
                   <div className="rounded-lg border border-border bg-surface p-2.5">
-                    <p className="text-[11px] text-text-muted">Đang xuất đi</p>
+                    <p className="text-[11px] text-text-muted">Đã hết hạn</p>
+                    <p
+                      className={`mt-0.5 text-sm font-semibold tabular-nums ${(bal.expired_quantity ?? 0) > 0 ? "text-danger-text" : "text-on-surface"}`}
+                    >
+                      {formatNumberVi(bal.expired_quantity ?? 0)}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-border bg-surface p-2.5">
+                    <p className="text-[11px] text-text-muted">Đang chuyển (đến / đi)</p>
                     <p className="mt-0.5 text-sm font-semibold text-on-surface tabular-nums">
+                      +{formatNumberVi(bal.inbound_in_transit_quantity)} / -
                       {formatNumberVi(bal.outbound_in_transit_quantity)}
                     </p>
                   </div>
                   <div className="rounded-lg border border-border bg-surface p-2.5">
-                    <p className="text-[11px] text-text-muted">Chờ nhập mua</p>
+                    <p className="text-[11px] text-text-muted">Chờ nhận đơn mua</p>
                     <p className="mt-0.5 text-sm font-semibold text-primary tabular-nums">
                       {formatNumberVi(bal.pending_po_inbound_quantity ?? 0)}
                     </p>
                   </div>
-                  <div className="rounded-lg border border-border bg-surface p-2.5">
-                    <p className="text-[11px] text-text-muted">Giá nhập gần nhất</p>
-                    <p className="mt-0.5 text-sm font-semibold text-on-surface tabular-nums">
-                      {bal.latest_verified_unit_cost !== null &&
-                      bal.latest_verified_unit_cost !== undefined
-                        ? formatCurrency(Number(bal.latest_verified_unit_cost), "VND")
-                        : "Chưa có phiếu nhập"}
-                    </p>
-                  </div>
+                  {canViewCost ? (
+                    <div className="rounded-lg border border-border bg-surface p-2.5">
+                      <p className="text-[11px] text-text-muted">Giá nhập gần nhất</p>
+                      <p className="mt-0.5 text-sm font-semibold text-on-surface tabular-nums">
+                        {bal.latest_verified_unit_cost !== null &&
+                        bal.latest_verified_unit_cost !== undefined
+                          ? formatCurrency(Number(bal.latest_verified_unit_cost), "VND")
+                          : "Chưa có phiếu nhập"}
+                      </p>
+                    </div>
+                  ) : null}
                   <div className="rounded-lg border border-border bg-surface p-2.5">
                     <p className="text-[11px] text-text-muted">
                       Ngưỡng cảnh báo
@@ -273,18 +311,57 @@ export function InventoryBalanceDrawer({
                   </div>
                 </div>
 
-                <div className="mt-3 flex items-start gap-2 rounded-lg border border-warning-border bg-warning-bg/50 px-3 py-2 text-xs text-warning-text">
-                  <AlertTriangle
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                    aria-hidden="true"
-                  />
-                  <span>
-                    Giá vốn mở sổ chưa được xác nhận lô nhập ban đầu nên giá vốn
-                    sổ cái mở kỳ để trống; không dùng giá danh mục hiện hành làm
-                    giá vốn lịch sử.
-                  </span>
-                </div>
+                {canViewCost &&
+                bal.cost_coverage_status !== "FULL_VERIFIED" &&
+                bal.cost_coverage_status !== "ZERO_ON_HAND" ? (
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-warning-border bg-warning-bg/50 px-3 py-2 text-xs text-warning-text">
+                    <AlertTriangle
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      Phần tồn mở sổ đầu kỳ chưa có hóa đơn nhập mua xác thực nên chưa gắn giá vốn thực tế; không tự lấy giá danh mục hiện hành làm giá vốn lịch sử.
+                    </span>
+                  </div>
+                ) : null}
               </div>
+
+              <section aria-label="Lô hàng tại chi nhánh" data-testid="balance-drawer-lots">
+                <h3 className="text-sm font-semibold text-on-surface">Lô hàng tại chi nhánh</h3>
+                {lotsError ? (
+                  <p role="alert" className="mt-2 text-xs text-danger-text">{lotsError}</p>
+                ) : !lots ? (
+                  <Skeleton className="mt-2 h-14 rounded-lg" />
+                ) : (
+                  <ul className="mt-2 divide-y divide-border rounded-lg border border-border bg-surface text-xs">
+                    {lots.map((lot) => (
+                      <li
+                        key={lot.public_id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                      >
+                        <LotName lot={{ ...lot, lot_id: lot.public_id }} />
+                        <span className="text-text-secondary tabular-nums">
+                          Còn {formatNumberVi(lot.remaining_quantity)}
+                          {lot.quarantined_quantity > 0
+                            ? ` · Cách ly ${formatNumberVi(lot.quarantined_quantity)}`
+                            : ""}
+                        </span>
+                      </li>
+                    ))}
+                    {(bal.unlotted_quantity ?? 0) > 0 ? (
+                      <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                        <LotName lot={null} />
+                        <span className="text-text-secondary tabular-nums">
+                          Còn {formatNumberVi(bal.unlotted_quantity ?? 0)}
+                        </span>
+                      </li>
+                    ) : null}
+                    {lots.length === 0 && (bal.unlotted_quantity ?? 0) === 0 ? (
+                      <li className="px-3 py-2 text-text-muted">Chi nhánh không còn hàng.</li>
+                    ) : null}
+                  </ul>
+                )}
+              </section>
 
               <section aria-label="Nhật ký phát sinh sổ cái">
                 <div className="flex items-center justify-between gap-2">
@@ -336,7 +413,7 @@ export function InventoryBalanceDrawer({
                             </span>
                           </div>
                           <p className="mt-1.5 text-text-secondary">{mv.reason}</p>
-                          {mv.unit_cost ? (
+                          {canViewCost && mv.unit_cost ? (
                             <p className="mt-1 font-mono text-[11px] font-medium text-secondary tabular-nums">
                               Đơn giá vốn: {formatCurrency(Number(mv.unit_cost), "VND")}
                             </p>
@@ -387,10 +464,15 @@ export function InventoryBalanceDrawer({
                           </Badge>
                         </div>
                         <p className="mt-1 text-text-secondary">
-                          {pr.supplier_name} · Đơn giá nhập thực tế:{" "}
-                          <strong className="font-mono text-on-surface tabular-nums">
-                            {formatCurrency(Number(pr.actual_unit_cost_base), "VND")}
-                          </strong>
+                          {pr.supplier_name}
+                          {canViewCost && pr.actual_unit_cost_base ? (
+                            <>
+                              {" "}· Đơn giá nhập thực tế:{" "}
+                              <strong className="font-mono text-on-surface tabular-nums">
+                                {formatCurrency(Number(pr.actual_unit_cost_base), "VND")}
+                              </strong>
+                            </>
+                          ) : null}
                         </p>
                         <p className="mt-1 text-[11px] text-text-muted tabular-nums">
                           {formatDateTimeVi(pr.received_at)}

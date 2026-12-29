@@ -3,7 +3,7 @@
 # init and numeric-library settings take effect only at the next planned recreation.
 services:
   api:
-    cpus: "${DEPLOY_API_CPUS:-1.25}"
+    cpus: "${DEPLOY_API_CPUS:-6}"
     init: true
     environment:
       OMP_NUM_THREADS: "1"

@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+from types import SimpleNamespace
 
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
@@ -33,6 +34,8 @@ from app.main import app
 from app.modules.auth.models import AuthUser
 from app.modules.auth.schemas import ROLE_PERMISSIONS, AuthUserPublic
 from app.modules.auth.service import hash_password
+from app.modules.health import ready as health_ready
+from app.modules.health import service as health_service
 from app.modules.health.models import BusinessHealthSnapshot
 from app.modules.health.scoring import (
     FORMULA_VERSION,
@@ -284,6 +287,8 @@ def test_scoring_missing_optional_inputs_renormalizes_without_div_zero() -> None
     prof_r = next(p for p in out_restricted.pillars if p.pillar_key == "profitability_margin")
     gm_m = next(m for m in prof_r.metrics if m.key == "gross_margin_pct")
     assert gm_m.raw_value is None
+    # The score is worked out from the margin itself, so showing it would give the margin away
+    assert gm_m.score is None and gm_m.available is False
     assert "Ẩn theo quyền" in gm_m.formatted_value
 
 
@@ -404,6 +409,7 @@ def test_migration_0047_upgrade_downgrade_upgrade() -> None:
 def test_business_health_overview_ai_diagnosis_and_tools_v5(
     sales_pg_env: SalesPgTestContext,
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """End-to-end Gate 5: overview RBAC/RLS, snapshot persistence, AI diagnosis, and 2 Assistant tools."""
     ns = "student_retail_v2_1"
@@ -804,6 +810,61 @@ def test_business_health_overview_ai_diagnosis_and_tools_v5(
                     )
                 )
                 assert len(snaps) == 1
+                as_of_date = snaps[0].as_of_date
+
+            # Asked again it is not worked out again, until something it is made from changes
+            worked_out: list[int] = []
+            real_overview = health_ready.get_business_health_overview
+
+            def counted_overview(*args: object, **kwargs: object) -> object:
+                worked_out.append(1)
+                return real_overview(*args, **kwargs)
+
+            with monkeypatch.context() as patched:
+                patched.setattr(health_ready, "get_business_health_overview", counted_overview)
+                overview_url = "/api/v1/health-analytics/overview?window_days=30"
+                assert client.get(overview_url, headers=_hdr(admin_tok)).json() == r_adm2.json()
+                assert worked_out == []
+                with Session(engine) as s:
+                    s.execute(text(f'SET search_path TO "{sales_pg_env.schema_name}"'))
+                    balance = s.scalar(select(StockBalance).where(StockBalance.source_namespace == ns).limit(1))
+                    balance.updated_at = balance.updated_at + timedelta(seconds=5)
+                    s.commit()
+                assert client.get(overview_url, headers=_hdr(admin_tok)).status_code == 200
+                assert worked_out == [1]
+                # Another account never gets the answer kept for the whole chain
+                own = client.get(overview_url, headers=_hdr(bm_tok)).json()
+                assert len(worked_out) == 2
+                assert {b["location_id"] for b in own["branch_scorecard"]} == {"loc_v5p5_branch_a00001"}
+
+            # Two pages ask at once and the other one writes the first line of the day: both still get an answer
+            def other_request_writes_first(size: int) -> str:
+                with Session(engine) as other:
+                    other.execute(text(f'SET search_path TO "{sales_pg_env.schema_name}"'))
+                    other.add(
+                        BusinessHealthSnapshot(
+                            public_id=f"bhs_{secrets.token_hex(size)}",
+                            source_namespace=ns,
+                            scope_key="CHAIN",
+                            as_of_date=as_of_date,
+                            window_days=7,
+                            formula_version=FORMULA_VERSION,
+                            overall_score=Decimal("50.00"),
+                            health_grade="WATCH",
+                            pillars_json="{}",
+                            red_flags_count=0,
+                            snapshot_id=snaps[0].snapshot_id,
+                            computed_at=snaps[0].computed_at,
+                        )
+                    )
+                    other.commit()
+                return secrets.token_hex(size)
+
+            with monkeypatch.context() as patched:
+                patched.setattr(health_service, "secrets", SimpleNamespace(token_hex=other_request_writes_first))
+                r_race = client.get("/api/v1/health-analytics/overview?window_days=7", headers=_hdr(admin_tok))
+            assert r_race.status_code == 200, r_race.text
+            assert len(r_race.json()["history"]) == 1
 
             # 2. Branch Manager GET /overview -> own branch only, 403 cross-branch
             r_bm = client.get(

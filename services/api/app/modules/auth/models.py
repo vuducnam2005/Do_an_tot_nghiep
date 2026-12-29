@@ -83,6 +83,8 @@ class AuthUser(Base):
         onupdate=lambda: datetime.now(timezone.utc),
         server_default=sa.func.now(),
     )
+    # The row outlives the account: orders, stock papers and messages still name who made them
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, default=None)
 
     sessions: Mapped[list[AuthSession]] = relationship(
         back_populates="user",

@@ -3,20 +3,18 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import {
-  ACCOUNT_ROUTE_ITEMS,
   canUserAccessNavItem,
   EXTENSION_ROUTE_ITEMS,
   getDefaultExpandedNavSections,
   getNavItemByPath,
-  NAV_GROUPS,
   NAV_ITEMS,
   NAV_SECTIONS,
 } from "../../src/components/layout/nav-items.ts";
 import { ALLOWED_INTERNAL_PATHS } from "../../src/lib/auth/redirect.ts";
 
-test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches real routes", () => {
+test("NAV_ITEMS has zero duplicates, fills every menu section, and matches real routes", () => {
   const seen = new Set();
-  for (const item of [...NAV_ITEMS, ...EXTENSION_ROUTE_ITEMS, ...ACCOUNT_ROUTE_ITEMS]) {
+  for (const item of [...NAV_ITEMS, ...EXTENSION_ROUTE_ITEMS]) {
     assert.equal(
       seen.has(item.href),
       false,
@@ -33,73 +31,69 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
       item.pageTitle.length <= 28,
       `Header pageTitle should stay concise (<= 28 chars) to avoid h1 truncation on 1280px/1440px: ${item.href} -> "${item.pageTitle}"`,
     );
-    const pagePath = path.resolve(
+    const relSeg = item.href.replace(/^\//, "");
+    const directPagePath = path.resolve(
       import.meta.dirname,
       "../../src/app",
-      item.href.replace(/^\//, ""),
+      relSeg,
+      "page.tsx",
+    );
+    const protectedGroupPagePath = path.resolve(
+      import.meta.dirname,
+      "../../src/app/(protected)",
+      relSeg,
       "page.tsx",
     );
     assert.equal(
-      fs.existsSync(pagePath),
+      fs.existsSync(directPagePath) || fs.existsSync(protectedGroupPagePath),
       true,
-      `Nav item points to missing Next.js page.tsx: ${pagePath}`,
+      `Nav item points to missing Next.js page.tsx: ${directPagePath} (or ${protectedGroupPagePath})`,
     );
   }
 
-  assert.equal(NAV_ITEMS.length, 16);
-  assert.equal(EXTENSION_ROUTE_ITEMS.length, 5);
-  assert.equal(ACCOUNT_ROUTE_ITEMS.length, 1);
-  assert.equal(NAV_GROUPS.length, 6);
-  for (const group of NAV_GROUPS) {
-    const count = NAV_ITEMS.filter((item) => item.group === group.key).length;
-    assert.ok(count > 0, `Nav group ${group.key} must have at least one item`);
-  }
+  assert.deepEqual(
+    NAV_ITEMS.map((item) => item.href),
+    [
+      "/dashboard",
+      "/decisions",
+      "/messages",
+      "/products",
+      "/purchasing",
+      "/sales",
+      "/orders",
+      "/analytics",
+      "/forecasting",
+      "/advisor",
+      "/reports",
+      "/assistant",
+      "/organization",
+      "/settings",
+      "/ops",
+    ],
+  );
+  assert.equal(EXTENSION_ROUTE_ITEMS.length, 4);
 
-  assert.equal(NAV_SECTIONS.length, 6);
+  const sections = ["dieu_hanh", "kinh_doanh", "phan_tich", "tro_ly", "quan_tri"];
   assert.deepEqual(
     NAV_SECTIONS.map((section) => section.key),
-    [
-      "tong_quan",
-      "du_lieu_san_pham",
-      "phan_tich_bao_cao",
-      "du_bao_quyet_dinh",
-      "tro_ly_ai",
-      "quan_tri",
-    ],
+    sections,
   );
   for (const section of NAV_SECTIONS) {
     const count = NAV_ITEMS.filter((item) => item.section === section.key).length;
     assert.ok(count > 0, `Nav section ${section.key} must have at least one item`);
   }
 
-  assert.deepEqual(getDefaultExpandedNavSections("/dashboard"), [
-    "tong_quan",
-    "du_lieu_san_pham",
-    "phan_tich_bao_cao",
-    "du_bao_quyet_dinh",
-    "tro_ly_ai",
-  ]);
-  assert.deepEqual(getDefaultExpandedNavSections("/settings"), [
-    "tong_quan",
-    "du_lieu_san_pham",
-    "phan_tich_bao_cao",
-    "du_bao_quyet_dinh",
-    "tro_ly_ai",
-    "quan_tri",
-  ]);
+  assert.deepEqual(getDefaultExpandedNavSections("/dashboard"), sections);
+  assert.deepEqual(getDefaultExpandedNavSections("/settings"), sections);
   assert.equal(getNavItemByPath("/inventory").href, "/inventory");
   assert.equal(getNavItemByPath("/ops").href, "/ops");
-  assert.equal(getNavItemByPath("/account").href, "/account");
-  assert.equal(getNavItemByPath("/account").pageTitle, "Quản lý tài khoản");
   const messagesNav = getNavItemByPath("/messages");
   assert.equal(messagesNav.href, "/messages");
-  assert.equal(messagesNav.section, "tong_quan");
-  assert.equal(messagesNav.pinToBottom, undefined);
+  assert.equal(messagesNav.section, "dieu_hanh");
   assert.equal(messagesNav.requiredPermission, "messages:use");
-  assert.equal(NAV_ITEMS[1].href, "/messages");
   const advisorNav = getNavItemByPath("/advisor");
   assert.equal(advisorNav.href, "/advisor");
-  assert.equal(advisorNav.section, "du_bao_quyet_dinh");
+  assert.equal(advisorNav.section, "phan_tich");
   assert.equal(advisorNav.subItems?.length, 5);
   assert.deepEqual(
     advisorNav.subItems?.map((s) => s.tabKey),
@@ -114,7 +108,7 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
     "finance:view_cost",
   );
 
-  // RBAC filtering: viewer sees focused subset; admin sees all 13 primary items
+  // RBAC filtering: a report viewer only sees what they may open
   const viewerPerms = [
     "dashboard:view",
     "analytics:view",
@@ -131,21 +125,24 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
     viewerItems.map((i) => i.href),
     [
       "/dashboard",
-      "/products",
-      "/analytics",
-      "/reports",
-      "/advisor",
-      "/forecasting",
       "/decisions",
+      "/products",
+      "/purchasing",
+      "/analytics",
+      "/forecasting",
+      "/advisor",
+      "/reports",
       "/settings",
     ],
   );
   const opsNav = NAV_ITEMS.find((i) => i.href === "/ops");
   assert.ok(opsNav);
-  assert.equal(canUserAccessNavItem(["jobs:view"], opsNav), true);
+  assert.equal(canUserAccessNavItem(["ops:view"], opsNav), true);
+  assert.equal(canUserAccessNavItem(["audit:view"], opsNav), true);
+  assert.equal(canUserAccessNavItem(["jobs:view"], opsNav), false);
   assert.equal(canUserAccessNavItem(["analytics:view"], opsNav), false);
 
-  // V5-P3 branch_manager sees /branch-ops and /messages and NEVER sees /organization, /ops, /audit
+  // A store manager closes the books and sends requests in /ops, and never sees the whole chain in /organization
   const branchMgrPerms = [
     "dashboard:view",
     "analytics:view",
@@ -155,6 +152,7 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
     "messages:use",
     "messages:manage_groups",
     "sales:view",
+    "commerce_orders:view",
     "products:view",
     "inventory:view",
     "data_quality:view",
@@ -166,9 +164,25 @@ test("NAV_ITEMS has zero duplicates, populates all 6 thesis groups, and matches 
     canUserAccessNavItem(branchMgrPerms, item),
   ).map((i) => i.href);
   assert.equal(bmHrefs.includes("/messages"), true);
+  assert.equal(bmHrefs.includes("/purchasing"), true);
+  assert.equal(bmHrefs.includes("/orders"), true);
   assert.equal(bmHrefs.includes("/advisor"), true);
-  assert.equal(bmHrefs.includes("/branch-ops"), true);
+  assert.equal(bmHrefs.includes("/ops"), true);
   assert.equal(bmHrefs.includes("/organization"), false);
-  assert.equal(bmHrefs.includes("/ops"), false);
-  assert.equal(bmHrefs.includes("/audit"), false);
+});
+
+test("retired screens send people to the screen that replaced them", async () => {
+  const { default: config } = await import("../../next.config.ts");
+  const rows = await config.redirects();
+  const target = (source) => rows.filter((row) => row.source === source).map((row) => row.destination);
+  for (const source of ["/audit", "/jobs", "/sources", "/lakehouse"]) {
+    assert.deepEqual(target(source), ["/ops"], source);
+  }
+  assert.deepEqual(target("/branch-ops"), ["/settings?tab=users", "/ops"]);
+  const menu = new Set([...NAV_ITEMS, ...EXTENSION_ROUTE_ITEMS].map((item) => item.href));
+  for (const row of rows) {
+    assert.equal(row.permanent, false, row.source);
+    assert.equal(menu.has(row.destination.split("?")[0]), true, row.destination);
+    assert.equal(menu.has(row.source.split("/:")[0]), false, row.source);
+  }
 });
