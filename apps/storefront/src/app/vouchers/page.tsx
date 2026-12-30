@@ -26,7 +26,7 @@ import {
 import { primeSoundEngine } from "@/lib/sound-effects";
 import { emitTapRippleFrom } from "@/lib/tap-ripple";
 import { setLixiStageOpen } from "@/lib/tet-lixi";
-import { RevealGrid } from "@/components/reveal-grid";
+import { RevealGrid, type ShelfMemory } from "@/components/reveal-grid";
 import { useCelebration } from "@/components/celebration-fireworks-provider";
 import { FlowingSilkRibbonCanvas } from "@/components/flowing-silk-ribbon-canvas";
 import { PENDING_VOUCHER_CLAIM_KEY, useStorefront } from "@/components/storefront-provider";
@@ -65,6 +65,8 @@ export default function VouchersHubPage() {
   const [quickCode, setQuickCode] = useState("");
   const [quickBusy, setQuickBusy] = useState(false);
   const quickBtnRef = useRef<HTMLButtonElement | null>(null);
+  /** The grid is taken down while a new list loads, so the page remembers what it last showed. */
+  const shelfMemoryRef = useRef<ShelfMemory | null>(null);
 
   const customerKey = customer?.customer_id ?? "guest";
   const reqKey = locationReady
@@ -589,6 +591,8 @@ export default function VouchersHubPage() {
                 </h2>
               </div>
               <RevealGrid
+                revealKey={`all|${selectedLocationId}`}
+                memoryRef={shelfMemoryRef}
                 data-testid="sf-voucher-hub-active-grid"
                 className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
               >
@@ -607,6 +611,8 @@ export default function VouchersHubPage() {
                 </h2>
               </div>
               <RevealGrid
+                revealKey={`all|${selectedLocationId}`}
+                memoryRef={shelfMemoryRef}
                 data-testid="sf-voucher-hub-exhausted-grid"
                 className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
               >
@@ -624,7 +630,11 @@ export default function VouchersHubPage() {
                   Bạn đã sử dụng ({usedList.length})
                 </h2>
               </div>
-              <RevealGrid className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <RevealGrid
+                revealKey={`all|${selectedLocationId}`}
+                memoryRef={shelfMemoryRef}
+                className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+              >
                 {usedList.map(renderTicket)}
               </RevealGrid>
             </section>
@@ -633,6 +643,7 @@ export default function VouchersHubPage() {
       ) : (
         <RevealGrid
           revealKey={`${activeTab}|${selectedLocationId}`}
+          memoryRef={shelfMemoryRef}
           data-testid={`sf-voucher-hub-grid-${activeTab}`}
           className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
         >

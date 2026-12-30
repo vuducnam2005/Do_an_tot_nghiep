@@ -476,7 +476,7 @@ export default function HomePage() {
 
             {/* Mobile horizontal rail with peek affordance; tablet/desktop crisp tile grid */}
             <div className="relative">
-              <RevealGrid className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 pr-6 [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] md:[mask-image:none] md:grid md:grid-cols-5 md:gap-2.5 md:overflow-visible md:pb-0 md:pr-0 xl:grid-cols-10">
+              <RevealGrid className="no-scrollbar flex snap-x snap-mandatory gap-2.5 overflow-x-auto overflow-y-hidden pb-1 pr-6 [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] md:[mask-image:none] md:grid md:grid-cols-5 md:gap-2.5 md:overflow-visible md:pb-0 md:pr-0 xl:grid-cols-10">
                 {categories.map((cat) => {
                   const vis = getCategoryVisual(cat.name);
                   return (

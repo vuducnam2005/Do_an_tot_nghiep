@@ -83,7 +83,7 @@ html {
 }
 
 /* To hold the page still while something above changes, the browser follows one element on screen. A
-   card in flight must not be that one: the page would travel along with it. */
+   rising card must not be that one: the page would travel along with it. */
 .sf-reveal-grid > [data-fly-active="true"],
 .sf-reveal-grid > [data-fly-pending="true"],
 .sf-place-restored {
@@ -2355,7 +2355,7 @@ html.dark .sf-holo-foil {
   background-size: 24px 24px;
 }
 
-/* Cards flying in from both sides of the screen (reveal-grid.tsx) */
+/* Cards rising into their slots in a soft wave (reveal-grid.tsx) */
 .sf-reveal-grid > [data-fly-pending="true"] {
   opacity: 0;
 }
@@ -2366,54 +2366,35 @@ html.dark .sf-holo-foil {
   }
 }
 
-/* No hover lift in flight: a card passing under the pointer would jump and repaint on every frame. */
+/* No hover lift on the way up: a card under the pointer would jump and repaint on every frame. */
 .sf-reveal-grid > [data-fly-active="true"] {
-  z-index: 2;
   translate: none;
   transition: none;
   will-change: transform, opacity;
 }
 
-/* Water splash where a card lands (lib/liquid-splash.ts). The layer spans the page and clips, so a
-   drop at the edge never widens it. */
-.sf-splash-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 30;
-  contain: strict;
-  pointer-events: none;
+/* A thin silk band of light that crosses a card once as it settles; reveal-grid.tsx moves it. Not every
+   card clips what is inside it, so the card does while the band is there. */
+.sf-reveal-grid > [data-velvet-sheen="true"] {
+  position: relative;
+  overflow: clip;
 }
 
-.sf-splash {
-  position: absolute;
-}
-
-.sf-droplet-ripple {
+.sf-reveal-grid > [data-velvet-sheen="true"]::after {
+  content: "";
   position: absolute;
   inset: 0;
-  border: 1.5px solid rgba(52, 211, 153, 0.34);
+  z-index: 5;
   border-radius: inherit;
-  box-shadow: 0 0 18px 1px rgba(52, 211, 153, 0.34);
-}
-
-/* All drops of a card in one element, so they cost one layer. Positions are the centres of the drops. */
-.sf-droplets {
-  --drop: #6ee7b7 0 30%, #34d399 66%, rgba(52, 211, 153, 0.55) 84%, transparent;
-  position: absolute;
-  inset: -14px;
-  background-repeat: no-repeat;
-  background-image:
-    radial-gradient(closest-side, var(--drop)), radial-gradient(closest-side, var(--drop)),
-    radial-gradient(closest-side, var(--drop)), radial-gradient(closest-side, var(--drop));
-  background-size: 7px 9px, 7px 9px, 8px 10px, 5px 7px;
-}
-
-.sf-droplets-left {
-  background-position: 4px 94%, calc(100% - 4px) 94%, 0 62%, 3px 30%;
-}
-
-.sf-droplets-right {
-  background-position: 4px 94%, calc(100% - 4px) 94%, 100% 62%, calc(100% - 3px) 30%;
+  background: linear-gradient(
+    112deg,
+    transparent 28%,
+    rgba(255, 251, 235, 0.52) 48%,
+    rgba(167, 243, 208, 0.24) 54%,
+    transparent 72%
+  );
+  pointer-events: none;
+  transform: translate3d(-120%, 0, 0);
 }
 
 /* Smooth Quintic Deceleration Hover Physics (ProductCard & interactive tiles) */

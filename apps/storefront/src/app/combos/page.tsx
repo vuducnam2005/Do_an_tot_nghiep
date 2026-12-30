@@ -21,7 +21,7 @@ import {
   type PublicBundlesResponse,
   type PublicShoppableBundle,
 } from "@/lib/api";
-import { RevealGrid } from "@/components/reveal-grid";
+import { RevealGrid, type ShelfMemory } from "@/components/reveal-grid";
 import { FlowingSilkRibbonCanvas } from "@/components/flowing-silk-ribbon-canvas";
 import { InteractiveComboCard } from "@/components/shoppable-bundles-shelf";
 import { useStorefront } from "@/components/storefront-provider";
@@ -62,6 +62,8 @@ export default function CombosHubPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeGroup, setActiveGroup] = useState<GroupFilterKey>("ALL");
   const [highlightedCode, setHighlightedCode] = useState<string | null>(null);
+  /** The grid is taken down while a new list loads, so the page remembers what it last showed. */
+  const shelfMemoryRef = useRef<ShelfMemory | null>(null);
 
   const tabBarRef = useRef<HTMLDivElement | null>(null);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -454,6 +456,7 @@ export default function CombosHubPage() {
       ) : (
         <RevealGrid
           revealKey={`${effectiveGroup}|${searchQuery.trim()}|${selectedLocationId}`}
+          memoryRef={shelfMemoryRef}
           data-testid="sf-combos-grid"
           className="grid gap-5 md:grid-cols-2 xl:grid-cols-3"
         >

@@ -1,109 +1,118 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFlight, flightTempo, launchDrop, launchReach, lineUp, sideOf, TOUCHDOWN } from "../../src/lib/card-flight.ts";
+import { buildVelvetRise, SHEEN_AT, SHEEN_MS, velvetShape, velvetTempo, waveStaggerDelays } from "../../src/lib/card-flight.ts";
 
 function parse(frame) {
   const args = (name) => frame.transform.match(new RegExp(`(?:^| )${name}\\(([^)]*)\\)`))[1].split(",").map(parseFloat);
-  const [x, y] = args("translate3d");
-  const [sx, sy] = args("scale3d");
-  return { at: frame.offset, opacity: frame.opacity, x, y, sx, sy, deg: args("rotate")[0], turn: args("rotateY")[0] };
+  const [x, y, z] = args("translate3d");
+  const [sx, sy, sz] = args("scale3d");
+  return { at: frame.offset, opacity: frame.opacity, x, y, z, sx, sy, sz, tilt: args("rotateX")[0], depth: args("perspective")[0] };
 }
 
-const row = (r, cols, cardWidth = 260, gap = 12) =>
-  Array.from({ length: cols }, (_, col) => ({ row: r, col, centerX: 24 + col * (cardWidth + gap) + cardWidth / 2, width: cardWidth }));
+const SHAPES = {
+  desktop: velvetShape(false, false, 1),
+  mobile: velvetShape(true, false, 1),
+  panel: velvetShape(false, true, 1),
+  upwards: velvetShape(false, false, -1),
+};
 
-test("a row splits into a left and a right line, a middle column alternates by row", () => {
-  assert.deepEqual([0, 1, 2, 3, 4].map((col) => sideOf(col, 0, 5)), [-1, -1, -1, 1, 1]);
-  assert.equal(sideOf(2, 1, 5), 1);
-  assert.deepEqual([0, 1].map((r) => sideOf(0, r, 1)), [-1, 1]);
+test("a card lifts 26 px on a desktop, 16 px on a phone, 12 px in a panel, and comes down when scrolling up", () => {
+  assert.deepEqual(SHAPES.desktop, { liftPx: 26, tiltXDeg: 7.5 });
+  assert.deepEqual(SHAPES.mobile, { liftPx: 16, tiltXDeg: 4.5 });
+  assert.equal(SHAPES.upwards.liftPx, -16);
+  assert.equal(velvetShape(true, false, -1).liftPx, -16);
+  for (const dir of [-1, 1]) assert.equal(velvetShape(false, true, dir).liftPx, 12);
 });
 
-test("every card starts just outside the screen edge, whatever its slot", () => {
-  for (const viewport of [390, 1440]) {
-    for (const inset of [100, viewport / 2]) {
-      const half = (170 * 0.17) / 2;
-      assert.ok(inset + launchReach(-1, { centerX: inset, width: 170 }, viewport) + half <= 1);
-      const centerX = viewport - inset;
-      assert.ok(centerX + launchReach(1, { centerX, width: 170 }, viewport) - half >= viewport - 1);
+for (const [name, shape] of Object.entries(SHAPES)) {
+  const frames = buildVelvetRise(shape).map(parse);
+
+  test(`${name}: starts lifted, tilted back and almost clear, and rests exactly in its slot`, () => {
+    const first = frames[0];
+    assert.deepEqual([first.at, first.x, first.y, first.sx, first.tilt], [0, 0, shape.liftPx, 0.962, shape.tiltXDeg]);
+    assert.ok(first.opacity > 0 && first.opacity <= 0.02);
+    const last = frames.at(-1);
+    assert.deepEqual([last.at, last.opacity, last.x, last.y, last.sx, last.sy, last.tilt], [1, 1, 0, 0, 1, 1, 0]);
+  });
+
+  test(`${name}: never moves sideways and never shows a card larger than it is`, () => {
+    frames.forEach((f, i) => {
+      assert.deepEqual([f.x, f.z, f.sz, f.depth], [0, 0, 1, 1050]);
+      assert.equal(f.sx, f.sy);
+      assert.ok(f.sx <= 1, `scale ${f.sx}`);
+      if (i === 0) return;
+      const before = frames[i - 1];
+      assert.ok(f.at > before.at && f.sx >= before.sx && f.opacity >= before.opacity, "only grows and clears up");
+      assert.ok(Math.abs(f.y) <= Math.abs(before.y) && f.tilt <= before.tilt, "never swings back");
+      assert.ok(f.y * shape.liftPx >= 0, "never overshoots its slot");
+    });
+  });
+
+  test(`${name}: slows down all the way, without a jolt`, () => {
+    const steps = frames.slice(1).map((f, i) => Math.abs(f.y - frames[i].y));
+    steps.slice(1).forEach((step, i) => assert.ok(step <= steps[i] + 0.011, "a later step is never longer"));
+    assert.ok(steps.at(-1) < 0.02, `still moving ${steps.at(-1)} px in the last step`);
+  });
+}
+
+test("a card is fully opaque after 38% of the rise", () => {
+  const frames = buildVelvetRise(SHAPES.desktop).map(parse);
+  assert.ok(frames.filter((f) => f.at >= 0.38).every((f) => f.opacity === 1));
+  assert.ok(frames.find((f) => f.at >= 0.18).opacity > 0.4, "no lasting haze");
+});
+
+test("the wave runs along the diagonal, left to right and top to bottom", () => {
+  const twoRows = [0, 1, 2, 3, 4, 5, 6, 7];
+  assert.deepEqual(waveStaggerDelays(twoRows, 4, 38, 56, 420), [0, 38, 76, 114, 56, 94, 132, 170]);
+  // The same wave further down the shelf: the first card never waits for rows that are already up.
+  assert.deepEqual(waveStaggerDelays(twoRows.map((i) => i + 12), 4, 38, 56, 420), [0, 38, 76, 114, 56, 94, 132, 170]);
+  // The rest of a half-filled row.
+  assert.deepEqual(waveStaggerDelays([3, 4], 5, 38, 56, 420), [0, 38]);
+  assert.deepEqual(waveStaggerDelays([7], 5, 38, 56, 420), [0]);
+  assert.deepEqual(waveStaggerDelays([], 5, 38, 56, 420), []);
+});
+
+test("a long wave closes up evenly to fit the time it is given", () => {
+  const cols = 5;
+  const slots = Array.from({ length: 60 }, (_, i) => i);
+  for (const speed of [0, 900, 2200, 9000]) {
+    const { colGap, rowGap, maxSpread } = velvetTempo(speed, false);
+    const delays = waveStaggerDelays(slots, cols, colGap, rowGap, maxSpread);
+    assert.equal(Math.min(...delays), 0);
+    assert.equal(Math.max(...delays), maxSpread);
+    slots.forEach((slot, i) => {
+      if (slot % cols > 0) assert.ok(delays[i] > delays[i - 1], "left before right");
+      if (slot >= cols) assert.ok(delays[i] > delays[i - cols], "top before bottom");
+    });
+  }
+});
+
+test("the tempo is calm on a slow scroll and short on a fast one", () => {
+  assert.deepEqual(velvetTempo(0, false), { duration: 560, colGap: 38, rowGap: 56, maxSpread: 420 });
+  assert.deepEqual(velvetTempo(0, true), { duration: 420, colGap: 28, rowGap: 56, maxSpread: 420 });
+  for (const isMobile of [false, true]) {
+    for (const speed of [2200, 8000]) {
+      assert.deepEqual(velvetTempo(speed, isMobile), { duration: 320, colGap: 16, rowGap: 24, maxSpread: 240 });
     }
   }
 });
 
-test("the card with the furthest slot leads and the others follow one by one", () => {
-  // Five columns, first row: the middle card belongs to the left line and has the longest way.
-  assert.deepEqual(lineUp(row(0, 5), 5, 100, 1, 600), [200, 100, 0, 0, 100]);
-});
-
-test("the line starts with the row that comes into view first, in both scroll directions", () => {
-  const slots = [...row(0, 4), ...row(1, 4)];
-  assert.deepEqual(lineUp(slots, 4, 100, 1, 600), [100, 0, 0, 100, 300, 200, 200, 300]);
-  assert.deepEqual(lineUp(slots, 4, 100, -1, 600), [300, 200, 200, 300, 100, 0, 0, 100]);
-});
-
-test("two columns close like a zip, and a long line fits the time it is given", () => {
-  assert.deepEqual(lineUp([...row(0, 2), ...row(1, 2)], 2, 100, 1, 600), [0, 50, 100, 150]);
-  const many = lineUp([0, 1, 2, 3, 4, 5, 6, 7].flatMap((r) => row(r, 4)), 4, 112, 1, 620);
-  assert.equal(Math.max(...many), 620);
-});
-
-const flown = (dx, dy = 96) => buildFlight({ dx, dy, lean: 12, turn: 38 }).map(parse);
-
-test("a card starts at a sixth of its size, hidden, and rests exactly in its slot", () => {
-  const frames = flown(-600);
-  assert.deepEqual([frames[0].opacity, frames[0].x, frames[0].y, frames[0].sx], [0, -600, 96, 0.17]);
-  const last = frames.at(-1);
-  assert.deepEqual(
-    [last.at, last.opacity, last.x, last.y, last.sx, last.sy, last.deg, last.turn].map((n) => n + 0),
-    [1, 1, 0, 0, 1, 1, 0, 0],
-  );
-  frames.slice(1).forEach((f, i) => {
-    assert.ok(f.x >= frames[i].x, "never moves back");
-    assert.ok(f.sx >= frames[i].sx && f.sx <= 1, "only grows, never past its size: the text stays sharp");
-    assert.equal(f.sx, f.sy);
-  });
-});
-
-test("it is still small when most of the way is done, then zooms up into the slot", () => {
-  const frames = flown(-600);
-  const nearlyThere = frames.find((f) => Math.abs(f.x) < 600 * 0.25);
-  assert.ok(nearlyThere.sx < 0.5, `already ${nearlyThere.sx}`);
-  const landed = frames.find((f) => f.at >= TOUCHDOWN);
-  assert.ok(Math.abs(landed.x) < 8, `still ${landed.x} px away`);
-  assert.ok(landed.sx > 0.9, `only ${landed.sx}`);
-});
-
-test("speed never jumps: it pulls away gently, and place, size and turn change without a corner", () => {
-  const frames = flown(-600);
-  for (const [key, limit] of [["x", 0.2], ["sx", 0.2], ["deg", 0.3], ["turn", 0.2]]) {
-    const steps = frames.slice(1).map((f, i) => f[key] - frames[i][key]);
-    const fastest = Math.max(...steps.map(Math.abs));
-    const jumps = steps.map((step, i) => Math.abs(step - (steps[i - 1] ?? (key === "deg" ? step : 0))) / fastest);
-    assert.ok(Math.max(...jumps) < limit, `${key}: ${Math.max(...jumps).toFixed(3)} of its top speed in one step`);
+test("the tempo follows the scroll speed without steps", () => {
+  for (const isMobile of [false, true]) {
+    for (let speed = 0; speed < 2600; speed += 50) {
+      const [slow, fast] = [velvetTempo(speed, isMobile), velvetTempo(speed + 50, isMobile)];
+      for (const [key, limit] of [["duration", 10], ["colGap", 2], ["rowGap", 3], ["maxSpread", 8]]) {
+        const drop = slow[key] - fast[key];
+        assert.ok(drop >= 0 && drop <= limit, `${key} drops ${drop} at ${speed} px/s`);
+      }
+    }
   }
 });
 
-test("in the slot it swings over once, softly, and calms down", () => {
-  for (const dx of [-600, 600]) {
-    const turns = flown(dx).filter((f) => f.at >= TOUCHDOWN - 0.03).map((f) => f.deg * Math.sign(dx));
-    const over = Math.max(...turns);
-    const back = Math.min(...turns);
-    assert.ok(over > 1 && over < 2.2, `over by ${over}`);
-    assert.ok(back < -0.2 && Math.abs(back) < over / 2, `back by ${back}`);
-  }
-});
-
-test("a card leaves the edge where it can be seen, near its slot", () => {
-  assert.equal(launchDrop(450, 60, 80, 900), 60);
-  // A slot that only peeks in from below, or from above when scrolling up.
-  assert.equal(launchDrop(1040, 60, 80, 900), 780 - 1040);
-  assert.equal(launchDrop(-40, -60, 80, 900), 200 + 40);
-});
-
-test("faster scrolling gives shorter flights in a tighter line, without steps", () => {
-  assert.deepEqual(flightTempo(0), { duration: 1500, gap: 110 });
-  assert.deepEqual(flightTempo(4000), { duration: 740, gap: 36 });
-  for (let speed = 0; speed < 3000; speed += 50) {
-    const [slow, fast] = [flightTempo(speed), flightTempo(speed + 50)];
-    assert.ok(slow.duration >= fast.duration && slow.duration - fast.duration < 32);
-  }
+test("the light starts as the card settles and is gone soon after", () => {
+  const { duration } = velvetTempo(0, false);
+  const { y } = buildVelvetRise(SHAPES.desktop).map(parse).find((f) => f.at >= SHEEN_AT);
+  assert.ok(Math.abs(y) < 1, `still ${y} px away`);
+  assert.equal(SHEEN_MS, 480);
+  assert.ok(duration * SHEEN_AT + SHEEN_MS < 800);
 });

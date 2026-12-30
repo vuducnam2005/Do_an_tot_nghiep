@@ -33,7 +33,6 @@ import {
 } from "lucide-react";
 import { buildCategoryUrl, formatVnd } from "@/lib/api";
 import { prefersReducedMotion } from "@/lib/glow-sprites";
-import { SPLASH_LAYER_ID } from "@/lib/liquid-splash";
 import { setLixiStageOpen } from "@/lib/tet-lixi";
 import { estimatePickupReady } from "@/lib/pickup-time";
 import { CATEGORY_GROUPS, getCategoryVisual } from "./category-illustrations";
@@ -1029,7 +1028,6 @@ export function SiteShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <FestiveAtmosphereLayers isHome={isHome} />
-      {isHome ? <div id={SPLASH_LAYER_ID} className="sf-splash-layer" aria-hidden="true" /> : null}
 
       <MiniCartDrawer />
       <ConciergeWidget />

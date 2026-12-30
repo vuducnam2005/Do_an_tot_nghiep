@@ -144,12 +144,12 @@ export function RecentlyViewedShelf({
         <RevealGrid
           ref={railRef}
           revealKey={queryKey}
-          className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto pb-1.5"
+          className="no-scrollbar flex snap-x snap-mandatory gap-3 overflow-x-auto overflow-y-hidden pb-1.5"
         >
           {displayItems.map((prod) => (
             <div
               key={prod.product_id}
-              className="w-[180px] shrink-0 snap-start sm:w-[210px] lg:w-[228px]"
+              className="w-[180px] shrink-0 snap-start rounded-2xl sm:w-[210px] lg:w-[228px]"
             >
               <ProductCard product={prod} showBuyNow={false} />
             </div>

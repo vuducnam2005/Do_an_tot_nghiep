@@ -1,5 +1,7 @@
 # Gian hàng: thẻ bay từ hai mép, rung giọt nước, và nút Trang chủ (2026-12-28)
 
+**Đã được thay thế ngày 2026-12-29** bằng làn sóng nâng 3D và vệt sáng lụa, chạy ở mọi kệ hàng: xem [STOREFRONT-VELVET-WAVE.md](STOREFRONT-VELVET-WAVE.md). Phần dưới chỉ còn giá trị lịch sử.
+
 Trạng thái: bản đang chạy tại `https://shop.ducnamdev.site` là `retail-storefront:20270121-zoom-shake-scroll-place` từ 19:19 ngày 2026-12-28 (xem phần cuối). Các phần ngay dưới đây mô tả bản trước đó, `20270121-water-drop-fly-in`, chạy từ 18:29. API và web quản trị giữ `20270121-live-today-stream`. Không có migration. Chưa commit.
 
 ## Đã đổi

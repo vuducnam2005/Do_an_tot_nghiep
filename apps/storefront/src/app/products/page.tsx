@@ -24,7 +24,7 @@ import {
   type ProductCardItem,
 } from "@/lib/api";
 import { ProductCard } from "@/components/product-card";
-import { RevealGrid } from "@/components/reveal-grid";
+import { RevealGrid, type ShelfMemory } from "@/components/reveal-grid";
 import { useStorefront } from "@/components/storefront-provider";
 import { registerStorefrontCacheInvalidator } from "@/lib/storefront-realtime";
 
@@ -298,6 +298,8 @@ function ProductsCatalogContent() {
   const activeFilterKeyRef = useRef(filterKey);
   const prevNavKeyRef = useRef<string | null>(null);
   const restoredScrollRef = useRef<number | null>(null);
+  /** The grid is taken down while a new list loads, so the page remembers what it last showed. */
+  const shelfMemoryRef = useRef<ShelfMemory | null>(null);
 
   useEffect(() => {
     activeFilterKeyRef.current = filterKey;
@@ -1284,13 +1286,23 @@ function ProductsCatalogContent() {
               ) : null}
 
               {viewMode === "list" ? (
-                <RevealGrid revealKey={filterKey} className="space-y-2.5" data-testid="catalog-results-list">
+                <RevealGrid
+                  revealKey={filterKey}
+                  memoryRef={shelfMemoryRef}
+                  className="space-y-2.5"
+                  data-testid="catalog-results-list"
+                >
                   {items.map((p) => (
                     <ProductCard key={p.product_id} product={p} variant="list" />
                   ))}
                 </RevealGrid>
               ) : (
-                <RevealGrid revealKey={filterKey} className={gridClass} data-testid="catalog-results-grid">
+                <RevealGrid
+                  revealKey={filterKey}
+                  memoryRef={shelfMemoryRef}
+                  className={gridClass}
+                  data-testid="catalog-results-grid"
+                >
                   {items.map((p) => (
                     <ProductCard key={p.product_id} product={p} variant="grid" />
                   ))}

@@ -24,7 +24,7 @@ import {
   type ProductCardItem,
   type SaleCatalogResponse,
 } from "@/lib/api";
-import { RevealGrid } from "@/components/reveal-grid";
+import { RevealGrid, type ShelfMemory } from "@/components/reveal-grid";
 import { useStorefront } from "@/components/storefront-provider";
 import { ExpiryDealsShelf } from "@/components/expiry-deals-shelf";
 import { FlowingSilkRibbonCanvas } from "@/components/flowing-silk-ribbon-canvas";
@@ -154,6 +154,8 @@ export default function SalePage() {
   const seqRef = useRef(0);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
+  /** The grid is taken down while a new list loads, so the page remembers what it last showed. */
+  const shelfMemoryRef = useRef<ShelfMemory | null>(null);
 
   const [qInput, setQInput] = useState("");
   const [q, setQ] = useState("");
@@ -747,6 +749,7 @@ export default function SalePage() {
               sortBy,
               selectedLocationId,
             ].join("|")}
+            memoryRef={shelfMemoryRef}
             data-testid="sf-sale-results-grid"
             className={gridClass}
           >

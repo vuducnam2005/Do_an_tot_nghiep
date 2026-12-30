@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, ChevronDown, RefreshCw } from "lucide-react";
 import {
@@ -12,7 +12,7 @@ import {
 import { mergeUniqueByKey } from "@/lib/catalog-navigation";
 import { getCategoryVisual } from "./category-illustrations";
 import { ProductCard } from "./product-card";
-import { RevealGrid } from "./reveal-grid";
+import { RevealGrid, type ShelfMemory } from "./reveal-grid";
 import { ScrollReveal } from "./scroll-reveal";
 import { useStorefront } from "./storefront-provider";
 
@@ -50,6 +50,8 @@ export function HomeExploreCatalog({
   const [retryTick, setRetryTick] = useState(0);
   const [state, setState] = useState<ExploreState>(EMPTY_STATE);
   const [loadingMore, setLoadingMore] = useState(false);
+  /** The grid is taken down while a new list loads, so the page remembers what it last showed. */
+  const shelfMemoryRef = useRef<ShelfMemory | null>(null);
 
   const reqKey = locationReady
     ? `${selectedLocationId || "__default__"}|${activeCategory}|${retryTick}`
@@ -293,6 +295,7 @@ export function HomeExploreCatalog({
         <>
           <RevealGrid
             revealKey={reqKey}
+            memoryRef={shelfMemoryRef}
             data-testid="home-explore-grid"
             className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 sm:gap-3"
           >
