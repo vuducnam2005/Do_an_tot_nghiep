@@ -195,13 +195,13 @@ async function copyText(value: string): Promise<boolean> {
   }
 }
 
-const REVIEW_AFTER_FIREWORKS_MS = 2900;
+const REVIEW_AFTER_FIREWORKS_MS = 3300;
 
 export default function OrderDetailPage() {
   const { orderId } = useParams<{ orderId: string }>();
   const router = useRouter();
   const { refreshAuthAndCart, mergeItemsIntoCart, openMiniCart } = useStorefront();
-  const { fireGrandFireworks } = useCelebration();
+  const { firePaidFireworks } = useCelebration();
   const reviewTimerRef = useRef<number | null>(null);
   useEffect(
     () => () => {
@@ -617,7 +617,7 @@ export default function OrderDetailPage() {
           ? `Chúc mừng bạn đã nhận hàng thành công! Bạn đã được cộng +${pts.toLocaleString("vi-VN")} điểm thưởng hội viên.`
           : "Chúc mừng bạn đã nhận hàng thành công! Mời bạn gửi đánh giá chất lượng dịch vụ nhé.",
       );
-      fireGrandFireworks();
+      firePaidFireworks();
       if (!updated.service_review) {
         // The review sheet waits for the fireworks instead of opening underneath them.
         const wait = prefersReducedMotion() ? 0 : REVIEW_AFTER_FIREWORKS_MS;

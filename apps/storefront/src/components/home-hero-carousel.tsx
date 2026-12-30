@@ -199,12 +199,14 @@ export function HomeHeroCarousel({
       {/* Desktop Hero Layout (>= 768px) */}
       <div className="relative hidden min-h-[340px] md:flex lg:min-h-[396px]">
         {isTet ? (
-          <TetDragonPhoenixStage
-            variant="desktop"
-            alt={slide.title.replace(/\n/g, " ")}
-            surfaceClassName="bg-[#190507]"
-            fetchPriority="high"
-          />
+          <div className="absolute inset-0 z-0">
+            <TetDragonPhoenixStage
+              variant="desktop"
+              alt={slide.title.replace(/\n/g, " ")}
+              surfaceClassName="bg-[#190507]"
+              fetchPriority="high"
+            />
+          </div>
         ) : (
           <img
             src={slide.desktop_image_url}

@@ -381,7 +381,7 @@ export function playLixi3DUnfoldAndCoinSound() {
   }, 900);
 }
 
-/** The order is placed: festival drums "Tùng! Tùng - Tùng!" and one gong. */
+/** The order is paid: festival drums "Tùng! Tùng - Tùng!" and one gong. */
 export function playTetDrumAndGongFinale() {
   withEngine((target) => {
     const drum = (atSec: number, peak: number, side: number) => {

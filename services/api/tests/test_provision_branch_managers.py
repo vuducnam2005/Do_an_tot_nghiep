@@ -83,3 +83,48 @@ def test_managers_get_one_store_working_passwords_and_their_channels(
         assert inbox["total"] == 2 and inbox["counts"]["UNCONFIRMED"] == 2
         chats = client.get("/api/v1/messages/conversations", headers=headers).json()["items"]
         assert sorted(c["conversation_type"] for c in chats) == ["EXEC_GROUP", "STORE_GROUP"]
+
+
+def test_old_login_names_move_to_the_new_ones_and_one_typed_password_works_for_all(
+    tmp_path: Path, sales_pg_env: SalesPgTestContext, monkeypatch, capsys  # noqa: F811
+) -> None:
+    settings = _seed(tmp_path, sales_pg_env)
+    with session_scope(settings) as session:
+        session.add(AuthUser(username="chu", display_name="Chủ", password_hash="x", role="admin", is_admin=True, is_active=True))
+        session.commit()
+    script = _load_script()
+    monkeypatch.setattr(script, "get_settings", lambda: settings)
+    kept = tmp_path / "credentials.md"
+
+    def run(*flags: str) -> dict:
+        monkeypatch.setattr(sys, "argv", ["provision", *flags, "--credentials", str(kept)])
+        script.main()
+        return json.loads(capsys.readouterr().out)
+
+    monkeypatch.setattr(script, "MANAGERS", {"CS1": ("ql_caugiay", "Quản lý Cơ sở Cầu Giấy"), "CS2": ("ql_phoxom", "Quản lý Cơ sở Phố Xốm")})
+    run("--apply")
+    old_password = script.read_passwords(str(kept))["ql_phoxom"]
+    with session_scope(settings) as session:
+        old_id = session.scalar(select(AuthUser.id).where(AuthUser.username == "ql_phoxom"))
+
+    monkeypatch.setattr(script, "MANAGERS", {"CS1": ("caugiay", "Quản lý Cơ sở Cầu Giấy"), "CS2": ("xom", "Quản lý Cơ sở Phố Xốm")})
+    with pytest.raises(SystemExit, match="--rename"):
+        run("--set-password")
+    assert run("--rename") == {"renamed": {"ql_caugiay": "caugiay", "ql_phoxom": "xom"}}
+    assert run("--rename") == {"renamed": {}}
+    with session_scope(settings) as session:
+        assert session.scalar(select(AuthUser.id).where(AuthUser.username == "xom")) == old_id
+
+    with _override_settings(settings), TestClient(app) as client:
+        headers = _login_headers(client, "xom", old_password)
+        typed = iter(["ngan", "mot-mat-khau-dai", "go-lai-khac-han", "mot-mat-khau-dai", "mot-mat-khau-dai"])
+        monkeypatch.setattr(script, "getpass", lambda _prompt: next(typed))
+        for _reason in ("too short", "typed differently"):
+            with pytest.raises(SystemExit, match="Chưa đổi mật khẩu nào"):
+                run("--set-password")
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+        assert run("--set-password") == {"password_set_for": ["caugiay", "xom"]}
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 401, "the old session must end"
+        headers = _login_headers(client, "xom", "mot-mat-khau-dai")
+        assert client.get(BOARD, params={"location_id": Q1}, headers=headers).status_code == 403
+        assert client.get(BOARD, params={"location_id": Q7}, headers=headers).status_code == 200

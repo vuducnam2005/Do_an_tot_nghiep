@@ -4,10 +4,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, type HTMLAttributes, t
 import { buildVelvetRise, SHEEN_AT, SHEEN_MS, velvetShape, velvetTempo, waveStaggerDelays } from "@/lib/card-flight";
 import { prefersReducedMotion } from "@/lib/glow-sprites";
 
-/** A card rises once this much of it shows: early, so a scroll does not run into empty rows. */
-const RISE_VISIBLE_SHARE = 0.08;
+/** A card rises once this much of it shows: late enough to be seen rising, early enough to leave no empty rows. */
+const RISE_VISIBLE_SHARE = 0.25;
 /** On a slow scroll a card that only peeks in rises after this long anyway. */
-const PEEKING_WAIT_MS = 240;
+const PEEKING_WAIT_MS = 400;
 /** Cards met this soon after the shelf went up are where the page opened (Back, reload): shown at once. */
 const OPENING_MS = 400;
 /** Above this scroll speed the light over the cards is left out. */
@@ -311,11 +311,14 @@ export function RevealGrid({
     const top = coveredTop(gridEl);
     observerRef.current ??= new IntersectionObserver(
       (entries) => {
+        const opening = performance.now() - (openedAtRef.current ?? 0) < OPENING_MS;
         const entering: HTMLElement[] = [];
         for (const { target, isIntersecting, intersectionRatio } of entries) {
           const card = target as HTMLElement;
           if (!isIntersecting || !waitingRef.current.has(card)) continue;
-          if (intersectionRatio >= RISE_VISIBLE_SHARE) {
+          if (opening) {
+            show(card);
+          } else if (intersectionRatio >= RISE_VISIBLE_SHARE) {
             entering.push(card);
           } else {
             peekingTimerRef.current ??= window.setTimeout(() => {
@@ -324,8 +327,7 @@ export function RevealGrid({
             }, PEEKING_WAIT_MS);
           }
         }
-        if (performance.now() - (openedAtRef.current ?? 0) < OPENING_MS) entering.forEach(show);
-        else rise(entering, scrollDir);
+        rise(entering, scrollDir);
       },
       { rootMargin: `-${top}px 0px 0px 0px`, threshold: [0, RISE_VISIBLE_SHARE] },
     );

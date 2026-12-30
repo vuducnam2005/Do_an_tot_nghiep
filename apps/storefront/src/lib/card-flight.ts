@@ -1,23 +1,29 @@
 /**
- * "Velvet wave": every card stays in its own column and rises a little into its slot while it opens up
- * from a slight backward tilt. The cards follow each other along the diagonal of the shelf, and a thin
- * band of light crosses each one as it settles. Pure maths, no DOM.
+ * "Velvet wave": every card stays in its own column and rises into its slot while it opens up from a
+ * backward tilt. The cards follow each other along the diagonal of the shelf, and a band of light
+ * crosses each one as it lands. Pure maths, no DOM.
+ *
+ * A card has to clear up well before it slows down. If most of the way is behind it while it is still
+ * see-through, the shopper sees no effect at all.
  */
 
 const FRAMES = 40;
-const START_SCALE = 0.962;
+const START_SCALE = 0.92;
 const START_OPACITY = 0.01;
 const PERSPECTIVE_PX = 1050;
 /** Share of the rise after which a card is fully opaque. */
-const FADE_SHARE = 0.38;
+const FADE_SHARE = 0.28;
 /** The higher, the earlier the card slows down and the longer it glides out. */
-const SETTLE_POWER = 4.2;
+const SETTLE_POWER = 2.6;
 /** From this scroll speed on the wave is at its shortest. */
 const FULL_HURRY_PX_PER_SEC = 2200;
 
-/** Share of the rise at which the light starts to cross the card. */
-export const SHEEN_AT = 0.55;
-export const SHEEN_MS = 480;
+/**
+ * Share of the rise at which the light starts to cross the card: once it is flat. Light over a card that
+ * is still tilted costs dropped frames, because the browser has to cut a moving layer to a turning shape.
+ */
+export const SHEEN_AT = 0.96;
+export const SHEEN_MS = 650;
 
 export interface VelvetTempo {
   duration: number;
@@ -40,19 +46,19 @@ export function velvetTempo(scrollPxPerSec: number, isMobile: boolean): VelvetTe
   const hurry = smoothstep(scrollPxPerSec / FULL_HURRY_PX_PER_SEC);
   const between = (calm: number, fast: number) => Math.round(calm + (fast - calm) * hurry);
   return {
-    duration: between(isMobile ? 420 : 560, 320),
-    colGap: between(isMobile ? 28 : 38, 16),
-    rowGap: between(56, 24),
-    maxSpread: between(420, 240),
+    duration: between(isMobile ? 600 : 700, 400),
+    colGap: between(isMobile ? 60 : 70, 28),
+    rowGap: between(90, 36),
+    maxSpread: between(520, 280),
   };
 }
 
 /** A card always moves the way the page does; inside a scrolling panel (the mini cart) it hardly moves. */
 export function velvetShape(isMobile: boolean, inPanel: boolean, scrollDir: -1 | 1): VelvetShape {
-  const fromBelow = isMobile ? 16 : 26;
+  const fromBelow = isMobile ? 40 : 64;
   return {
-    liftPx: inPanel ? 12 : scrollDir < 0 ? -16 : fromBelow,
-    tiltXDeg: isMobile ? 4.5 : 7.5,
+    liftPx: inPanel ? 16 : scrollDir < 0 ? -36 : fromBelow,
+    tiltXDeg: isMobile ? 10 : 16,
   };
 }
 

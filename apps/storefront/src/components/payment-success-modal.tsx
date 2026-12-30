@@ -33,7 +33,7 @@ export function PaymentSuccessModal({
 }: PaymentSuccessModalProps) {
   const primaryBtnRef = useRef<HTMLButtonElement | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
-  const { fireGrandFireworks } = useCelebration();
+  const { firePaidFireworks } = useCelebration();
 
   useEffect(() => {
     if (!open) return;
@@ -43,12 +43,12 @@ export function PaymentSuccessModal({
     };
     window.addEventListener("keydown", onKeyDown);
 
-    fireGrandFireworks(cardRef.current);
+    firePaidFireworks(cardRef.current);
 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose, fireGrandFireworks]);
+  }, [open, onClose, firePaidFireworks]);
 
   if (!open) return null;
 
@@ -58,7 +58,7 @@ export function PaymentSuccessModal({
       aria-modal="true"
       aria-labelledby="sf-payment-success-title"
       data-testid="sf-payment-success-modal"
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0E2419]/60 p-4"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-[#FFF8F0]/75 p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}

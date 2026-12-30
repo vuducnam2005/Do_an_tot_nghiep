@@ -16,12 +16,12 @@ const SHAPES = {
   upwards: velvetShape(false, false, -1),
 };
 
-test("a card lifts 26 px on a desktop, 16 px on a phone, 12 px in a panel, and comes down when scrolling up", () => {
-  assert.deepEqual(SHAPES.desktop, { liftPx: 26, tiltXDeg: 7.5 });
-  assert.deepEqual(SHAPES.mobile, { liftPx: 16, tiltXDeg: 4.5 });
-  assert.equal(SHAPES.upwards.liftPx, -16);
-  assert.equal(velvetShape(true, false, -1).liftPx, -16);
-  for (const dir of [-1, 1]) assert.equal(velvetShape(false, true, dir).liftPx, 12);
+test("a card lifts 64 px on a desktop, 40 px on a phone, 16 px in a panel, and comes down when scrolling up", () => {
+  assert.deepEqual(SHAPES.desktop, { liftPx: 64, tiltXDeg: 16 });
+  assert.deepEqual(SHAPES.mobile, { liftPx: 40, tiltXDeg: 10 });
+  assert.equal(SHAPES.upwards.liftPx, -36);
+  assert.equal(velvetShape(true, false, -1).liftPx, -36);
+  for (const dir of [-1, 1]) assert.equal(velvetShape(false, true, dir).liftPx, 16);
 });
 
 for (const [name, shape] of Object.entries(SHAPES)) {
@@ -29,7 +29,7 @@ for (const [name, shape] of Object.entries(SHAPES)) {
 
   test(`${name}: starts lifted, tilted back and almost clear, and rests exactly in its slot`, () => {
     const first = frames[0];
-    assert.deepEqual([first.at, first.x, first.y, first.sx, first.tilt], [0, 0, shape.liftPx, 0.962, shape.tiltXDeg]);
+    assert.deepEqual([first.at, first.x, first.y, first.sx, first.tilt], [0, 0, shape.liftPx, 0.92, shape.tiltXDeg]);
     assert.ok(first.opacity > 0 && first.opacity <= 0.02);
     const last = frames.at(-1);
     assert.deepEqual([last.at, last.opacity, last.x, last.y, last.sx, last.sy, last.tilt], [1, 1, 0, 0, 1, 1, 0]);
@@ -55,10 +55,19 @@ for (const [name, shape] of Object.entries(SHAPES)) {
   });
 }
 
-test("a card is fully opaque after 38% of the rise", () => {
+test("a card is fully opaque after 28% of the rise", () => {
   const frames = buildVelvetRise(SHAPES.desktop).map(parse);
-  assert.ok(frames.filter((f) => f.at >= 0.38).every((f) => f.opacity === 1));
-  assert.ok(frames.find((f) => f.at >= 0.18).opacity > 0.4, "no lasting haze");
+  assert.ok(frames.filter((f) => f.at >= 0.28).every((f) => f.opacity === 1));
+});
+
+test("the rise can be seen: a card that has cleared up still has a good part of the way to go", () => {
+  for (const [name, half, full] of [["desktop", 40, 24], ["mobile", 25, 15]]) {
+    const frames = buildVelvetRise(SHAPES[name]).map(parse);
+    const [atHalf, atFull] = [frames.find((f) => f.opacity >= 0.5), frames.find((f) => f.opacity === 1)];
+    assert.ok(atHalf.y >= half, `${name}: only ${atHalf.y} px left once half clear`);
+    assert.ok(atFull.y >= full, `${name}: only ${atFull.y} px left once fully clear`);
+    assert.ok(atFull.tilt >= SHAPES[name].tiltXDeg / 3, `${name}: only ${atFull.tilt} degrees left once fully clear`);
+  }
 });
 
 test("the wave runs along the diagonal, left to right and top to bottom", () => {
@@ -88,11 +97,11 @@ test("a long wave closes up evenly to fit the time it is given", () => {
 });
 
 test("the tempo is calm on a slow scroll and short on a fast one", () => {
-  assert.deepEqual(velvetTempo(0, false), { duration: 560, colGap: 38, rowGap: 56, maxSpread: 420 });
-  assert.deepEqual(velvetTempo(0, true), { duration: 420, colGap: 28, rowGap: 56, maxSpread: 420 });
+  assert.deepEqual(velvetTempo(0, false), { duration: 700, colGap: 70, rowGap: 90, maxSpread: 520 });
+  assert.deepEqual(velvetTempo(0, true), { duration: 600, colGap: 60, rowGap: 90, maxSpread: 520 });
   for (const isMobile of [false, true]) {
     for (const speed of [2200, 8000]) {
-      assert.deepEqual(velvetTempo(speed, isMobile), { duration: 320, colGap: 16, rowGap: 24, maxSpread: 240 });
+      assert.deepEqual(velvetTempo(speed, isMobile), { duration: 400, colGap: 28, rowGap: 36, maxSpread: 280 });
     }
   }
 });
@@ -101,7 +110,7 @@ test("the tempo follows the scroll speed without steps", () => {
   for (const isMobile of [false, true]) {
     for (let speed = 0; speed < 2600; speed += 50) {
       const [slow, fast] = [velvetTempo(speed, isMobile), velvetTempo(speed + 50, isMobile)];
-      for (const [key, limit] of [["duration", 10], ["colGap", 2], ["rowGap", 3], ["maxSpread", 8]]) {
+      for (const [key, limit] of [["duration", 13], ["colGap", 3], ["rowGap", 3], ["maxSpread", 9]]) {
         const drop = slow[key] - fast[key];
         assert.ok(drop >= 0 && drop <= limit, `${key} drops ${drop} at ${speed} px/s`);
       }
@@ -109,10 +118,9 @@ test("the tempo follows the scroll speed without steps", () => {
   }
 });
 
-test("the light starts as the card settles and is gone soon after", () => {
+test("the light starts once the card lies flat and is gone soon after", () => {
   const { duration } = velvetTempo(0, false);
-  const { y } = buildVelvetRise(SHAPES.desktop).map(parse).find((f) => f.at >= SHEEN_AT);
-  assert.ok(Math.abs(y) < 1, `still ${y} px away`);
-  assert.equal(SHEEN_MS, 480);
-  assert.ok(duration * SHEEN_AT + SHEEN_MS < 800);
+  const { y, tilt } = buildVelvetRise(SHAPES.desktop).map(parse).find((f) => f.at >= SHEEN_AT);
+  assert.ok(Math.abs(y) < 0.1 && tilt < 0.1, `still ${y} px and ${tilt} degrees away`);
+  assert.ok(duration * SHEEN_AT + SHEEN_MS < 1400);
 });

@@ -7,12 +7,15 @@ Passwords are written to `tmp/branch_manager_credentials.local.md` (ignored by G
     python scripts/provision_branch_managers.py --apply
     python scripts/provision_branch_managers.py --apply --credentials -        # reads that file from stdin, writes nothing
     python scripts/provision_branch_managers.py --apply --reset-passwords      # puts the passwords of the file back
+    python scripts/provision_branch_managers.py --rename                       # only moves old login names to the current ones
+    python scripts/provision_branch_managers.py --set-password                 # asks for one password for all five, never shows it
 """
 
 from __future__ import annotations
 
 import argparse
 from datetime import datetime, timedelta, timezone
+from getpass import getpass
 import json
 from pathlib import Path
 import re
@@ -50,15 +53,24 @@ from app.modules.recommendations.policy_rows import PolicyRow, load_policy_data 
 from app.modules.sales.profiles import resolve_sales_source_profile  # noqa: E402
 
 MANAGERS = {
-    "HN01": ("ql_phoxom", "Quản lý Cơ sở Phố Xốm"),
-    "HN02": ("ql_tranduyhung", "Quản lý Cơ sở Trần Duy Hưng"),
-    "HN03": ("ql_huynhthuckhang", "Quản lý Cơ sở Huỳnh Thúc Kháng"),
-    "HN04": ("ql_caugiay", "Quản lý Cơ sở Cầu Giấy"),
-    "HN05": ("ql_minhkhai", "Quản lý Cơ sở Minh Khai"),
+    "HN01": ("xom", "Quản lý Cơ sở Phố Xốm"),
+    "HN02": ("tranduyhung", "Quản lý Cơ sở Trần Duy Hưng"),
+    "HN03": ("huynhthuckhang", "Quản lý Cơ sở Huỳnh Thúc Kháng"),
+    "HN04": ("caugiay", "Quản lý Cơ sở Cầu Giấy"),
+    "HN05": ("minhkhai", "Quản lý Cơ sở Minh Khai"),
 }
+# Login names before 2026-12-30. The account itself stays, so its store, chats and history stay with it.
+FORMER_USERNAMES = {
+    "xom": "ql_phoxom",
+    "tranduyhung": "ql_tranduyhung",
+    "huynhthuckhang": "ql_huynhthuckhang",
+    "caugiay": "ql_caugiay",
+    "minhkhai": "ql_minhkhai",
+}
+MIN_PASSWORD_LENGTH = 12
 EXEC_GROUP_TITLE = "Ban điều hành chuỗi"
 CREDENTIALS_FILE = REPO_ROOT / "tmp" / "branch_manager_credentials.local.md"
-CREDENTIAL_ROW = re.compile(r"^\|\s*`(ql_[a-z]+)`\s*\|\s*`([^`]+)`\s*\|", re.MULTILINE)
+CREDENTIAL_ROW = re.compile(r"^\|\s*`([a-z0-9._@-]{3,64})`\s*\|\s*`([^`]+)`\s*\|", re.MULTILINE)
 LANE_WORK_VI = {
     "RESTOCK": "Nhập hoặc bổ sung gấp",
     "TRANSFER": "Nhận hàng điều chuyển từ Kho tổng",
@@ -122,6 +134,51 @@ def owner_of(session, settings: Settings) -> AuthUserPublic:
         location_access_mode="ALL_LOCATIONS",
         permissions=get_permissions_for_role("admin"),
     )
+
+
+def rename_former_accounts(session, *, ns: str, owner: AuthUserPublic) -> dict[str, str]:
+    outcomes: dict[str, str] = {}
+    for username, _name in MANAGERS.values():
+        former = FORMER_USERNAMES.get(username)
+        user = session.scalar(select(AuthUser).where(AuthUser.username == former)) if former else None
+        if user is None:
+            continue
+        if session.scalar(select(AuthUser.id).where(AuthUser.username == username)) is not None:
+            raise SystemExit(f"Đã có cả {former} và {username}. Chưa đổi tên tài khoản nào.")
+        user.username = username
+        outcomes[former] = username
+        record_central_audit_event_safe(
+            session, source_namespace=ns, event_domain="AUTH", event_action="BRANCH_MANAGER_RENAMED",
+            severity="INFO", actor_user_id=owner.id, actor_username=owner.username, actor_role="admin",
+            target_type="USER", target_id=username, outcome="SUCCEEDED",
+            summary_vi=f"Đổi tên đăng nhập {former} thành {username}.",
+        )
+    session.commit()
+    return outcomes
+
+
+def set_shared_password(session, *, ns: str, owner: AuthUserPublic) -> list[str]:
+    """Ask for one password at the keyboard and give it to every store manager; their open sessions end."""
+    users = list(session.scalars(select(AuthUser).where(AuthUser.username.in_([u for u, _ in MANAGERS.values()]))))
+    if len(users) != len(MANAGERS):
+        raise SystemExit("Chưa đủ tài khoản cơ sở với tên mới. Chạy --rename trước. Chưa đổi mật khẩu nào.")
+    password = getpass("Mật khẩu mới cho các tài khoản cơ sở (không hiện khi gõ): ")
+    if len(password) < MIN_PASSWORD_LENGTH:
+        raise SystemExit(f"Mật khẩu cần ít nhất {MIN_PASSWORD_LENGTH} ký tự. Chưa đổi mật khẩu nào.")
+    if getpass("Gõ lại một lần nữa: ") != password:
+        raise SystemExit("Hai lần gõ không giống nhau. Chưa đổi mật khẩu nào.")
+    for user in users:
+        user.password_hash = hash_password(password)
+        user.must_change_password = False
+        revoke_all_user_sessions(session, target_user_id=int(user.id))
+        record_central_audit_event_safe(
+            session, source_namespace=ns, event_domain="AUTH", event_action="BRANCH_MANAGER_PASSWORD_SET",
+            severity="WARNING", actor_user_id=owner.id, actor_username=owner.username, actor_role="admin",
+            target_type="USER", target_id=user.username, outcome="SUCCEEDED",
+            summary_vi=f"Đặt lại mật khẩu tài khoản {user.username}.",
+        )
+    session.commit()
+    return sorted(user.username for user in users)
 
 
 def provision_account(
@@ -270,12 +327,23 @@ def main() -> None:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--dry-run", action="store_true")
     mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--rename", action="store_true")
+    mode.add_argument("--set-password", action="store_true")
     parser.add_argument("--credentials", default=str(CREDENTIALS_FILE))
     parser.add_argument("--reset-passwords", action="store_true")
     args = parser.parse_args()
 
     settings = get_settings()
     ns = resolve_sales_source_profile(settings).source_namespace
+    if args.rename or args.set_password:
+        with session_scope(settings) as session:
+            owner = owner_of(session, settings)
+            if args.rename:
+                result = {"renamed": rename_former_accounts(session, ns=ns, owner=owner)}
+            else:
+                result = {"password_set_for": set_shared_password(session, ns=ns, owner=owner)}
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     passwords = read_passwords(args.credentials)
     report: dict[str, object] = {"mode": "apply" if args.apply else "dry-run", "source_namespace": ns}
     with session_scope(settings) as session:
@@ -305,6 +373,9 @@ def main() -> None:
             return
 
         owner = owner_of(session, settings)
+        for former, username in rename_former_accounts(session, ns=ns, owner=owner).items():
+            if former in passwords:
+                passwords[username] = passwords.pop(former)
         # Saved before the first account exists: a run that stops half-way never leaves an unknown password behind
         for username, _ in MANAGERS.values():
             known = session.scalar(select(AuthUser.id).where(AuthUser.username == username)) is not None

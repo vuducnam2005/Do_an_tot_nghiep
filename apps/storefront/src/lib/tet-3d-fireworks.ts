@@ -19,8 +19,8 @@ const GOLD = "#FCD34D";
 const RUBY = "#FB7185";
 const VERMILION = "#EF4444";
 
-/** welcome: two shells at the flanks. lucky: two small ones. salute: three. finale: five. */
-export type FireworkShowKind = "welcome" | "lucky" | "salute" | "finale";
+/** welcome: two shells at the flanks. lucky: two small ones. salute: three. finale: five. paid: two large ones in daylight. */
+export type FireworkShowKind = "welcome" | "lucky" | "salute" | "finale" | "paid";
 type ShellKind = "chrysanthemum" | "brocade" | "peony" | "saturn";
 
 interface Point {
@@ -59,11 +59,13 @@ export interface Shell3D {
 }
 
 export interface FireworkShow {
-  kind: FireworkShowKind;
+  kind: FireworkShowKind | "backdrop";
   shells: Shell3D[];
   /** How dark the night sky behind the show gets, 0 to 1. */
   night: number;
   lengthMs: number;
+  /** Size of the pool of light a shell throws on a light backdrop. Such a show is painted, not added up as light. */
+  glowPx?: number;
 }
 
 /**
@@ -175,15 +177,65 @@ function buildShell({ kind, launchMs, flightMs, lifeMs, from, at, reach, density
   }
 }
 
+/** How far the sparks of a full-size shell fly on this screen. */
+export function burstReach({ width, height }: CanvasStage): number {
+  return Math.max(104, Math.min(250, width * 0.19, height * 0.29));
+}
+
+const BACKDROP_SHELLS: readonly ShellKind[] = ["chrysanthemum", "brocade", "peony", "saturn"];
+/** The colours of the shows are made for white pages and a night sky; on the peach landscape they need more body. */
+const ON_LANDSCAPE: Readonly<Record<string, string>> = {
+  [GOLD]: "#F59E0B",
+  [RUBY]: "#E11D48",
+  [VERMILION]: "#DC2626",
+  [GLOW_COLORS.pearl]: "#F97316",
+  [GLOW_COLORS.amber]: "#EA580C",
+  [GLOW_COLORS.champagne]: "#F59E0B",
+  [GLOW_COLORS.emerald]: "#059669",
+};
+const onLandscape = (color: string) => ON_LANDSCAPE[color] ?? color;
+
+/** Recolours a shell for a light page, where pale sparks would vanish. */
+function forDaylight(shell: Shell3D): Shell3D {
+  shell.tailColor = onLandscape(shell.tailColor);
+  for (const group of shell.groups) {
+    group.color = onLandscape(group.color);
+    for (const ray of group.rays) ray.headSize *= 1.35;
+  }
+  return shell;
+}
+
+/** One shell behind the page: it climbs slowly to `at` and glows for longer than those of the shows. */
+export function buildBackdropShow(stage: CanvasStage, at: Point): FireworkShow {
+  const shell = forDaylight(buildShell({
+    kind: BACKDROP_SHELLS[Math.floor(Math.random() * BACKDROP_SHELLS.length)],
+    launchMs: 0,
+    flightMs: 900,
+    lifeMs: 2300,
+    from: { x: at.x + (at.x < stage.width / 2 ? 30 : -30), y: stage.height },
+    at,
+    reach: burstReach(stage),
+    density: stage.width < 768 ? 0.5 : 0.8,
+  }));
+  return {
+    kind: "backdrop",
+    shells: [shell],
+    night: 0,
+    lengthMs: shell.burstMs + shell.lifeMs,
+    glowPx: burstReach(stage) * 2.6,
+  };
+}
+
 /** `origin` is where lucky shells take off, usually the button that was pressed. */
 export function buildFireworkShow(
   kind: FireworkShowKind,
-  { width, height }: CanvasStage,
+  stage: CanvasStage,
   origin: Point | null = null,
 ): FireworkShow {
+  const { width, height } = stage;
   const phone = width < 768;
   const density = phone ? 0.5 : 1;
-  const reach = Math.max(104, Math.min(250, width * 0.19, height * 0.29));
+  const reach = burstReach(stage);
   const ground = height * 0.98;
   const shell = (
     shellKind: ShellKind,
@@ -239,6 +291,18 @@ export function buildFireworkShow(
         shell("peony", 0.7, 0.25, 1180, 460, 1600, 1.06),
         shell("brocade", 0.5, 0.21, 1640, 500, 1660, 1.28),
       ]);
+    case "paid": {
+      // One on each side of the receipt; on a phone, above it. The page keeps its full brightness.
+      const daylight = show(0, [
+        shell("chrysanthemum", phone ? 0.3 : 0.17, phone ? 0.16 : 0.36, 0, 620, 2500, 1),
+        shell("peony", phone ? 0.72 : 0.83, phone ? 0.13 : 0.3, 620, 640, 2600, 1.06),
+      ]);
+      for (const s of daylight.shells) {
+        forDaylight(s);
+        s.tailColor = onLandscape(GOLD); // Both throw golden light; a red pool would tint the page.
+      }
+      return { ...daylight, glowPx: reach * 2.4 };
+    }
   }
 }
 
@@ -344,8 +408,16 @@ function drawBurst(ctx: CanvasRenderingContext2D, shell: Shell3D, ageMs: number)
   }
 }
 
+/** The light of a burst on the landscape around it; between the cards this is what is seen first. */
+function drawGlowPool(ctx: CanvasRenderingContext2D, shell: Shell3D, ageMs: number, size: number) {
+  const left = 1 - ageMs / shell.lifeMs;
+  if (left <= 0) return;
+  ctx.globalAlpha = 0.62 * Math.min(1, ageMs / 90) * left ** 1.6;
+  drawSprite(ctx, haloSprite(shell.tailColor), shell.at.x, shell.at.y, size);
+}
+
 export function drawFireworkShow(ctx: CanvasRenderingContext2D, show: FireworkShow, showMs: number) {
-  ctx.globalCompositeOperation = "lighter";
+  ctx.globalCompositeOperation = show.glowPx ? "source-over" : "lighter";
   ctx.lineCap = "round";
   for (const shell of show.shells) {
     if (showMs < shell.launchMs) continue;
@@ -353,6 +425,7 @@ export function drawFireworkShow(ctx: CanvasRenderingContext2D, show: FireworkSh
       drawRocket(ctx, shell, showMs);
       continue;
     }
+    if (show.glowPx) drawGlowPool(ctx, shell, showMs - shell.burstMs, show.glowPx);
     drawBurst(ctx, shell, showMs - shell.burstMs);
     drawFlash(ctx, shell.at.x, shell.at.y, showMs - shell.burstMs, 320);
   }

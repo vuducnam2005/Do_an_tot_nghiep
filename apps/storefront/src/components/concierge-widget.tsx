@@ -25,6 +25,8 @@ import { useCartMotion } from "./cart-motion-provider";
 import { useStorefront } from "./storefront-provider";
 
 const QUICK_CHIPS: readonly string[] = [
+  "Món nào đắt nhất shop?",
+  "Đang có ưu đãi gì?",
   "Bộ gội xả giảm rụng tóc",
   "Nấu mì Ý cho 2 người",
   "Đồ ăn sáng dưới 150k",
@@ -45,7 +47,7 @@ interface ConciergeChatMessage {
 const WELCOME_MSG: ConciergeChatMessage = {
   id: "welcome",
   role: "assistant",
-  text: "Chào bạn! Mình là Trợ lý Tư vấn Đi chợ. Bạn cứ chia sẻ món cần nấu, nhu cầu chăm sóc gia đình hoặc ngân sách dự kiến — mình sẽ tìm ngay sản phẩm đang còn hàng tại chi nhánh giúp bạn nhé!",
+  text: "Chào bạn! Mình là Trợ lý Tư vấn Đi chợ. Bạn cứ hỏi về sản phẩm, giá, ưu đãi, cơ sở, giao hàng, hoặc cho mình biết món cần nấu và ngân sách — mình tìm ngay hàng đang còn tại chi nhánh giúp bạn nhé!",
 };
 
 export function ConciergeWidget() {

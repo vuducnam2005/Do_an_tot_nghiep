@@ -2373,8 +2373,9 @@ html.dark .sf-holo-foil {
   will-change: transform, opacity;
 }
 
-/* A thin silk band of light that crosses a card once as it settles; reveal-grid.tsx moves it. Not every
-   card clips what is inside it, so the card does while the band is there. */
+/* A silk band of light that crosses a card once as it lands; reveal-grid.tsx moves it. Most cards are
+   white, so the band needs real champagne and jade in it: a cream one cannot be seen. Not every card clips
+   what is inside it, so the card does while the band is there. */
 .sf-reveal-grid > [data-velvet-sheen="true"] {
   position: relative;
   overflow: clip;
@@ -2384,14 +2385,15 @@ html.dark .sf-holo-foil {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 20;
   border-radius: inherit;
   background: linear-gradient(
     112deg,
-    transparent 28%,
-    rgba(255, 251, 235, 0.52) 48%,
-    rgba(167, 243, 208, 0.24) 54%,
-    transparent 72%
+    transparent 24%,
+    rgba(253, 224, 130, 0.42) 42%,
+    rgba(255, 255, 255, 0.5) 50%,
+    rgba(110, 231, 183, 0.42) 58%,
+    transparent 76%
   );
   pointer-events: none;
   transform: translate3d(-120%, 0, 0);

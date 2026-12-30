@@ -518,7 +518,14 @@
 
 ## Cập nhật `STOREFRONT-VELVET-WAVE` (`2026-12-29`)
 
-- **Trạng thái:** đang chạy thật trên `https://shop.ducnamdev.site` (`retail-storefront:20261229-velvet-wave`, API/web giữ nguyên, không migration, chưa commit, chưa `git push`).
+- **Trạng thái:** đang chạy thật trên `https://shop.ducnamdev.site` (`retail-storefront:20261229-velvet-wave`, commit `db68230`, API/web giữ nguyên, không migration, chưa `git push`). Bản làm hiệu ứng rõ hơn lên shop ngày `2026-12-30`, xem mục dưới.
 - **Đã đổi:** thẻ sản phẩm không còn bay từ hai mép kèm giọt nước; ở mọi kệ hàng, thẻ nâng nhẹ và mở phẳng tại chỗ theo làn sóng chéo, có vệt sáng lụa lướt qua, và chỉ diễn một lần cho tới khi đổi bộ lọc.
 - **Kiểm thử:** `test:unit` 90/90, `lint` và `typecheck` 0 lỗi, `build` đạt; kiểm tra trình duyệt trên máy tính và điện thoại giả lập đạt. Chưa thử điện thoại thật.
 - **Chi tiết:** [STOREFRONT-VELVET-WAVE.md](orchestration/progress/STOREFRONT-VELVET-WAVE.md).
+
+## Cập nhật `STOREFRONT-BACKDROP-FIREWORK` (`2026-12-30`)
+
+- **Trạng thái:** đang chạy thật trên `https://shop.ducnamdev.site` từ 10:04 (`retail-storefront:20261230-backdrop-firework`, gồm cả sóng thẻ rõ hơn), API/web giữ nguyên, không migration, chưa commit.
+- **Đã thêm:** lâu lâu lớp nền gian hàng bắn một quả pháo hoa không tiếng, sau mọi thẻ và nút, không có ở trang thanh toán.
+- **Kiểm thử:** `test:unit` 97/97, `lint` và `typecheck` 0 lỗi, `build` đạt; số khung rớt có và không có pháo như nhau. Chưa thử điện thoại thật.
+- **Chi tiết:** [STOREFRONT-BACKDROP-FIREWORK.md](orchestration/progress/STOREFRONT-BACKDROP-FIREWORK.md).

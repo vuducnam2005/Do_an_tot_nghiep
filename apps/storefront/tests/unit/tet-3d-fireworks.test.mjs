@@ -16,7 +16,7 @@ const sparks = (show) => show.shells.flatMap((s) => s.groups).reduce((sum, g) =>
 
 test("each occasion has its own show", () => {
   const count = (kind) => buildFireworkShow(kind, DESKTOP).shells.length;
-  assert.deepEqual(["welcome", "lucky", "salute", "finale"].map(count), [2, 2, 3, 5]);
+  assert.deepEqual(["welcome", "lucky", "salute", "finale", "paid"].map(count), [2, 2, 3, 5, 2]);
 });
 
 test("the finale fires five shells in 3.8 seconds, each higher than the one before", () => {
@@ -38,7 +38,7 @@ test("the welcome shells stay at the two flanks, clear of the text", () => {
 });
 
 test("sparks fly towards the viewer as well as away, and phones draw half of them", () => {
-  for (const kind of ["welcome", "lucky", "salute", "finale"]) {
+  for (const kind of ["welcome", "lucky", "salute", "finale", "paid"]) {
     const show = buildFireworkShow(kind, DESKTOP);
     for (const shell of show.shells) {
       const near = shell.groups.filter((g) => g.near).flatMap((g) => g.rays);
@@ -65,6 +65,16 @@ test("sparks slow down in the air and then sink", () => {
   assert.deepEqual(driftAfter(-5, 0.968, 0.075), { glide: 0, fall: 0 });
   assert.ok(late.glide > early.glide && late.glide < 0.968 / (1 - 0.968));
   assert.ok(late.fall > early.fall * 9);
+});
+
+test("a paid order is celebrated beside the receipt, and the page never gets darker", () => {
+  const show = buildFireworkShow("paid", DESKTOP);
+  for (let ms = 0; ms <= show.lengthMs; ms += 100) assert.equal(nightAlpha(show, ms), 0);
+  const receipt = { left: DESKTOP.width / 2 - 224, right: DESKTOP.width / 2 + 224 };
+  const [left, right] = show.shells;
+  assert.ok(left.at.x < receipt.left && right.at.x > receipt.right);
+  // Painted with body, not added up as light, which would vanish on a bright page.
+  assert.ok(show.glowPx > 0);
 });
 
 test("the night sky fades in and out with the show", () => {

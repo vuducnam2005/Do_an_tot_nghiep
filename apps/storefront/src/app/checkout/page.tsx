@@ -39,7 +39,6 @@ import {
   type NearestStoresResponse,
   type ShippingQuoteResponse,
 } from "@/lib/api";
-import { useCelebration } from "@/components/celebration-fireworks-provider";
 import { useStorefront } from "@/components/storefront-provider";
 import { addressRowToDeliveryLocation } from "@/lib/delivery-location";
 import {
@@ -191,7 +190,6 @@ function CheckoutPageInner() {
     loyaltyLiveTick,
     cmsLiveTick,
   } = useStorefront();
-  const { fireGrandFireworks } = useCelebration();
   const customerId = customer?.customer_id ?? null;
 
   const buyNowModeParam = searchParams.get("mode");
@@ -842,7 +840,6 @@ function CheckoutPageInner() {
           } catch {
             // Order detail view will offer explicit retry if instruction call fails.
           }
-          fireGrandFireworks();
           router.push(`/orders/${encodeURIComponent(order.order_id)}`);
           return;
         }
@@ -865,7 +862,6 @@ function CheckoutPageInner() {
             redirectToPaymentUrl(parsedPay.toString());
             return;
           } catch (payErr) {
-            fireGrandFireworks();
             if (payErr instanceof StorefrontApiError && payErr.status === 503) {
               router.push(`/orders/${encodeURIComponent(order.order_id)}?payment=pending_config`);
               return;
@@ -875,7 +871,6 @@ function CheckoutPageInner() {
           }
         }
       }
-      fireGrandFireworks();
       router.push(`/orders/${encodeURIComponent(order.order_id)}`);
     } catch (e) {
       orderIdempRef.current = null;

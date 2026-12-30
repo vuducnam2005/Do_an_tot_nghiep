@@ -1,6 +1,8 @@
 # Gian hàng: làn sóng nâng 3D và vệt sáng lụa (2026-12-29)
 
-Trạng thái: đang chạy thật tại `https://shop.ducnamdev.site` từ 21:51 ngày 2026-12-29, ảnh `retail-storefront:20261229-velvet-wave`. API và web giữ `20261229-ultimate-decision-center`. Chưa commit.
+Trạng thái: chạy thật tại `https://shop.ducnamdev.site` từ 21:51 ngày 2026-12-29 đến 10:04 ngày 2026-12-30, ảnh `retail-storefront:20261229-velvet-wave`. API và web giữ `20261229-ultimate-decision-center`. Mã của bản này ở commit `db68230`.
+
+**Cập nhật 2026-12-30:** người dùng báo không thấy hiệu ứng. Bản làm rõ hiệu ứng (xem phần cuối) đang chạy trên shop từ 10:04 trong ảnh `20261230-backdrop-firework`; cách triển khai và quay lại bản cũ ở `STOREFRONT-BACKDROP-FIREWORK.md`. Các số đo và thông số ngay dưới đây là của bản trước.
 
 Đặc tả: `docs/orchestration/prompts/CLAUDE-3D-VELVET-WAVE-REVEAL-REPLACE-SIDE-FLYIN-MASTER.md`. Đợt này thay hẳn hiệu ứng thẻ bay từ hai mép và giọt nước (`STOREFRONT-FLY-IN-DROPLET.md`), và thay quyết định cũ "chỉ trang chủ bay": hiệu ứng mới chạy ở mọi kệ hàng.
 
@@ -54,7 +56,7 @@ Chưa kiểm tra: điện thoại thật (mới giả lập trong Chromium), Saf
 
 ## Triển khai và quay lại bản cũ
 
-Kịch bản: `D:\RetailReleases\deploy-velvet-wave.ps1`, chỉ thay container `storefront`. **Lần đưa lên tiếp theo lấy từ `D:\RetailReleases\20261229-velvet-wave`.**
+Kịch bản: `D:\RetailReleases\deploy-velvet-wave.ps1`, chỉ thay container `storefront`. Lần đưa lên tiếp theo: xem `STOREFRONT-BACKDROP-FIREWORK.md`.
 
 Quay lại bản trước, chạy trên máy chủ từ `D:\RetailReleases\20261229-goat-silk-smooth\retail-decision-ai-source`:
 
@@ -63,3 +65,36 @@ docker compose -p infra --env-file C:\Deploy\retail-decision-ai\.env.deploy.loca
 ```
 
 Mã trước khi sửa: `tmp/storefront-velvet-backup-20261229/`, hoặc commit `0f18b01`.
+
+## Làm rõ hiệu ứng (2026-12-30, đang chạy trên shop)
+
+**Vì sao không thấy.** Hiệu ứng có chạy, nhưng với đúng thông số của đặc tả thì phần lớn quãng nâng đã xong khi thẻ còn trong suốt. Đo trên shop thật: lúc thẻ rõ được một nửa và có ít nhất một phần ba nằm trong màn hình, nó chỉ còn nhích 1 đến 7 px. Dải lụa màu kem thì chìm trên thẻ nền trắng và bị khung ảnh che. Lần kiểm tra trước chỉ xác nhận hiệu ứng có chạy, không đo xem có nhìn thấy không.
+
+| Thông số | Đặc tả, bản trước | Bản mới |
+| --- | --- | --- |
+| Quãng nâng, máy tính / điện thoại / trong ngăn cuộn / cuộn ngược | 26 / 16 / 12 / -16 px | 64 / 40 / 16 / -36 px |
+| Góc nghiêng, máy tính / điện thoại | 7,5 / 4,5 độ | 16 / 10 độ |
+| Cỡ lúc đầu | 0,962 | 0,92 |
+| Độ gắt của đường giảm tốc | 4,2 | 2,6 |
+| Thẻ rõ hẳn sau | 38% | 28% |
+| Thời gian nâng, chậm đến nhanh (điện thoại) | 560 đến 320 ms (420 đến 320) | 700 đến 400 ms (600 đến 400) |
+| Trễ giữa hai cột / hai hàng / cả đợt | 38 / 56 / 420 ms | 70 / 90 / 520 ms |
+| Thẻ bắt đầu nâng khi ló ra | 8% (hoặc sau 240 ms) | 25% (hoặc sau 400 ms) |
+| Dải lụa | từ mốc 55%, 480 ms, màu kem, dưới ảnh | từ mốc 96%, 650 ms, vàng champagne và ngọc, trên ảnh |
+
+Giữ nguyên: không dịch ngang, không phóng quá cỡ thật, mỗi thẻ diễn một lần, thẻ có sẵn trên màn hình lúc mở trang hiện ngay.
+
+- Dải lụa chỉ chạy khi thẻ đã phẳng. Chạy lúc thẻ còn nghiêng làm trang chủ rớt 8 đến 32 khung mỗi lượt cuộn, vì trình duyệt phải cắt một lớp đang chuyển động theo khung đang xoay.
+- Hàng thẻ chỉ ló ở mép dưới lúc vừa mở trang hoặc bấm Quay lại nay cũng hiện ngay.
+- `card-flight.test.mjs` có thêm một bài kiểm tra chặn việc này lặp lại: khi thẻ đã rõ hẳn, nó vẫn phải còn một quãng nâng và góc nghiêng đáng kể.
+
+| Kiểm tra bản mới, tại máy | Kết quả |
+| --- | --- |
+| `test:unit` / `lint`, `typecheck` / `build` | 91/91 / 0 lỗi, 28 cảnh báo có từ trước / đạt |
+| Quãng nâng mắt thấy được ở `/`, cuộn 400 / 1000 / 2500 px mỗi giây | 22 / 28 / 34 px (bản trước 2 / 2 / 5) |
+| Như trên, `/products` | 9 / 28 / 34 px (bản trước 1 / 3 / 7) |
+| 5 trang × máy tính và điện thoại giả lập | mỗi thẻ hiện một lần, không kẹt ẩn, không dịch ngang, không tràn ngang; kịch bản vẫn báo 2 vé voucher vì kiểu nghiêng sẵn có |
+| Bộ lọc, Quay lại, giỏ, `/wishlist`, giảm chuyển động | 16/17; mục `/sale` chụp đúng lúc hàng cuối còn đang nâng, lặp lại 15 lần thì không thẻ nào kẹt |
+| Khung rớt mỗi lượt cuộn trang chủ | 2 đến 4 (bản trước 1 đến 6); lượt đầu của trình duyệt mới mở 15 đến 17 |
+
+Chưa kiểm tra: điện thoại thật, Safari, Firefox.

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties } from "react";
+import { BackdropFirework } from "./backdrop-firework";
 
 // Fixed positions so the server and the browser render the same markup.
 const MOTES = Array.from({ length: 14 }, (_, i) => ({
@@ -48,7 +49,7 @@ function TetScene() {
 
 /**
  * What lies behind every page: a painted Tet landscape with drifting clouds, swallows, swaying blossom
- * branches and gold dust. The large still parts are painted once as a single layer; whatever moves uses
+ * branches, gold dust and now and then a firework. The large still parts are painted once as a single layer; whatever moves uses
  * transform and opacity only.
  */
 export function AmbientPageBackdrop() {
@@ -71,6 +72,7 @@ export function AmbientPageBackdrop() {
       className="sf-ambient tet-scene pointer-events-none fixed inset-0 z-0 overflow-hidden"
     >
       <TetScene />
+      <BackdropFirework />
       {MOTES.map((mote, i) => (
         <span
           key={i}

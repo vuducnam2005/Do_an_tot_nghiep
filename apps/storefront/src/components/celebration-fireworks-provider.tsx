@@ -53,10 +53,12 @@ interface ConfettiOptions {
 
 interface CelebrationContextValue {
   fireConfettiBurst: (origin?: CelebrationOrigin, options?: ConfettiOptions) => void;
-  /** The five-shell finale. `keepReadable` is the dialog it frames; sparks crossing it are dimmed. */
-  fireGrandFireworks: (keepReadable?: HTMLElement | null) => void;
+  /** The five-shell finale under a night sky, for the turn of the year. */
+  fireGrandFireworks: () => void;
+  /** Two shells that leave the page bright. `keepReadable` is the dialog they frame; sparks crossing it are dimmed. */
+  firePaidFireworks: (keepReadable?: HTMLElement | null) => void;
   /** Any other show; `origin` is where lucky shells take off. */
-  fireTetFireworks: (kind: Exclude<FireworkShowKind, "finale">, origin?: CelebrationOrigin) => void;
+  fireTetFireworks: (kind: Exclude<FireworkShowKind, "finale" | "paid">, origin?: CelebrationOrigin) => void;
 }
 
 const CelebrationContext = createContext<CelebrationContextValue | null>(null);
@@ -117,7 +119,8 @@ function drawRunningShow(ctx: CanvasRenderingContext2D, running: RunningShow, sh
   const dialog = running.dialogRect;
   if (dialog && running.keepReadable?.isConnected) {
     ctx.globalCompositeOperation = "destination-out";
-    ctx.globalAlpha = 0.8;
+    // On a phone the receipt fills the screen: dimmed that far, the paid show would hardly be seen.
+    ctx.globalAlpha = running.show.kind === "paid" && stage.width < 768 ? 0.45 : 0.8;
     ctx.beginPath();
     ctx.roundRect(dialog.left, dialog.top, dialog.width, dialog.height, 24);
     ctx.fill();
@@ -310,16 +313,17 @@ export function CelebrationFireworksProvider({ children }: { children: ReactNode
     (kind: FireworkShowKind, origin: CelebrationOrigin, keepReadable: HTMLElement | null) => {
       if (prefersReducedMotion() || document.visibilityState !== "visible") return;
       const flying = showsRef.current;
-      if (kind === "finale" && flying.some((r) => r.show.kind === "finale")) return;
+      const isGrand = kind === "finale" || kind === "paid";
+      if (isGrand && flying.some((r) => r.show.kind === kind)) return;
       const stage = openStage();
       if (!stage) return;
       const show = buildFireworkShow(kind, stage, origin ? resolveOrigin(origin, stage) : null);
       // Eager tapping on the fireworks button must not pile up more sparks than a phone can draw.
       if (flying.reduce((sum, r) => sum + r.show.shells.length, show.shells.length) > MAX_LIVE_SHELLS) return;
       flying.push({ startedAt: performance.now(), show, keepReadable, dialogRect: null });
-      if (kind === "finale") playTetDrumAndGongFinale();
+      if (isGrand) playTetDrumAndGongFinale();
       for (const shell of show.shells) {
-        playTet3DFireworkSound(panAtX(shell.at.x), kind === "lucky" ? 0.6 : kind === "finale" ? 0.8 : 1, {
+        playTet3DFireworkSound(panAtX(shell.at.x), kind === "lucky" ? 0.6 : isGrand ? 0.8 : 1, {
           atSec: shell.launchMs / 1000,
           flightSec: (shell.burstMs - shell.launchMs) / 1000,
           crackle: shell.strobe || kind !== "finale",
@@ -329,8 +333,9 @@ export function CelebrationFireworksProvider({ children }: { children: ReactNode
     [openStage],
   );
 
-  const fireGrandFireworks = useCallback(
-    (keepReadable?: HTMLElement | null) => startShow("finale", null, keepReadable ?? null),
+  const fireGrandFireworks = useCallback(() => startShow("finale", null, null), [startShow]);
+  const firePaidFireworks = useCallback(
+    (keepReadable?: HTMLElement | null) => startShow("paid", null, keepReadable ?? null),
     [startShow],
   );
   const fireTetFireworks = useCallback<CelebrationContextValue["fireTetFireworks"]>(
@@ -339,8 +344,8 @@ export function CelebrationFireworksProvider({ children }: { children: ReactNode
   );
 
   const value = useMemo<CelebrationContextValue>(
-    () => ({ fireConfettiBurst, fireGrandFireworks, fireTetFireworks }),
-    [fireConfettiBurst, fireGrandFireworks, fireTetFireworks],
+    () => ({ fireConfettiBurst, fireGrandFireworks, firePaidFireworks, fireTetFireworks }),
+    [fireConfettiBurst, fireGrandFireworks, firePaidFireworks, fireTetFireworks],
   );
 
   return (
@@ -361,6 +366,7 @@ export function CelebrationFireworksProvider({ children }: { children: ReactNode
 const NOOP_CELEBRATION: CelebrationContextValue = {
   fireConfettiBurst: () => {},
   fireGrandFireworks: () => {},
+  firePaidFireworks: () => {},
   fireTetFireworks: () => {},
 };
 
